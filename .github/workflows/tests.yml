@@ -309,9 +309,9 @@ jobs:
       # check, so the installed version and the checked version cannot
       # diverge. @eslint/js carries the recommended rules and globals the
       # browser/serviceworker environments; eslint itself depends on neither.
-      DAEDALUS_ESLINT_VERSION: "10.9.1"
+      DAEDALUS_ESLINT_VERSION: "10.16.0"
       DAEDALUS_ESLINT_JS_VERSION: "10.0.1"
-      DAEDALUS_GLOBALS_VERSION: "17.12.0"
+      DAEDALUS_GLOBALS_VERSION: "17.14.0"
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -440,7 +440,7 @@ jobs:
     if: ${{ github.event_name == 'push'
             || needs.changes.outputs.workflows == 'true' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
 
     env:
       # A fork build, not an upstream release. v1.7.12 is the latest upstream
@@ -552,7 +552,7 @@ jobs:
   # that rose with .github/test-times.json.
   plan:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     outputs:
       matrix: ${{ steps.plan.outputs.matrix }}
 
@@ -844,7 +844,7 @@ jobs:
     needs: test
     if: ${{ !cancelled() && needs.test.result != 'skipped' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 10
     # The branch policy refuses other refs; an empty name binds no
     # environment, so pull requests can still run these checks.
     environment: ${{ github.event_name == 'push'
