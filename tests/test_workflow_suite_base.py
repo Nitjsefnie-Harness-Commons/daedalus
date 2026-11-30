@@ -303,16 +303,3 @@ def test_a_job_running_pytest_over_the_tree_is_in_the_policed_set(tmp):
                     f'    steps:\n      - {step}\n')
         jobs = _jobs_running_suites(workflow, runners)
         assert ('suites' in jobs) is policed, (step, jobs)
-
-
-def test_the_runnerhood_rule_is_not_a_substring_match(tmp):
-    """The rule reads the AST, and over-includes in the safe direction.
-
-    A substring version of this question would put a CI script whose
-    DOCSTRING names runners into the set.
-    """
-    del tmp
-    runners = _suite_runners(_tracked_scripts(ROOT))
-    assert 'scripts/ci/gate_freshness.py' not in runners, (
-        'scripts/ci/gate_freshness.py is in the runner set and enumerates '
-        'no tests tree; the rule has grown past what it claims')

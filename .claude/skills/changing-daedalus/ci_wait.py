@@ -36,7 +36,7 @@ Two unrelated short workflows conclude, the tool says acceptable and exits
 
 Read the `gate freshness` check as the verdict and its run as the container.
 A push to `main` keeps fresh or already-red heads; other stale heads are
-dispatched only when their workflow and gate script match the push checkout.
+dispatched only when their workflow file matches the push checkout.
 Inspect that push run for eligibility refusals or failed dispatches, then the
 head's job check and its dispatched run. Dispatch alone is not a verdict:
 the head's event job supplies its conclusion through its exit code.
@@ -99,7 +99,7 @@ names every run the filter dropped, with its workflow, its run id, its
 conclusion and its URL, and its count is the number of lines printed.
 The filter is `ci_gate`'s, so a dropped run's name cannot satisfy the
 gate and no reader of it can answer differently (issue #1262). It is not
-applied to a check run: the publisher PATCHes the newest carrier.
+applied to a check run: the publisher writes the newest carrier.
 
 This file is near the 500 ceiling, the room made by cutting prose, which
 cannot be repeated. There is NO SEAM in it - one tool, one contract - so
