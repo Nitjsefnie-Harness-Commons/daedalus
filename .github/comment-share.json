@@ -35,10 +35,6 @@
     2468,
     3041
   ],
-  ".github/workflows/audit.yml": [
-    5114,
-    7917
-  ],
   ".github/workflows/claim.yml": [
     2264,
     2820
@@ -64,8 +60,8 @@
     1438
   ],
   ".github/workflows/secrets.yml": [
-    2042,
-    3097
+    1295,
+    2600
   ],
   ".github/workflows/tests.yml": [
     27594,
@@ -856,8 +852,8 @@
     2257
   ],
   "tests/_wffixtures.py": [
-    3156,
-    12925
+    417,
+    1775
   ],
   "tests/_wfgraph.py": [
     1449,
