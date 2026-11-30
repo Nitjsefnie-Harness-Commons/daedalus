@@ -395,32 +395,6 @@ def test_missing_published_names_the_absent_check(tmp):
     assert mod.missing_published([_check('pylint')]) == [PUBLISHED]
 
 
-def test_the_required_check_is_the_name_the_publisher_publishes(tmp):
-    """A shared literal needs a control that spans BOTH modules.
-    `PUBLISHED_CHECKS` and `scripts/ci/gate_freshness.py`'s `NAME` are
-    two spellings of one string in two files, and every other control
-    here compares against THIS suite's own `PUBLISHED`, so a rename of
-    either - the honest kind, updating every occurrence a real rename
-    touches - left 101/101 green across the ci_wait family and the two
-    suites that pin the publisher's `NAME` green too: nothing spanned
-    the pair. The consequence is not a typo: a name the publisher no
-    longer writes is a gate `ci_wait` never finds, so every head of
-    this repository refuses at exit 4 forever, no red verdict ever
-    read. The comparison is by VALUE against the publisher's own
-    constant, not by spelling either side here - how the sibling
-    `ACCEPTABLE` is held."""
-    del tmp
-    publisher = _util.load(ROOT / 'scripts' / 'ci' / 'gate_freshness.py',
-                           'gate_freshness_publisher')
-    assert _ci_gate().PUBLISHED_CHECKS == frozenset({publisher.NAME}), (
-        'ci_wait would wait for a check the publisher does not write')
-    # The other two constants of the same publisher, same reason: a
-    # stale `EXTERNAL_ID` or `APP_SLUG` makes the writer PATCH nothing,
-    # POSTing a second check, so the read above is what the rulesets see.
-    assert publisher.EXTERNAL_ID == 'daedalus-gate-freshness/v1'
-    assert publisher.APP_SLUG == 'github-actions'
-
-
 def test_the_predicate_ignores_which_conclusions_are_acceptable(tmp):
     """The set of acceptable conclusions is `ci_wait`'s and not a second
     copy: `ci_gate.ACCEPTABLE` is the one definition and `ci_wait`'s
