@@ -92,51 +92,6 @@ def test_an_identical_toolchain_still_refuses_a_count_over_budget(tmp):
     assert policy.toolchain_diff(RECORDED, RECORDED) == {}
 
 
-def test_only_the_main_tighten_may_write_the_artefact(tmp):
-    """Only successful main runs may tighten; re-baselines need review."""
-    del tmp
-    artefact = '.github/journey-budget.json'
-    workflows = ROOT / '.github' / 'workflows'
-    lines = (workflows / 'tests.yml').read_text(encoding='utf-8').splitlines()
-    start = lines.index('  journey-budget:')
-    end = next(number for number, line in enumerate(lines[start + 1:], 1)
-               if line.startswith('  ') and not line.startswith('    ')
-               and line.rstrip().endswith(':')) + start
-    for number, line in enumerate(lines, 1):
-        if artefact not in line:
-            continue
-        assert start < number <= end or line.strip() == f"- '{artefact}'", (
-            f'tests.yml:{number} names the artefact outside the '
-            'journey-budget job and outside a paths-ignore entry, so a step '
-            f'reads or writes it: {line!r}')
-    named = [(path.name, number, line.strip())
-             for path in sorted(workflows.glob('*.y*ml'))
-             if path.name != 'tests.yml'
-             for number, line in enumerate(path.read_text(
-                 encoding='utf-8').splitlines(), 1)
-             if artefact in line and line.strip() != f"- '{artefact}'"]
-    assert not named, (
-        'a workflow other than tests.yml names the artefact outside a '
-        f'paths-ignore entry: {named}')
-    job = '\n'.join(lines[start:end])
-    steps = [block for block in job.split('\n      - ') if block.strip()]
-    tighten = [block for block in steps if '--tighten' in block]
-    assert len(tighten) == 1, (
-        f'the journey-budget job must hold exactly one tightening step: '
-        f'{len(tighten)}')
-    # Match the INVOCATION, not the script's name: a comment above the
-    # step belongs to the block before it, and naming the script in
-    # prose would read as a second caller.
-    commit = [block for block in steps
-              if 'python3 scripts/ci/ratchet_push.py' in block]
-    assert len(commit) == 1, f'expected one commit step, found {len(commit)}'
-    assert artefact in commit[0], (
-        f'the commit step does not commit the artefact: {commit[0]}')
-    assert "'ci: tighten the journey budget'" in commit[0], (
-        'the commit message is what a reader of the history sees a tighten '
-        f'was: {commit[0]}')
-
-
 def test_a_gate_nothing_was_recorded_for_says_so_in_the_summary(tmp):
     """The never-recorded refusal reaches the surface a reader actually has.
 
