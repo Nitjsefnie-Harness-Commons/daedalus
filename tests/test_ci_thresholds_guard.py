@@ -249,7 +249,7 @@ def test_resolver_pins_the_event_for_moving_target_and_two_consumers(tmp):
 
 def test_guard_jobs_execute_one_judged_base_and_refuse_missing_history(tmp):
     from _yamlsteps import complete_job_mapping, workflow_mapping
-    workflow = (ROOT / '.github/workflows/audit.yml').read_text()
+    workflow = (ROOT / '.github/workflows/secrets.yml').read_text()
     job = complete_job_mapping(workflow, 'thresholds')
     assert job is not None
     step = next(s for s in job['steps']

@@ -27,9 +27,7 @@ from _actionlint import (  # noqa: E402
                          assert_pin_read_from_the_job,
                          assert_the_cache_release_step_is_shaped_as_declared,
                          planted_finding_marker)
-from _wffixtures import (  # noqa: E402
-    _refuses, assert_the_audit_covers_every_dependency_surface,
-    assert_the_audit_retry_is_narrow_and_ordered)
+from _wffixtures import _refuses  # noqa: E402
 from _wfpins import (  # noqa: E402
     EXACT_REQUIREMENT, assert_ci_tool_pins_live_in_a_watched_manifest,
     assert_every_dependabot_group_family_covers_version_updates,
@@ -147,12 +145,6 @@ def test_the_suite_lints_with_the_binary_the_job_installs(tmp):
     assert f'./{_ACTIONLINT} --version' in _job_step('Install actionlint')
 
 
-def test_the_audit_covers_every_python_dependency_surface(tmp):
-    """pip-audit is handed each unpinned requirements file and every extra."""
-    del tmp
-    assert_the_audit_covers_every_dependency_surface()
-
-
 def test_the_pip_install_reader_refuses_what_it_cannot_model(tmp):
     del tmp
     assert_the_pip_install_reader_refuses_what_it_cannot_model()
@@ -201,11 +193,6 @@ def test_every_dependabot_group_family_covers_version_updates(tmp):
     assert_every_dependabot_group_family_covers_version_updates()
 
 
-def test_the_audit_retry_is_narrow_and_ordered(tmp):
-    """Every arm of the retry classifier, on its own executed fixture."""
-    assert_the_audit_retry_is_narrow_and_ordered(tmp)
-
-
 def test_an_audit_run_validates_the_threshold_document(tmp):
     """A threshold-only push still meets the validation that reads the file.
 
@@ -213,14 +200,14 @@ def test_an_audit_run_validates_the_threshold_document(tmp):
     .github/ci-thresholds.json, so a ratchet commit does not re-run the
     expensive gates; the cost is that a malformed hand edit pushed alone
     to main would wait for the next unrelated push to be told it was invalid.
-    audit.yml's push trigger is unfiltered, so the validation runs there
-    instead: exactly one job may run it, unconditionally -- neither that
+    secrets.yml's push trigger has no path filter, so the validation runs
+    there instead: exactly one job may run it, unconditionally -- neither that
     job nor its validating step may carry an `if` condition or
     `continue-on-error`, either of which would go green without the
     validation having gated anything.
     """
     del tmp
-    workflow = (ROOT / '.github' / 'workflows' / 'audit.yml').read_text(
+    workflow = (ROOT / '.github' / 'workflows' / 'secrets.yml').read_text(
         encoding='utf-8')
     command = 'python3 scripts/ci/thresholds.py --check'
     validating = []

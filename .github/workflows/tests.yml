@@ -1185,8 +1185,8 @@ jobs:
     # form is refused by the pinned actionlint, which accepts only `./`.
     uses: ./.github/workflows/size-baseline.yml  # zizmor: ignore[self-repository]
 
-  # audit.yml's threshold direction guard, run here so `Aggregate workflow
-  # checks` requires it on each pull request into main; audit.yml still runs
+  # secrets.yml's threshold direction guard, run here so `Aggregate workflow
+  # checks` requires it on each pull request into main; secrets.yml still runs
   # it on the threshold-only pushes this workflow ignores. A superseded head's
   # cancel loses nothing: the guard judges the whole merge-base..head range.
   thresholds:
