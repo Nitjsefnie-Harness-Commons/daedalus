@@ -9,9 +9,7 @@
 # with "hashes are required". Every artifact each release ships is listed,
 # not the runner's subset, so the file resolves on whichever platform lifts
 # it, and Dependabot regenerates the whole set on every bump. The same
-# resolution-wide rule is why the audit gate's one pip-audit invocation
-# cannot name this manifest any more (audit.yml's header carries the
-# reason too).
+# resolution-wide rule is why the audit gate audits this manifest alone.
 #
 # The install steps name the binary-only policy: --only-binary=:all: with
 # --no-binary=PyYAML, so only PyYAML may build from source until a cp315

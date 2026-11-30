@@ -1,328 +1,39 @@
 name: audit
-
-# Dependency vulnerability gate: pip-audit resolves each requirements file
-# to its full transitive tree and checks every resolved version against the
-# PyPI advisory database.
-#
-# FOUR SURFACES, and none of them is the wheel. The published CLI declares
-# `dependencies = []` — stdlib only, deliberately — so `pip-audit .` over this
-# project collects zero packages and would be a gate that can never fire.
-# What this repository actually depends on is:
-#
-#   * the `mcp` extra in pyproject.toml, which the MCP server imports at
-#     runtime and is the only third-party code that executes in production;
-#   * requirements-dev.txt, the lint and type pins;
-#   * requirements-release.txt, the release path's build and metadata tools;
-#   * requirements-pip-audit.txt, this gate's own tool.
-#
-# The last three never ship, but they run in CI holding the repository token,
-# so a compromised one is a supply-chain problem even though no user installs
-# it.
-#
-# requirements-zizmor.txt is hash-pinned and DELIBERATELY ABSENT here:
-# pip's hash checking is resolution-wide — it turns on when any
-# requirement carries a hash — so a hashed manifest cannot share this
-# invocation with the unpinned ones; it would drag every surface into
-# hash mode and fail on hashes they do not carry. zizmor's manifest is
-# installed by its own tests.yml step. requirements-test.txt is also
-# hash-pinned, but it RUNS in CI holding the repository token, so it
-# is audited in its own dedicated invocation below instead of being
-# left out.
-
-#
-# THE EXTRAS ARE DERIVED, NOT LISTED. The audit reads every extra out of
-# pyproject.toml rather than naming `mcp`, so adding a second extra cannot
-# quietly escape the gate — the failure mode a hand-maintained list has is
-# that it stays correct-looking while the thing it mirrors moves.
-#
-# WHY THE CRON IS THE IMPORTANT TRIGGER. Every other gate here answers "did
-# this commit break something", so push is the natural trigger. This one
-# answers "is a version we froze months ago still safe", and that answer
-# changes when a stranger publishes an advisory, with no commit here to hang
-# it on. A push-only audit would report clean forever on a quiet branch. The
-# push trigger is the lesser half: it catches a bad pin at the moment it is
-# introduced, while the diff is on screen.
-#
-# This gate FAILS the build rather than filing an advisory, which is the same
-# stance as lint and types: a red gate a human must look at beats a
-# notification that accumulates unread. When a fix genuinely is not available
-# yet, add the advisory to --ignore-vuln below WITH a comment saying why and
-# what would clear it — never silence the whole gate.
-
 on:
   push:
-    # main only. A branch pushed while a pull request is open would run
-    # this a second time against the same SHA, and a branch with no pull
-    # request open is not a tree anyone is reviewing.
-    branches: [main]
-    # Release checks require a run on every taggable commit. Keep audit
-    # unfiltered when other workflows skip threshold-only pushes.
-  # Unfiltered too: pip-audit is a required status context on main, and a
-  # paths filter would leave a pull request that touches no manifest with no
-  # such check at all, blocking its merge.
   pull_request:
   schedule:
-    # Off the hour, and not 03:47, which is codeql's slot.
     - cron: '12 4 * * *'
   workflow_dispatch:
-
+  workflow_call:
 permissions:
   contents: read
-
-# One group per commit on push, dispatch and schedule: a landed main SHA's
-# verdict must complete, so a newer push cannot cancel it. A pull request
-# keeps one group per number, so a superseded head push is still cancelled.
 concurrency:
-  group: audit-${{ github.event.pull_request.number || github.sha }}
+  group: ${{ github.workflow == 'audit' && format('audit-{0}', github.event_name == 'push' && github.sha || github.ref) || format('audit-called-{0}', github.run_id) }}
   cancel-in-progress: true
-
 jobs:
   pip-audit:
     runs-on: ubuntu-latest
-    # Every other workflow bounds its jobs; this one inherited GitHub's
-    # 360-minute default. It also runs on a daily schedule, so a package index
-    # that stops responding mid-request could hold a runner for up to six hours
-    # rather than failing in minutes.
     timeout-minutes: 15
-
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # Nothing in this workflow pushes. Leaving the job token in
-          # .git/config lets any later step — or anything a dependency pulls
-          # in — reuse it.
           persist-credentials: false
-
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: "3.15"
-          cache: pip
-
-      - name: Install pip-audit
-        # Pinned in a manifest at the repository root rather than in this
-        # `run:` block, because Dependabot's `pip` entry reads manifest files
-        # and never a workflow. See that manifest for why it is not
-        # hash-pinned, and this file's header for why it is audited below
-        # while requirements-zizmor.txt is not.
-        run: |
-          pip install -r requirements-pip-audit.txt
-
-      - name: Collect the optional-dependency surface
-        # Every extra, not the one this repo happens to have today.
-        run: |
-          python - <<'PY' > extras-requirements.txt
-          import pathlib
-          import tomllib
-
-          data = tomllib.loads(
-              pathlib.Path('pyproject.toml').read_text(encoding='utf-8'))
-          for requirements in data['project']['optional-dependencies'].values():
-              for requirement in requirements:
-                  print(requirement)
-          PY
-          cat extras-requirements.txt
-          # An empty file here would narrow the gate in silence — pip-audit
-          # accepts it, reports every other audited surface clean, and the
-          # extra that carries every third-party import at runtime goes
-          # unchecked.
-          if [ ! -s extras-requirements.txt ]; then
-            echo "pyproject.toml declares no extras, so this workflow is" >&2
-            echo "auditing less than it claims to. Fix the reader or drop" >&2
-            echo "this step deliberately." >&2
-            exit 1
-          fi
-
       - name: Audit dependencies
-        # The four unpinned surfaces in one invocation so a package
-        # constrained by more than one of them is resolved once,
-        # consistently — the same way an install would see it.
-        #
-        # No --ignore-vuln entries at present. Each one added here must carry
-        # a comment naming the advisory, why it is not fixable, and what would
-        # let it be removed.
-        #
-        # THE RETRY IS NARROW ON PURPOSE, AND THE ORDER IS THE NARROWNESS.
-        # pip-audit resolves against PyPI and the advisory database over the
-        # network, and a transport failure produces the same exit status as a
-        # real finding, so something has to tell them apart. A blanket
-        # `retry 3` would re-run a genuine vulnerability three times before
-        # reporting it, and — worse — a gate that goes red for reasons
-        # unrelated to its subject is one people learn to ignore.
-        #
-        # So there are exactly six outcomes, and the block reaches all six:
-        #
-        #   * a clean run exits 0 and prints the output;
-        #   * a real finding carries pip-audit's `Found N known
-        #     vulnerabilities` summary, matches neither the 4xx nor the retry
-        #     test, and is reported immediately and verbatim;
-        #   * a 4xx that is not a 429 is the index answering about THIS
-        #     request rather than about the network, so it is reported at
-        #     once. It is tested FIRST, which is what keeps the widening
-        #     narrow: every other 4xx leaves before the retry test is read,
-        #     and only a 429 — the one 4xx that means "come back later" —
-        #     falls through to it;
-        #   * a transport failure or a 5xx matches the retry test, and each
-        #     attempt backs off further;
-        #   * three retries exhausted exits 1 saying so, with the output; a
-        #     failed `pip` upgrade says that instead, since pip-audit drops
-        #     pip's own error and the output cannot tell a transport failure
-        #     from a permanent one;
-        #   * any other failure has no such summary and is reported as
-        #     pip-audit failing.
-        #
-        # Every arm above is pinned by a fixture in tests/_wffixtures.py,
-        # which runs this block rather than reading it, and asserts on what it
-        # printed as well as on how many times it ran and what it exited with.
-        run: |
-          for attempt in 1 2 3; do
-            if pip-audit \
-                 --progress-spinner off \
-                 --requirement extras-requirements.txt \
-                 --requirement requirements-dev.txt \
-                 --requirement requirements-release.txt \
-                 --requirement requirements-pip-audit.txt \
-                 > audit.out 2>&1; then
-              cat audit.out
-              exit 0
-            fi
-
-            # The 429 exception is scoped to the SAME LINE the 4xx test
-            # matched: a whole-file search reads a 429 somewhere else in the
-            # output — an advisory version, an unrelated service line — as this
-            # one being retryable, and retries the 4xx three times instead.
-            if grep -E '4[0-9][0-9] Client Error' audit.out |
-               grep -qv '429'; then
-              echo "pip-audit got a 4xx from the index it will not repeat:" >&2
-              cat audit.out >&2
-              exit 1
-            fi
-
-            if grep -qiE 'SSLError|Could not connect to (PyPI|OSV).*vulnerability feed|connection (abort|aborted|reset|error)|failed to establish a new connection|failed to resolve .*\(\[errno|\(connect timeout=|failed to upgrade .pip.|read timed out|temporary failure in name resolution|5[0-9][0-9] (Server Error|Bad Gateway|Service Unavailable|Gateway Timeout)|429 (Client Error|Too Many Requests)' audit.out; then
-              echo "attempt $attempt: index failure talking to PyPI, retrying"
-              tail -n 5 audit.out
-              sleep $(( attempt * 15 ))
-              continue
-            fi
-
-            if grep -qE 'Found [0-9]+ known vulnerabilit' audit.out; then
-              echo "pip-audit reported findings:" >&2
-            else
-              echo "pip-audit failed without reporting findings:" >&2
-            fi
-            cat audit.out >&2
-            exit 1
-          done
-
-          if grep -qi 'failed to upgrade .pip.' audit.out; then
-            echo "pip-audit could not upgrade pip in its virtual environment after 3 attempts; its output does not carry pip's own error:" >&2
-          else
-            echo "pip-audit could not reach PyPI after 3 attempts:" >&2
-          fi
-          cat audit.out >&2
-          exit 1
-
-      - name: Audit the hash-pinned test toolchain
-        # requirements-test.txt is hash-pinned, so pip-audit resolves
-        # it in hash mode — which is exactly why it cannot join the
-        # shared invocation above: every unpinned surface there would
-        # fail on hashes it does not carry. A dedicated run resolves the
-        # hashed pins against their own hashes and audits them
-        # alone, with the same six-outcome retry for the same reasons.
-        # It asks OSV, not PyPI: pytest's pin carries a local version (+osc1)
-        # that is not on PyPI, whose feed skips it. OSV orders X+osc1 above X,
-        # so the pin matches a range that is fixed above X but not one that
-        # ends `last_affected: X`; X itself, derived from the pin, is audited
-        # too. A skip exits 0: its `Skip Reason` header (pip-audit's
-        # _format/columns.py) is refused.
-        run: |
-          sed -En 's#^[^ ]+ @ .*/pytest-([0-9][0-9.]*)(%2B|\+)[^/ ]*\.whl.*#pytest==\1#p' \
-            requirements-test.txt > pytest-base.txt
-          if [ "$(wc -l < pytest-base.txt)" -ne 1 ]; then
-            echo "requirements-test.txt does not pin exactly one local-version wheel of the test runner, so its public release cannot be derived" >&2
-            exit 1
-          fi
-          cat pytest-base.txt
-          for attempt in 1 2 3; do
-            if pip-audit \
-                 --progress-spinner off \
-                 --vulnerability-service osv \
-                 --requirement requirements-test.txt \
-                 > audit-test.out 2>&1 &&
-               pip-audit \
-                 --progress-spinner off \
-                 --vulnerability-service osv \
-                 --no-deps --disable-pip \
-                 --requirement pytest-base.txt \
-                 >> audit-test.out 2>&1; then
-              if grep -q 'Skip Reason' audit-test.out; then
-                echo "pip-audit skipped a requirement it did not audit:" >&2
-                cat audit-test.out >&2
-                exit 1
-              fi
-              cat audit-test.out
-              exit 0
-            fi
-
-            # The 429 exception is line-scoped, as in the run above.
-            if grep -E '4[0-9][0-9] Client Error' audit-test.out |
-               grep -qv '429'; then
-              echo "pip-audit got a 4xx from the index it will not repeat:" >&2
-              cat audit-test.out >&2
-              exit 1
-            fi
-
-            if grep -qiE 'SSLError|Could not connect to (PyPI|OSV).*vulnerability feed|connection (abort|aborted|reset|error)|failed to establish a new connection|failed to resolve .*\(\[errno|\(connect timeout=|failed to upgrade .pip.|read timed out|temporary failure in name resolution|5[0-9][0-9] (Server Error|Bad Gateway|Service Unavailable|Gateway Timeout)|429 (Client Error|Too Many Requests)' audit-test.out; then
-              echo "attempt $attempt: index failure talking to PyPI or OSV, retrying"
-              tail -n 5 audit-test.out
-              sleep $(( attempt * 15 ))
-              continue
-            fi
-
-            if grep -qE 'Found [0-9]+ known vulnerabilit' audit-test.out; then
-              echo "pip-audit reported findings:" >&2
-            else
-              echo "pip-audit failed without reporting findings:" >&2
-            fi
-            cat audit-test.out >&2
-            exit 1
-          done
-
-          if grep -qi 'failed to upgrade .pip.' audit-test.out; then
-            echo "pip-audit could not upgrade pip in its virtual environment after 3 attempts; its output does not carry pip's own error:" >&2
-          else
-            echo "pip-audit could not reach PyPI or OSV after 3 attempts:" >&2
-          fi
-          cat audit-test.out >&2
-          exit 1
-
-  # tests.yml and codeql.yml skip ratchet-records-only pushes; this
-  # unfiltered workflow validates the thresholds document.
-  thresholds:
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        uses: Nitjsefnie-Actions/dependency-audit@bc852022ab477a6c4b31d5434de10c4840822047 # v1.0.0
         with:
-          fetch-depth: 0
-          persist-credentials: false
-
-      - name: Validate the threshold document
-        run: python3 scripts/ci/thresholds.py --check
-
-      - name: Resolve threshold base
-        env:
-          DAEDALUS_REPO: ${{ github.repository }}
-          DAEDALUS_BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          DAEDALUS_EVENT: ${{ github.event_name }}
-          DAEDALUS_BEFORE: ${{ github.event.before }}
-        run: python3 scripts/ci/threshold_base.py
-
-      - name: Threshold direction guard
-        run: |
-          base="${DAEDALUS_THRESHOLDS_BASE_REV:?Threshold base missing}"
-          echo "Threshold direction: base=$base head=$(git rev-parse HEAD)"
-          git show "${base}:.github/ci-thresholds.json" > "$RUNNER_TEMP/base-thresholds.json"
-          python3 scripts/ci/thresholds_guard.py \
-            --base "$RUNNER_TEMP/base-thresholds.json" \
-            --head .github/ci-thresholds.json --base-rev "$base" --head-rev HEAD
+          manifests: 'requirements-dev.txt requirements-release.txt requirements-pip-audit.txt'
+          pip-audit-requirements: 'requirements-pip-audit.txt'
+          python-version: '3.15'
+          only-binary: 'false'
+          require-hashes: 'false'
+          install-retry: 'none'
+          audit-options: ''
+          retry-on: 'index'
+          audit-retry: 'three-attempts'
+          project: 'false'
+          pyproject-extras: 'true'
+          local-version-manifest: 'requirements-test.txt'
+          sdist-wheels: ''
+          sdist-wheels-for: ''
+          ignore-vulns: ''

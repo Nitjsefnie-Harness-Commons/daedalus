@@ -18,7 +18,6 @@ import re
 from _actionlint import _job_step
 from _repo import ROOT
 from _wfgraph import _job_section, _tests_yml
-from _wffixtures import _audit_step
 from _yamlread import job_mapping, step_scalar
 
 # The keys Dependabot's group schema accepts. Anything else inside a group is
@@ -271,7 +270,7 @@ def assert_the_pip_install_reader_refuses_what_it_cannot_model():
     Both directions are checked here, because the refusal is worth little
     while the shapes around it stop reading: a verb that is not an install
     stays unread rather than refused, the tool under any prefix stays the
-    same tool, and the two steps this reader reads as they stand.
+    same tool, and the step this reader reads as it stands.
     """
     for command in (
             'pip --proxy http://proxy.example.com:8080 install zizmor==9.9.9',
@@ -305,9 +304,8 @@ def assert_the_pip_install_reader_refuses_what_it_cannot_model():
                     'python3.13 -m pip install zizmor==9.9.9',
                     '/usr/bin/pip3 install zizmor==9.9.9'):
         assert _pip_installs(command) == [command], command
-    for step in (_job_step('Install zizmor'),
-                 _audit_step('Install pip-audit')):
-        assert len(_pip_installs(step)) == 1, step
+    step = _job_step('Install zizmor')
+    assert len(_pip_installs(step)) == 1, step
 
 
 def assert_ci_tool_pins_live_in_a_watched_manifest():
@@ -320,8 +318,6 @@ def assert_ci_tool_pins_live_in_a_watched_manifest():
     for file, job, step, manifests in (
             ('tests.yml', 'actionlint', 'Install zizmor',
              ('requirements-zizmor.txt',)),
-            ('audit.yml', 'pip-audit', 'Install pip-audit',
-             ('requirements-pip-audit.txt',)),
             ('tests.yml', 'wheel', 'Build the wheel and the sdist',
              ('requirements-release.txt',)),
             ('release.yml', 'publish',

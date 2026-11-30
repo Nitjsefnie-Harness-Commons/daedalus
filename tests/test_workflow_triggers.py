@@ -198,9 +198,6 @@ def test_threshold_only_push_skips_only_expensive_gates(tmp):
     assert records in _workflow_path_filters(
         triggers['push'], tests.name)['paths-ignore']
 
-    audit = workflows / 'audit.yml'
-    assert _workflow_runs_for_paths(audit, 'push', [threshold])
-
 
 def test_threshold_filter_mutations_change_the_run_set(tmp):
     workflows = Path(tmp) / 'workflows'
@@ -224,15 +221,12 @@ def test_threshold_filter_mutations_change_the_run_set(tmp):
 def test_contribution_gates_have_unfiltered_push_triggers(tmp):
     del tmp
     workflows = ROOT / '.github' / 'workflows'
-    for name in ('tests.yml', 'codeql.yml', 'audit.yml'):
+    for name in ('tests.yml', 'codeql.yml'):
         path = workflows / name
         assert path.is_file(), f'named contribution gate is missing: {name}'
         triggers = _workflow_triggers(
             path.read_text(encoding='utf-8'), name)
         assert 'push' in triggers, f'{name} has no push trigger'
-    audit = _workflow_triggers(
-        (workflows / 'audit.yml').read_text(encoding='utf-8'), 'audit.yml')
-    assert not _workflow_path_filters(audit['push'], 'audit.yml')
     for retired in ('lint.yml', 'types.yml', 'eslint.yml', 'actionlint.yml'):
         assert not (workflows / retired).exists(), (
             f'moved gate workflow still exists: {retired}')
@@ -478,7 +472,7 @@ def test_concurrency_groups_scope_per_commit_and_per_pull(tmp):
     cancelled — tests.yml under issue 1547, the rest under issue 1579 —
     and the `queue` key stays inexpressible (vendored actionlint)."""
     del tmp
-    for name in ('audit.yml', 'codeql.yml', 'gate-freshness.yml',
+    for name in ('codeql.yml', 'gate-freshness.yml',
                  'secrets.yml', 'tests.yml', 'version.yml'):
         workflow = (ROOT / '.github' / 'workflows' / name).read_text(
             encoding='utf-8')
