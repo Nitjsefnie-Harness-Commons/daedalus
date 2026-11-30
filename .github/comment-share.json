@@ -1,7 +1,7 @@
 {
   ".claude/skills/changing-daedalus/ci_gate.py": [
-    6781,
-    8719
+    6779,
+    8717
   ],
   ".claude/skills/changing-daedalus/ci_wait.py": [
     10152,
@@ -42,10 +42,6 @@
   ".github/workflows/codeql.yml": [
     2360,
     3364
-  ],
-  ".github/workflows/gate-freshness.yml": [
-    1118,
-    1829
   ],
   ".github/workflows/pr-gate.yml": [
     427,
@@ -968,8 +964,8 @@
     23639
   ],
   "tests/test_ci_wait_published.py": [
-    10897,
-    23651
+    10063,
+    22316
   ],
   "tests/test_ci_wait_required.py": [
     8100,
