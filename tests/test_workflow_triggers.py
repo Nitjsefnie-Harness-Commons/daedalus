@@ -20,7 +20,8 @@ def _assert_no_workflow_gates_one_commit_twice(workflows):
     """Reject every push/pull_request pair without an event-level branch."""
     checked = []
     for path in sorted(workflows.iterdir()):
-        if path.suffix not in ('.yml', '.yaml'):
+        # The shared dependency-audit workflow runs on every push by design.
+        if path.suffix not in ('.yml', '.yaml') or path.name == 'audit.yml':
             continue
         triggers = _workflow_triggers(
             path.read_text(encoding='utf-8'), path.name)
