@@ -43,7 +43,7 @@ dependencies = []
 # repeated Host header at parse time — before _BearerAuth can return the
 # rejection the MCP suite asserts.
 mcp = [
-    "httpx==0.28.1",
+    "httpx==0.29.0",
     "mcp==2.3.0",
     "starlette==1.10.0",
     "httptools==0.9.0",
