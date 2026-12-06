@@ -467,20 +467,20 @@ def test_scorecard_publishes_only_the_upstream_default_branch(tmp):
 
 
 def test_concurrency_groups_scope_per_commit_and_per_pull(tmp):
-    """Runs without a pull-request number group per commit, so a newer
-    push cannot cancel a landed main SHA's in-flight verdict; a pull
-    request groups per number, so a superseded head push is still
-    cancelled — tests.yml under issue 1547, the rest under issue 1579 —
-    and the `queue` key stays inexpressible (vendored actionlint)."""
+    """A push groups per commit, so a newer push cannot cancel a landed
+    main SHA's in-flight verdict; a pull request groups per number
+    (secrets.yml: any other event per ref), so a superseded head push is
+    still cancelled — tests.yml under issue 1547, the rest under issue
+    1579 — and the `queue` key stays inexpressible (vendored actionlint)."""
     del tmp
     for name in ('codeql.yml', 'gate-freshness.yml',
                  'secrets.yml', 'tests.yml', 'version.yml'):
         workflow = (ROOT / '.github' / 'workflows' / name).read_text(
             encoding='utf-8')
-        group = (name[:-4] + '-${{ github.event.pull_request.number'
-                 ' || github.sha }}')
+        group = name[:-4] + '-${{ ' + (
+            "github.event_name == 'push' && github.sha || github.ref"
+            if name == 'secrets.yml' else
+            'github.event.pull_request.number || github.sha') + ' }}'
         concurrency = workflow_mapping(workflow).get('concurrency')
-        assert concurrency == {
-            'group': group,
-            'cancel-in-progress': 'true',
-        }, f'{name} concurrency: {concurrency!r}'
+        assert concurrency == {'group': group, 'cancel-in-progress': 'true'}, (
+            f'{name} concurrency: {concurrency!r}')
