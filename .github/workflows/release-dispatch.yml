@@ -2,9 +2,10 @@ name: release dispatch
 
 # Not the release-dispatch action's verify/publish block: this run pushes the
 # release commit itself, and tags with the deploy key so the tag starts
-# release.yml. publish tags with the job token, which starts no workflow, and
-# creates the release, which release.yml must create to attach an immutable
-# release's assets.
+# release.yml. publish tags through the API with a token, which cannot be a
+# deploy key (normally the job token, which starts no workflow), and creates
+# the release, which release.yml must create to attach an immutable release's
+# assets.
 
 on:
   workflow_dispatch:
