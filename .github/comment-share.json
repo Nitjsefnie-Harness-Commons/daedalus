@@ -35,10 +35,6 @@
     2468,
     3041
   ],
-  ".github/workflows/claim.yml": [
-    2264,
-    2820
-  ],
   ".github/workflows/codeql.yml": [
     2360,
     3364
@@ -56,8 +52,8 @@
     1438
   ],
   ".github/workflows/secrets.yml": [
-    1295,
-    2600
+    1278,
+    2588
   ],
   ".github/workflows/tests.yml": [
     27594,
