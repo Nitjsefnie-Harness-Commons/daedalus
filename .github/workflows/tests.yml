@@ -1325,4 +1325,4 @@ jobs:
           DAEDALUS_SECRETS_POLL_BOUND_S: '600'
         run: python3 scripts/ci/aggregate_gate.py
       - if: github.event_name == 'pull_request' || github.ref_name == github.event.repository.default_branch
-        uses: Nitjsefnie-Actions/freshness@9051b6a66a9150b7e3ecb712f4cfcb1743c832f6 # v1.1.0
+        uses: Nitjsefnie-Actions/freshness@44b9c75f04adeae14f83cfc1b6692f3b21ca346f # v1.1.1
