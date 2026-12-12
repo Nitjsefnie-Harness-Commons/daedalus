@@ -1,19 +1,9 @@
-"""The fake browser the extension-boundary scenarios run inside.
-
-Chrome's own APIs, modelled closely enough that the shipped worker cannot
-tell: storage that hands back a structured clone, a debugger that counts its
-attachments, a fetch whose body arrives one chunk at a time, and a second
-context standing in for the worker Chrome restarts after idle suspension.
-The scenarios that drive it are in _boundary; `SCENARIO_PLANS` below is each
-scenario's gate declaration, read back by the runners in _boundary to
-`assert_gate_clean`.
-"""
+"""The fake browser the extension-boundary scenarios run inside."""
 
 import json
 
-# run_node_program is re-exported: harnesses that predate the neutral _noderun
-# module import it from here. The gate itself imports it from _noderun, so
-# this module and _stream_fake do not import each other.
+# Re-exported for harnesses that predate _noderun; the gate imports it from
+# _noderun so this module and _stream_fake stay acyclic.
 from _noderun import run_node_program  # noqa: F401,E501 pylint: disable=W0611
 from _stream_fake import STRICT_FETCH
 from _worker_sources import (
@@ -29,9 +19,8 @@ SYNC = 'POST /sync-tabs'
 
 _UPLOAD_OK = {'status': 200, 'body': {'path': 'capture.png', 'size': 4}}
 _UPLOAD_REJECT = {'status': 400, 'body': {'error': 'invalid path component'}}
-# route: the config module retries a 5xx, so the first /result is refused and
-# the retry and the sibling command's result answer 200. A per-attempt
-# sequence, not one answer for the route.
+# Per-attempt sequence: the config module retries a 5xx, so the first /result
+# is refused and the retry and the sibling's result answer 200.
 _ROUTE_RESULTS = [
     {'status': 503, 'body': {'error': 'retry'}},
     {'status': 200},
@@ -43,24 +32,22 @@ def _blob(chunks):
     return 'GET ' + RELAY + '/blob?chunks=' + str(chunks)
 
 
-# Every scenario's declaration, recorded from a run of the shipped worker on
-# the pre-change tree (a temporary recorder in the old bridgeFetch, five runs
-# each, all stable). A restarted context repeats boot's stream and sync, so a
-# restart scenario declares two of each.
+# Each scenario's gate declaration, recorded from the shipped worker (five
+# stable runs each).
+# A restarted context repeats boot's stream and sync, so a restart scenario
+# declares two of each.
 SCENARIO_PLANS = {
     'worker-sources': {'planned': [SYNC], 'planned_stream': [503]},
-    # A stub background (the binding controls) makes no bridge request. A
-    # caller observing the SHIPPED background must pass its own plan;
-    # omitting it is a loud mismatch, not a silent pass.
+    # A stub background makes no bridge request; a caller observing the shipped
+    # background must pass its own plan.
     'worker-bindings': {'planned': [], 'planned_stream': []},
     'capability-routes': {'planned': [SYNC], 'planned_stream': [503]},
     'unknown-command': {'planned': [SYNC, RESULT], 'planned_stream': [503]},
     'capacity': {'planned': [SYNC, RESULT], 'planned_stream': [503]},
     'expiry': {'planned': [SYNC, RESULT], 'planned_stream': [503]},
-    # On the gate: the boot stream fetch and boot's tab sync, then the
-    # reconnect phase answered 503 and the watchdog phase answered by a 'hang'
-    # entry (a connected 200 whose body never yields). statuses is the
-    # gate's stream-answer queue, consumed one per stream fetch.
+    # Boot stream fetch and tab sync, then a 503 reconnect phase and a watchdog
+    # phase answered by 'hang' (a connected 200 whose body never yields).
+    # statuses is the gate's stream-answer queue, one per stream fetch.
     'stream-timers': {
         'planned': [SYNC, SYNC],
         'planned_stream': [503, 503, 503, 'hang'],
@@ -70,8 +57,8 @@ SCENARIO_PLANS = {
     'unblock-zero': {'planned': [SYNC, RESULT], 'planned_stream': [503]},
     'hotfix-race': {'planned': [SYNC, RESULT, RESULT],
                     'planned_stream': [503]},
-    # This scenario's plan is its caller's, so the row declares only the
-    # traffic every run makes; the runner adds the run's own results.
+    # The caller supplies the rest; the row holds only the traffic every run
+    # makes.
     'hotfix-quota': {'planned': [SYNC], 'planned_stream': [503]},
     'net-capture': {'planned': [SYNC] + [RESULT] * 4, 'planned_stream': [503]},
     'net-capture-ownership': {'planned': [SYNC] + [RESULT] * 10,
@@ -90,17 +77,16 @@ SCENARIO_PLANS = {
     'route': {
         'planned': [SYNC, UPLOAD, RESULT, RESULT, RESULT],
         'planned_stream': [503, 503],
-        # the config rotates to a second bridge, which is a bridge host (the
-        # boot stream is fetched from it), not a relay origin.
+        # The config rotates to a second bridge host (the boot stream is
+        # fetched from it), not a relay origin.
         'hosts': [BRIDGE, REPLACEMENT],
         'answers': {UPLOAD: _UPLOAD_OK, RESULT: _ROUTE_RESULTS},
     },
     'fetch-bound': {
         'planned': [SYNC] + [_blob(n) for n in (8, 9, 12, 1)],
         'planned_stream': [503],
-        # big.example.com is the GM relay target, not a bridge: a permitted
-        # non-bridge origin, keyed on the full URL so it cannot collide with a
-        # bridge request to the same path.
+        # A permitted non-bridge origin, keyed on the full URL so it cannot
+        # collide with a bridge request to the same path.
         'relayHosts': [RELAY],
         'answers': {_blob(n): {'stream': n} for n in (8, 9, 12, 1)},
     },

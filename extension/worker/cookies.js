@@ -52,10 +52,8 @@ async function handleClearCookies(cmd) {
       const protocol = c.secure ? 'https' : 'http';
       const url = `${protocol}://${c.domain.replace(/^\./, '')}${c.path}`;
       const target = { url, name: c.name };
-      // A partitioned cookie is matched only when its partition is named, and
-      // a cookie in a non-default store only by that store. Dropping either
-      // leaves the cookie in place; the count is incremented per removal, so it
-      // reports only cookies that are gone.
+      // A partitioned cookie is matched only by its partition, a non-default-store cookie
+      // only by its store; without them the cookie stays.
       if (c.partitionKey) target.partitionKey = c.partitionKey;
       if (c.storeId) target.storeId = c.storeId;
       if (await chrome.cookies.remove(target)) removed++;

@@ -10,7 +10,6 @@ import _util  # noqa: E402
 
 
 def run_step(workdir, step, env, *, workflow=None, job=None):
-    """Run one decoded workflow step through its declared shell template."""
     workflow = {} if workflow is None else workflow
     job = {} if job is None else job
     script = step.get('run')
@@ -38,7 +37,6 @@ def run_step(workdir, step, env, *, workflow=None, job=None):
 
 
 def _effective_shell(workflow, job, step):
-    """Resolve run shell precedence across workflow, job, then step."""
     template = 'bash -e {0}'
     for container in (workflow, job):
         defaults = container.get('defaults', {})
@@ -50,7 +48,6 @@ def _effective_shell(workflow, job, step):
 
 
 def _effective_environment(workdir, workflow, job, step, env):
-    """Resolve workflow and job env beneath the caller's step env."""
     child_env = dict(env)
     for container in (workflow, job):
         container_env = container.get('env', {})
@@ -70,12 +67,10 @@ def _effective_environment(workdir, workflow, job, step, env):
 
 
 def _resolve_environment_value(workdir, value):
-    """Resolve the workspace expression used by inherited test env."""
     return value.replace('${{ github.workspace }}', str(Path(workdir)))
 
 
 def recorded_writes(calls):
-    """Return recorded POST and PATCH calls from a GitHub stub log."""
     return [
         line for line in calls.read_text(encoding='utf-8').splitlines()
         if '"-X"' in line and ('"POST"' in line or '"PATCH"' in line)

@@ -138,7 +138,6 @@ def _module_path(value):
 
 
 def normalise(data):
-    """Validate recorded values and preserve absent budgets."""
     _required_fields(data, _TOP_LEVEL_FIELDS, 'thresholds',
                      optional=_BASELINE_FIELDS)
     schema = _number(data['schema_version'], 'schema_version')
@@ -193,7 +192,6 @@ def _positive_int(value, name):
 
 
 def _read(path):
-    """The document's bytes, an unreadable file refused by name."""
     try:
         return Path(path).read_bytes()
     except OSError as error:
@@ -201,30 +199,20 @@ def _read(path):
 
 
 def _drop_retired(data):
-    """The members this loader does not define, dropped in place.
-
-    A historical document was written by its own revision's loader, so a
-    member it still carries that this loader has retired names a family
-    the current loader no longer reads, not a typo in the document.
-    """
+    # A historical document was written by its own revision's loader, so a
+    # member this loader retired is a family it no longer reads, not a typo.
     for member in [key for key in data if key not in _TOP_LEVEL_FIELDS]:
         del data[member]
     return data
 
 
 def load(path=THRESHOLDS):
-    """Read and validate a thresholds document."""
     return normalise(_decode(_read(path)))
 
 
 def load_base(path):
-    """Read a base-revision document for the direction comparison.
-
-    The base document was written by the base revision's own loader, so a
-    member this loader does not define is dropped before validation: a
-    document still carrying a baseline family this loader retired loads,
-    and the current document keeps the strict reading in `load`.
-    """
+    # Unlike `load`, drops members this loader does not define: the base
+    # document came from the base revision's own loader.
     return normalise(_drop_retired(_decode(_read(path))))
 
 
@@ -279,12 +267,8 @@ def _remove_temp(path):
 
 
 def publish(path, payload):
-    """Atomically replace ``path`` with ``payload``, a bytes object.
-
-    A publication that raises leaves the destination and the directory as
-    they were: the temporary is removed and the committed document is
-    never truncated in place.
-    """
+    # A failure leaves the destination and directory as they were: the
+    # temporary is removed and the committed document is never truncated.
     target = Path(path)
     mode = None
     try:
@@ -320,7 +304,6 @@ def publish(path, payload):
 
 
 def write(path, data):
-    """Validate and atomically publish canonical JSON, preserving absence."""
     publish(path, _render(data))
 
 

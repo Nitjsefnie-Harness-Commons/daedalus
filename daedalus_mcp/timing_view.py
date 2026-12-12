@@ -1,14 +1,11 @@
-"""Render an exec result's `_timing` stamps as legs on the server's clock.
-
-Server stamps are integer us, browser stamps float ms; the browser-minus-
-server offset is the midpoint of a bridge's recent bounds, intersected.
-"""
+"""Render an exec result's `_timing` stamps as legs on the server's clock."""
 import collections
 import time
 
 MAX_SAMPLES = 64
 MAX_AGE_S = 600
 
+# Server stamps (srv_, mcp_) are integer us; browser stamps float ms.
 ORDER = (
     'srv_enqueue_us', 'srv_write_us', 'sw_recv', 'sw_probe_call', 'pg_probe',
     'sw_probe_done', 'sw_probe_failed', 'sw_eval_call', 'pg_eval_start',
@@ -43,14 +40,11 @@ def _world(stamps):
 
 
 class Window:
-    """One bridge's recent offset bounds, aged on a monotonic clock."""
-
     def __init__(self, clock=None):
         self._clock = clock or time.monotonic
         self._samples = collections.deque(maxlen=MAX_SAMPLES)
 
     def bounds(self, lo, hi):
-        """Add this exec's bounds; answer `(lo, hi, samples, consistent)`."""
         now = self._clock()
         while self._samples and now - self._samples[0][0] > MAX_AGE_S:
             self._samples.popleft()

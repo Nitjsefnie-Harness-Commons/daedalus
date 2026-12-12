@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Delivery result lock stripes and discovered-owner serialization."""
+"""Delivery result lock stripes."""
 import os
 import sys
 import threading
@@ -64,12 +64,10 @@ threading.Thread(target=install, daemon=True).start()
 
 
 def _target_dir(tmp, tab):
-    """The delivery directory a stripe for `tab` is keyed on."""
     return Path(tmp) / 'docroot' / 'results' / 'deliveries' / f'{TOK}_{tab}'
 
 
 def _stripe_holder_setup(tmp, held_tab):
-    """Install the in-process holder used by the delivery stripe tests."""
     patch_dir = Path(tmp) / 'stripe-patch'
     patch_dir.mkdir()
     gate_dir = Path(tmp) / 'stripe-gate'
@@ -97,14 +95,12 @@ def _stripe_holder_lock(gate_dir):
 
 
 def test_delivery_post_waits_for_its_target_stripe_only(tmp):
-    """A held target stripe blocks that target's delivery, nothing else."""
     held_tab = 'stripe-held'
     other_tab = 'stripe-other'
     gate_dir, env = _stripe_holder_setup(tmp, held_tab)
-    # The stripe is keyed on the target directory, so the holder and the
-    # request are compared on the directory and not on a name. The folded
-    # case, where two spellings of one directory must still agree, is
-    # pinned in test_case_fold_parent against a real case-folding parent.
+    # Compared on the directory, not a name; the case-folded spelling is pinned
+    # in
+    # test_case_fold_parent.
     target_key = str(_target_dir(tmp, held_tab))
 
     def failure_message():
@@ -153,23 +149,18 @@ def test_delivery_post_waits_for_its_target_stripe_only(tmp):
         target_thread = threading.Thread(target=post_target)
         target_thread.start()
 
-        # Unrelated result traffic takes the result lock and no stripe, so it
-        # must complete while the target's delivery POST is still waiting.
+        # Unrelated results take no stripe, so this completes while the target
+        # waits.
         status, body = _util.post_json(base + '/result', {
             'token': TOK, 'tabId': other_tab, 'id': 'other',
             'result': 'other', 'error': None, 'ts': 1})
         assert status == 200 and body == {'ok': True}, (status, body)
-        # `holder-error` outranks the marker. The marker is removed by the
-        # holder's own `finally`, and that unlink is itself fallible: a holder
-        # that died AND failed to clean up leaves the marker behind, and
-        # trusting it would call a run that held nothing a passing one.
+        # holder-error outranks the marker: a holder that died and failed its
+        # unlink leaves the marker behind.
         holder_failed = (gate_dir / 'holder-error').is_file()
         still_holding = (gate_dir / 'holding').exists() and not holder_failed
         if not still_holding:
-            # The holder let the stripe go before the request reached it, so
-            # nothing was serialized and this run never exercised the
-            # property. Passing here would be a false green — the assertion
-            # below would be satisfied by a request nothing was blocking.
+            # Passing here would be a false green: nothing blocked the request.
             _util.skip(
                 'the injected holder released the target stripe before the '
                 'request reached it, so the property was never exercised: '
@@ -177,10 +168,7 @@ def test_delivery_post_waits_for_its_target_stripe_only(tmp):
                    if (gate_dir / 'holder-error').is_file()
                    else 'the holder exited without recording an error'))
         if not target_thread.is_alive():
-            # The stripe was still held a moment ago and the request finished
-            # anyway. That is the real defect this test exists to catch, so it
-            # is a failure rather than a skip, and the message names which of
-            # the two mechanisms produced it.
+            # The real defect: a failure, not a skip.
             raise AssertionError(failure_message())
 
         (gate_dir / 'release').write_text('release', encoding='utf-8')
@@ -189,9 +177,7 @@ def test_delivery_post_waits_for_its_target_stripe_only(tmp):
         assert target_box.get('error') is None, target_box
         assert target_box.get('value') == (200, {'ok': True}), target_box
 
-        # Re-checked after the wait: the holder can die during the window
-        # between the sample above and the release below, and a run whose
-        # stripe owner disappeared partway proves nothing either way.
+        # The holder can die between the earlier sample and the release.
         if (gate_dir / 'holder-error').is_file():
             _util.skip(
                 'the injected holder failed while the request was waiting, so '
@@ -212,7 +198,6 @@ def test_delivery_post_waits_for_its_target_stripe_only(tmp):
 
 
 def _seed_delivery(tmp, tab, did):
-    """Create one delivery before starting the in-process stripe holder."""
     with _util.bridge(tmp, env=BRIDGE_ENV) as (base, _docroot):
         status, body = _util.post_json(base + '/result', {
             'token': TOK, 'tabId': tab, 'id': 'seed', 'result': 'seed',
@@ -221,7 +206,6 @@ def _seed_delivery(tmp, tab, did):
 
 
 def _wait_for_stripe_request(gate_dir, thread):
-    """Wait until the request has selected a stripe, then require holding."""
     deadline = time.time() + 10
     while len(_stripe_lock_calls(gate_dir)) < 2:
         assert time.time() < deadline, (
@@ -243,7 +227,6 @@ def _wait_for_stripe_request(gate_dir, thread):
 
 
 def test_a_stale_holding_marker_with_a_failed_holder_skips(tmp):
-    """A failed holder makes a stale marker an environment skip."""
     gate_dir = Path(tmp) / 'stale-stripe-gate'
     gate_dir.mkdir()
     (gate_dir / 'lock-calls').write_text(
@@ -268,7 +251,6 @@ def test_a_stale_holding_marker_with_a_failed_holder_skips(tmp):
 
 
 def _require_holder_survived(gate_dir):
-    """Require the injected holder to survive the request wait."""
     if (gate_dir / 'holder-error').is_file():
         _util.skip(
             'the injected holder failed while the request was waiting, so '
@@ -277,7 +259,6 @@ def _require_holder_survived(gate_dir):
 
 
 def _assert_discovered_owner_lock(gate_dir, owner):
-    """The scan-discovered owner must be the lock key used by the request."""
     holder = _stripe_holder_lock(gate_dir)
     calls = _stripe_lock_calls(gate_dir)
     owner_key = str(_target_dir(gate_dir.parent, owner))
@@ -291,7 +272,6 @@ def _assert_discovered_owner_lock(gate_dir, owner):
 
 
 def test_delivery_lookup_without_tab_waits_for_discovered_owner_stripe(tmp):
-    """A no-tab delivery lookup locks the tab found by the directory scan."""
     owner = 'scan-owner'
     unrelated = 'scan-unrelated'
     did = 'scan-delivery'
@@ -330,7 +310,6 @@ def test_delivery_lookup_without_tab_waits_for_discovered_owner_stripe(tmp):
 
 def test_compatibility_consume_without_tab_waits_for_discovered_owner_stripe(
         tmp):
-    """A no-tab consume locks the owner found from the delivery id."""
     owner = 'consume-scan-owner'
     unrelated = 'consume-scan-unrelated'
     did = 'consume-scan-delivery'
@@ -367,7 +346,6 @@ def test_compatibility_consume_without_tab_waits_for_discovered_owner_stripe(
 
 
 def test_absent_delivery_lookups_use_fixed_lock_stripes(tmp):
-    """Absent target lookups reuse the fixed delivery lock stripe set."""
     docroot = Path(tmp) / 'stripe-docroot'
     saved = {name: os.environ.get(name) for name in (
         'DAEDALUS_DIR', 'DAEDALUS_PORT', 'DAEDALUS_MCP_PORT', 'TOKEN',
@@ -395,9 +373,7 @@ def test_absent_delivery_lookups_use_fixed_lock_stripes(tmp):
             _dir, delivery_file, _tab = result_store.find_delivery_result(
                 docroot / 'results', TOK, f'absent-{index}', 'missing-did')
             assert not delivery_file.exists()
-            # A target that is not there has no entry to stripe on, so it
-            # takes no stripe at all -- ten thousand of them must not grow
-            # the table either.
+            # An absent target takes no stripe, so the table must not grow.
             absent_locks.append(result_store.delivery_lock_for(_dir))
             live = deliveries / f'{TOK}_present-{index}'
             live.mkdir()

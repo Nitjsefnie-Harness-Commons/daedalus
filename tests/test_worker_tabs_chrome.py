@@ -1,9 +1,5 @@
 #!/usr/bin/env python3
-"""The chrome-calling handlers in extension/worker/tabs.js.
-
-Each test asserts the posted postResult payload (the handler's answer)
-together with the chrome calls the handler made.
-"""
+"""The chrome-calling handlers in extension/worker/tabs.js."""
 import sys
 from pathlib import Path
 
@@ -43,7 +39,6 @@ def _error(outcome):
 
 
 def _timed_result(outcome):
-    """The answer with create_ms checked for int type and sign, then cut."""
     result = _result(outcome)
     value = result.pop('create_ms')
     # type() is deliberate: isinstance(True, int) is also True.
@@ -51,8 +46,6 @@ def _timed_result(outcome):
     assert type(value) is int and value >= 0, result
     return result
 
-
-# ─── handleOpenTab ───
 
 def test_open_tab_creates_the_url_and_posts_the_new_tab(tmp):
     del tmp
@@ -99,8 +92,6 @@ def test_open_tab_missing_url_is_refused_without_creating(tmp):
     assert _error(outcome) == 'Missing url', outcome
     assert apis(outcome, CREATE) == [], outcome
 
-
-# ─── handleOpenTabs ───
 
 def test_open_tabs_creates_every_url_in_order(tmp):
     del tmp
@@ -192,19 +183,16 @@ def test_open_tabs_empty_urls_is_refused_without_creating(tmp):
 def test_open_tabs_outer_catch_posts_the_create_failure(tmp):
     del tmp
     # A synchronous create rejection aborts the map() before allSettled sees
-    # it, so the caller's outer catch posts the message once. The per-url
-    # createReject path instead lands in errors[]; this covers the other arm.
+    # it, so the outer catch posts the message; createReject lands in errors[].
     outcome = run_tabs(
         [command(type='open-tabs',
                  urls=['https://a.example.com', 'https://b.example.com'])],
         createSyncReject={'https://a.example.com': 'planned sync failure'})
     assert _error(outcome) == 'planned sync failure', outcome
-    # One create is on record because the map aborted on the first url.
+    # The map aborted on the first url.
     assert apis(outcome, CREATE) == [
         [CREATE, [{'url': 'https://a.example.com'}]]], outcome
 
-
-# ─── handleFocusTab ───
 
 def test_focus_tab_activates_the_tab_then_focuses_the_window(tmp):
     del tmp
@@ -228,12 +216,9 @@ def test_focus_tab_update_rejection_posts_the_message(tmp):
     outcome = run_tabs([command(type='focus-tab', tabId=5)],
                        chromeReject={'tabs.update': 'planned update failure'})
     assert _error(outcome) == 'planned update failure', outcome
-    # A handler that posts the error without calling update dies here.
     assert apis(outcome, UPDATE, WINDOW) == [
         [UPDATE, [5, {'active': True}]]], outcome
 
-
-# ─── handleNavigate ───
 
 def test_navigate_updates_the_named_tab(tmp):
     del tmp
@@ -268,8 +253,7 @@ def test_navigate_no_active_tab_is_refused_without_updating(tmp):
 
 def test_navigate_missing_url_is_refused_before_any_handler_query(tmp):
     del tmp
-    # The boot-time callback-form query is answered off the record, so an
-    # absent QUERY here means the handler made no promise-form query.
+    # The boot-time callback-form query is off the record.
     outcome = run_tabs([command(type='navigate')])
     assert _error(outcome) == 'Missing url', outcome
     assert apis(outcome, QUERY, UPDATE) == [], outcome
@@ -284,8 +268,6 @@ def test_navigate_update_rejection_posts_the_message(tmp):
     assert apis(outcome, UPDATE) == [
         [UPDATE, [5, {'url': 'https://new.example.com'}]]], outcome
 
-
-# ─── handleReload ───
 
 def test_reload_passes_bypass_cache_true(tmp):
     del tmp
@@ -324,8 +306,6 @@ def test_reload_no_active_tab_is_refused_without_reloading(tmp):
 
 def test_reload_coerces_a_string_tab_id(tmp):
     del tmp
-    # The string tabId must be parsed to a number before it reaches
-    # chrome.tabs.reload, which is what the shipped coercion line guarantees.
     outcome = run_tabs([command(type='reload', tabId='5')])
     assert apis(outcome, RELOAD) == [
         [RELOAD, [5, {'bypassCache': False}]]], outcome
@@ -341,8 +321,6 @@ def test_reload_rejection_posts_the_message(tmp):
     assert apis(outcome, RELOAD) == [
         [RELOAD, [5, {'bypassCache': False}]]], outcome
 
-
-# ─── handleInjectCss ───
 
 def test_inject_css_reports_the_length_and_carries_all_frames(tmp):
     del tmp
@@ -395,10 +373,7 @@ def test_inject_css_no_active_tab_is_refused_without_inserting(tmp):
 
 def test_inject_css_insert_rejection_posts_only_the_error(tmp):
     del tmp
-    # insertCSS failing must surface as the single error post, never as a
-    # success post for CSS that was never inserted. _error also pins that
-    # exactly one post landed, so a post-before-insert ordering mutant (which
-    # would post success then error) fails on the post count.
+    # _error pins exactly one post, so posting success before the insert fails.
     outcome = run_tabs([command(type='inject-css', tabId=5, css=CSS)],
                        chromeReject={
                            'scripting.insertCSS': 'planned insert failure'})
@@ -408,8 +383,6 @@ def test_inject_css_insert_rejection_posts_only_the_error(tmp):
         'css': CSS,
     }]]], outcome
 
-
-# ─── handleRemoveCss ───
 
 def test_remove_css_reports_the_length_and_carries_all_frames(tmp):
     del tmp

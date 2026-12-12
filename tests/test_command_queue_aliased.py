@@ -1,13 +1,6 @@
 #!/usr/bin/env python3
-"""Aliased command names deliver nothing, and a refusal logs once per object.
-
-The queue drain, the legacy drain and poll share the refusal registry: a
-retained, refused candidate logs its ``[STREAM] REFUSED`` line once per object,
-not once per drain pass. The key is the candidate's logical name paired with
-the object's incarnation, and the expiry sweep retires a name it vacates so a
-different object taking that name logs again. The candidate-reading rows
-live with the command-queue lifecycle rows in ``test_command_queue_unit``.
-"""
+"""Aliased command names deliver nothing, and a refusal logs once per
+object."""
 import contextlib
 import io
 import json
@@ -32,7 +25,6 @@ def _refusals(captured):
 
 
 def _drain_refusals(service, qdir, frames):
-    """Run one queue drain, returning only its REFUSED lines."""
     captured = io.StringIO()
     with contextlib.redirect_stdout(captured):
         service.drain_queue(
@@ -122,7 +114,6 @@ def test_queue_drain_leaves_a_directory_entry_alone(tmp):
 
 
 def test_queue_drain_keeps_an_entry_it_cannot_unlink(tmp):
-    """Symmetric with poll: the drop is swallowed and the entry stays."""
     service = _load_service('aliased_queue_drain_unlink_failure')
     qdir = Path(tmp) / 'commands' / 'tok'
     qdir.mkdir(parents=True)
@@ -153,7 +144,6 @@ def test_queue_drain_keeps_an_entry_it_cannot_unlink(tmp):
 
 
 def test_poll_answers_the_command_when_the_file_will_not_unlink(tmp):
-    """A failed removal is the drains' outcome too: answered, left in place."""
     service = _load_service('aliased_poll_unlink_failure')
     cq = service.command_queue
     _, legacy = cq.command_target_names('tok')
@@ -198,7 +188,6 @@ def test_poll_refuses_a_legacy_name_that_leaves_the_root(tmp):
 
 
 def test_a_retained_candidate_logs_its_refusal_once(tmp):
-    """One line per refused candidate, not one per drain pass."""
     service = _load_service('aliased_refusal_logged_once')
     qdir = Path(tmp) / 'commands' / 'tok'
     qdir.mkdir(parents=True)
@@ -222,7 +211,6 @@ def test_a_retained_candidate_logs_its_refusal_once(tmp):
 
 
 def test_a_retained_legacy_candidate_logs_its_refusal_once(tmp):
-    """The legacy drain shares the once-per-candidate registry."""
     service = _load_service('aliased_legacy_refusal_logged_once')
     first = Path(tmp) / 'tok_dup.json'
     second = Path(tmp) / 'tok_other.json'
@@ -242,15 +230,8 @@ def test_a_retained_legacy_candidate_logs_its_refusal_once(tmp):
 
 
 def test_the_vacating_retire_lets_a_swept_name_log_again(tmp):
-    """The vacating retire, pinned without reproducing inode reuse.
-
-    `_identity` returns one constant for the whole row, so every object at a
-    name carries the identity the registry already recorded for the object the
-    sweep removed. That degeneracy stands in for the one case identity cannot
-    decide alone — a filesystem reusing a freed inode in one clock tick. The
-    retire is then the sole thing that lets the second refusal log, so this row
-    fails when the retire is removed.
-    """
+    # The constant `_identity` stands in for a filesystem reusing a freed
+    # inode in one clock tick, so only the retire lets the second refusal log.
     service = _load_service('aliased_vacating_retire_pinned')
     queue = service.command_queue
     qdir = Path(tmp) / 'commands' / 'tok'
@@ -273,8 +254,6 @@ def test_the_vacating_retire_lets_a_swept_name_log_again(tmp):
         assert not victim.exists(), 'the sweep did not vacate the name'
         qdir.mkdir(exist_ok=True)
 
-        # A different refused object takes the swept name; with a constant
-        # identity only the retire distinguishes it from the one recorded.
         victim.mkdir()
         second = _drain_refusals(service, qdir, frames)
     finally:
@@ -286,16 +265,8 @@ def test_the_vacating_retire_lets_a_swept_name_log_again(tmp):
 
 
 def test_the_vacating_retire_does_not_fire_when_the_unlink_fails(tmp):
-    """A name the sweep did not free keeps its record; the retire must not
-    fire.
-
-    An aged directory named like an entry is refused, but the sweep cannot
-    unlink a directory, so the name is still occupied when the sweep is done.
-    With `_identity` pinned to one constant, the second drain computes the
-    same key whatever the clock did, so the silence below can only come from
-    the record surviving the sweep. The retire firing despite the failed
-    unlink would clear that record and the same object would re-log.
-    """
+    # The sweep cannot unlink an aged directory, so the name stays occupied
+    # and its record must survive; a retire firing would make it re-log.
     service = _load_service('aliased_vacating_retire_unlink_boundary')
     queue = service.command_queue
     qdir = Path(tmp) / 'commands' / 'tok'
@@ -326,13 +297,6 @@ def test_the_vacating_retire_does_not_fire_when_the_unlink_fails(tmp):
 
 
 def test_the_registry_evicts_its_oldest_entry_past_the_bound(tmp):
-    """G5: the bound holds, and the OLDEST recorded entry is the one evicted.
-
-    A removed eviction loop grows the registry without bound; a reversed one
-    forgets the newest rather than the oldest. Driving three refusals past a
-    bound of two, the registry must hold exactly the two newest and have
-    forgotten the oldest, so the row pins the bound and the order together.
-    """
     service = _load_service('aliased_refusal_bound_eviction')
     qdir = Path(tmp) / 'commands' / 'tok'
     qdir.mkdir(parents=True)
@@ -362,13 +326,8 @@ def test_the_registry_evicts_its_oldest_entry_past_the_bound(tmp):
 
 
 def test_a_replaced_queue_symlink_refused_again_for_its_name(tmp):
-    """G6: a refusal with no open descriptor still carries an identity.
-
-    A symlinked name is refused by the O_NOFOLLOW open itself on POSIX, so
-    there is no descriptor to stat; elsewhere the open follows the link and
-    the identity check refuses what it named. Either way a DIFFERENT symlink
-    taking the same name must log again.
-    """
+    # On POSIX the O_NOFOLLOW open refuses the symlink, leaving no descriptor
+    # to stat; elsewhere the identity check refuses it.
     service = _load_service('aliased_replaced_symlink_refusal')
     qdir = Path(tmp) / 'commands' / 'tok'
     qdir.mkdir(parents=True)
@@ -387,8 +346,7 @@ def test_a_replaced_queue_symlink_refused_again_for_its_name(tmp):
     first = _refusals(captured)
     assert first, 'the first symlinked name logged no refusal'
 
-    # Stage the replacement while the first link still holds its inode, then
-    # move it into place, so the two inodes cannot coincide.
+    # Stage first so the two inodes cannot coincide.
     staged = qdir / 'staged'
     _symlink(staged, target_b)
     entry.unlink()
@@ -405,7 +363,6 @@ def test_a_replaced_queue_symlink_refused_again_for_its_name(tmp):
 
 
 def test_a_replaced_legacy_symlink_refused_again_for_its_name(tmp):
-    """G6 on the legacy drain: the same no-descriptor identity."""
     service = _load_service('aliased_replaced_legacy_symlink')
     entry = Path(tmp) / 'tok_dup.json'
     target_a = Path(tmp) / 'a.json'
@@ -438,7 +395,6 @@ def test_a_replaced_legacy_symlink_refused_again_for_its_name(tmp):
 
 
 def test_poll_refuses_again_a_replaced_candidate_under_its_name(tmp):
-    """G6 on poll: its once-registry entry is keyed like the drains'."""
     service = _load_service('aliased_poll_replaced_candidate')
     cq = service.command_queue
     cmd_dir = Path(tmp)
@@ -454,12 +410,11 @@ def test_poll_refuses_again_a_replaced_candidate_under_its_name(tmp):
     first = _refusals(captured)
     assert answer == (200, {}), answer
     assert first, 'the first aliased poll logged no refusal'
-    # Pin the poll producer's own spelling, so a drift here is caught here.
     recorded = {key[0] for key in service._refused_candidates}
     assert recorded == {f'legacy:{legacy}'}, recorded
 
-    # The name is vacated; the twin keeps the original object allocated, so
-    # the replacement below cannot reuse its inode.
+    # The twin keeps the original inode allocated, so the replacement cannot
+    # reuse it.
     entry.unlink()
     entry.mkdir()
 
@@ -489,7 +444,6 @@ def test_sweep_leaves_an_aliased_legacy_pair_for_a_later_pass(tmp):
 
 
 def test_a_hard_linked_legacy_pair_is_delivered_zero_times(tmp):
-    """One extension stream, two names for one object, zero commands out."""
     served = []
     with _util.bridge(tmp, output=served,
                       env=BRIDGE_ENV) as (base, docroot):
@@ -519,7 +473,6 @@ def test_a_hard_linked_legacy_pair_is_delivered_zero_times(tmp):
 
 
 def test_a_stream_admitted_before_the_name_reads_nothing_outside(tmp):
-    """The containment an admission checked cannot vouch for a later alias."""
     served = []
     with _util.bridge(tmp, output=served,
                       env=BRIDGE_ENV) as (base, docroot):
@@ -548,13 +501,8 @@ def test_a_stream_admitted_before_the_name_reads_nothing_outside(tmp):
 
 
 def test_a_swept_legacy_name_refused_again_for_a_different_object(tmp):
-    """The legacy half of the retire, on the constant-identity stand-in.
-
-    A refused legacy object is retained by the sweep, but a parseable one at
-    the same name is unlinked, which frees the name. With `_identity`
-    constant, only the retire lets a later refused object there log, so this
-    row fails while the `not legacy` carve-out stands.
-    """
+    # A refused legacy object is retained by the sweep, but a parseable one
+    # at the same name is unlinked, freeing the name.
     service = _load_service('aliased_legacy_retire_pinned')
     queue = service.command_queue
     entry = Path(tmp) / 'tok_dup.json'
@@ -575,7 +523,6 @@ def test_a_swept_legacy_name_refused_again_for_a_different_object(tmp):
         _hard_link(entry, Path(tmp) / 'twin.json')
         assert drain(), 'the aliased legacy file logged no refusal'
 
-        # A parseable object at the name is unlinked by the sweep, freeing it.
         entry.unlink()
         _write_command(entry, 'later')
         os.utime(entry, (0, 0))
@@ -593,13 +540,8 @@ def test_a_swept_legacy_name_refused_again_for_a_different_object(tmp):
 
 
 def test_a_raising_retire_callback_does_not_kill_the_sweeper(tmp):
-    """A callback that breaks its no-raise contract cannot stop the sweep.
-
-    The guard is `except Exception`, so it covers every class a callback can
-    raise, not just one. This drives a TypeError and a RuntimeError — the
-    latter sits outside the sweep's own narrow `except` tuple, so a guard
-    narrowed to a single class would let it escape and kill the daemon.
-    """
+    # RuntimeError sits outside the sweep's own narrow `except` tuple, so a
+    # guard narrowed to one class would let it kill the daemon.
     service = _load_service('aliased_retire_raising')
     queue = service.command_queue
     cmd_dir = Path(tmp) / 'commands'
@@ -623,7 +565,6 @@ def test_a_raising_retire_callback_does_not_kill_the_sweeper(tmp):
 
 
 def test_the_refusal_key_separates_a_changed_change_time(tmp):
-    """ctime is a key component: identities differing only in it are 2 keys."""
     service = _load_service('aliased_ctime_component')
     qdir = Path(tmp) / 'commands' / 'tok'
     qdir.mkdir(parents=True)

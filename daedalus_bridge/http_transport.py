@@ -1,12 +1,5 @@
-"""HTTP request transport for the bridge handler.
-
-Request target and query parsing, credential resolution, the body-length
-refusal rules, the refusal drains and response writing live here as
-`RequestMixin`, the base `server.py`'s Handler derives from. Route modules
-stay free of the socket: each returns an answer — a `(status, payload)`
-pair, a `FileAnswer` or a `BytesAnswer` — and the handler writes it with
-`answer`.
-"""
+"""HTTP transport for the bridge handler (`RequestMixin`); route modules return
+answers and never touch the socket."""
 import ctypes, ctypes.util
 import hmac, json, os, shutil
 from http.server import BaseHTTPRequestHandler
@@ -24,12 +17,11 @@ from daedalus_bridge.env_config import REFUSED_BODY_DRAIN
 from daedalus_bridge.log_safe import log_safe
 
 
-# ─── glibc malloc tuning ───
 # ThreadingMixIn spawns a thread per request; glibc otherwise creates up to
-# 8*nproc memory arenas and never returns their freed memory to the OS, which
-# inflates RSS to a high-water-mark (~900MB observed) that never recedes. Cap
-# the arenas and actively trim freed heap after large request bodies/files.
-# Only trim after handling payloads larger than this.
+# 8*nproc arenas
+# and never returns their freed memory, which left RSS at a ~900MB high-water
+# mark.
+# Only trim after payloads larger than this.
 TRIM_THRESHOLD = 256 * 1024
 _TUNING_NOTE = None
 try:
@@ -42,23 +34,17 @@ except Exception as _e:  # non-glibc / unavailable
 
 
 def malloc_tuning_note():
-    """The tuning diagnostic to print at startup, or None where it worked.
-
-    Reported by the entry point rather than at import, so importing this
-    module writes nothing to stdout.
-    """
+    # Reported by the entry point, not at import, so importing writes nothing
+    # to stdout.
     return _TUNING_NOTE
 
 
 def malloc_trim():
-    """Return freed heap back to the OS (glibc). No-op where unavailable."""
     if _LIBC is not None:
         try:
             _LIBC.malloc_trim(0)
         except Exception:
-            # Returning freed heap is an optimisation with no fallback to
-            # attempt. A libc without the symbol, or one that refuses the
-            # call, leaves the heap where it is and the bridge keeps serving.
+            # An optimisation with no fallback; the bridge keeps serving.
             pass
 
 
@@ -66,24 +52,14 @@ UNDECLARED_BODY_DRAIN_SECONDS = 0.25
 
 
 class RequestMixin(BaseHTTPRequestHandler):
-    """Everything a Handler does with the socket, off the route bodies.
-
-    It derives from BaseHTTPRequestHandler because every method below reads
-    that class's request state and calls its response writers; saying so in
-    the class statement is what lets a type checker verify the requirement
-    rather than take it on trust. It overrides nothing the framework
-    defines, so a Handler deriving from this reaches the same methods in the
-    same order as one that mixed it in.
-    """
+    # Derives from BaseHTTPRequestHandler so a type checker can verify the
+    # request state
+    # the methods read; it overrides nothing the framework defines.
 
     def _request_target(self):
-        """Parse the request target, answering 400 when it is malformed.
-
-        An absolute-form target such as `GET http://[ HTTP/1.1` makes
-        urlparse raise ValueError, which is answered 400 here rather than
-        escaping as a closed connection with no response bytes. Every verb
-        that parses the target goes through here.
-        """
+        # An absolute-form target like `GET http://[ HTTP/1.1` makes urlparse
+        # raise; answer
+        # 400 instead of closing with no response bytes.
         try:
             return urlparse(self.path)
         except ValueError:
@@ -91,7 +67,6 @@ class RequestMixin(BaseHTTPRequestHandler):
             return None
 
     def _parse_query(self, query):
-        """Retain blank values and reject ambiguous security carriers."""
         params = parse_qs(query, keep_blank_values=True)
         duplicate = ambiguous_request_carrier(
             key for key, values in params.items() for _value in values)
@@ -101,19 +76,15 @@ class RequestMixin(BaseHTTPRequestHandler):
         return params
 
     def _query_bridge_token(self, params):
-        """Return the query token — always a str, '' when absent — after the
-        request-wide ambiguity check."""
         credentials = params.get('token', [])
         return credentials[0] if credentials else ''
 
     def _authorization_bearer(self):
-        """The Bearer credential this request carries, before it is checked.
-
-        Returns `(present, token)` — `present` says whether an Authorization
-        header was sent at all, which is not the same question as whether it
-        carried anything — or None once the request has been answered. An
-        empty Bearer value is a credential that fails, not an absent one.
-        """
+        # Returns (present, token): `present` is whether an Authorization
+        # header was sent,
+        # and an empty Bearer value is a failing credential, not an absent one.
+        # None once
+        # answered.
         duplicate = ambiguous_request_carrier(
             name.encode('latin-1', 'replace')
             for name in self.headers.keys() if name.lower() == 'authorization')
@@ -129,17 +100,12 @@ class RequestMixin(BaseHTTPRequestHandler):
         return True, header[7:].strip()
 
     def _bridge_token(self, params):
-        """The bridge token a GET route is acting under, or None once answered.
-
-        A request target is retained by reverse-proxy access logs, browser
-        tooling, and anything that copies a URL, so a reusable token written
-        into one is durably recorded by every deployment that logs. The
-        header is the carrier that keeps it out of all of them.
-
-        The query form still works, because removing it would break every
-        deployed caller and the leak is what this is about. A request that
-        uses both must agree, on the same rule a body token already follows.
-        """
+        # Request targets are kept by proxy logs and browser tooling, so a
+        # token in one is
+        # durably recorded; the header avoids that. The query form stays
+        # because removing it
+        # would break deployed callers. Using both requires agreement, as a
+        # body token does.
         carrier = self._authorization_bearer()
         if carrier is None:
             return None
@@ -154,15 +120,11 @@ class RequestMixin(BaseHTTPRequestHandler):
                 if self._require_bridge_token(header_token) else None)
 
     def _segment_capability(self, params):
-        """The job capability a segment route acts under, or None once
-        answered.
-
-        A sig authorizes every write and status read for its job for as long
-        as the job exists, so it is exactly as reusable as the bridge token
-        and belongs out of the request target for the same reason. It follows
-        the same rules: the header decides, both carriers must agree, and the
-        query form still works because every deployed relay script uses it.
-        """
+        # A sig is as reusable as the bridge token for its job's lifetime, so
+        # it follows the
+        # same rules: header decides, both carriers must agree, and the query
+        # form stays
+        # because deployed relay scripts use it.
         duplicate = ambiguous_request_carrier(
             name.encode('latin-1', 'replace') for name in self.headers.keys()
             if name.lower() == SEGMENT_SIG_HEADER.lower())
@@ -179,8 +141,6 @@ class RequestMixin(BaseHTTPRequestHandler):
         return header
 
     def _require_bridge_token(self, token):
-        """Answer an error unless `token` matches the configured bridge
-        secret."""
         if path_safety.bad_token(token):
             self._json(400, {'error': 'bad token'})
             return False
@@ -197,45 +157,32 @@ class RequestMixin(BaseHTTPRequestHandler):
         return True
 
     def _authenticate_before_body(self, clen):
-        """Settle credentials before a byte of the body is read.
-
-        Returns the header-authenticated token, `''` when there is no header
-        and the body is small enough to still decide it, or None once the
-        request has been answered.
-
-        A body token cannot be checked without reading the body, which is the
-        cost this exists to avoid: the whole body would be received and parsed
-        on its way to a 401, and every concurrent worker could be made to do
-        the same. The Bearer header is the carrier that makes the decision
-        reachable first. It is the same header, and the same comparison, the
-        MCP listener already requires.
-
-        The older body-token form still works below MAX_UNAUTHENTICATED_BODY,
-        because a body that small is not the problem this is about.
-        """
+        # Returns the header-authenticated token, '' when there is no header
+        # and the body is
+        # small enough to decide it, or None once answered. A body token cannot
+        # be checked
+        # without reading the body, so the header settles it first and an
+        # unauthenticated
+        # body is never received and parsed on its way to a 401. The body-token
+        # form still
+        # works below MAX_UNAUTHENTICATED_BODY.
         carrier = self._authorization_bearer()
         if carrier is None:
             return None
         present, token = carrier
         if not present:
             if clen > MAX_UNAUTHENTICATED_BODY:
-                # Answered without reading: naming the size would tell an
-                # unauthenticated caller what the bound is, and 401 is the
-                # true answer either way.
+                # Naming the size would tell an unauthenticated caller the
+                # bound.
                 self._json(401, {'error': 'unauthorized'})
                 return None
             return ''
         return token if self._require_bridge_token(token) else None
 
     def _body_token(self, body, authenticated):
-        """The token a parsed body is acting under, or None once answered.
-
-        A request that authenticated by header need not repeat itself, so the
-        token is put back into the body for the handlers that route on it.
-        One that repeats it must agree: two different tokens in one request
-        is an ambiguous carrier, which this bridge refuses rather than
-        picking a side.
-        """
+        # A header-authenticated request need not repeat the token, so it is
+        # put back into
+        # the body for handlers that route on it; a repeated one must agree.
         token = body.get('token', '')
         if authenticated:
             if token and token != authenticated:
@@ -246,20 +193,12 @@ class RequestMixin(BaseHTTPRequestHandler):
         return token if self._require_bridge_token(token) else None
 
     def _drain_refused_body(self, clen):
-        """Absorb a refused body, up to a bound, before answering it.
-
-        Closing a socket that still has unread data sends RST rather than
-        FIN, and an RST DISCARDS whatever the peer has not read yet — so the
-        413 written a moment later never reaches the client, and the refusal
-        arrives as a connection reset instead. That is why an oversized body
-        of nine bytes could fail a caller that was handling the refusal
-        correctly.
-
-        Bounded on purpose: the cap exists so a huge body is never read into
-        this process, and draining without a limit would give that away. Past
-        the bound the early close stands, which is the right trade for a
-        caller sending far more than the server will take.
-        """
+        # Closing a socket with unread data sends RST, which discards the
+        # unread 413 at the
+        # client, so the refusal arrives as a connection reset. Bounded because
+        # the cap exists
+        # so a huge body is never read into this process; past the bound the
+        # early close stands.
         remaining = min(clen, REFUSED_BODY_DRAIN)
         try:
             while remaining > 0:
@@ -268,20 +207,13 @@ class RequestMixin(BaseHTTPRequestHandler):
                     break
                 remaining -= len(chunk)
         except OSError:
-            # The drain is a courtesy to the refusal already written: it
-            # exists so the close is a FIN rather than an RST. A socket that
-            # errors here has nothing left to receive that answer anyway.
+            # A socket that errors here cannot receive the refusal anyway.
             pass
 
     def _drain_undeclared_body(self):
-        """Absorb a bounded undeclared body so the refusal survives the close.
-
-        Same mechanism as _drain_refused_body: closing a socket that still
-        has unread data sends RST, and an RST discards the answer the client
-        has not read yet. With no declared length there is nothing to count
-        down, so the read is bounded by the same byte cap and by a short
-        timeout — a sender that declared no length has no claim on more.
-        """
+        # Same RST hazard as _drain_refused_body; with no declared length the
+        # read is bounded
+        # by the byte cap and a short timeout.
         try:
             original = self.connection.gettimeout()
         except OSError:
@@ -290,34 +222,23 @@ class RequestMixin(BaseHTTPRequestHandler):
             self.connection.settimeout(UNDECLARED_BODY_DRAIN_SECONDS)
             self.rfile.read(REFUSED_BODY_DRAIN)
         except (OSError, ValueError):
-            # Same courtesy as _drain_refused_body, and the same reason it
-            # cannot matter: nothing is read out of this body.
+            # Nothing is read out of this body, so a failure costs nothing.
             pass
         finally:
             try:
                 self.connection.settimeout(original)
             except OSError:
-                # The connection is closing either way, so a socket that will
-                # not take its timeout back is one nothing else will use.
+                # The connection is closing either way.
                 pass
 
     def _declared_body_length(self):
-        """Parse and bound the Content-Length header of a body-reading request.
-
-        Every verb that reads a body (POST, PUT, DELETE) gates on this, so the
-        refusal rules live in exactly one place. Returns the byte count the
-        handler may read, or None once the request has already been answered:
-        411 for no declaration at all (defaulting it to zero discarded the
-        body the sender did send — on the raw segment route that stored an
-        empty .ts and answered success, since those bytes are opaque rather
-        than JSON that has to parse), 400 for a value int() cannot parse, 400
-        for a negative value (rfile.read(-1) reads to EOF, so a negative
-        length is not a small body but an unbounded one), and 413 for one
-        over MAX_BODY_SIZE.
-
-        Every request this bridge answers carries a body, so nothing it
-        serves loses a legitimate call to the 411.
-        """
+        # Every verb that reads a body gates on this. Returns the byte count to
+        # read, or None
+        # once answered. 411 for no declaration: defaulting to zero stored an
+        # empty .ts on the
+        # raw segment route and answered success. 400 for a negative value:
+        # rfile.read(-1)
+        # reads to EOF. 413 over MAX_BODY_SIZE.
         declared = self.headers.get('Content-Length')
         if declared is None:
             self._drain_undeclared_body()
@@ -334,26 +255,21 @@ class RequestMixin(BaseHTTPRequestHandler):
             return None
         if clen > MAX_BODY_SIZE:
             self._drain_refused_body(clen)
-            # Anything past the drain bound is NOT read: those bytes die with
-            # the socket. That holds only while protocol_version stays at the
-            # HTTP/1.0 default, which keeps close_connection true on every
-            # request — raise it and the drain must become total, or a
-            # leftover body would be parsed as the next kept-alive request.
+            # Bytes past the drain bound die with the socket. That holds only
+            # while
+            # protocol_version is the HTTP/1.0 default (close_connection true);
+            # with
+            # keep-alive the drain must become total or leftovers parse as the
+            # next request.
             self._json(413, {'error': 'request body too large'})
             return None
         return clen
 
     def _read_body(self, clen):
-        """Read one declared body, or None once this transport answered.
-
-        Every verb that reads a body goes through here, so the deadline is
-        stated once: a peer that declares a length and then stops sending is
-        answered 408 and its worker released, rather than parked on the read
-        until the peer decides to close. A peer that closes its send side
-        early makes the read return at EOF with fewer bytes than declared,
-        which is refused 400 rather than handed to a route as the body the
-        request claimed.
-        """
+        # A peer that declares a length and stops sending gets 408 instead of
+        # parking its
+        # worker. Fewer bytes than declared (early send-side close) is refused
+        # 400.
         try:
             raw = self.rfile.read(clen)
         except TimeoutError:
@@ -366,7 +282,6 @@ class RequestMixin(BaseHTTPRequestHandler):
         return raw
 
     def _load_json_object(self, clen):
-        """Read one JSON body, answering 400 unless it is an object."""
         raw = self._read_body(clen)
         if raw is None:
             return None
@@ -376,10 +291,8 @@ class RequestMixin(BaseHTTPRequestHandler):
         try:
             body = json.loads(raw, object_pairs_hook=_json_body.JSONObject)
         except RecursionError:
-            # Unreachable through nesting now that the bound above decides it,
-            # and kept for the case it never covered: an interpreter whose
-            # recursion limit is lower than MAX_JSON_DEPTH, where json.loads
-            # still runs out of stack on a body this bridge considers shallow.
+            # Only reachable where the interpreter's recursion limit is below
+            # MAX_JSON_DEPTH.
             self._json(400, {'error': 'JSON body too deeply nested'})
             return None
         except (json.JSONDecodeError, ValueError):
@@ -405,12 +318,9 @@ class RequestMixin(BaseHTTPRequestHandler):
         pass  # no CORS headers here by design -- see "Deployment" in README.md
 
     def answer(self, result):
-        """Write a route answer: a status pair, FileAnswer or BytesAnswer.
-
-        A route returns a value and never touches the socket, so None is a
-        route that forgot to answer — a programming error, refused here
-        rather than served as an empty 200.
-        """
+        # A route returns a value and never touches the socket, so None is a
+        # bug refused here,
+        # not served as an empty 200.
         # NamedTuples are tuples: these precede the tuple branch.
         if isinstance(result, FileAnswer):
             return self.send_file(result.path, result.mime)
@@ -431,8 +341,6 @@ class RequestMixin(BaseHTTPRequestHandler):
             f'or a BytesAnswer, not {type(result).__name__}')
 
     def send_file(self, path, mime):
-        """Serve a binary file, streamed so large files aren't fully
-        buffered in RAM."""
         try:
             fh = open(path, 'rb')
         except OSError:

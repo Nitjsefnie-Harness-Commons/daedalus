@@ -1,10 +1,4 @@
-"""Shared fixtures for the repository-contract suites.
-
-Not a suite itself — pytest only collects `test_*.py`.
-
-These suites read the tree rather than run the bridge, so what they share is
-where the tree is, how to walk the part that ships, and its version.
-"""
+"""Shared fixtures for the repository-contract suites."""
 import os
 import re
 import subprocess
@@ -19,7 +13,6 @@ EXTENSION_ROOT = ROOT / 'extension'
 
 
 def declared_version():
-    """The VERSION constant extension/background.js declares."""
     source = (EXTENSION_ROOT / 'background.js').read_text(encoding='utf-8')
     match = re.search(r"const VERSION = '([^']+)'", source)
     assert match, 'background.js declares no VERSION'
@@ -27,13 +20,8 @@ def declared_version():
 
 
 def iter_tree_files(root):
-    """Yield every path Git tracks for the release rooted at `root`.
-
-    The root is a parameter rather than this module's own, because the test
-    that proves the scanners still catch a violation points them at a
-    throwaway repository — and a helper that read one fixed global would
-    quietly scan this one instead and pass.
-    """
+    # `root` is a parameter so the scanner self-test can point at a throwaway
+    # repository; a fixed global would scan this tree and pass.
     listed = subprocess.run(
         ['git', '-C', str(root), 'ls-files', '-z'], capture_output=True,
         check=True)

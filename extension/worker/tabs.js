@@ -22,7 +22,6 @@ async function handleCloseTab(cmd) {
       errors.push({ id, error: e.message });
     }
   }
-  // onRemoved listener handles unregister + sync
   await postResult(cmd._execution, { closed, errors }, null, 'extension');
 }
 
@@ -33,9 +32,9 @@ async function handleFetchTimings(cmd) {
 }
 
 async function handleExtReload(cmd) {
-  // Post result before reloading — reload kills the service worker
+  // Reload kills the service worker, so the result is posted first and the
+  // delay lets that POST complete.
   await postResult(cmd._execution, { reloading: true, version: VERSION }, null, 'extension');
-  // Small delay to ensure result POST completes
   setTimeout(() => chrome.runtime.reload(), 500);
 }
 
@@ -63,17 +62,15 @@ async function handleOpenTabs(cmd) {
     if (cmd.active !== undefined) baseOpts.active = cmd.active;
     if (cmd.pinned) baseOpts.pinned = true;
     if (cmd.windowId) baseOpts.windowId = typeof cmd.windowId === 'number' ? cmd.windowId : parseInt(cmd.windowId);
-    // Dispatch every create before awaiting any. chrome.tabs.create resolves in
-    // ~150ms, so awaiting them one at a time made a 6-tab call take ~1s with a
-    // visible stagger between the first and last tab. The create IPCs stay
-    // ordered, so the resulting tab order still follows `urls`.
+    // Every create is dispatched before awaiting any: each resolves in ~150ms,
+    // so serial awaits staggered a 6-tab call over ~1s. The IPCs stay ordered,
+    // so tab order follows `urls`.
     const t0 = Date.now();
     const settled = await Promise.allSettled(
       urls.map(url => chrome.tabs.create({ ...baseOpts, url }))
     );
-    // create_ms is the create phase alone. roundtrip_ms - create_ms is everything
-    // else (queue + SSE + registry traffic + the result POST), so the two together
-    // account for the whole and a gap points at an unmeasured phase.
+    // create_ms is the create phase alone; roundtrip_ms - create_ms is the rest
+    // (queue, SSE, registry traffic, the result POST).
     const create_ms = Date.now() - t0;
     const opened = [];
     const errors = [];
@@ -84,9 +81,7 @@ async function handleOpenTabs(cmd) {
         errors.push({ url: urls[i], error: r.reason?.message || String(r.reason) });
       }
     });
-    // No per-tab registerTab here: onCreated already schedules a full registry
-    // sync that covers every one of them, and doing both meant N extra
-    // chrome.tabs.get + POST /register round trips per call.
+    // No per-tab registerTab: onCreated already schedules a full registry sync.
     await postResult(cmd._execution, { opened, errors, create_ms }, null, 'extension');
   } catch (e) {
     await postResult(cmd._execution, null, e.message, 'extension');

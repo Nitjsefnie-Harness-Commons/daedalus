@@ -13,11 +13,9 @@ from _bridge import (  # noqa: E402
     frame_reader, framer,
     prove_scan, put_command, stub_stream, stream_response)
 
-# The fault a redelivery needs: the drain removes a command file it has
-# delivered, and a removal that fails is swallowed — the file stays and the
-# next scan delivers it again. Injected into the bridge child rather than
-# waited for, because whether a real unlink takes is the platform's business
-# and a test that depends on it is a test that only passes on some hosts.
+# A failed removal of a delivered file is swallowed, so the next scan
+# redelivers it.
+# Injected because whether a real unlink takes is platform-dependent.
 _REFUSES_LEGACY_UNLINK = f'''\
 import pathlib
 
@@ -35,14 +33,11 @@ pathlib.Path.unlink = _refusing
 
 
 def _frame(command_id, did):
-    """One SSE data frame as `write_frame` writes it."""
     return ('data: ' + json.dumps(
         {'id': command_id, 'code': '1', '_did': did}) + '\n\n').encode('utf-8')
 
 
 def _refuses_legacy_unlink(tmp):
-    """A `sitecustomize` fault dir whose child bridge cannot unlink the
-    token's broadcast legacy file."""
     fault_dir = Path(tmp) / 'fault'
     fault_dir.mkdir(exist_ok=True)
     (fault_dir / 'sitecustomize.py').write_text(
@@ -51,8 +46,6 @@ def _refuses_legacy_unlink(tmp):
 
 
 def test_legacy_publication_never_deletes_an_in_progress_write(tmp):
-    """Visible partial files survive, while sibling temp names wait for
-    rename."""
     served = []
     with _util.bridge(tmp, output=served, env=BRIDGE_ENV) as (base, docroot):
         commands = Path(docroot) / 'commands'
@@ -97,15 +90,8 @@ def test_legacy_publication_never_deletes_an_in_progress_write(tmp):
 
 
 def test_the_reader_skips_a_delivery_it_has_already_seen(tmp):
-    """The reader's own rule, on every platform and with no bridge.
-
-    A frame whose `_did` has already been handed back is a repeat and is
-    stepped over; a frame carrying an id the reader has not seen is
-    delivered, whatever its payload says. That is the whole contract, and it
-    is the rule the extension's own ledger applies, so it is pinned here
-    where no filesystem, no unlink semantics and no platform's clock can
-    change the answer. The end-to-end control below covers the bridge.
-    """
+    """The reader skips a frame whose `_did` it already returned; no bridge
+    involved."""
     del tmp
     frames = [
         _frame('kept', 'legacy-1-0'),
@@ -130,14 +116,9 @@ def test_the_reader_skips_a_delivery_it_has_already_seen(tmp):
 def test_the_reader_delivers_a_frame_the_extension_would_also_run(tmp):
     """A redelivery carrying a new id is delivered, not skipped.
 
-    The rule is the reader's, and it needs no bridge: an id the ledger has
-    not recorded is a command that has not run, so the frame is delivered
-    rather than skipped — the extension's answer too, over the same
-    ledger. Skipping it would be the reader guessing, and guessing here
-    is the failure that loses a command. It cannot be assumed away: the
-    bridge's id is the object's device and inode plus a generation that
-    advances only when a removal succeeded, so a name can go on to a new
-    generation and carry a new id with it.
+    The bridge's id is device, inode and a generation that advances only when a
+    removal succeeded, so one name can carry a new id; skipping it could lose a
+    command.
     """
     del tmp
     frames = [
@@ -158,34 +139,17 @@ def test_the_reader_delivers_a_frame_the_extension_would_also_run(tmp):
 
 
 def test_a_legacy_file_the_bridge_cannot_remove_keeps_being_delivered(tmp):
-    """The stuck file is delivered again and again, and the reader keeps up.
+    """A file the removal fault keeps is redelivered on every scan.
 
-    The fault makes the removal fail, so the drain redelivers on every scan
-    — that is the at-least-once outcome, and it is certain here rather than
-    a thing that depends on which hosts take an unlink.
-
-    The redelivery is asserted as its place on the wire, not as a count read at
-    a moment: the last command enqueued is followed, with no other command and
-    no silence between them, by another copy of the stuck file. A count read at
-    a moment reads correct code as a defect on a loaded cell, since one repeat
-    may have landed when the count was taken. Where the two drains sit inside a
-    single scan is `test_the_extension_stream_delivers_every_queue_it_owns`'s
-    business, since a reordering of them still leaves the two adjacent on the
-    wire. What this pins is that a scan which delivers a command also delivers
-    the file, and that the two land next to each other.
-
-    The two readers here are not interchangeable. The redelivery is read
-    raw, and has to be: the id is keyed on the object's device and inode
-    plus a generation that advances only when a removal SUCCEEDED, so the
-    fault this test plants leaves that generation where it was and the
-    repeat arrives under the same `_did` on every platform. `frame_reader`
-    skips a frame whose `_did` it has already seen, so it skips that repeat
-    everywhere and cannot be the instrument here — while the read through
-    it above stays the only place in the tree where it is exercised end to
-    end on a repeat the real bridge produced, the controls above covering
-    its rule over synthetic frames only. The id's shape, and its stability
-    across a failed removal, are pinned by `test_stream_service_legacy_ids`;
-    the derivation's residual is disclosed in `stream_service`'s docstring.
+    Asserted by wire position, not by a count (a count misreads correct code on
+    a
+    loaded host): the last command enqueued is immediately followed by another
+    copy
+    of the file. The redelivery is read raw because the failed removal leaves
+    the
+    generation, and so `_did`, unchanged, and `frame_reader` skips repeated
+    `_did`s.
+    The id's stability is pinned by `test_stream_service_legacy_ids`.
     """
     env = _refuses_legacy_unlink(tmp)
     served = []
@@ -199,8 +163,7 @@ def test_a_legacy_file_the_bridge_cannot_remove_keeps_being_delivered(tmp):
             legacy.write_text('{"id":"kept","code":"1"}', encoding='utf-8')
             delivered = read('the legacy command')
             assert delivered.get('id') == 'kept', delivered
-            # Two commands after the repeats, so the read is not satisfied by
-            # a single stray redelivery whichever id the repeat carried.
+            # Two commands, so one stray redelivery cannot satisfy the read.
             status, _ = put_command(
                 base, {'token': TOK, 'id': 'after', 'code': '2'})
             assert status == 200, status
@@ -210,12 +173,9 @@ def test_a_legacy_file_the_bridge_cannot_remove_keeps_being_delivered(tmp):
             assert read('a command after the repeats').get('_did'), (
                 'the reader returned nothing after the repeats')
             raw = framer(response, served)
-            # A liveness escape, not a bound the clock-free assertion above
-            # is timed against: `next_stream_data` bounds silence, so a hunt
-            # that never found its command would spin rather than raise. On
-            # today's bridge the read above is what bounds a stopped drain,
-            # because the repeat's `_did` is stable; this fires if that id
-            # starts moving.
+            # Liveness escape: `next_stream_data` bounds silence only, so a
+            # hunt
+            # for a command that never comes would spin.
             give_up_at = time.monotonic() + _REDELIVERY_BUDGET_SECONDS
             skipped = 0
             while True:

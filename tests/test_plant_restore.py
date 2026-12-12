@@ -1,10 +1,6 @@
 #!/usr/bin/env python3
-"""The changing-daedalus skill keeps the plant helper's save/restore rule.
-
-A path-scoped VCS restore also resets the path to a committed state, losing
-its uncommitted work with nothing in the output to say so; these pin that
-the skill's mutation paragraphs keep naming the helper that avoids it.
-"""
+"""The changing-daedalus skill keeps naming the plant helper, since a
+path-scoped VCS restore silently loses uncommitted work."""
 import sys
 from pathlib import Path
 
@@ -20,13 +16,11 @@ _PARAGRAPH_ANCHORS = ('have not watched fail', 'plant the defect',
 
 
 def _flatten(text):
-    """Each block on one line, so no needle spans a line break."""
     return '\n\n'.join(' '.join(block.split())
                        for block in text.split('\n\n'))
 
 
 def _plant_paragraph(text):
-    """The three mutation paragraphs, each isolated by a unique anchor."""
     blocks = _flatten(text).split('\n\n')
     found = []
     for anchor in _PARAGRAPH_ANCHORS:

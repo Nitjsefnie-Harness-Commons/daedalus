@@ -14,8 +14,8 @@ from _worker_sources import (  # noqa: E402
 REGISTER = 'POST /register'
 SYNC = 'POST /sync-tabs'
 BOOT_STREAM = (503,)
-# Every scenario's recording, from a run of the shipped worker: boot opens the
-# stream, syncs the tab list, then one register post per fired timer.
+# Recordings per scenario: boot syncs the tab list, then one register post
+# per fired timer.
 ONE = [SYNC, REGISTER]
 TWO = [SYNC, REGISTER, REGISTER]
 
@@ -162,7 +162,6 @@ def _posts(observation):
 
 
 def test_title_burst_arms_once_without_resetting(tmp):
-    """Catches direct registration or a resetting timer."""
     del tmp
     *events, fired = _observe(
         _update(title='A'), _update(title='B'), _update(title='C'),
@@ -176,7 +175,6 @@ def test_title_burst_arms_once_without_resetting(tmp):
 
 
 def test_register_reads_live_tab_state_when_timer_fires(tmp):
-    """Catches direct calls or payloads built from changeInfo."""
     del tmp
     *_, fired = _observe(
         _update(title='A'), _update(title='B'),
@@ -190,7 +188,6 @@ def test_register_reads_live_tab_state_when_timer_fires(tmp):
 
 
 def test_different_tabs_keep_independent_timers(tmp):
-    """Catches direct registration or a shared timer."""
     del tmp
     *_, pending, fired = _observe(
         _update(7, title='A'), _update(8, title='X'),
@@ -203,7 +200,6 @@ def test_different_tabs_keep_independent_timers(tmp):
 
 
 def test_fired_tab_can_arm_a_new_registration(tmp):
-    """Catches direct calls or a map entry that is never deleted."""
     del tmp
     first, fired, again, twice = _observe(
         _update(title='A'), {'fire': True}, _update(title='B'),
@@ -217,7 +213,6 @@ def test_fired_tab_can_arm_a_new_registration(tmp):
 
 
 def test_url_burst_uses_the_same_coalescing_path(tmp):
-    """Catches direct registerTab calls for URL changes."""
     del tmp
     _, pending, fired = _observe(
         _update(url='https://page.example.com/a'),
@@ -231,7 +226,6 @@ def test_url_burst_uses_the_same_coalescing_path(tmp):
 
 
 def test_registration_window_is_250_milliseconds(tmp):
-    """Catches direct registration or a changed scheduler delay."""
     del tmp
     pending, fired = _observe(_update(title='A'), {'fire': True},
                               planned=ONE)

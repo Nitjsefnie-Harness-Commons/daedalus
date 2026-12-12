@@ -129,21 +129,17 @@ DEFAULT_INTERVAL = 60
 DEFAULT_TIMEOUT = 5400
 DEFAULT_GRACE = 300
 ACCEPTABLE = ci_gate.ACCEPTABLE
-# The workflows whose absence is a refusal rather than a wait, bound here
-# because the name is this tool's public contract. --required REPLACES it
-# for a caller watching another repository and only ADDS to it here (issue
-# #1318); a caller who names no gate cannot switch it off.
+# Public names: --required adds to it here and replaces it for another
+# repository.
 REQUIRED_WORKFLOWS = ci_gate.REQUIRED_WORKFLOWS
-# The gates this repository's publisher writes as check runs rather than
-# as runs, and so the ones a run-shaped read could never see (issue
-# #1360). No flag states them: a name this tool invented would be a
-# requirement a caller cannot see or satisfy.
+# Written by this repository's publisher as check runs, which a run-shaped
+# read cannot see. No flag states them.
 PUBLISHED_CHECKS = ci_gate.PUBLISHED_CHECKS
 SHA_RE = re.compile(r'[0-9a-fA-F]{40}\Z')
 
 
 class RefusingParser(argparse.ArgumentParser):
-    """Exit 3 on usage errors, never argparse's 2 - the timeout verdict."""
+    # Exit 3, not argparse's 2, which is the timeout verdict.
 
     def error(self, message):
         self.print_usage(sys.stderr)
@@ -151,31 +147,18 @@ class RefusingParser(argparse.ArgumentParser):
 
 
 def ci_on(repo, sha):
-    """(every workflow run, every check run) GitHub reports on the SHA.
-
-    One read for both: a poll that wanted the runs and then the checks
-    would spend two requests a minute for a head this tool watches for
-    an hour.
-    """
+    # One read for both: two would double the requests per poll.
     owner, name = repo.split('/', 1)
     return gh_client.ci_state(owner, name, sha)
 
 
 def prs_on(repo, sha):
-    """The open pull requests whose head is exactly the pinned SHA."""
     owner, name = repo.split('/', 1)
     return gh_head_prs.head_pull_requests(owner, name, sha)
 
 
 def _missing(runs, checks, *, required=REQUIRED_WORKFLOWS,
              required_checks=PUBLISHED_CHECKS):
-    """The absent gates, each as the phrase a refusal prints for it.
-
-    Both kinds, because a refusal naming only the workflow leaves a
-    reader unable to tell which gate is missing on a head missing both.
-    Each is read through the shared predicate, so a superseded run's
-    name cannot satisfy the gate on its own.
-    """
     return ([f'no {name} run'
              for name in ci_gate.missing_required(runs, required=required)]
             + [f'no {name} check'
@@ -184,38 +167,16 @@ def _missing(runs, checks, *, required=REQUIRED_WORKFLOWS,
 
 
 def _print_note(note, out):
-    """Append a report's note, or leave the report as it was."""
     if note:
         print(note, file=out, flush=True)
 
 
 def verdict(runs, checks=(), *, required=REQUIRED_WORKFLOWS,
             required_checks=PUBLISHED_CHECKS):
-    """Classify a head as a state, with the offenders for the bad one.
-
-    States: acceptable (exit 0), unacceptable (exit 1), waiting, incomplete
-    (exit 4). Zero runs is waiting - "no run yet" must not read as "all
-    concluded", nor as an incomplete set. A superseded run is out of the
-    judged set whatever it concluded: its name cannot satisfy the
-    required-workflow check, which reads that same set.
-
-    The order is load-bearing, over BOTH surfaces. A conclusion comes
-    before the set on either: a required gate that is present and red is a
-    failure (1), never an incomplete set (4), so the refusal a missing
-    gate earns can never swallow a real failure - the run limb first, then
-    the checks, and a red published verdict fails even when the `tests`
-    run is absent (issue #1360).
-
-    The set question is ALL-OF and is ci_gate's: a head is incomplete
-    unless EVERY required workflow has a run AND every required published
-    check has a check run. Being satisfied by one of two is not being
-    satisfied. Asked only once every conclusion is acceptable, which is
-    why both checks sit below the limbs above.
-
-    The offenders are the runs or the checks that failed, never both - the
-    run limb returns before the check limb is reached - and both carry the
-    same keys, so the caller prints either through one loop.
-    """
+    # Conclusions are judged before the set is: a present, red required gate
+    # is a failure (1), never an incomplete set (4), even when `tests` has no
+    # run. Zero runs is waiting, not success. Offenders are runs or checks,
+    # never both, with the same keys.
     runs = judged(runs)
     if not runs:
         return 'waiting', []
@@ -228,11 +189,8 @@ def verdict(runs, checks=(), *, required=REQUIRED_WORKFLOWS,
     offenders = ci_gate.red_published(checks, required=required_checks)
     if offenders:
         return 'unacceptable', offenders
-    # A required check that has NOT concluded is a WAIT, as a workflow
-    # run that has not concluded is: a null conclusion is the absence
-    # of a verdict, not a red one. It sits BELOW the limb above,
-    # because a red check beside a running one of the same name is a
-    # failure a guard answering first would never read.
+    # A required check that has not concluded is a wait. Below the red limb
+    # so a red check beside a running one of the same name still fails.
     if any(check.get('status') != 'completed'
            for check in checks
            if check.get('name') in required_checks):
@@ -249,10 +207,6 @@ def print_matrix(runs, sha, out):
 
 
 def _print_states(label, entries, out):
-    """A run and a check run normalise to the same keys precisely so
-    one loop prints either: a reader told a verdict failed should not
-    have to learn a second format to find out which one.
-    """
     for entry in entries:
         conclusion = entry.get('conclusion')
         suffix = f'/{conclusion}' if conclusion else ''
@@ -262,13 +216,8 @@ def _print_states(label, entries, out):
 
 def _timeout_report(runs, checks, timeout, sha, out, missing=None,
                     grace=None, note='', required_checks=PUBLISHED_CHECKS):
-    """The exit-2 line about the runs the bound was reached with.
-
-    `missing` is a wait the bound can end before the grace does, and it
-    is its own line because every run in that state HAS concluded, so the
-    "still open:" report would name nothing - which is also true of a
-    required check that has not concluded, so that is named too.
-    """
+    # `missing` is its own line because every run has concluded then, so
+    # "still open:" would name nothing.
     if not runs:
         print(f'wait exceeded {timeout}s on {sha[:12]}: no workflow '
               'run ever appeared', file=out, flush=True)
@@ -279,9 +228,8 @@ def _timeout_report(runs, checks, timeout, sha, out, missing=None,
               'elapsed, so this head is not certified', file=out, flush=True)
         _print_note(note, out)
         return
-    # The same data the state was read from, in the same shape, so the
-    # line and the verdict cannot drift: a required CHECK that has not
-    # concluded is a third thing a bound expires on, with no run id.
+    # A required check that has not concluded is a third thing the bound
+    # can expire on.
     open_entries = [f'{run.get("name")} ({run.get("status")})'
                     for run in runs if run.get('status') != 'completed']
     open_entries += [f'{check.get("name")} ({check.get("status")})'
@@ -293,7 +241,7 @@ def _timeout_report(runs, checks, timeout, sha, out, missing=None,
 
 
 def _blocked(pull_requests):
-    """The open pull request whose merge state keeps a run from dispatching."""
+    # A conflicting or dirty head never gets its pull_request run dispatched.
     for pull in pull_requests:
         if (pull.get('mergeable') == 'CONFLICTING'
                 or pull.get('mergeStateStatus') == 'DIRTY'):
@@ -302,7 +250,6 @@ def _blocked(pull_requests):
 
 
 def _conflict_report(missing, pull, sha, out, note=''):
-    """The exit-4 line about the pull request that will never dispatch."""
     print(f'{" and ".join(missing)} on {sha[:12]}: pull request '
           f'#{pull.get("number")} is {pull.get("mergeStateStatus")} '
           f'(mergeable: {pull.get("mergeable")}), so neither the workflow '
@@ -311,13 +258,8 @@ def _conflict_report(missing, pull, sha, out, note=''):
 
 
 def _grace_report(missing, runs, grace, sha, out, note=''):
-    """The exit-4 line about a gate that has not been dispatched in time.
-
-    Nothing here says "merge": this path is reached with an open pull
-    request, without one, and on a branch of its own, and the only claim
-    the data supports on all three is that a required gate has no run or no
-    check run for this SHA.
-    """
+    # Says nothing of a merge: reached with a pull request, without one and
+    # on a branch of its own.
     present = ', '.join(str(run.get('name')) for run in runs)
     print(f'{" and ".join(missing)} on {sha[:12]} after the {grace}s grace, '
           f'so this head is not certified: the {len(runs)} run(s) on this '
@@ -328,24 +270,9 @@ def _grace_report(missing, runs, grace, sha, out, note=''):
 def wait(repo, sha, interval, timeout, out, *, grace=DEFAULT_GRACE,
          required=REQUIRED_WORKFLOWS, required_checks=PUBLISHED_CHECKS,
          note=''):
-    """Poll until a verdict or the bound; returns the exit code.
-
-    A rate-limit refusal does not end the wait: the watcher says once where
-    it is waiting and resumes at the reset, bounded by this wait's own
-    deadline, and the next poll is a poll like any other. Only a bound
-    reached on the wake from a pause is the rate limit's; one reached
-    between two polls reports the runs, the state the caller acts on.
-
-    An incomplete set is the one state the wait can answer without the
-    runs saying so: a conflicting pull request refuses it at once, and
-    anything else is given `grace` seconds from the first observation. The
-    pull request is re-read every observation, because `mergeable` is
-    UNKNOWN while GitHub computes it and can come back CONFLICTING later.
-
-    `required` and `required_checks` are the gates this caller is held to
-    and `note` the line a refusal naming a missing gate carries; all three
-    are handed down to the questions they govern rather than re-decided.
-    """
+    # Returns the exit code. Only a bound reached on the wake from a
+    # rate-limit pause reports the rate limit; one reached between polls
+    # reports the runs.
     deadline = time.monotonic() + timeout
     watcher = gh_client.Watcher('ci_wait', out=sys.stderr,
                                 deadline=deadline)
@@ -393,11 +320,12 @@ def wait(repo, sha, interval, timeout, out, *, grace=DEFAULT_GRACE,
                 incomplete_since = time.monotonic()
             missing = _missing(runs, checks, required=required,
                                required_checks=required_checks)
+            # Re-read every observation: `mergeable` is UNKNOWN while GitHub
+            # computes it and can turn CONFLICTING later.
             try:
                 blocked = _blocked(prs_on(repo, sha))
             except gh_client.QueryError as exc:
-                # Secondary query: said once, and the wait carries on to the
-                # grace below, which refuses anyway.
+                # Said once; the wait carries on to the grace refusal.
                 blocked = None
                 if not lookup_reported:
                     lookup_reported = True
@@ -454,9 +382,8 @@ def main(argv=None):
         print(f'--grace must be positive, got {args.grace}',
               file=sys.stderr)
         return 3
-    # A name with nothing in it builds a requirement no run can satisfy,
-    # and the refusal then names nothing legible: `no  run on <sha>`, or
-    # `no   run on <sha>` when the name was a space (issue #1320).
+    # A blank name builds a requirement no run satisfies and a refusal that
+    # names nothing legible.
     if any(not name.strip() for name in args.required or ()):
         print('--required must name a workflow, got a blank value',
               file=sys.stderr)
@@ -472,9 +399,8 @@ def main(argv=None):
         watcher = gh_client.Watcher('ci_wait', out=sys.stderr)
         runs, checks = watcher.poll(lambda: ci_on(args.repo, args.sha))
         print_matrix(runs, args.sha, sys.stderr)
-        # The check runs too: a trial call that could not see them could
-        # not tell a head whose publisher has not written yet from one
-        # that never will, which is the false green this read removes.
+        # The check runs too, or a trial could not tell a publisher that has
+        # not written yet from one that never will.
         _print_states('check ', checks, sys.stderr)
         state, _ = verdict(runs, checks, required=required,
                            required_checks=required_checks)

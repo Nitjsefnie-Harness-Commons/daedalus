@@ -8,8 +8,6 @@ class YAMLReadError(ValueError):
 
 
 class _WorkflowReader(_ScalarReaderMixin):
-    """Read only the YAML paths needed by the checkout pin."""
-
     def __init__(self, workflow):
         if workflow[:1] == '\ufeff':
             workflow = workflow[1:]
@@ -480,14 +478,7 @@ class _WorkflowReader(_ScalarReaderMixin):
 
 
 def checkout_refs(workflow):
-    """Every ``actions/checkout`` step's ``with.ref``, as the runner
-    receives it.
-
-    This reader decodes only the path ``jobs`` → job → ``steps`` → step
-    mapping → ``uses``/``with`` → ``with.ref``. It accepts block mappings and
-    sequences, plain and quoted scalars, and folded or literal block scalars;
-    unsupported flow structures, anchors, aliases, tags, explicit or merge
-    keys, duplicate top-level ``jobs``, multiple documents, and tabs in read
-    indentation raise :class:`YAMLReadError` rather than guessing.
-    """
+    # Unsupported YAML (flow structures, anchors, aliases, tags, explicit or
+    # merge keys, duplicate `jobs`, multiple documents, tabs) raises
+    # YAMLReadError rather than guessing.
     return _WorkflowReader(workflow).read()

@@ -1,12 +1,6 @@
 #!/usr/bin/env python3
-"""What a reader gets from the shipped markup, whichever way they read it.
-
-A control with no accessible name is an unnamed node in the reading order, a
-colour pair below 4.5:1 is text somebody cannot read, and a document with no
-`lang` is read in whatever voice happens to load. Each check here ships with
-a second test proving it can still fail, because a scan that cannot reject
-anything passes everything.
-"""
+"""Accessibility checks on the shipped markup, each with a test proving it can
+fail."""
 import re
 import sys
 from pathlib import Path
@@ -21,13 +15,8 @@ _CONTROL_TAGS = ('input', 'select', 'textarea')
 
 
 def _js_call_stack(text, pos):
-    """The `h(...)`/`field(...)` calls still open at `pos`.
-
-    Comments are blanked by the caller and string literals are skipped whole,
-    so the parenthesis depth this walks is the code's own. A regex literal is
-    not modelled: the balance check below is what turns a misparse into a
-    failure instead of a quietly wrong answer.
-    """
+    # Comments are blanked by the caller. Regex literals are not modelled:
+    # the balance check turns a misparse into a failure.
     stack = []
     i, end = 0, len(text)
     while i < end:
@@ -68,7 +57,6 @@ def _js_call_stack(text, pos):
 
 
 def _attrs_after(text, pos):
-    """The object literal a `h('tag', {...})` call passes as its attributes."""
     brace = text.find('{', pos)
     if brace < 0:
         return ''
@@ -92,21 +80,10 @@ def _attrs_after(text, pos):
 
 
 def test_every_dashboard_control_carries_an_accessible_name(tmp):
-    """No form control reaches the page without a name a reader can hear.
-
-    A headless accessibility-tree audit found 32 controls, 30 with no
-    associated label and 14 with an empty accessible name: the sections
-    placed a sibling <label> beside each control and never wrote the
-    `for`/`id` pair that associates the two. Three shapes are accepted here,
-    and they are the three that actually name a control: `field()`, which
-    mints the id and the `for`; a wrapping <label>, which associates by
-    containment; and an explicit `aria-label` for the one control that
-    replaces the cell it edits and so can have no visible label at all.
-
-    Placeholder text is deliberately NOT accepted. Chrome falls back to it
-    when nothing else names a control, which is exactly what hid fourteen of
-    these behind a plausible-looking name.
-    """
+    # Accepted names: `field()` (mints the id and `for`), a wrapping <label>,
+    # and `aria-label` for the one control that replaces the cell it edits.
+    # Placeholder text is not accepted: Chrome falls back to it, which hid
+    # fourteen unnamed controls.
     del tmp
     sources = sorted((ROOT / 'dashboard').rglob('*.js'))
     assert sources, 'no dashboard sources found'
@@ -138,7 +115,6 @@ def test_every_dashboard_control_carries_an_accessible_name(tmp):
 
 
 def test_the_control_name_scan_still_catches_an_unnamed_control(tmp):
-    """The scan above is worthless if it cannot fail."""
     del tmp
     naked = "const x = h('div', {}, h('input', { type: 'text' }));"
     stack, problem = _js_call_stack(naked, naked.index("h('input'"))
@@ -154,7 +130,6 @@ def test_the_control_name_scan_still_catches_an_unnamed_control(tmp):
 
 
 def test_every_dashboard_image_carries_an_alternative(tmp):
-    """A screenshot with no `alt` is an unnamed node in the reading order."""
     del tmp
     sources = sorted((ROOT / 'dashboard').rglob('*.js'))
     assert sources, 'no dashboard sources found'
@@ -174,7 +149,6 @@ def test_every_dashboard_image_carries_an_alternative(tmp):
 
 
 def _css_variables(text):
-    """The `--name: value;` declarations of a stylesheet's :root block."""
     block = re.search(r':root\s*\{(.*?)\}', text, re.S)
     assert block, 'no :root block in the stylesheet'
     return dict(re.findall(r'(--[\w-]+)\s*:\s*(#[0-9A-Fa-f]{6})\s*;',
@@ -182,13 +156,8 @@ def _css_variables(text):
 
 
 def _class_colours(text):
-    """The `color:` each bare class selector declares, for every such rule.
-
-    A selector list answers once per class it names, so `.sl-v, .sl-meta`
-    answers for both. Only a selector that is exactly one class counts, so a
-    descendant or attribute selector — a colour the class is given by
-    context, not one it carries — is not mistaken for a declaration.
-    """
+    # Only a selector that is exactly one class counts: a descendant or
+    # attribute selector gives a colour by context, not one the class carries.
     colours = {}
     for selectors, body in re.findall(r'([^{}]+)\{([^{}]*)\}', text):
         declared = re.search(r'(?<![\w-])color\s*:\s*([^;]+);', body)
@@ -224,13 +193,8 @@ _SURFACE_VARS = ('--bg', '--panel', '--panel-2')
 
 
 def test_dashboard_text_colours_meet_wcag_contrast(tmp):
-    """Every text colour clears 4.5:1 against every surface it can sit on.
-
-    The dashboard's labels are 10px — normal text, so 4.5:1 is the bar, not
-    the 3:1 large-text one. Each text colour is checked against all three
-    surfaces rather than the one it happens to be used on today, because the
-    pairing is a class attribute away from changing.
-    """
+    # The labels are 10px, so 4.5:1 is the bar, not 3:1. Every surface is
+    # checked because a pairing is one class attribute from changing.
     del tmp
     variables = _css_variables(
         (ROOT / 'dashboard' / 'style.css').read_text(encoding='utf-8'))
@@ -249,13 +213,9 @@ def test_dashboard_text_colours_meet_wcag_contrast(tmp):
 
 
 def test_every_status_line_cell_is_styled_like_the_version_cell(tmp):
-    """Each status cell's class reaches a rule colouring it like the version.
-
-    The contrast control reads the custom properties, so it cannot see a
-    cell whose class no rule styles at all: dropping `sl-meta` from the
-    `.sl-v, .sl-meta` selector list leaves four status cells uncoloured and
-    that control green.
-    """
+    # The contrast test reads custom properties, so it cannot see a cell
+    # whose class no rule styles: dropping `sl-meta` from `.sl-v, .sl-meta`
+    # leaves four cells uncoloured and it stays green.
     del tmp
     markup = (ROOT / 'dashboard' / 'index.html').read_text(encoding='utf-8')
     footer = re.search(
@@ -276,7 +236,6 @@ def test_every_status_line_cell_is_styled_like_the_version_cell(tmp):
 
 
 def test_the_contrast_check_still_fails_a_failing_pair(tmp):
-    """The ratio above is worthless if it cannot reject the old values."""
     del tmp
     assert round(_contrast('#6B7280', '#13151A'), 3) == 3.778
     assert round(_contrast('#474C56', '#13151A'), 3) == 2.119
@@ -284,11 +243,6 @@ def test_the_contrast_check_still_fails_a_failing_pair(tmp):
 
 
 def test_every_shipped_document_declares_its_language(tmp):
-    """A document with no `lang` is read in whatever voice happens to load.
-
-    The extension options page had no `lang` and no `<title>`, so it had no
-    accessible name of its own either.
-    """
     del tmp
     documents = [ROOT / 'dashboard' / 'index.html',
                  ROOT / 'extension' / 'options.html']
@@ -301,16 +255,9 @@ def test_every_shipped_document_declares_its_language(tmp):
 
 
 def test_every_served_page_declares_its_encoding(tmp):
-    """An HTML page without a charset is decoded as windows-1252.
-
-    A browser given no declaration falls back to a legacy code page, and the
-    fallback applies to every classic script the document loads as well as to
-    the markup — so a single em dash in a sibling .js file renders as three
-    wrong characters.
-
-    Cheap to state and cheap to keep: any page added later inherits the same
-    requirement instead of rediscovering it in a screenshot.
-    """
+    # Without a charset the browser falls back to a legacy code page, for
+    # classic scripts too: an em dash in a sibling .js renders as three wrong
+    # characters.
     del tmp
     pages = [p for p in iter_tree_files(ROOT) if p.suffix == '.html']
     assert pages, 'no HTML pages found to check'
@@ -322,7 +269,6 @@ def test_every_served_page_declares_its_encoding(tmp):
 
 
 def test_every_static_label_names_a_control(tmp):
-    """A <label> in shipped markup carries `for`, or it labels nothing."""
     del tmp
     documents = [ROOT / 'dashboard' / 'index.html',
                  ROOT / 'extension' / 'options.html']
@@ -345,19 +291,8 @@ def test_every_static_label_names_a_control(tmp):
     assert not dangling, '\n'.join(dangling)
 
 
-# The harness and the check over its output live in tests/_dashfield.py,
-# which two sibling suites read instead of importing this suite whole.
-# Nothing imports the private spelling, so no re-export binds it.
-
-
 def test_field_associates_every_label_with_its_control(tmp):
-    """`field()` is the association, so it is checked by running it.
-
-    The source scan proves each control is built inside a `field()` call; it
-    cannot prove `field()` writes a `for` that resolves. Both halves are
-    needed — the shape and the behaviour — because a helper that quietly
-    stopped emitting `for` would leave the scan perfectly green.
-    """
+    # The source scan cannot prove `field()` writes a `for` that resolves.
     del tmp
     seen = _dashfield.read_field_associations()
     problems = _dashfield.field_association_failures(seen)
@@ -365,13 +300,7 @@ def test_field_associates_every_label_with_its_control(tmp):
 
 
 def test_the_field_check_rejects_a_label_with_no_associated_control(tmp):
-    """The association check is worthless if it cannot reject the defect.
-
-    A `field()` that quietly stopped writing `for` leaves the source scan
-    above perfectly green, because the scan only proves the control was
-    built inside a `field()` call. So the check is run here against the
-    output such a helper would produce, with no browser involved.
-    """
+    # Runs the check on the output a `for`-less `field()` would produce.
     del tmp
     named = {'labelTag': 'label', 'labelFor': 'url', 'labelText': 'url',
              'controlId': 'url', 'associated': True}

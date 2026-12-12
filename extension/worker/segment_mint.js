@@ -3,17 +3,14 @@
 /* global config, configured, bridgeHeaders, postResult, _serializer */
 /* global canonicalOrigin */
 
-// ─── Segment-job mint on a page's behalf ───
+// Segment-job mint on a page's behalf.
 
 const SEGMENT_ORIGINS_KEY = 'daedalus-segment-origins';
 const SEGMENT_ORIGIN_ERROR =
   'Missing or invalid origin (http(s) origin required)';
 
-// SEGMENT_ORIGIN_CAP bounds the allowlist in ENTRIES, not in bytes: a
-// canonical origin is on the order of 22 bytes, so 256 of them is ~6 KB
-// against the 3 MiB the GM budget reserves for the extension's own keys
-// (see gm_storage.js). Count-bounded, it is one more term in that budget
-// rather than a new subtraction from it, and no real operator reaches it.
+// Bounds the allowlist in entries: an origin is about 22 bytes, so 256 is
+// ~6 KB against the 3 MiB reserve for the extension's own keys (gm_storage.js).
 const SEGMENT_ORIGIN_CAP = 256;
 
 async function _storedOrigins() {
@@ -22,8 +19,8 @@ async function _storedOrigins() {
   return Array.isArray(stored) ? stored : [];
 }
 
-// The answer is exactly `{sig}` or `{error}`: it is relayed into the page,
-// so nothing else — the bridge token above all — may ride along.
+// The answer is relayed into the page: exactly `{sig}` or `{error}`, so the
+// bridge token cannot ride along.
 async function mintSegmentSig(sender, job) {
   const origin = canonicalOrigin(sender && sender.origin);
   if (origin === null) return { error: 'origin not allowed' };
@@ -54,8 +51,6 @@ async function mintSegmentSig(sender, job) {
   return { sig: body.sig };
 }
 
-// ─── Allowlist commands ───
-
 const _withOriginLock = _serializer();
 
 async function handleAllowSegmentOrigin(cmd) {
@@ -67,11 +62,8 @@ async function handleAllowSegmentOrigin(cmd) {
       const origins = await _storedOrigins();
       const added = !origins.includes(origin);
       if (added) {
-        // Refuse at the cap, never evict: an eviction would make an origin
-        // the operator permitted stop being permitted, and the failure would
-        // surface at `GM.segmentJob` pointing nowhere near its cause. The
-        // refusal is reversible through `revoke-segment-origin`, the command
-        // the operator already has for making room.
+        // Refuse at the cap, never evict: an evicted origin would fail later
+        // at `GM.segmentJob`, far from its cause.
         if (origins.length >= SEGMENT_ORIGIN_CAP) {
           throw new Error(
             'segment origin allowlist is at its ' + SEGMENT_ORIGIN_CAP
@@ -109,8 +101,8 @@ async function handleRevokeSegmentOrigin(cmd) {
   }
 }
 
-// Read under the same lock, because the stream dispatches without
-// awaiting: a list sent right behind an allow answers the settled store.
+// Under the same lock: the stream dispatches without awaiting, so a list right
+// behind an allow must see the settled store.
 async function handleListSegmentOrigins(cmd) {
   try {
     const origins = await _withOriginLock(_storedOrigins);

@@ -1,10 +1,5 @@
 #!/usr/bin/env python3
-"""Dashboard static serving as a plain function.
-
-`daedalus_bridge/static_routes.py` answers `GET /dashboard[/<asset>]` with a
-`BytesAnswer` carrying the framing headers, and takes the dashboard directory
-as a parameter rather than importing `config`.
-"""
+"""Dashboard static serving: `static_routes.dashboard_asset`."""
 import os
 import subprocess
 import sys
@@ -67,7 +62,6 @@ def test_dashboard_asset_refuses_a_traversal(tmp):
 
 
 def test_the_module_imports_without_daedalus_configuration(_tmp):
-    """A route module never imports config, so it needs no environment."""
     env = {k: v for k, v in os.environ.items()
            if not k.startswith('DAEDALUS_')}
     env['PYTHONPATH'] = str(_util.ROOT)

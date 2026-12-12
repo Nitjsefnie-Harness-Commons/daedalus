@@ -1,19 +1,11 @@
-// Flat config for the pinned ESLint: the recommended rule set, module
-// sources by default, the browser globals the dashboard and the extension
-// assume, and the per-path source types.
-//
-// There is deliberately NO package.json: ESLint and the two helpers
-// this config requires are pinned in .github/workflows/tests.yml and
-// installed with --no-save, so the repository does not read as having
-// adopted a build step it does not have.
+// Flat config for the pinned ESLint. There is deliberately NO package.json: ESLint and its helpers are
+// pinned in .github/workflows/tests.yml and installed with --no-save.
 const js = require('@eslint/js');
 const globals = require('globals');
 
 module.exports = [
     {
-        // Snippets the bridge wraps in an async function, so they carry
-        // top-level `return` and `await` together; no sourceType describes
-        // that shape. The workflow's file list excludes them too.
+        // Bridge snippets are wrapped in an async function, so they mix top-level `return` and `await`; no sourceType fits.
         ignores: ['examples/'],
     },
     {
@@ -24,8 +16,7 @@ module.exports = [
         },
         rules: {
             ...js.configs.recommended.rules,
-            // caughtErrors: 'none' is eslint 8's default, which the previous
-            // config inherited; eslint 9+ reports unused catch bindings.
+            // eslint 9+ reports unused catch bindings; 'none' keeps eslint 8's default.
             'no-unused-vars': ['error', {
                 args: 'none',
                 caughtErrors: 'none',
@@ -37,8 +28,7 @@ module.exports = [
         },
     },
     {
-        // node loads this file as CommonJS, and `git ls-files '*.js'` puts it
-        // in the lint list with the sources it configures.
+        // Node loads this file as CommonJS, and it is in the lint list.
         files: ['eslint.config.js'],
         languageOptions: {
             sourceType: 'commonjs',
@@ -49,9 +39,7 @@ module.exports = [
         },
     },
     {
-        // Content and extension pages are classic scripts, and a top-level
-        // `return` in them is the flat config's `commonjs` source type --
-        // flat config rejects the old ecmaFeatures.globalReturn spelling.
+        // Classic scripts with top-level `return`: `commonjs`, since flat config rejects ecmaFeatures.globalReturn.
         files: ['extension/*.js'],
         languageOptions: {
             sourceType: 'commonjs',
@@ -65,7 +53,6 @@ module.exports = [
         },
     },
     {
-        // The MV3 service worker runs as a worker global, not a page.
         files: ['extension/background.js'],
         languageOptions: {
             globals: { ...globals.serviceworker },

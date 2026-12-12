@@ -31,8 +31,8 @@ def _session(transport, token='mcptok', url='http://127.0.0.1:18001'):
 
 
 def test_poll_leaves_every_unmatched_delivery_in_place(tmp):
-    """One row per rejection axis: the consume after the one peek the clock
-    admits would succeed, so only the matching rule stops the hand-over."""
+    # The consume after the one peek the clock admits would succeed, so only
+    # the matching rule stops the hand-over.
     del tmp
     transport = _transport()
     for label, command, delivery, expect_delivery in (

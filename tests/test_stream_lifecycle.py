@@ -1,12 +1,5 @@
 #!/usr/bin/env python3
-"""Regression: an ended SSE stream must close its socket, not go silent.
-
-The bridge ends a `/stream` response when the stream hits its max age or is
-replaced by a reconnect. If the socket stays open afterwards the client sees
-silence rather than EOF, its fast reconnect path never fires, and recovery
-falls through to a multi-second watchdog — a failure that looks like a slow
-network rather than like a server that forgot to hang up.
-"""
+"""An ended SSE stream must close its socket, not go silent."""
 import http.client
 import importlib.util
 import json
@@ -24,12 +17,9 @@ import _util  # noqa: E402
 SUITE_BOUND = _util.load(_util.ROOT / 'scripts' / 'ci' / 'suite_bound.py')
 
 MAX_AGE = 3.0
-# EOF has to follow the stream's end promptly. Generous against the ~0s
-# expected, tight against the 30s watchdog the bug fell through to.
+# Generous against the ~0s expected, tight against the 30s client watchdog.
 EOF_DEADLINE = MAX_AGE + 3.0
-# The `mcp` health state lands in about the time the front end's import
-# takes, so the bound is generous: it asserts nothing about how fast
-# correct code is, and its only expiry is a lost signal reported below.
+# Generous: it asserts nothing about speed, and only a lost signal expires it.
 MCP_STATE_TIMEOUT = 60.0
 
 
@@ -44,12 +34,8 @@ def _open_stream(base, tab):
 
 
 def _first_stream_data(response):
-    """Read an open SSE response up to its first data frame.
-
-    The connection's own socket timeout bounds the wait; keepalives arrive
-    less often than that, so a command that never reaches the stream fails
-    here rather than hanging.
-    """
+    # The connection's socket timeout bounds the wait, so a command that
+    # never arrives fails here rather than hanging.
     while True:
         line = response.readline()
         assert line, 'the stream closed before delivering a command'
@@ -69,8 +55,6 @@ def _wait_for_stream_count(base, expected):
 
 
 def test_port_zero_binds_an_ephemeral_port_and_announces_it(tmp):
-    """DAEDALUS_PORT=0 lets the kernel pick; the Listening line names
-    the port."""
     env = {name: value for name, value in os.environ.items()
            if not name.startswith('DAEDALUS_')}
     env.update({
@@ -97,7 +81,6 @@ def test_port_zero_binds_an_ephemeral_port_and_announces_it(tmp):
 
 
 def _noise_path(tmp, name, body):
-    """A PYTHONPATH directory whose sitecustomize runs `body` at startup."""
     directory = Path(tmp) / name
     directory.mkdir(parents=True, exist_ok=True)
     (directory / 'sitecustomize.py').write_text(body, encoding='utf-8')
@@ -105,13 +88,6 @@ def _noise_path(tmp, name, body):
 
 
 def test_a_failed_mcp_bootstrap_names_the_extra_that_supplies_it(tmp):
-    """The degraded start must be actionable, not just observed.
-
-    The line that reports the failure is the one place that can name the
-    install that fixes it, and it is not ordered against readiness — the
-    bootstrap runs on a thread — so it is waited for rather than read out
-    of whatever the child had printed by the time it answered.
-    """
     blocked = 'import sys\nsys.modules["daedalus_mcp.server"] = None\n'
     output = []
     child = []
@@ -120,6 +96,8 @@ def test_a_failed_mcp_bootstrap_names_the_extra_that_supplies_it(tmp):
                       output=output, proc_out=child) as (base, _docroot):
         status, health = _util.get_json(base + '/health')
         assert status == 200 and health['ok'] is True, (status, health)
+        # The bootstrap runs on a thread, so its failure line is not ordered
+        # against readiness and must be waited for.
         reported = _await_alive(
             child[0], output,
             lambda: [line for line in output
@@ -131,14 +109,8 @@ def test_a_failed_mcp_bootstrap_names_the_extra_that_supplies_it(tmp):
 
 
 def _await_mcp_state(base, drained, wanted):
-    """Poll /health until its `mcp` field reaches `wanted`.
-
-    A generous deadline rather than a margin: it asserts nothing about how
-    fast correct code is — the state lands in about the time the front
-    end's import takes — and its only expiry is the signal this control
-    pins, reported with the child's output attached instead of one that
-    timeout-minutes kills unnamed.
-    """
+    # A lost signal fails here with the child's output attached, not as an
+    # unnamed timeout-minutes kill.
     started = time.time()
     while time.time() - started < MCP_STATE_TIMEOUT:
         status, health = _util.get_json(base + '/health')
@@ -151,18 +123,11 @@ def _await_mcp_state(base, drained, wanted):
 
 
 def test_an_mcp_bind_crash_surfaces_in_the_health_payload(tmp):
-    """A crashed MCP listener reaches the payload, not only one stderr line.
-
-    The serve thread's caught crash ends the thread and nothing else, so
-    /health is the only structured way to tell this child from a healthy
-    one. The squatted port is the issue's own repro, and the squatter
-    carries no SO_REUSEADDR: on Windows that flag would let the child's own
-    bind coexist with it and the injected crash never happens — the shape
-    the collision test in tests/test_mcp_server_serve.py pins.
-    """
     if not all(importlib.util.find_spec(name) is not None
                for name in ('httpx', 'mcp', 'starlette')):
         _util.skip('the MCP front end\'s dependencies are not installed')
+    # No SO_REUSEADDR: on Windows it would let the child's bind coexist and
+    # the crash would never happen.
     squatter = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     squatter.bind(('127.0.0.1', 0))
     squatter.listen(1)
@@ -180,11 +145,6 @@ def test_an_mcp_bind_crash_surfaces_in_the_health_payload(tmp):
 
 
 def test_a_healthy_child_reports_the_mcp_front_end_up(tmp):
-    """The healthy case must read as healthy, not merely not-down.
-
-    'down' without a crash is worse than silence, and 'starting' forever
-    confirms nothing: a serving child must reach 'up'.
-    """
     if not all(importlib.util.find_spec(name) is not None
                for name in ('httpx', 'mcp', 'starlette')):
         _util.skip('the MCP front end\'s dependencies are not installed')
@@ -195,13 +155,9 @@ def test_a_healthy_child_reports_the_mcp_front_end_up(tmp):
 
 
 def _held_mcp_import(tmp, entered, release, left):
-    """A PYTHONPATH whose sitecustomize holds the daedalus_mcp import open.
-
-    The finder sits ahead of the real ones on sys.meta_path, so it blocks
-    where the bridge asks for the module rather than wherever that module's
-    own dependencies resolve, and it marks both edges of the block so the
-    caller can assert the import was still held at the announcement.
-    """
+    # The finder sits ahead of the real ones on sys.meta_path, so it blocks
+    # where the bridge asks for the module; `entered` and `left` mark the
+    # block's two edges.
     body = (
         'import os, sys, time\n'
         'class _Held:\n'
@@ -219,12 +175,8 @@ def _held_mcp_import(tmp, entered, release, left):
 
 
 def _await_alive(proc, drained, probe, what):
-    """Poll `probe` with no deadline, giving up only when the child dies.
-
-    What is being waited for is an ordering, so a deadline would turn a
-    loaded machine into a failure while proving nothing extra on a fast
-    one; the launcher's bound on the suite is what ends a regression here.
-    """
+    # No deadline: an ordering is waited for, and a loaded machine must not
+    # fail it. The launcher's suite bound ends a regression.
     while True:
         value = probe()
         if value:
@@ -234,13 +186,8 @@ def _await_alive(proc, drained, probe, what):
 
 
 def test_readiness_does_not_wait_for_the_mcp_front_end_to_import(tmp):
-    """The announcement must not be gated on the optional front end.
-
-    The import is held open rather than timed: the announcement arriving
-    while the finder is still blocked is what says the bootstrap is off the
-    main thread, and no wall-clock margin could say it. While the import is
-    still held open, /health reports it `starting`.
-    """
+    # The import is held open, not timed: an announcement arriving while the
+    # finder is still blocked shows the bootstrap is off the main thread.
     entered = Path(tmp) / 'mcp-import-entered'
     release = Path(tmp) / 'mcp-import-released'
     left = Path(tmp) / 'mcp-import-left'
@@ -278,7 +225,6 @@ def test_readiness_does_not_wait_for_the_mcp_front_end_to_import(tmp):
 
 
 def test_the_unbound_front_end_thread_reports_starting(tmp):
-    """A live front-end thread whose bind is not set yet reads `starting`."""
     del tmp
     sys.path.insert(0, str(_util.ROOT))
     from daedalus_bridge import mcp_bootstrap
@@ -299,14 +245,8 @@ def test_the_unbound_front_end_thread_reports_starting(tmp):
 
 
 def test_the_announcement_does_not_wait_on_a_reverse_dns_lookup(tmp):
-    """Startup must not depend on a name service answering.
-
-    HTTPServer.server_bind resolves the bound host through socket.getfqdn
-    once the socket is already listening. Where that lookup hangs — a host
-    with no reverse zone for loopback, a resolver that never answers — the
-    announcement is the thing that stalls, so every caller waiting on
-    readiness times out against a bridge whose port is in fact open.
-    """
+    # HTTPServer.server_bind calls socket.getfqdn once the socket is already
+    # listening; a hanging lookup must not stall the announcement.
     stall = ('import socket, time\n'
              'socket.getfqdn = lambda name="": time.sleep(600) or name\n')
     with _util.bridge(
@@ -318,14 +258,9 @@ def test_the_announcement_does_not_wait_on_a_reverse_dns_lookup(tmp):
 
 
 def test_a_unix_socket_subclass_binds_the_way_the_stdlib_binds_it(tmp):
-    """The override must accept every address the stdlib method accepts.
-
-    HTTPServer.server_bind assigns the second element of the address as it
-    stands. Coercing it with int() changes what the method accepts: an
-    AF_UNIX address is its own path, so that element is a character of the
-    path, and a subclass the stdlib would have bound raises ValueError under
-    the override instead.
-    """
+    # HTTPServer.server_bind assigns address[1] as it stands; coercing it
+    # with int() would raise ValueError for an AF_UNIX path, which the stdlib
+    # binds.
     if not hasattr(socket, 'AF_UNIX'):
         _util.skip('no AF_UNIX on this platform')
     docroot = Path(tmp) / 'docroot'
@@ -363,10 +298,9 @@ def test_a_unix_socket_subclass_binds_the_way_the_stdlib_binds_it(tmp):
 
 
 def test_a_child_that_never_announces_fails_on_the_deadline(tmp):
-    """The search is bounded, and says what the child printed instead."""
     del tmp
-    # Built before the list rather than inside it: two adjacent literals
-    # between commas read as a missing comma, which is a different program.
+    # Built before the list: adjacent literals between commas read as a
+    # missing comma.
     marker = 'nothing to do with the port\n'
     program = ('import sys, time; '
                'print("nothing to do with the port", flush=True); '
@@ -376,16 +310,11 @@ def test_a_child_that_never_announces_fails_on_the_deadline(tmp):
         stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     try:
         drained = _util.drain_lines(proc)
-        # A handshake, not a bigger number: the ordering is waited for
-        # unbounded, so the bound below cannot be spent on interpreter
-        # startup while proving nothing about the search.
+        # A handshake, so the bound below is not spent on interpreter startup.
         _await_alive(proc, drained, lambda: marker in drained,
                      'the child never printed its one line')
-        # The pin is "the window opens after the child printed": the drain
-        # is non-empty only because the handshake returned, so with the
-        # handshake gone the window is provably open too early. It is a
-        # statement about what the drain holds and not a duration held
-        # against a threshold, so no machine speed can spend it.
+        # The drain is non-empty only because the handshake returned, so this
+        # pins the ordering, not a duration.
         assert drained, 'the window opened before the child printed'
         started = time.monotonic()
         failure = ''
@@ -395,15 +324,12 @@ def test_a_child_that_never_announces_fails_on_the_deadline(tmp):
             failure = str(e)
         elapsed = time.monotonic() - started
         assert failure, 'a silent child was read as an announcement'
-        # The bound the search applied, beside the one the caller asked
-        # for; a literal, since a constant would move both sides of the
-        # comparison and pass. It pins less than it looks: this helper
-        # builds its deadline as `started + timeout`, so the applied and
-        # the requested bound are one number, and a control reading this
-        # slot cannot tell them apart -- it does not certify WHICH bound
-        # it printed, only that the two agreed.
+        # A literal, since a constant would move both sides of the comparison.
+        # The helper builds its deadline as `started + timeout`, so applied
+        # and requested bound are one number: this does not certify which one
+        # it printed.
         assert '(bound applied 1s)' in failure, failure
-        # A second line behind the assertion above, which catches widening.
+        # Backstop behind the assertion above, which catches widening.
         assert elapsed < 10, elapsed
         assert 'did not announce its port in 1s' in failure, failure
         assert 'nothing to do with the port' in failure, failure
@@ -467,10 +393,7 @@ def test_same_key_reconnect_replaces_and_closes_the_first_stream(tmp):
 
 
 def test_the_bridge_refuses_to_start_without_its_docroot(tmp):
-    """Both settings are required, and the failure says which one is missing.
-
-    A bridge that defaulted its docroot would write somewhere nobody chose.
-    """
+    # A bridge that defaulted its docroot would write somewhere nobody chose.
     for missing in ('DAEDALUS_DIR', 'DAEDALUS_PORT'):
         env = dict(os.environ)
         # The port is never bound (startup fails first), so 0 reserves nothing.
@@ -487,12 +410,8 @@ def test_the_bridge_refuses_to_start_without_its_docroot(tmp):
 
 
 def test_inherited_daedalus_variables_do_not_reach_a_bridge_child(tmp):
-    """A bridge starts clean whatever the surrounding shell has exported.
-
-    `bridge()` strips every inherited `DAEDALUS_*` variable before applying
-    its own settings and the caller's `env=`, so a poisoned export around
-    the suite cannot kill the child at startup.
-    """
+    # `bridge()` strips inherited `DAEDALUS_*` variables, so a poisoned
+    # export around the suite cannot kill the child.
     prior = os.environ.get('DAEDALUS_STREAM_KEEPALIVE')
     os.environ['DAEDALUS_STREAM_KEEPALIVE'] = '0'
     try:
@@ -508,7 +427,6 @@ def test_inherited_daedalus_variables_do_not_reach_a_bridge_child(tmp):
 
 
 def test_numeric_environment_settings_fail_cleanly_at_startup(tmp):
-    """Invalid numeric settings stop startup with a setting-specific error."""
     cases = (
         ('DAEDALUS_PORT', 'not-an-integer', 'integer from 0 to 65535'),
         ('DAEDALUS_PORT', '70000', 'integer from 0 to 65535'),
@@ -547,13 +465,9 @@ def test_numeric_environment_settings_fail_cleanly_at_startup(tmp):
 
 
 def test_an_invalid_mcp_setting_stops_the_bridge_naming_it(tmp):
-    """A refused MCP setting stops the bridge, naming the setting it refused.
-
-    The enumeration above drives `import server`, which never runs the
-    __main__ block, and the front end's own settings are read on the thread
-    that block starts - where `threading` discards the SystemExit their
-    parser raises. So this drives the real entry point and reads its exit.
-    """
+    # `import server` never runs __main__, and the front end's settings are
+    # read on a thread where `threading` discards the parser's SystemExit, so
+    # this drives the real entry point.
     if not all(importlib.util.find_spec(name) is not None
                for name in ('httpx', 'mcp', 'starlette')):
         _util.skip('the MCP front end\'s dependencies are not installed')
@@ -584,7 +498,6 @@ def test_an_invalid_mcp_setting_stops_the_bridge_naming_it(tmp):
 
 
 def test_non_finite_command_ttl_cannot_disable_the_collector(tmp):
-    """The real collector must not run with a non-finite expiry bound."""
     failures = []
     for value in ('nan', 'inf'):
         docroot = Path(tmp) / value
@@ -621,14 +534,8 @@ def test_non_finite_command_ttl_cannot_disable_the_collector(tmp):
 
 
 def test_the_stream_expires_a_command_by_the_ttl_not_the_max_age(tmp):
-    """`/stream` must forward the command TTL, not the stream's max age.
-
-    Both bounds reach `stream_route.serve_stream` as keyword floats from the
-    same call, so a swapped argument is a live hazard that no type catches.
-    Distinct values are what make the swap visible: with the max age
-    forwarded as the TTL, the stale entry is inside the bound and arrives
-    first.
-    """
+    # Both bounds reach `serve_stream` as keyword floats from one call, so a
+    # swap is invisible to types; distinct values make it show.
     env = {
         'DAEDALUS_TOKEN_OVERRIDE': '',
         'DAEDALUS_TOKEN': 'lifecycle-test',

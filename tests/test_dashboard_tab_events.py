@@ -1,13 +1,5 @@
 #!/usr/bin/env python3
-"""How the tabs section treats the bus's tab lifecycle events.
-
-Each scenario mounts dashboard/sections/tabs.js into the shared DOM double,
-opens the inline editor and arms a close confirmation on one row, then fires
-the event the bus delivers and judges what survived: the row the event did
-not concern keeps its element, the row it did concern is patched or replaced
-in place, a burst coalesces into one listing fetch, a dead tab's row leaves
-with its armed confirm, and the section counter follows the listing.
-"""
+"""Tabs section behaviour on the bus's tab lifecycle events."""
 import json
 import sys
 from pathlib import Path
@@ -17,10 +9,8 @@ import _dashnode  # noqa: E402
 from _repo import ROOT  # noqa: E402
 
 
-# The shared DOM double learns parent links and the reconcile's tree
-# surgeries, failing loud on an unmodeled call. Timers of a second or more
-# park (the interaction resets must not run) while shorter ones run real, so
-# the coalescing window elapses and the pins stay fetch counts.
+# Timers of a second or more park so the interaction resets cannot run; shorter
+# ones run real so the coalescing window elapses.
 _TABS_PREFIX = _dashnode.DOM + r"""
 import { setTimeout as realSetTimeout, clearTimeout as realClearTimeout }
   from 'node:timers';

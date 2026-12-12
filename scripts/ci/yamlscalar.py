@@ -1,34 +1,27 @@
-"""Bounded YAML scalars for workflow policy.
-
-Multiline support depends on the entry point. Mapping readers and complete
-step mappings fold wrapped plain scalars; name/id fields, scalar lists, and
-step-name lookups refuse them.
-
-Only `workflow_step_items` reads node properties, resolving aliases solely
-to mapping values. Anchors on sequence items, keys, flow members, or step
-nodes are refused. A document-wide scan hides scalar bodies and flow
-collections; a malformed block header can therefore refuse an unrelated
-requested step, naming the header's owner.
-
-Mapping-value aliases follow `yaml.BaseLoader` and return strings, including
-for numeric- and Boolean-shaped scalars. Duplicate anchors resolve to the
-last earlier definition. YAML 1.2 permits `#` in anchor names; PyYAML 6.0.3
-rejects it, an intentional oracle divergence.
-
-Only `!!str` is supported. Bare `!` requires schema/tag resolution outside
-this reader. Malformed properties, undefined aliases, and unsupported scalar
-syntax are refused; `actionlint` remains the full workflow YAML oracle.
-
-The complete decoders read a bare-empty mapping value (`key:` with nothing
-under it) as `None`, matching `yaml.safe_load` where `yaml.BaseLoader` gives
-`''`; `key: ''` stays `''`. Spelled nulls read as their spelling, and the
-step reader still refuses an empty field.
-"""
+"""Bounded YAML scalars for workflow policy."""
 import re
+
+# Multiline support depends on the entry point: mapping readers and complete
+# step mappings fold wrapped plain scalars; name/id fields, scalar lists and
+# step-name lookups refuse them.
+# Only `workflow_step_items` reads node properties, resolving aliases solely
+# to mapping values; anchors on sequence items, keys, flow members or step
+# nodes are refused. The document-wide scan hides scalar bodies and flow
+# collections, so a malformed block header can refuse an unrelated requested
+# step, naming the header's owner.
+# Mapping-value aliases follow `yaml.BaseLoader` and return strings, even for
+# numeric- or Boolean-shaped scalars. Duplicate anchors resolve to the last
+# earlier definition. YAML 1.2 permits `#` in anchor names; PyYAML 6.0.3
+# rejects it, an intentional divergence.
+# Only `!!str` is supported; `actionlint` remains the full YAML oracle.
+# The complete decoders read a bare-empty mapping value (`key:`) as `None`,
+# matching `yaml.safe_load` where `yaml.BaseLoader` gives `''`; `key: ''`
+# stays `''`, spelled nulls read as their spelling, and the step reader still
+# refuses an empty field.
 
 
 class YAMLReadError(ValueError):
-    """The requested YAML value is malformed or outside the reader's scope."""
+    """Malformed or out-of-scope YAML."""
 
 
 _PLAIN_INLINE = re.compile(r'^[A-Za-z0-9_.][-A-Za-z0-9_.@/+$()]*$')
@@ -41,14 +34,10 @@ _DOUBLE_ESCAPES = {
 
 
 def _unquoted(text, owner='', flow=False):
-    """Yield `(index, char, depth)` for every character outside a quote.
-
-    YAML opens a quoted node only at node start -- the start of the text, or
-    after `,`, `[`, `{`, or a `: ` value indicator -- so a quote reached
-    anywhere else is plain content and `[a, 5 o'clock]` is two items.  In
-    `flow` mode the rest of the flow grammar is enforced with it: an
-    unquoted flow scalar carries none of `,[]{}`, and every bracket closes.
-    """
+    # Yields `(index, char, depth)` outside quotes. A quote opens only at node
+    # start (text start, or after `,` `[` `{` or a `: ` indicator), so
+    # `[a, 5 o'clock]` is two items. `flow` also enforces the flow grammar: no
+    # `,[]{}` in an unquoted scalar, and every bracket closes.
     quote = None
     depth = 0
     node_start = True
@@ -96,19 +85,14 @@ def _unquoted(text, owner='', flow=False):
 
 
 def text_indent(text):
-    """The indentation of one line, refusing a tab where spaces belong."""
     if text[:1] == '\t':
         raise YAMLReadError('tabs in YAML indentation are unsupported')
     return len(text) - len(text.lstrip(' '))
 
 
 def find_mapping_field(text, owner, allow_tabs=False):
-    """Split one inline mapping field, or None when it carries no separator.
-
-    Absence of a separator is the caller's question -- a flow entry may be a
-    scalar rather than a single-pair mapping -- while a malformed field is
-    this module's refusal either way.
-    """
+    # A missing separator is the caller's question (a flow entry may be a
+    # scalar, not a single-pair mapping); a malformed field is refused here.
     if '\t' in text and not allow_tabs:
         raise YAMLReadError(f'{owner} contains an unsupported tab')
     separation = ' \t' if allow_tabs else ' '
@@ -123,7 +107,6 @@ def find_mapping_field(text, owner, allow_tabs=False):
 
 
 def split_mapping_field(text, owner, allow_tabs=False):
-    """Split one inline mapping field without mistaking quoted colons."""
     field = find_mapping_field(text, owner, allow_tabs)
     if field is None:
         raise YAMLReadError(f'{owner} has an unsupported mapping field')
@@ -131,7 +114,6 @@ def split_mapping_field(text, owner, allow_tabs=False):
 
 
 def _strip_inline_comment(value):
-    """Remove one YAML comment outside quoted scalar content."""
     for index, char, _depth in _unquoted(value):
         if char == '#' and (index == 0 or value[index - 1] == ' '):
             return value[:index].rstrip(' ')
@@ -200,7 +182,6 @@ def _decode_double_quoted(value, owner):
 
 
 def decode_inline_scalar(value, owner):
-    """Decode the bounded one-line scalar subset used by policy maps."""
     value = _strip_inline_comment(value.strip(' '))
     if not value:
         raise YAMLReadError(f'{owner} has no scalar value')

@@ -18,7 +18,6 @@ from workflow_yaml import workflow_step_items
 
 
 def step_mappings(workflow, job):
-    """Return every complete mapping in the named job's step sequence."""
     lines = _reader._lines(workflow)
     items = workflow_step_items(workflow, job)
     if items is None:
@@ -30,14 +29,12 @@ def step_mappings(workflow, job):
 
 
 def workflow_mapping(workflow):
-    """Return the complete recursively decoded workflow mapping."""
     lines = _reader._lines(workflow)
     return _decode_complete_mapping(
         lines, 0, len(lines), -1, 'workflow')
 
 
 def complete_job_mapping(workflow, job):
-    """Return every recursively decoded field in one named job."""
     lines = _reader._lines(workflow)
     jobs = _reader._decoded_mapping_entry(
         lines, 0, len(lines), -1, 'jobs')
@@ -64,7 +61,6 @@ def complete_job_mapping(workflow, job):
 
 
 def _decode_step(lines, index, end, item_indent):
-    """Decode every field in one sequence-item mapping."""
     text, _ended = lines[index]
     field_indent = item_indent + 2
     fields = [(index, text[field_indent:])]
@@ -92,7 +88,6 @@ def _decode_step(lines, index, end, item_indent):
 
 
 def _decode_value(lines, index, end, indent, key, raw_value):
-    """Decode one step scalar or nested scalar mapping."""
     value = raw_value.strip(' ')
     if not value:
         return _decode_scalar_mapping(
@@ -115,7 +110,6 @@ def _decode_value(lines, index, end, indent, key, raw_value):
 
 
 def _decode_scalar_mapping(lines, start, end, parent_indent, owner):
-    """Decode one nonempty nested mapping of inline scalar values."""
     first = _reader._first_child(
         lines, start, end, parent_indent)
     if first is None:
@@ -164,7 +158,6 @@ def _decode_scalar_mapping(lines, start, end, parent_indent, owner):
 
 
 def _decode_complete_mapping(lines, start, end, parent_indent, owner):
-    """Decode every direct field and recursively decode its value."""
     first = _reader._first_child(lines, start, end, parent_indent)
     if first is None:
         raise YAMLReadError(f'{owner} is not a mapping')
@@ -203,7 +196,6 @@ def _decode_complete_mapping(lines, start, end, parent_indent, owner):
 
 def _decode_complete_value(
         lines, index, end, indent, key, raw_value, owner):
-    """Decode one scalar, mapping, or sequence value recursively."""
     value = _strip_inline_comment(raw_value.strip(' '))
     if value[:1] in ('>', '|'):
         entry = _reader._Entry(index, indent, raw_value)
@@ -240,15 +232,9 @@ def _decode_complete_value(
 
 
 def _flow_extent(lines, index, end, value):
-    """Join the lines one flow collection spans and say where it closes.
-
-    A collection's extent is its own bracket depth rather than the
-    indentation of the field carrying it, so a continuation line sitting at
-    the key's own indentation still belongs to the collection and a closing
-    bracket may stand alone on a line.  Each line contributes its own
-    comment strip, and folding joins them with the single space YAML would.
-    `(None, index)` means no collection outlives the line it starts on.
-    """
+    # Extent is the bracket depth, not indentation: a continuation at the key's
+    # own indent still belongs.
+    # Returns `(None, index)` when no collection outlives its first line.
     depth = flow_depth(value) if value[:1] in ('[', '{') else 0
     if depth <= 0:
         return None, index
@@ -268,7 +254,6 @@ def _flow_extent(lines, index, end, value):
 
 
 def _value_extent(lines, index, end, text, owner):
-    """Return the last line index the value written at `text` spans."""
     try:
         _raw_key, text = split_mapping_field(text, owner)
     except YAMLReadError as error:
@@ -281,13 +266,8 @@ def _value_extent(lines, index, end, text, owner):
 
 
 def _field_extent(lines, index, end, indent, field, owner):
-    """Return the last line index one mapping field spans.
-
-    A field whose inline value is empty may carry its sequence at the
-    field's own indentation, and those items belong to the field rather
-    than ending it: without them a later sibling key would be read before
-    the field's value is.
-    """
+    # A field with an empty inline value may carry its sequence at the field's
+    # own indent.
     close = _value_extent(lines, index, end, field, owner)
     try:
         _raw_key, raw_value = split_mapping_field(field, owner)
@@ -301,13 +281,8 @@ def _field_extent(lines, index, end, indent, field, owner):
 
 
 def _indentless_end(lines, index, end, indent):
-    """Return the line after the sequence written at a key's own indent.
-
-    A sequence may sit at its key's own indentation.  It exists only where
-    the key's first child line is one of its items, and it runs to the
-    first meaningful line at that indentation that is not an item, which
-    is where the next field begins.
-    """
+    # Returns the line after a sequence written at its key's own indent, which
+    # ends at the first non-item line there.
     last = index + 1
     started = False
     following = index + 1
@@ -330,7 +305,6 @@ def _indentless_end(lines, index, end, indent):
 
 
 def _decode_complete_sequence(lines, start, end, parent_indent, owner):
-    """Decode every item in one block sequence."""
     first = _reader._first_child(lines, start, end, parent_indent)
     if first is None:
         raise YAMLReadError(f'{owner} is not a sequence')
@@ -384,7 +358,6 @@ def _decode_complete_sequence(lines, start, end, parent_indent, owner):
 
 def _decode_complete_sequence_mapping(
         lines, index, end, item_indent, owner):
-    """Decode one mapping carried by a block-sequence item."""
     text, _ended = lines[index]
     field_indent = item_indent + 2
     fields = [(index, text[field_indent:])]
@@ -420,7 +393,6 @@ def _decode_complete_sequence_mapping(
 
 
 def _decode_flow_collection(opening, body, owner):
-    """Decode one flow sequence or mapping into the same value as a block."""
     if not body.strip(' '):
         return [] if opening == '[' else {}
     items = split_flow_items(body, owner)
@@ -436,7 +408,7 @@ def _decode_flow_collection(opening, body, owner):
 
 
 def _decode_flow_pair(text, owner):
-    """Decode one flow mapping entry, whose value YAML may leave null."""
+    # YAML may leave a flow mapping entry's value null.
     raw_key, raw_value = find_mapping_field(text, owner) or (text, '')
     key = decode_inline_scalar(raw_key, f'{owner} key')
     if not raw_value.strip(' '):
@@ -446,12 +418,8 @@ def _decode_flow_pair(text, owner):
 
 
 def _decode_flow_item(item, owner):
-    """Decode one flow sequence entry, which may be a nested collection.
-
-    `[a: b]` and `[a:]` are sequences of one mapping each, not scalars that
-    happen to carry a colon, and `[{a: b}]` is a sequence of one mapping
-    rather than a mapping whose key starts with a bracket.
-    """
+    # `[a: b]` and `[a:]` are sequences of one mapping, not scalars containing
+    # a colon.
     text = item.strip(' ')
     collection = split_flow_collection(text, owner)
     if collection is not None:
@@ -462,7 +430,6 @@ def _decode_flow_item(item, owner):
 
 
 def _decode_complete_inline(raw_value, owner):
-    """Decode one bounded inline value used by complete mappings."""
     value = _strip_inline_comment(raw_value.strip(' '))
     flow = split_flow_collection(value, owner)
     if flow is not None:

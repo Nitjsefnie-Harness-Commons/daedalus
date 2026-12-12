@@ -77,7 +77,6 @@ def test_same_directory_is_stable_and_server_reuses_lock(tmp):
 
 
 def test_two_names_for_one_entry_take_one_stripe(tmp):
-    """One entry is one stripe, whichever path names it."""
     result_store = _load_result_store(tmp)
     deliveries = Path(tmp) / 'results' / 'deliveries'
     real = deliveries / 'stripe-token_real'
@@ -92,15 +91,8 @@ def test_two_names_for_one_entry_take_one_stripe(tmp):
 
 
 def test_an_entry_reporting_no_inode_falls_back_to_its_name(tmp):
-    """A parent that reports no inode number keys that entry on its name.
-
-    Every target would key on `b'0:0'` if the zero went into the identity
-    instead of the fallback, and the whole bridge would serialise its
-    delivery writes behind one stripe. The fallback is the pre-round
-    behaviour for such a filesystem, so this pins the branch that keeps it:
-    the name is the key, and it is the name of that entry and not of every
-    other one.
-    """
+    # Without the fallback every target would key on `b'0:0'` and all delivery
+    # writes would serialise behind one stripe.
     result_store = _load_result_store(tmp)
     deliveries = Path(tmp) / 'results' / 'deliveries'
     first = deliveries / 'stripe-token_first'
@@ -110,8 +102,6 @@ def test_an_entry_reporting_no_inode_falls_back_to_its_name(tmp):
     real_stat = os.stat
 
     class _NoInode:
-        """A stat that reports a device and no inode number."""
-
         def __init__(self, wrapped):
             self._wrapped = wrapped
 
@@ -134,13 +124,8 @@ def test_an_entry_reporting_no_inode_falls_back_to_its_name(tmp):
 
 def test_two_entries_differing_only_in_case_keep_two_keys(tmp):
 
-    """The control: on a case-sensitive parent they are two entries.
-
-    The same two names with the host's own filesystem, which keeps them
-    apart: two inodes, two keys, and no merging of two tabs' results. The
-    folded verdict above and this one together are what make the difference
-    the parent's rather than the assertion's.
-    """
+    # Control for the folded-parent verdict in `test_case_fold_parent`: here
+    # two inodes, two keys.
     _case_fold.require_case_sensitive(
         Path(tmp), 'two entries differing only in case keep two keys',
         'test_case_fold_parent.test_a_folded_target_is_one_directory_and_'
@@ -157,17 +142,9 @@ def test_two_entries_differing_only_in_case_keep_two_keys(tmp):
 
 
 def test_the_store_selects_through_the_seeded_mapping(tmp):
-    """The store asks the keyed mapping, and takes the lock it names.
-
-    The per-process secret in `delivery_stripes` exists so a caller cannot
-    compute or steer which targets share a stripe, and that is a statement
-    about the *wiring* as much as about the mapping: a store that hashed its
-    own key with something public would satisfy every property the mapping
-    has on its own and none of the acceptance. This is the pin that says
-    which of the two the store does -- the store's key goes to
-    `stripe_index`, and the lock it hands back is the one that mapping chose
-    for that key.
-    """
+    # The per-process secret only protects if the store really selects through
+    # `stripe_index`; a store hashing its own key publicly would pass every
+    # mapping test.
     result_store = _load_result_store(tmp)
     target = Path(tmp) / 'results' / 'deliveries' / 'stripe-token_wiring'
     target.mkdir(parents=True)
@@ -192,18 +169,9 @@ def test_the_store_selects_through_the_seeded_mapping(tmp):
 
 
 def test_crc_colliding_names_do_not_share_a_stripe_at_the_wiring(tmp):
-    """A public hash of the name would put a colliding set on one stripe.
-
-    This is the property the old pin had, re-expressible: a real target's key
-    is its entry, so a set of *names* sharing a CRC32 bucket only reaches
-    the selector through the one path that keys on a name -- a filesystem that
-    reports no inode number, which the fallback exists for. Under that
-    fallback the store must still refuse to put 128 names the keyed mapping
-    separates onto one stripe, which is the observable effect of the
-    per-process secret at the wiring. A raw `crc32` in `delivery_lock_for`
-    answers this the other way: the names share a bucket by construction, so
-    they all land on one lock.
-    """
+    # Names sharing a CRC32 bucket reach the selector only under the no-inode
+    # fallback; a raw `crc32` in `delivery_lock_for` would put all 128 on one
+    # lock.
     result_store = _load_result_store(tmp)
     deliveries = Path(tmp) / 'results' / 'deliveries'
     deliveries.mkdir(parents=True)
@@ -237,17 +205,8 @@ def test_crc_colliding_names_do_not_share_a_stripe_at_the_wiring(tmp):
 
 
 def test_server_wiring_spreads_real_targets_across_the_table(tmp):
-    """The store draws its locks from the keyed table, not from one lock.
-
-    This used to pin that 128 names sharing a CRC32 bucket do not share a
-    lock, which was the keyed mapping's defence against a steerable
-    collision. A real target's key is its directory's entry, not its name,
-    so the CRC bucket describes no real target any more; the CRC-collision
-    property is `delivery_stripes`' own, pinned there. What is left for the
-    wiring to prove is that it selects through the keyed table at all, and
-    with 128 real directories spread over 64 stripes an accidental
-    one-stripe result is impossible in practice.
-    """
+    # The CRC-collision property is pinned in `delivery_stripes`. Here 128 real
+    # directories over 64 stripes cannot all land on one stripe by accident.
     result_store = _load_result_store(tmp)
     deliveries = Path(tmp) / 'results' / 'deliveries'
     deliveries.mkdir(parents=True)
@@ -362,27 +321,9 @@ print('STRIPE ' + json.dumps({
 
 
 def test_the_selector_key_is_the_entry_and_takes_no_name(tmp):
-    """The stripe is the entry's, asked of the filesystem, not spelled.
-
-    `result_store.delivery_lock_for` takes a delivery directory and keys on
-    what the filesystem reports about it, so the property it can promise is
-    the one an identity can: one entry, one stripe, and an entry nobody can
-    merge with another by spelling its name differently. It cannot promise
-    that the key is a name at all -- on a case-insensitive parent two names
-    reach one entry, and the only string both callers agree on is the
-    entry's own identity, which is what this selector now asks for. The
-    folded pair itself is pinned where a folding parent is available
-    (`test_case_fold_parent`'s
-     `test_a_folded_target_is_one_directory_and_one_stripe`)
-    and the two-names-one-entry case on any host
-    (`test_delivery_stripes.test_two_names_for_one_entry_take_one_stripe`).
-
-    A directory is what it takes, and a bare string is refused: a string is
-    silently resolvable against the working directory, so a caller that
-    passed a name would take a stripe for a directory nobody in the request
-    named -- the shape that shipped as the original bug. The absent-target
-    half is the same question: a stripe for an entry, and not for a name.
-    """
+    # Case-fold pair: `test_case_fold_parent`'s
+    # `test_a_folded_target_is_one_directory_and_one_stripe`; two names for one
+    # entry on any host: `test_two_names_for_one_entry_take_one_stripe`.
     docroot = Path(tmp) / 'docroot'
     docroot.mkdir(parents=True, exist_ok=True)
     env = dict(os.environ)

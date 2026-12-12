@@ -1,16 +1,5 @@
 #!/usr/bin/env python3
-"""A pin: no tests.yml job does nothing but wait.
-
-Refused: a job whose every ``run:`` script is nothing but a wait — ``sleep``
-or ``Start-Sleep`` with one or more duration operands (digits with an
-optional s/m/h/d suffix), a bare ``wait``, or ``timeout <duration>
-sleep <duration>`` — behind blank lines, comments, trailing comments and
-set-option preambles. This pin keeps the waiting-job shape closed by test.
-The polling half (waiting on check runs instead of the
-``needs:`` dependency) is out of scope here and held by the aggregate
-gate's own coverage control. Out of scope, by design: poll loops,
-unrecognized commands, and jobs with no ``run:`` steps.
-"""
+"""A pin: no tests.yml job does nothing but wait."""
 import re
 import sys
 from pathlib import Path
@@ -19,7 +8,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _wfgraph import _job_names, _tests_yml  # noqa: E402
 from _yamlsteps import complete_job_mapping  # noqa: E402
 
-# A duration is one or more digit groups, each with an optional unit.
 # Linear: (\d+[smhd]?)+ backtracks catastrophically on a failing match.
 _DURATION = r'\d+(?:[smhd]\d*)*'
 
@@ -28,7 +16,7 @@ _WAIT = (re.compile(rf'sleep(?: {_DURATION})+'),
          re.compile(r'wait'),
          re.compile(rf'timeout {_DURATION} sleep {_DURATION}'))
 
-# Clusters plus one operand; a second command is work, not a preamble.
+# A second command is work, not a preamble.
 _OPTION_LINE = re.compile(r'set (?:-\w+ )*-\w+(?: \S+)?')
 
 
@@ -44,7 +32,6 @@ def _wait_only(script):
 
 
 def wait_only_jobs(workflow):
-    """Return the jobs whose every ``run:`` script is nothing but a wait."""
     waiters = []
     for job in _job_names(workflow):
         runs = [step['run'] for step in
@@ -113,7 +100,6 @@ _WORK_SCRIPTS = (
 
 
 def test_a_run_step_carrying_no_script_is_refused_not_classified(tmp):
-    """A bare ``run:`` is named, never read as a wait or as work."""
     del tmp
     source = 'jobs:\n  hollow:\n    steps:\n      - run:\n'
     try:
@@ -125,35 +111,26 @@ def test_a_run_step_carrying_no_script_is_refused_not_classified(tmp):
 
 
 def test_the_pin_refuses_a_synthetic_waiting_job_end_to_end(tmp):
-    """The machinery must name the waiting job, not the uses-only job.
-
-    ``mixed`` is the work-plus-wait control pinning the universal
-    quantifier: such a job is never classified.
-    """
+    # `mixed` (work plus wait) pins the universal quantifier: never classified.
     del tmp
     assert wait_only_jobs(_SYNTHETIC) == ['stall'], wait_only_jobs(_SYNTHETIC)
-    # Second refusal over the real tree, so losing either test's own line
-    # leaves the other standing.
     clean = wait_only_jobs(_tests_yml())
     assert clean == [], clean
 
 
 def test_wait_scripts_are_recognized(tmp):
-    """One committed case per wait family."""
     del tmp
     for script in _WAIT_SCRIPTS:
         assert _wait_only(script), script
 
 
 def test_dropped_lines_are_skipped(tmp):
-    """Blank, comment-only, set-option and trailing-comment lines skip."""
     del tmp
     for script in _DROPPED_LINES:
         assert _wait_only(script), repr(script)
 
 
 def test_work_scripts_are_refused(tmp):
-    """Anything unrecognized, or a second command, is work."""
     del tmp
     for script in _WORK_SCRIPTS:
         assert not _wait_only(script), script

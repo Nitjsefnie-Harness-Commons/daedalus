@@ -1,10 +1,6 @@
 #!/usr/bin/env python3
-"""Suite for daedalus_cli — what the result printer shows the operator.
-
-The channel labels, the marker a console that cannot encode them gets,
-and the entry point's stdio rule for an explicit PYTHONIOENCODING. The
-CLI is always run as a subprocess, the way a shell would run it.
-"""
+"""Suite for daedalus_cli: what the result printer shows, run as a
+subprocess."""
 import subprocess
 import sys
 from pathlib import Path
@@ -42,24 +38,15 @@ def test_result_printer_labels_eval_world_as_a_channel(tmp):
 
 
 def test_the_printer_survives_a_console_that_cannot_encode_it(tmp):
-    """A legacy code page degrades the output; it never aborts the command.
-
-    Windows consoles default to one — cp1252 on the hosted runners — where
-    `print` raises UnicodeEncodeError rather than degrading. Two different
-    things can be unencodable: the markers this module chooses, which fall
-    back to ASCII, and caller data such as a tab title, which cannot be
-    chosen and is replaced character by character. Both are exercised here,
-    because fixing only the markers would leave the command still able to
-    die on somebody's page title.
-    """
+    # Windows consoles default to cp1252, where `print` raises
+    # UnicodeEncodeError. Markers fall back to ASCII; caller data such as a
+    # tab title is replaced per character. Both are exercised.
     del tmp
     code = (
         'from daedalus_cli.output import print_result\n'
         'print_result({"id":"job7", "result":"caf\\u00e9 \\u4e16\\u754c", '
         '"error":None, "ts":1, "token":"tok", "world":"cdp"})\n')
-    # Parent and child agree on the code page, the way a real console and the
-    # process writing to it do; decoding this child as UTF-8 would fail in the
-    # test rather than in the code under test.
+    # Parent decodes with the child's code page, as a real console does.
     result = subprocess.run(
         [sys.executable, '-c', code], cwd=str(_util.ROOT),
         env=cli_env(PYTHONIOENCODING='cp1252'), capture_output=True,
@@ -72,14 +59,7 @@ def test_the_printer_survives_a_console_that_cannot_encode_it(tmp):
 
 
 def test_the_entry_point_leaves_an_explicit_encoding_alone(tmp):
-    """An operator's PYTHONIOENCODING survives the command being run.
-
-    The module's own stdio policy treats an explicit PYTHONIOENCODING as an
-    operator decision and leaves it alone, and a test already covers that at
-    import. The entry point must honour the same rule for anyone who runs the
-    command, not only for importers of the module. Raw bytes, because decoding
-    them here with the encoding under test would pass either way.
-    """
+    # Raw bytes: decoding with the encoding under test would pass either way.
     with _util.bridge(tmp, env=BRIDGE_ENV) as (base, _docroot):
         _util.post_json(base + '/sync-tabs', {'token': TOK, 'tabs': [
             {'tabId': '11', 'url': 'https://example.com/a',

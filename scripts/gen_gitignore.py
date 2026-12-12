@@ -1,21 +1,5 @@
 #!/usr/bin/env python3
-"""Rewrite .gitignore as deny-by-default, naming every tracked FILE.
-
-Per-extension globs are a compromise worth avoiding: a rule like
-`!/examples/*.js` re-admits any script dropped in that directory, and the same
-shape re-admits a note wherever Markdown legitimately lives. Naming files
-individually has no such gap, and the cost is the intended one: adding a file
-to the release is a deliberate line.
-
-Adding a new file is therefore two steps, because the ignore file denies it
-until it is named:
-
-    git add -f path/to/new_file.py
-    python3 scripts/gen_gitignore.py .
-
-The refusal on the first `git add` is the feature, not an obstacle -- it is the
-same refusal that stops a stray note or a build product from being taken.
-"""
+"""Rewrite .gitignore as deny-by-default, naming every tracked file."""
 import subprocess
 import sys
 from collections import defaultdict
@@ -25,33 +9,21 @@ GIT_TIMEOUT = 30
 
 
 def _log_safe(value):
-    """Render a caller- or filesystem-derived value safe for an output line.
-
-    The repository argument arrives through argv's surrogateescape, so a path
-    containing an undecodable byte holds U+DC80..U+DCFF; printing it raises
-    UnicodeEncodeError wherever the stream's errors are strict. Exception text
-    carries the same bytes via command lines and paths. backslashreplace
-    escapes them, so no diagnostic can kill the run.
-
-    Every step of the rendering is guarded for the same reason: str() raises
-    on a conversion-limited huge int or an exception object whose __str__
-    fails, and a str subclass can reach the encode step carrying an encode()
-    that raises or a decode() that returns a non-string. The result leaves
-    only when its type is exactly str — never a subclass — because the
-    caller's interpolation must not see a caller-controlled __format__. The
-    fallback is a fixed ASCII string that never interpolates the object that
-    just failed — interpolating it would reopen the hole. Kept
-    behavior-identical to daedalus_bridge.log_safe.log_safe; this standalone
-    script must run
-    without the repository root on its import path. except Exception is
-    deliberate: KeyboardInterrupt and SystemExit still propagate.
-    """
+    """Render a value safe to print: backslashreplace escapes surrogateescape
+    bytes."""
+    # Kept identical to daedalus_bridge.log_safe.log_safe; this script runs
+    # without the repo root on its import path.
+    # Every step is guarded: str(), encode() and decode() can raise on hostile
+    # values, and the fallback never interpolates the failed object.
+    # except Exception is deliberate: KeyboardInterrupt and SystemExit
+    # propagate.
     try:
         rendered = (str(value).encode('utf-8', 'backslashreplace')
                     .decode('utf-8'))
     except Exception:
         return '<unprintable value>'
-    # Exact type, not isinstance: a str subclass is itself the hostile shape.
+    # Exact type, not isinstance: a str subclass could carry a hostile
+    # __format__.
     if type(rendered) is not str:  # pylint: disable=unidiomatic-typecheck
         return '<unprintable value>'
     return rendered
@@ -108,28 +80,11 @@ def _check_ignore(root, tracked):
 
 
 def derive(tracked):
-    """The ignore-file text for exactly the tracked paths handed in.
-
-    Pure, and that is the whole contract: it launches no process, reads no
-    file and consults no clock, so the only state it consumes is the
-    iterable it is given, and it orders that itself rather than trusting the
-    caller's order.
-
-    Two callers need this text and there is one of it. `main` writes what
-    this returns, and the committed-file control in
-    tests/_gitignore_control.py derives the side it compares the
-    committed file against by calling this — its suite is
-    tests/test_gitignore_control.py — so a change to the rendering
-    moves both at once instead of leaving a second copy to rot.
-
-    The input is the whole set of tracked paths and not a verdict about
-    which of them ship, and no path is named that was not handed in: the
-    control hands this every path `git ls-files` reports, so nothing can
-    be absent from the derivation by construction. The deny rule is not
-    the caller's to supply either — the `*` below is part of this
-    function's own output, which is what makes the rule checkable
-    independently of anything derived from this same text.
-    """
+    """The ignore-file text for exactly the tracked paths handed in."""
+    # Pure: no process, file or clock. Main and tests/_gitignore_control.py
+    # both call it, so the rendering has one copy.
+    # The `*` deny rule is part of this output, so the control can check it
+    # independently.
     by_dir = defaultdict(list)
     for path in sorted(tracked):
         by_dir[path.rsplit('/', 1)[0] if '/' in path else ''].append(path)
@@ -146,6 +101,8 @@ def derive(tracked):
     return '\n'.join(out) + '\n'
 
 
+# A new file is denied until named: `git add -f <path>`, then rerun this
+# script.
 def main(repo):
     root = Path(repo)
     shown = _log_safe(repo)
@@ -156,10 +113,8 @@ def main(repo):
     except (OSError, subprocess.SubprocessError,
             UnicodeDecodeError) as failure:
         return _git_failure(repo, 'ls-files', failure)
-    # -z + NUL split: without it a tracked path containing a space arrives as
-    # two tokens, and the generator would name and postcondition-check the
-    # FRAGMENTS while the real file stayed ignored — a fail-open success.
-    # derive() orders these itself, so this list is not sorted here.
+    # -z + NUL split: otherwise a path containing a space becomes two
+    # fragments, and the real file stays ignored while the check passes.
     tracked = [path for path in listed.stdout.split('\0') if path]
 
     (root / '.gitignore').write_text(derive(tracked), encoding='utf-8')
@@ -191,24 +146,13 @@ def main(repo):
     return 0
 
 
-# One spelling, two callers, so the help line and the no-argument line
-# cannot drift — that is true by construction, not by a control. What
-# tests/test_gitignore_generator.py pins is the bare invocation's exit
-# status, its stream, and the word `usage`; a rewritten string here still
-# passes every assertion in the tree.
 USAGE = 'usage: {script} <repo> [<repo> ...]'
 HELP_FLAGS = ('--help', '-h')
 
 
 def _run(argv):
-    """The script's entry point, so a flag is never a repository path.
-
-    The repository is this script's first POSITIONAL argument, so a flag
-    passed to `git -C` would be taken for a path: `--help` makes git report
-    a failure naming a subcommand nobody asked to run. A flag that looks
-    like a flag is a request for the usage line, not a path.
-    Two flags, so no parser: an argument is a help flag or it is a repo.
-    """
+    # A flag would reach `git -C` as a repository path, so a help flag prints
+    # usage instead. No parser: an argument is a help flag or a repo.
     if any(arg in HELP_FLAGS for arg in argv):
         print(USAGE.format(script=sys.argv[0]))
         return 0

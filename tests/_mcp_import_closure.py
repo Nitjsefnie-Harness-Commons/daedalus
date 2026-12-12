@@ -1,53 +1,5 @@
-"""The MCP composition's static import closure, and what it refuses.
-
-The refusal witness floor scans the modules the composition can import, so
-this walk is what makes that set closed: every `import` and `from` at any
-depth resolves to a repository file or is provably elsewhere, and a dynamic
-import is either read or refused by name and line. A spelling that binds
-the import-by-name operation to a NAME the map does not track is refused
-too, and so is one that reaches it through a string: a string that NAMES
-the operation, and a module read out of the registry by string, are the
-same hole the tracked-name map left open, and both are refused. A CALLEE is
-read by its VALUE (`_mcp_selection_fold`): folded to what it statically
-produces (`_mcp_selection_fold.static_value` is the one function that answers
-it): a `__call__` projection produces the value it projects, a position is
-read and a key with it, a dict DISPLAY keeps the last of two equal keys
-because that is what the runtime builds, a form the runtime has already
-settled is settled by asking Python's own operator, and a LAMBDA's value is
-its return — however it was reached, and however many arguments the call
-supplies. A folded operation is resolved exactly as the direct spelling is,
-and one the fold cannot decide is refused when it mentions the operation. A
-value the runtime provably CANNOT reach through is CLEAN, whichever way it
-is spelled: an out-of-range position, a key the display does not carry, a
-SLICE (which produces a new container, or raises), an index the operator
-settles to something no container is indexed by, an argument to the
-operation this walk can see is not a name, and a CONTAINER the fold decides
-is a list, a tuple, a set, a dict or a comprehension, none of which a call
-can invoke. A LAMBDA read in place is the call-result limit one step out —
-it is a function, not its body — and a lambda DELIVERED to a name is the
-other half and is not exempt, for the reason `yields_the_operation` gives.
-The registry is read at every level — base structurally, key by folding
-it — and a store that hands it away and a star import are refused too. A
-code-evaluating builtin (`eval`/`exec`/`compile`) is the same hole one
-step on: a CONSTANT program handed to one is refused, and so is any store
-that DELIVERS the builtin to a name (as a name, a parameter default, a
-container or a call argument), read through the SAME store grammar as the
-operation and the registry. A store that USES the builtin as a call's
-EFFECTIVE CALLEE receives the call's RESULT — the declared call-result
-limit below, not a delivery — and the callee is resolved by the VALUE it
-produces, so a builtin in a DATA position of it (an argument, a lookup key)
-stays a delivery. The refusal SITES this module spells are enumerated by
-`test_mcp_import_refusals.py`, which derives them from this file and asserts
-their count: a site is a place that can RAISE, keyed on its own line, and
-`_refuse_default` alone spells three refusals at one site, its message naming
-the thing handed away through a table. Beside them are three shapes the walk
-ACCEPTED as declared limits and follows no further: a value reached through a
-call's result, a tracked module or the operation handed as a call ARGUMENT
-(`use(sys)`), and a value COMPUTED at runtime — an interpolated f-string, a
-subscript that selects one, a starred argument. No control pins those three,
-and one should not: pinning a declared limit forbids closing it. Any accepted
-shape leaves the closure quietly short.
-"""
+"""The MCP composition's static import closure: resolves every import or
+refuses by name and line."""
 import ast
 from pathlib import Path
 from typing import cast
@@ -57,30 +9,24 @@ import _mcp_dead_code
 import _mcp_selection_fold
 
 
-# The two name sets the fold module reads, named here for this module's
-# readers.
 DYNAMIC_ATTRIBUTES = _mcp_selection_fold.DYNAMIC_ATTRIBUTES
 REGISTRY_NAMES = _mcp_selection_fold.REGISTRY_NAMES
 
-# The one name the registry answers to, dotted or as a namespace key.
 REGISTRY_ATTRIBUTE = 'modules'
 
-# The noun each refusal names, so every path words one thing the same way.
 _HIDDEN_NOUN = {
     'operation': 'the import-by-name operation',
     'registry': 'the module registry',
     'code eval': 'a code-evaluating builtin',
 }
 
-# The remedy every refusal names, and the principle it rests on.
 CLOSURE_TAIL = ('; import it normally or pass an absolute constant, because '
                 'an import closure that silently skips a module it cannot '
                 'resolve is not closed')
 
 
 def dotted_module(path, root):
-    """The module's name relative to the repository root: two modules that
-    share a stem are different modules, each keyed on its own."""
+    # Dotted from the root, since two modules can share a stem.
     return '.'.join(
         path.resolve().relative_to(Path(root).resolve()).with_suffix('')
         .parts)
@@ -92,22 +38,10 @@ def _refuse(path, root, node, detail):
 
 
 def composition_scan_set(composition, root):
-    """The repo-local modules the composition's SOURCE FILE can import.
-
-    A static walk, not a runtime snapshot: every `import` and `from` at any
-    depth — function bodies, `try` blocks, dead branches — resolves to
-    files under the repository root or is provably elsewhere (stdlib, site
-    packages), and the walk iterates to a fixed point. That is the STATIC
-    reader: a declaration is collected wherever it is written, dead code
-    included. A CALL is the other reader, and one the runtime provably never
-    executes is CLEAN rather than collected or refused — the verdict a value
-    the runtime cannot reach through gets, asked of a position instead
-    (`_mcp_dead_code`). A target the walk cannot determine statically is
-    unprovable and fails loudly, naming the module and the import site. A
-    module nested deeper than the walk's own recursion can follow is
-    unprovable the same way, and is refused by name rather than raising out
-    of the walk.
-    """
+    # A static walk to a fixed point: an import is collected wherever written,
+    # dead
+    # code included, while a call the runtime never makes draws no refusal
+    # (`_mcp_dead_code`). A target it cannot determine fails loudly.
     root = Path(root).resolve()
     composition = Path(composition).resolve()
     seen = {composition}
@@ -117,10 +51,9 @@ def composition_scan_set(composition, root):
         try:
             targets = _import_targets(path, root)
         except RecursionError:
-            # The one site every deep recursion passes through, and the
-            # handler runs with the frame popped, so it has the headroom the
-            # walk did not. There is no line to name: the tree never parsed
-            # far enough to have one.
+            # The handler runs with the frame popped, so it has the headroom
+            # the walk
+            # did not. No line to name: the tree never parsed far enough.
             raise AssertionError(
                 f'{dotted_module(path, root)} is too deeply nested to '
                 f'follow{CLOSURE_TAIL}') from None
@@ -133,19 +66,12 @@ def composition_scan_set(composition, root):
 
 
 def _dynamic_callees(tree):
-    """The names one module's imports bind to the import-by-name operation,
-    and the names they bind to the module registry.
-
-    `import importlib [as x]`, `import importlib.util` and `import builtins
-    [as x]` bind their module aliases — an import binds its FIRST dotted
-    component, since that is the name the statement puts in the namespace —
-    `from importlib import import_module [as y]`, `from importlib import
-    __import__ [as z]` and `from builtins import __import__ [as z]` bind
-    their function names, and the builtin `__import__` is bound before
-    anything runs. `import sys [as s]` binds the name whose `modules`
-    attribute is the module registry, and `from sys import modules [as r]`
-    and `import sys.modules [as r]` bind the registry itself.
-    """
+    # An import binds its FIRST dotted component. The builtin `__import__` is
+    # bound
+    # before anything runs. `sys` binds the name whose `modules` attribute is
+    # the
+    # registry; `from sys import modules` and `import sys.modules` bind the
+    # registry.
     bound = {'__import__': 'by name'}
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
@@ -170,12 +96,8 @@ def _dynamic_callees(tree):
 
 
 def _unresolved_callee_mentions(call, bound, scopes):
-    """Whether a call's callee mentions the operation AND is one the walk may
-    still refuse. The fold is asked first, because it has already decided a
-    value this call cannot make: a container is not callable, so the call
-    raises before it reaches anything, and the mention the container
-    carries is then a fact about the wrong value.
-    """
+    # The fold is asked first: a container is not callable, so a mention it
+    # carries is about the wrong value.
     value = _mcp_selection_fold.unresolvable_callee(call, bound, scopes)
     return value is not None and _mcp_selection_fold.yields_the_operation(
         value, bound, scopes)
@@ -192,23 +114,11 @@ def _store_leaves(target):
 
 
 class _BindingWalk(ast.NodeVisitor):
-    """Every place the module binds a name, and what each binding takes.
-
-    The binding grammar is not a list of statement kinds, so this reads
-    stores rather than statements: a walrus, an unpack, a `for` or `with`
-    target, a comprehension target and a parameter default all bind a name,
-    and each is refused when it binds the import-by-name operation, the
-    module registry or a code-evaluating builtin to somewhere the map cannot
-    see, or when it overwrites a name the map tracks. An `except ... as`
-    name is the one store this read separately, and only the operation
-    axis and the rebind apply to it: an except-name binds the caught
-    EXCEPTION, never the registry or a code-evaluating builtin, so neither
-    is reachable through it. Because a tracked name is never allowed to be
-    rebound, the map needs no rewriting to stay a fixed point: the
-    refusals are what keep it one. A node the runtime provably does not
-    execute binds nothing, so its refusals are dropped at the one callable
-    they all pass through.
-    """
+    # Reads stores, not statement kinds. An `except ... as` name binds the
+    # caught
+    # exception, so only the operation axis and the rebind apply to it. A
+    # tracked
+    # name is never allowed to be rebound, so the map stays a fixed point.
 
     def __init__(self, bound, scopes, refuse):
         self.bound = bound
@@ -237,10 +147,8 @@ class _BindingWalk(ast.NodeVisitor):
             'follow')
 
     def _hidden(self, values):
-        """Which thing these values hide: the operation, the registry, a
-        code-evaluating builtin, or nothing. The store path (`_leaf`) and the
-        default path (`_defaults`) both route through this, so no axis can
-        reach a store form another axis already reaches and be weaker there."""
+        # Shared by `_leaf` and `_defaults` so no axis is weaker on a store
+        # form.
         if any(value is not None
                and _mcp_selection_fold.yields_the_operation(
                    value, self.bound, self.scopes, delivered=True)
@@ -256,11 +164,9 @@ class _BindingWalk(ast.NodeVisitor):
         return None
 
     def _leaf(self, node, target, values):
-        """One store, offered the values it can receive.
-
-        A target the pairing could not read is offered all of them: any one
-        of them may land in any one leaf, so the refusal cannot name which.
-        """
+        # A target the pairing could not read is offered every value, since any
+        # may
+        # land in any leaf.
         hidden = self._hidden(values)
         if hidden == 'operation':
             self._alias(node)
@@ -276,7 +182,6 @@ class _BindingWalk(ast.NodeVisitor):
             self._leaf(node, leaf, values)
 
     def _paired(self, node, target, value):
-        """Bind a target from the one value it receives."""
         if isinstance(target, (ast.Tuple, ast.List)) \
                 and isinstance(value, (ast.Tuple, ast.List)):
             if len(target.elts) == len(value.elts):
@@ -291,7 +196,6 @@ class _BindingWalk(ast.NodeVisitor):
         self._leaf(node, target, [value])
 
     def _each(self, node, target, expression):
-        """Bind a target from every value an expression can offer it."""
         if isinstance(expression, (ast.Tuple, ast.List)):
             for item in expression.elts:
                 self._paired(node, target, item)
@@ -299,19 +203,14 @@ class _BindingWalk(ast.NodeVisitor):
             self._paired(node, target, expression)
 
     def _refuse_default(self, node, name, default, hidden):
-        """Refuse a default that hands the operation, the registry or a
-        code-evaluating builtin to its parameter. The message names the
-        offending parameter, not the whole definition, so a maintainer
-        reads one line in the traceback.
-        """
         self.refuse(
             node, f'parameter {name}={ast.unparse(default)} binds '
             f'{_HIDDEN_NOUN[hidden]} to a name this scan cannot follow')
 
     def _defaults(self, node, names, defaults):
-        """A parameter default binds its parameter. A parameter with no
-        default is a fresh name, and one that shadows a tracked name leaves
-        the map's answer standing on the conservative side."""
+        # A parameter with no default shadowing a tracked name leaves the map
+        # on the
+        # conservative side.
         for name, default in zip(names, defaults):
             hidden = self._hidden([default])
             if hidden is not None:
@@ -355,8 +254,8 @@ class _BindingWalk(ast.NodeVisitor):
 
     def _comprehension(self, node):
         self.generic_visit(node)
-        # A generator node carries no line of its own, so the enclosing
-        # expression is what a refusal has to name.
+        # A generator node has no line, so a refusal names the enclosing
+        # expression.
         for generator in node.generators:
             self._each(node, generator.target, generator.iter)
 
@@ -399,20 +298,15 @@ class _BindingWalk(ast.NodeVisitor):
 
 
 def _refused_bindings(tree, bound, scopes, refuse, dead):
-    """Refuse every store that hides the operation, the registry or a
-    code-evaluating builtin from the map, whatever form it takes.
-
-    Every refusal passes through one callable, so a node the runtime never
-    executes is dropped there rather than in each arm above."""
+    # Every refusal passes through one callable, so a node the runtime never
+    # executes is dropped there.
     _BindingWalk(bound, scopes, lambda node, detail: None
                  if node in dead else refuse(node, detail)).visit(tree)
 
 
 def _looks_the_operation_up(node, bound):
-    """True when a `getattr` call can hand the import-by-name operation out
-    without naming it: a constant spelling of the operation's attribute, or
-    an unknown attribute read off a name this map tracks. Anything else is
-    an ordinary lookup for an ordinary attribute."""
+    # A constant spelling of the operation's attribute, or an unknown attribute
+    # read off a tracked name; anything else is an ordinary lookup.
     if not (isinstance(node.func, ast.Name) and node.func.id == 'getattr'):
         return False
     if len(node.args) < 2:
@@ -424,13 +318,9 @@ def _looks_the_operation_up(node, bound):
 
 
 def _registry_mention(value, bound, stop_at_call=False):
-    """True when a registry-carrying name appears anywhere in an expression's
-    own subtree — the property `yields_the_operation` reads for the
-    operation, applied to the registry. Only a name bound to `sys` or the
-    registry counts, so an `importlib.modules` is not a mention.
-    `stop_at_call` does not follow a call's result, for the one base test
-    that has only the base to consult.
-    """
+    # Only a name bound to `sys` or the registry counts, so `importlib.modules`
+    # is
+    # not a mention. `stop_at_call` skips a call's result, for the base test.
     if stop_at_call and isinstance(value, ast.Call):
         return False
     if isinstance(value, ast.Name):
@@ -440,30 +330,17 @@ def _registry_mention(value, bound, stop_at_call=False):
 
 
 def _is_namespace(value, bound):
-    """True when this expression is a module NAMESPACE — a tracked `sys`
-    module's `__dict__` — which is where the registry is reachable under a
-    `'modules'` key.
-
-    The property is that the base IS a namespace, NOT that it mentions a
-    registry-carrying name: `sys.argv` and `sys.path` are ordinary
-    attributes. A call is not crossed.
-    """
+    # The base must BE a namespace, not merely mention a registry-carrying
+    # name:
+    # `sys.argv` and `sys.path` are ordinary attributes. A call is not crossed.
     return isinstance(value, ast.Attribute) and value.attr == '__dict__' \
         and _registry_mention(value.value, bound, stop_at_call=True)
 
 
 def _is_registry(node, bound):
-    """The module registry itself, read through the map's tracked names.
-
-    A name bound to the registry is the registry; a `.modules` attribute is
-    it when its base MENTIONS a registry-carrying name; a subscript keyed by
-    the registry's name is it when its value mentions one either (the
-    `__dict__` route). A subscript's KEY is decided by the constant-folder:
-    a key folding to the registry's name is the registry, a key folding to
-    another constant resolves that attribute, and an unreadable key is
-    unresolvable — refused only when the base is a NAMESPACE
-    (`_is_namespace`) or a call's result, which the call-result limit covers.
-    """
+    # A subscript's key is folded: the registry's name is the registry, another
+    # constant resolves that attribute, an unreadable key is refused only on a
+    # NAMESPACE base (the call-result limit covers a call's result).
     if isinstance(node, ast.Name):
         return bound.get(node.id) == 'registry'
     if isinstance(node, ast.Attribute) and node.attr == REGISTRY_ATTRIBUTE:
@@ -479,14 +356,8 @@ def _is_registry(node, bound):
 
 
 def _yields_the_registry(value, bound):
-    """True when a store's value can hand the registry to a name this map
-    cannot follow, the store-side counterpart of `_is_registry`.
-
-    A bare registry-carrying name IS the thing a store must not hide; a
-    `.modules` attribute or a `['modules']` subscript is the registry by
-    `_is_registry`; a call is the declared call-result limit. `m = sys` is
-    the shape.
-    """
+    # Store-side counterpart of `_is_registry`; a call is the declared
+    # call-result limit.
     if isinstance(value, ast.Name):
         return bound.get(value.id) in REGISTRY_NAMES
     if isinstance(value, ast.Attribute):
@@ -498,11 +369,7 @@ def _yields_the_registry(value, bound):
 
 
 def _program_argument(call):
-    """The expression a code-evaluating call passes as its program: the first
-    positional argument, or the first positional-or-keyword parameter bound by
-    keyword. For `eval`/`exec`/`compile` that parameter is `source`, so
-    `compile(source=PROG, ...)` hands over the program the positional spelling
-    does; None when the call passes no source at all."""
+    # For `eval`/`exec`/`compile` the keyword spelling is `source`.
     if call.args:
         return call.args[0]
     for keyword in call.keywords:
@@ -512,20 +379,15 @@ def _program_argument(call):
 
 
 def _may_be_a_name(node):
-    """Whether an argument to the operation may be the module name it
-    takes. No argument at all, and a constant that is not a string, are the
-    two this walk can SEE is not one — and a call that raises on its own
-    argument imports nothing, whatever the name would have been."""
+    # No argument, or a non-string constant, raises before importing anything.
     return node is not None and not (
         isinstance(node, ast.Constant) and not isinstance(node.value, str))
 
 
 def _folded_string(node):
-    """The constant string a node spells, folding a concatenation of string
-    constants so `'import_' + 'module'` reads as the one name it is, and a
-    field-less f-string so `f'importlib.import_module'` reads as the constant
-    it is. A field-less f-string has no formatted value, so it depends on no
-    runtime name; one that DOES interpolate falls through unreadable."""
+    # Folds literal concatenation and field-less f-strings; an interpolating
+    # one
+    # is unreadable.
     if isinstance(node, ast.Constant) and isinstance(node.value, str):
         return node.value
     if isinstance(node, ast.JoinedStr) and all(
@@ -543,13 +405,8 @@ def _folded_string(node):
 
 
 def _refused_string_reads(tree, bound, refuse, dead):
-    """A string that NAMES the operation, or a module read by string from
-    the registry, reaches the import-by-name operation the way a name does.
-
-    Both are matched against the operation's names, never a spelling of their
-    own, and both go through the one constant-folder, the single authority
-    for a readable string. A node the runtime never executes is beside the
-    question, as a container the fold decides is not callable is."""
+    # Both cases go through `_folded_string`, the single authority for a
+    # readable string.
     for node in ast.walk(tree):
         if node in dead:
             continue
@@ -563,38 +420,25 @@ def _refused_string_reads(tree, bound, refuse, dead):
 
 
 def _import_targets(path, root):
-    """The repo-local files one module's source can import.
-
-    A CALLEE is a value, and is read as one: folded to what it statically
-    produces — a subscript of a literal tuple or list by a constant position
-    in it however that position is spelled, through a starred literal, and
-    through a base or an element that is itself a selection, so the depth is
-    unbounded — a folded operation is resolved exactly as the direct spelling
-    is, and a callee the fold cannot decide is refused when it mentions the
-    operation. A LAMBDA is the call-result limit one step out, and a CONTAINER
-    the fold decides is a value the runtime cannot CALL, so both are CLEAN
-    rather than suspicious and neither draws a refusal. A position the fold
-    cannot READ is the other thing, and is still refused. Reading the
-    CONTAINER rather than the value is the failure that follows:
-    `(0, importlib.import_module)[0]` is a `0`, and is accepted.
-
-    A call's RESULT stays outside the property on purpose: a call evaluates
-    to whatever its callee returns, so refusing every store of one would
-    refuse `mod = importlib.import_module('fcntl')` and every `x = f()`; a
-    value reached through one is followed by neither the operation map nor
-    these refusals, bound to a name or read inline as a base, attribute or
-    subscript (`__import__('sys').modules[k]`). A tracked module or the
-    operation delivered as a call ARGUMENT is likewise accepted —
-    `use(importlib)` and `use(sys)`, reachable only past the argument —
-    because the walk follows nothing a call returns or is handed. A string
-    ASSEMBLED at runtime that the walk cannot fold to a constant is the
-    third declared limit, named by the mechanism rather than one spelling:
-    an interpolated f-string, a concatenation with a name, a `''.join`, a
-    `.format()`, `%`. A string that DOES fold to a constant — a field-less
-    f-string, a concatenation of literals — is refused like any other
-    literal. A star import is refused because it binds names this map cannot
-    hold.
-    """
+    # A callee is read by its folded value
+    # (`_mcp_selection_fold.static_value`): a
+    # callee the fold cannot decide is refused when it mentions the operation.
+    # A
+    # lambda or a container the fold decides cannot be called, so both are
+    # clean.
+    # Declared limits, deliberately accepted and unpinned (pinning one would
+    # forbid
+    # closing it), so the closure can be quietly short:
+    # - a call's result (`__import__('sys').modules[k]`; refusing every store
+    # of
+    #     a call would refuse `mod = importlib.import_module('fcntl')`);
+    # - a tracked module or the operation handed as a call argument
+    # (`use(sys)`);
+    #   - a string assembled at runtime (interpolated f-string, `''.join`,
+    #     `.format()`, `%`, a concatenation with a name).
+    # `test_mcp_import_refusals.py` enumerates this module's refusal sites from
+    # the
+    # source; `_refuse_default` alone spells three at one site.
     targets = set()
     source = path.read_text(encoding='utf-8')
     tree = ast.parse(source)
@@ -623,10 +467,9 @@ def _import_targets(path, root):
                         else alias.name
                     targets |= _resolve_name(name, base, root)
         elif node in dead:
-            # The gate is HERE, and the two branches above are deliberately
-            # ungated: a static import is a DECLARATION this scan collects
-            # wherever it is written, while a call the runtime provably
-            # never makes is not evidence, so it draws no refusal either.
+            # The gate is here; the two branches above are deliberately
+            # ungated, since a
+            # static import is a declaration collected wherever it is written.
             pass
         elif isinstance(node, ast.Call) \
                 and _mcp_selection_fold.is_dynamic_import(
@@ -637,11 +480,8 @@ def _import_targets(path, root):
             if folded is not None and not folded.startswith('.'):
                 targets |= _resolve_name(folded, (), root)
             elif not _may_be_a_name(argument):
-                # The operation takes a NAME, so an argument this walk can
-                # see is not one — no argument at all, or a constant that is
-                # not a string — raises before it imports anything. CLEAN,
-                # then, like `[op][4]`, rather than a refusal of the wrong
-                # question.
+                # An argument that is visibly not a name raises before
+                # importing: clean.
                 pass
             else:
                 _refuse(path, root, node,
@@ -668,7 +508,7 @@ def _import_targets(path, root):
                         'code-evaluating builtin, which this scan cannot '
                         'resolve')
             # A program the folder cannot read as a constant is a declared
-            # limit, shared with the import name.
+            # limit.
     _refused_string_reads(
         tree, bound,
         lambda node, detail: _refuse(path, root, node, detail), dead)
@@ -676,11 +516,8 @@ def _import_targets(path, root):
 
 
 def _resolve_name(name, base, root):
-    """One import target's repo-local files: the package `__init__` files
-    importing it executes, then the module file itself. Relative imports
-    arrive resolved against the importing module's package in `base`. Empty
-    when no prefix of the dotted name matches the repository, which is what
-    makes stdlib and site packages provably irrelevant."""
+    # Relative imports arrive resolved against the importing package in `base`.
+    # Empty when no prefix matches the repository (stdlib, site packages).
     parts = (*base, *name.split('.'))
     found = set()
     probe = Path(root).resolve()

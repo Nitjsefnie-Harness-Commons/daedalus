@@ -1,9 +1,5 @@
 #!/usr/bin/env python3
-"""extension/worker/netcapture.js — capture, stop, retrieval, event wiring.
-
-Each test drives the real dispatcher and the worker's own registered
-listeners, and asserts the posted answer, the calls made and the state left.
-"""
+"""extension/worker/netcapture.js — capture, stop, retrieval, event wiring."""
 import sys
 from pathlib import Path
 
@@ -16,7 +12,6 @@ from _netcapture_harness import (  # noqa: E402
     worlds)
 
 
-# ─── handleNetCapture ───
 def test_a_capture_without_a_tab_id_resolves_the_active_tab(tmp):
     outcome = run_capture([{'command': cmd('net-capture')}])
     assert apis(outcome, QUERY) == [
@@ -26,8 +21,8 @@ def test_a_capture_without_a_tab_id_resolves_the_active_tab(tmp):
 
 
 def test_an_explicit_null_tab_id_takes_the_active_tab_arm(tmp):
-    # The query call is the whole witness: without it the arm is skipped
-    # and a capture is opened under the key "null".
+    # Without the query call the arm is skipped and a capture opens under
+    # "null".
     outcome = run_capture([{'command': cmd('net-capture', tabId=None)}])
     assert apis(outcome, QUERY) == [
         [QUERY, [{'active': True, 'currentWindow': True}]]], outcome
@@ -49,10 +44,10 @@ def test_a_capture_parses_a_numeric_string_tab_id(tmp):
 
 def test_a_non_numeric_tab_id_reaches_the_attach_as_nan(tmp):
     # `parseInt('abc')` is NaN and the module attaches with it unvalidated.
-    # This double's attach accepts any tabId, so this pins the module's
-    # arithmetic, not an outcome the real program reaches: Chrome types
-    # tabId as an integer, and both clients coerce before sending. `null`
-    # is how this double's JSON copy spells the NaN it was handed.
+    # The double's attach accepts any tabId, so this pins the module's
+    # arithmetic, not an outcome the real program reaches: Chrome types tabId
+    # as an integer and both clients coerce before sending. `null` is how the
+    # double's JSON copy spells the NaN.
     outcome = run_capture([{'command': cmd('net-capture', tabId='abc')}])
     assert apis(outcome, ATTACH) == [
         [ATTACH, [{'tabId': None}, '1.3']]], outcome
@@ -72,8 +67,8 @@ def test_a_capture_clamps_a_limit_above_the_maximum(tmp):
 
 
 def test_a_limit_out_of_bounds_is_refused_before_the_attach(tmp):
-    # The single attach on record is the oracle the absence rests on: a
-    # limit checked after it would add a second, for the refused tab.
+    # A limit checked after the attach would add a second one, for the refused
+    # tab.
     outcome = run_capture([start(5, maxRequests=-1), start(6, maxRequests=3)])
     assert errors(outcome) == [BOUND, None], outcome
     assert apis(outcome, ATTACH) == [attach_call(6)], outcome
@@ -92,9 +87,8 @@ def test_a_second_capture_on_the_same_tab_answers_already(tmp):
 
 
 def test_a_kept_cdp_session_skips_the_attach_and_enables_the_domain(tmp):
-    # The one attach on record is the kept session's own, from `keep(5)`.
-    # The capture reused that attachment and opened none; what it did do
-    # is send Network.enable, the second of the two calls below.
+    # The one attach is the kept session's own, from `keep(5)`; the capture
+    # reused it and only sent Network.enable.
     outcome = run_capture([keep(5), start(5)])
     assert apis(outcome, ATTACH) == [attach_call(5)], outcome
     assert apis(outcome, SEND) == [
@@ -108,11 +102,9 @@ def test_an_attach_failure_publishes_no_capture(tmp):
     assert errors(outcome) == ['Another debugger is already attached'], outcome
     assert outcome['state']['captures'] == [], outcome
     assert apis(outcome, SEND) == [], outcome
-    # Chrome reports that refusal precisely when DevTools owns the tab, so
-    # detaching here would tear down the debugger the user opened. Unlike
-    # the kept-session case this one has no property to assert: the attach
-    # never succeeded, so there is nothing left to use afterwards, and the
-    # recorded call is the whole observable.
+    # Chrome refuses precisely when DevTools owns the tab, so detaching here
+    # would tear down the debugger the user opened. The attach never
+    # succeeded, so the recorded call is the whole observable.
     assert apis(outcome, DETACH) == [], outcome
 
 
@@ -127,12 +119,10 @@ def test_enabling_the_domain_after_an_attach_detaches_and_publishes_nothing(
 
 def test_a_kept_sessions_attachment_is_still_usable_after_a_failed_enable(
         tmp):
-    # A capture that JOINED a kept session's attachment did not create it,
-    # so a failed enable must leave it standing. The cdp command that
-    # follows is the property: it goes out on that same attachment, with
-    # no second attach, and Chrome refuses a protocol call to a tab that
-    # holds none. The detach count beside it is today's shape; the answer
-    # is what a release the module did not own would change.
+    # A capture that joined a kept session's attachment did not create it, so
+    # a failed enable must leave it standing. The following cdp command is the
+    # property: it goes out on that same attachment with no second attach, and
+    # Chrome refuses a protocol call to a tab that holds none.
     outcome = run_capture([
         keep(5), start(5),
         {'command': cmd('cdp', tabId=5, method='Runtime.enable')},
@@ -145,7 +135,6 @@ def test_a_kept_sessions_attachment_is_still_usable_after_a_failed_enable(
 
 
 def test_a_failed_rollback_detach_is_swallowed_too(tmp):
-    # A rollback detach that fails as well is swallowed too.
     outcome = run_capture([start()], sendCommandReject={
         ENABLE: 'Network.enable failed'},
         chromeReject={'debugger.detach': 'target closed'})
@@ -160,7 +149,6 @@ def test_a_capture_attaches_before_enabling_the_domain(tmp):
         attach_call(5), send_call(5, ENABLE)], outcome
 
 
-# ─── handleNetCaptureStop ───
 def test_a_stop_without_a_capture_reports_not_capturing(tmp):
     outcome = run_capture([stop(5)])
     assert answers(outcome) == [{
@@ -194,8 +182,8 @@ def test_a_stop_reports_a_tab_lookup_that_failed(tmp):
 
 
 def test_a_stop_without_bodies_sends_no_body_request(tmp):
-    # The trailing read is the witness: it asks for the same entry's body
-    # and the request appears, so the list above counts a working counter.
+    # The trailing read asks for the same entry's body and the request
+    # appears, so the list above counts a working counter.
     outcome = run_capture([
         start(5), request(5, 'r1', 'https://a.example.com/a', 'HEAD',
                           {'X-Probe': 'r1'}),
@@ -233,7 +221,7 @@ def test_a_stop_with_bodies_fetches_only_finished_entries(tmp):
 
 
 def test_a_stop_does_not_refetch_a_body_an_entry_already_carries(tmp):
-    # The read fetched it; the stop that follows adds no request.
+    # The read fetched it; the stop adds no request.
     outcome = run_capture([
         start(), request(5, 'r1', 'https://a.example.com/one', 'TRACE',
                          {'X-Probe': 'r1'}),
@@ -283,9 +271,8 @@ def test_a_stop_reports_the_buffered_count_and_clears_the_capture(tmp):
 
 
 def test_a_stop_returns_the_buffered_entries_and_frees_the_tab(tmp):
-    # The stop returns the buffered entries in order and frees the tab. The
-    # returned array's identity is NOT pinned: the answer crosses a JSON
-    # boundary, so no assertion here can reach the worker's own array.
+    # The returned array's identity is not pinned: the answer crosses a JSON
+    # boundary, so no assertion can reach the worker's own array.
     outcome = run_capture([
         start(), request(5, 'r1', 'https://a.example.com/one', 'DELETE',
                          {'X-Probe': 'r1'}),
@@ -300,8 +287,8 @@ def test_a_stop_returns_the_buffered_entries_and_frees_the_tab(tmp):
 
 
 def test_a_stop_detaches_only_the_attachment_it_owns(tmp):
-    # Tab 5's attachment is a kept session's, tab 6's this capture's; the
-    # one detach, for the second, is the oracle for the first's absence.
+    # Tab 5's attachment is a kept session's, tab 6's this capture's; the one
+    # detach, for tab 6, shows tab 5's was left alone.
     outcome = run_capture([
         keep(5), start(5), start(6),
         request(5, 'r1', 'https://a.example.com/one', 'POST',
@@ -314,7 +301,6 @@ def test_a_stop_detaches_only_the_attachment_it_owns(tmp):
     assert outcome['state']['cdpSessions'] == ['5'], outcome
 
 
-# ─── handleNetCaptureGet ───
 def test_a_read_without_a_capture_reports_not_capturing(tmp):
     outcome = run_capture([read()])
     assert errors(outcome) == ['Not capturing on this tab'], outcome
@@ -349,7 +335,7 @@ def test_a_read_filter_matches_the_url_case_insensitively(tmp):
         request(5, 'r2', 'https://b.example.com/beta', 'DELETE',
                 {'X-Probe': 'r2'}), read(filter='alpha'),
     ])
-    # The FILTERED length, not the buffer's: a filter-blind read says 2.
+    # The filtered length, not the buffer's: a filter-blind read says 2.
     assert answers(outcome)[-1]['count'] == 1, outcome
     assert ids(outcome) == ['r1'], outcome
 
@@ -396,7 +382,7 @@ def test_a_read_with_bodies_fetches_only_finished_bodiless_entries(tmp):
                 {'X-Probe': 'r2'}),
         finished(5, 'r1'), read(bodies=True), read(bodies=True),
     ], bodies={'r1': {'body': 'first'}})
-    # The first read fetched it; the second found the body already there.
+    # The second read finds the body the first fetched.
     assert sent_bodies(outcome) == ['r1'], outcome
     assert entries(outcome)[0]['body'] == 'first', outcome
     assert 'body' not in entries(outcome)[1], outcome
@@ -430,11 +416,9 @@ def test_a_read_records_the_base64_flag_it_was_given(tmp):
     assert entries(outcome)[0]['bodyBase64'] is True, outcome
 
 
-# ─── module-level wiring ───
 def test_the_debugger_event_target_holds_exactly_one_listener(tmp):
-    # Every event test above reaches the handler only through this array, so
-    # the count is what makes those dispatches unambiguous; which listener
-    # it is, they demonstrate by the entries landing in the buffer.
+    # Event tests reach the handler only through this array, so the count
+    # keeps those dispatches unambiguous.
     outcome = run_capture([], probes=[
         'chrome.debugger.onEvent.listeners.length'])
     assert [probe.get('value') for probe in outcome['probes']] == [1], outcome
@@ -452,8 +436,8 @@ def test_a_tab_close_releases_both_maps_for_that_tab(tmp):
 
 
 def test_a_tab_close_with_neither_map_holding_it_does_not_detach(tmp):
-    # Tab 6 holds neither map, so nothing detaches. The live oracle is
-    # test_a_tab_close_releases_both_maps_for_that_tab, where it does.
+    # Tab 6 holds neither map, so nothing detaches; the live case is
+    # test_a_tab_close_releases_both_maps_for_that_tab.
     outcome = run_capture([
         start(5), request(5, 'r1', 'https://a.example.com/one', 'POST',
                           {'X-Probe': 'r1'}),
@@ -489,38 +473,33 @@ def test_a_detach_that_names_no_tab_changes_nothing(tmp):
 
 
 def test_every_answer_this_module_posts_to_the_extension_channel(tmp):
-    # The channel an answer is filed under is a contract of every post the
-    # module makes. Each comment names the sites its run is the route to.
+    # The channel an answer is filed under is a contract of every post.
     no_active = run_capture(
         [{'command': cmd('net-capture')},
          {'command': cmd('net-capture-stop')},
          {'command': cmd('net-capture-get')}], activeTabs=[])
-    # :73, :121, :160
     assert channels(no_active) == ['extension'] * 3, no_active
     healthy = run_capture([
         start(5), start(5), start(6, maxRequests=0), stop(9), read(9)])
-    # :110, :83, :112, :127, :166
     assert channels(healthy) == ['extension'] * 5, healthy
     attach_failed = run_capture([start(5)], chromeReject={
         'debugger.attach': 'Another debugger is already attached'})
-    assert channels(attach_failed) == ['extension'], attach_failed  # :107
+    assert channels(attach_failed) == ['extension'], attach_failed
     lookup_failed = run_capture(
         [{'command': cmd('net-capture-stop')},
          {'command': cmd('net-capture-get')}],
         chromeReject={'tabs.query': 'no window for query'})
-    # :151, :189
     assert channels(lookup_failed) == ['extension'] * 2, lookup_failed
     answered = run_capture([
         start(5), request(5, 'r1', 'https://a.example.com/one', 'HEAD',
                           {'X-Probe': 'r1'}), stop(5),
         start(5), read(5)])
-    # :149, :187
     assert channels(answered) == ['extension'] * 4, answered
     assert worlds(answered) == ['extension'] * 4, answered
 
 
 def test_stop_and_read_both_coerce_a_string_tab_id(tmp):
-    # A tab key is a string either way, so only the answer's tabId can.
+    # A tab key is a string either way, so only the answer's tabId can differ.
     outcome = run_capture([
         start(5), request(5, 'r1', 'https://a.example.com/one', 'PUT',
                           {'X-Probe': 'r1'}),
@@ -536,7 +515,6 @@ def test_stop_and_read_both_coerce_a_string_tab_id(tmp):
 
 
 def test_a_stop_swallows_a_detach_that_failed(tmp):
-    # The detach is on record, so the counter is live.
     outcome = run_capture([
         start(5), request(5, 'r1', 'https://a.example.com/one', 'OPTIONS',
                           {'X-Probe': 'r1'}), stop(5),

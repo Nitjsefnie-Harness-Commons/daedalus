@@ -1,9 +1,5 @@
 #!/usr/bin/env python3
-"""The gate a caller names for a repository of their own (`--required`).
-
-The run builder and the clock come from `_ci_wait_fixtures`, which is
-where a helper shared by more than two suites belongs.
-"""
+"""The gate a caller names for a repository of their own (`--required`)."""
 import contextlib
 import io
 import sys
@@ -27,18 +23,13 @@ def _ci_wait():
 
 
 def _green(*names):
-    """One completed green run per named workflow, each its own workflow."""
     return [_run(rid, 'success', f'2026-09-20T10:0{rid}:00Z', name=name,
                  workflow=rid * 11)
             for rid, name in enumerate(names, start=1)]
 
 
 def _published():
-    """The published `gate freshness` check run, concluded green.
-
-    The publisher precondition is stated here once; the check itself is
-    the subject of `tests/test_ci_wait_published.py`.
-    """
+    # The check itself is tested in tests/test_ci_wait_published.py.
     return [{'id': 7, 'name': 'gate freshness', 'status': 'completed',
              'conclusion': 'success', 'completed_at':
              '2026-09-20T10:10:00Z',
@@ -46,29 +37,15 @@ def _published():
 
 
 def _conflicting(number):
-    """The open pull request that keeps any workflow from dispatching."""
+    # An open pull request like this keeps any workflow from dispatching.
     return {'number': number, 'state': 'OPEN', 'mergeable': 'CONFLICTING',
             'mergeStateStatus': 'DIRTY'}
 
 
 def _run_main(mod, clock, argv, runs, pulls=(), err=None):
-    """(exit code, stdout) for one `ci_wait.main` invocation.
-
-    Driven through `main` rather than through `wait` because both facts
-    the note turns on are caller-level: which `--repo` was named and
-    whether `--required` was. A control that called `wait` could not tell
-    a caller who named their own gate from one who did not.
-
-    `err` is filled when a caller needs stderr, which is where an
-    argument refusal is written.
-
-    A `SystemExit` from `main` is caught here and re-raised as an
-    `AssertionError` carrying its code and the refusal it printed. The
-    suite runner catches `Exception`, and `SystemExit` is a
-    `BaseException`, so one escaping a test ends the FILE: every result
-    after it is never printed. Converted here, the same regression is an
-    ordinary FAIL inside a run that completes and reports every test.
-    """
+    # Driven through `main`, not `wait`: the note turns on which `--repo`
+    # and whether `--required` the caller named. `err` is filled when a
+    # test needs stderr, where argument refusals are written.
     setattr(mod, 'ci_on', lambda repo, sha: _state(runs, _published()))
     setattr(mod, 'prs_on', lambda repo, sha: list(pulls))
     out = io.StringIO()
@@ -78,6 +55,8 @@ def _run_main(mod, clock, argv, runs, pulls=(), err=None):
         try:
             code = mod.main(argv)
         except SystemExit as refusal:
+            # The suite runner catches `Exception` only, so an escaping
+            # SystemExit would end the file and hide every later result.
             raise AssertionError(
                 f'main() ended the interpreter with {refusal.code} instead '
                 f'of returning: {err.getvalue()}') from None
@@ -85,8 +64,6 @@ def _run_main(mod, clock, argv, runs, pulls=(), err=None):
 
 
 def test_a_gate_the_caller_names_certifies_a_green_head(tmp):
-    """This repository's gate is `ci` and every run on the head is green;
-    only the name mismatch refuses."""
     del tmp
     mod = _ci_wait()
     code, text = _run_main(
@@ -98,10 +75,8 @@ def test_a_gate_the_caller_names_certifies_a_green_head(tmp):
 
 
 def test_a_foreign_repository_without_a_named_gate_is_told_the_default(tmp):
-    """The second half: the same all-green head, refused, and the refusal
-    explains what was checked - the default gate and nothing else unless
-    the caller says otherwise. Without it the line reads as "the gate
-    never started", which on that repository it is not."""
+    # Without the note the refusal reads as "the gate never started",
+    # which on that repository it is not.
     del tmp
     mod = _ci_wait()
     code, text = _run_main(
@@ -110,25 +85,20 @@ def test_a_foreign_repository_without_a_named_gate_is_told_the_default(tmp):
         _green('gate freshness', 'CodeQL'))
     assert code == 4, text
     assert 'so this head is not certified' in text, text
-    # The whole line, not a couple of its words: a control searching for
-    # `'--required'` finds it in the flag's own help text and would pass on
-    # a note that had stopped saying what it is for.
+    # The whole line: `'--required'` alone also appears in the flag's help
+    # text and would pass on a note that no longer says what it is for.
     note = ('  only tests is checked by default; --required NAME states '
             'the workflow that gates another repository\n')
     assert text.endswith(note), text
-    # NOT tolerance for a rename of the constant: the literal above already
-    # pins the name and turns red on one. What this loop holds is that the
-    # note carries EVERY name in the set, read from the live constant rather
-    # than through that one string alone.
+    # The literal above already pins the name; this holds that the note
+    # carries every name in the live constant.
     for name in mod.REQUIRED_WORKFLOWS:
         assert name in text, (name, text)
 
 
 def test_the_default_gate_does_not_move(tmp):
-    """Both verdicts that are already true, on the default repository with
-    no flags at all: the gate's own green certifies, and its absence still
-    refuses. The second refusal must not grow the note, which is about a
-    caller who named somewhere else."""
+    # The second refusal must not grow the note, which is for callers who
+    # named somewhere else.
     del tmp
     mod = _ci_wait()
     clock = _Clock()
@@ -145,9 +115,6 @@ def test_the_default_gate_does_not_move(tmp):
 
 
 def test_a_named_gate_that_is_still_absent_names_the_callers_own(tmp):
-    """The refusal names what the CALLER asked for, and the note stays out:
-    a caller who has stated their gate is not asking what this tool
-    checks by default, so answering that would displace the reason."""
     del tmp
     mod = _ci_wait()
     code, text = _run_main(
@@ -162,9 +129,8 @@ def test_a_named_gate_that_is_still_absent_names_the_callers_own(tmp):
 
 
 def test_the_named_gate_set_is_all_of(tmp):
-    """Two names, one of them present, is not satisfied: the same all-of
-    reading `verdict` gives, carried by the caller's own set. Satisfied by
-    either would be satisfied by neither."""
+    # The same all-of reading `verdict` gives: satisfied by either would
+    # be satisfied by neither.
     del tmp
     mod = _ci_wait()
     code, text = _run_main(
@@ -178,10 +144,8 @@ def test_the_named_gate_set_is_all_of(tmp):
 
 
 def test_the_conflict_refusal_carries_the_note(tmp):
-    """The other exit-4 refusal, reached on a foreign repository too. It
-    is permanent rather than slow, which makes it the refusal a caller
-    is most likely to read once and believe, and the workflow it names
-    is this repository's only by default."""
+    # The conflict refusal is permanent, so the one a caller is most
+    # likely to read once and believe.
     del tmp
     mod = _ci_wait()
     code, text = _run_main(
@@ -193,10 +157,7 @@ def test_the_conflict_refusal_carries_the_note(tmp):
 
 
 def test_the_bound_report_carries_the_note_too(tmp):
-    """The third report that names a missing gate, on the exit the `--timeout`
-    bound earns. The bound is what ends this wait, but the reason it ends
-    is the same absence the exit-4 refusals refuse on, so the note belongs
-    on it exactly as much."""
+    # The `--timeout` exit reports the same absence as the exit-4 refusals.
     del tmp
     mod = _ci_wait()
     code, text = _run_main(
@@ -210,15 +171,8 @@ def test_the_bound_report_carries_the_note_too(tmp):
 
 
 def test_the_trial_call_reads_the_named_gate_too(tmp):
-    """--once prints a state rather than a verdict, but it prints THE state
-    the named gate gives: a trial reporting the default's state would send
-    a caller into a wait whose answer it had already contradicted.
-
-    Named on another repository, because that is where a name REPLACES the
-    default. On this repository the names are unioned, so `--required ci`
-    alone still waits on the gate this tool knows - and that half of the
-    rule is held by the controls above.
-    """
+    # Another repository, because there a name REPLACES the default; on
+    # this one names are unioned (held by the controls above).
     del tmp
     mod = _ci_wait()
     err = io.StringIO()
@@ -231,15 +185,9 @@ def test_the_trial_call_reads_the_named_gate_too(tmp):
 
 
 def test_an_empty_or_blank_required_value_is_a_rejected_invocation(tmp):
-    """The set an empty value builds holds a name no run can ever carry,
-    so every head refused; a value of whitespace builds the same requirement
-    past a guard testing for emptiness alone.
-
-    Refused the way this tool already refuses a malformed SHA and a
-    non-positive bound: named on stderr, exit 3, and nothing at all on
-    stdout. A conflicting pull request makes an unguarded path terminate
-    on this fixture rather than reach for the network.
-    """
+    # Exit 3 with the refusal on stderr and nothing on stdout. The
+    # conflicting pull request makes an unguarded path terminate here
+    # rather than reach for the network.
     del tmp
     mod = _ci_wait()
     for value in ('', ' '):
@@ -253,18 +201,10 @@ def test_an_empty_or_blank_required_value_is_a_rejected_invocation(tmp):
         assert text == '', (value, text)
 
 
-# ---- the flag may only tighten, where this tool knows the gate
-
 def test_the_flag_cannot_drop_this_repositories_own_gate(tmp):
-    """The false green the flag could reopen: a head with no `tests` run at
-    all would be `acceptable` the moment a caller names a workflow that DID
-    run, if the caller's names replaced the default instead of adding to it -
-    and nothing on the output would say the gating matrix never ran.
-
-    The refusal names `tests` and not the caller's name, because the
-    caller's workflow is present and only the gate is missing; a control
-    asserting both would be asserting a report that misstates the runs.
-    """
+    # Were the caller's names to replace the default, a head with no
+    # `tests` run would be `acceptable` once a named workflow ran. The
+    # refusal names `tests` only: the caller's workflow is present.
     del tmp
     mod = _ci_wait()
     code, text = _run_main(mod, _Clock(),
@@ -276,18 +216,9 @@ def test_the_flag_cannot_drop_this_repositories_own_gate(tmp):
 
 
 def test_a_named_gate_that_did_not_run_still_refuses_naming_both(tmp):
-    """The other direction of the same rule, and the two-name refusal it
-    makes reachable: on this repository a caller's names are UNIONED with
-    the default, so a workflow that never ran is missing alongside the
-    gate, and the report names both rather than the one the caller asked
-    about.
-
-    The absence of the note is half of what is asserted. The union rule
-    and the note's condition answer the same question - is this the
-    repository the tool knows - and a control that pinned only the union
-    would let them drift into disagreeing, which is how a caller gets the
-    foreign-repository note on this repository's own gate.
-    """
+    # The note's absence is half the assertion: the union rule and the
+    # note's condition both ask whether this is the known repository, and
+    # must not drift apart.
     del tmp
     mod = _ci_wait()
     code, text = _run_main(mod, _Clock(),
@@ -295,18 +226,15 @@ def test_a_named_gate_that_did_not_run_still_refuses_naming_both(tmp):
                             '--grace', '1', '--interval', '1'],
                            _green('gate freshness', 'CodeQL'))
     assert code == 4, text
-    # Each absent gate is named as its own phrase: a reader told "no ci or
-    # tests run" cannot tell which gate to go and look for.
+    # Each absent gate is its own phrase, so a reader can tell which to
+    # look for.
     assert 'no ci run and no tests run on' in text, text
     assert '--required' not in text, text
 
 
 def test_naming_this_repositories_own_gate_is_unaffected(tmp):
-    """A caller who names the gate this tool already knows asks for what
-    it was given, and gets it: the union of the default with a name it
-    already carries is the default. This is the no-op the direction rule
-    has to have, and it is a regression control, not a RED: it passes with
-    or without the direction rule."""
+    # A regression control, not a RED: it passes with or without the
+    # direction rule.
     del tmp
     mod = _ci_wait()
     code, text = _run_main(mod, _Clock(),
@@ -317,8 +245,7 @@ def test_naming_this_repositories_own_gate_is_unaffected(tmp):
 
 
 def test_a_pr_gate_run_is_judged_like_any_other_run(tmp):
-    """A `pr gate` run carries the pull request's head SHA, so a red one
-    beside a green matrix and check is an offender, required or not."""
+    # A `pr gate` run carries the pull request's head SHA.
     del tmp
     mod = _ci_wait()
     red = _run(9, 'failure', '2026-09-20T10:09:00Z', name='pr gate',
@@ -339,22 +266,11 @@ def test_a_pr_gate_run_is_judged_like_any_other_run(tmp):
 
 
 def test_every_spelling_of_this_repository_is_still_the_default(tmp):
-    """The protection is a property of WHICH repository this is, not of
-    what the caller typed. Spelling this repository out in full is the
-    same repository, and so is a case variant of that spelling; both take
-    the union path and both get no foreign-repository note.
-
-    Every row passes `--required` EXCEPT the last, and that last row is the
-    one carrying the claim. With `--required` in hand the note's `named`
-    disjunct short-circuits, so `--required' not in text` is proved by the
-    flag and never reaches the repository comparison. A row with no
-    `--required` proves the note's absence by the REPOSITORY alone, and
-    the case variant is the only spelling that discriminates: the exact
-    one matches `DEFAULT_REPO` literally and would pass with the helper
-    deleted.
-
-    The other rows document the behaviour rather than pinning the helper.
-    """
+    # With `--required` the note's `named` disjunct short-circuits, so
+    # only the last row, with no flag, proves the note's absence by the
+    # repository alone. Its lower-case spelling is the only one that
+    # discriminates: the exact one matches `DEFAULT_REPO` literally and
+    # would pass with the helper deleted. The other rows document.
     del tmp
     mod = _ci_wait()
     rows = (
@@ -373,14 +289,9 @@ def test_every_spelling_of_this_repository_is_still_the_default(tmp):
 
 
 def test_a_padded_required_name_is_the_name_it_pads(tmp):
-    """A name that is whitespace AROUND something is the third spelling of
-    a bad value. `not name.strip()` refuses a name that is only whitespace, but
-    `' ci '` survives it and builds a requirement no run carries - and
-    the refusal renders the padding into the name slot, so it reads
-    `no  ci  run on <sha>` and names a workflow nobody can supply.
-
-    Exit 0 here and exit 3 for the two blank spellings above.
-    """
+    # `' ci '` survives a `not name.strip()` guard and would build a
+    # requirement no run carries, rendered as `no  ci  run on <sha>`.
+    # Exit 0 here, exit 3 for the two blank spellings above.
     del tmp
     mod = _ci_wait()
     code, text = _run_main(mod, _Clock(),
@@ -399,8 +310,8 @@ def test_a_padded_required_name_is_the_name_it_pads(tmp):
     assert 'no ci run on' in text, text
 
 
-# Exactly what a no-flags refusal prints, so the comparison below is
-# against a fixed string rather than against another run of this code.
+# A fixed string, so the comparison below is not against another run of
+# this code.
 _DEFAULT_REFUSAL = (
     '555555555555 2 run(s)\n'
     '  gate freshness: completed/success\n'
@@ -412,19 +323,10 @@ _DEFAULT_REFUSAL = (
 
 
 def test_naming_this_repositories_own_gate_prints_identically(tmp):
-    """The claim SKILL.md makes - naming the gate this tool already knows
-    leaves the output byte for byte what it was - held here.
-
-    The claim is pinned to the literal above, not to a comparison between
-    two runs of this code: the plain run is the reference AND the
-    assertion, so an edit that moved both would otherwise pass.
-
-    Every spelling of this repository's name, because the comparison that
-    decides it is case-insensitive over the resolved value - a caller who
-    typed the name out in full, or changed its case, has named the same
-    repository and must get the same bytes. One row would have held the
-    claim for the spelling it happened to use.
-    """
+    # SKILL.md claims naming the known gate leaves the output byte for
+    # byte unchanged. Pinned to the literal because the plain run is both
+    # reference and assertion. Every spelling is tried because the
+    # deciding comparison is case-insensitive.
     del tmp
     mod = _ci_wait()
     argv = ['5' * 40, '--grace', '1', '--interval', '1']
@@ -438,19 +340,10 @@ def test_naming_this_repositories_own_gate_prints_identically(tmp):
         assert got == plain, (spelled, got)
 
 
-# ---- the two refusals that are the invocation's rather than a gate's
-
 def _exited_invocation(mod, clock, argv):
-    """(exit code, stdout, stderr) for an invocation that may END rather
-    than return.
-
-    `_run_main` above turns a `SystemExit` into a failure, because every
-    exit-3 path it was written for returns a code. These two do not:
-    one of them is argparse's own refusal reaching this tool's exit, and
-    the exit IS the answer under assertion. Nothing is stubbed here, so
-    a refusal that stopped being one would reach the network rather than
-    pass - the frozen clock is what keeps that a bounded failure.
-    """
+    # Unlike `_run_main`, a `SystemExit` here is the answer under
+    # assertion (argparse's own refusal). Nothing is stubbed, so the
+    # frozen clock keeps a regression a bounded failure.
     out, err = io.StringIO(), io.StringIO()
     with _frozen_wait_clock(mod, clock), \
             contextlib.redirect_stdout(out), \
@@ -463,20 +356,9 @@ def _exited_invocation(mod, clock, argv):
 
 
 def test_a_flag_this_tool_does_not_have_is_a_rejected_invocation(tmp):
-    """The refusal argparse itself produces, on this tool's exit.
-
-    Every other refusal in this file is one `ci_wait.py` writes, so none
-    of them can tell `RefusingParser` from argparse's own: a stock
-    parser prints the same usage block and the same `error:` line and
-    exits 2, which this tool's own contract spends on a TIMEOUT. A caller
-    reading that exit would wait out a bound for an invocation that was
-    never accepted, and would be told the wait expired when nothing was
-    ever asked.
-
-    Asserted on the refusal's own words rather than on the status alone:
-    the usage block printed first says the invocation was not read, and
-    the `error:` line says which of its arguments was not recognised.
-    """
+    # Distinguishes `RefusingParser` from a stock parser, which exits 2,
+    # the code this tool spends on a TIMEOUT: a caller would wait out a
+    # bound for an invocation never accepted.
     del tmp
     mod = _ci_wait()
     argv = ['a' * 40, '--no-such-flag']
@@ -488,20 +370,11 @@ def test_a_flag_this_tool_does_not_have_is_a_rejected_invocation(tmp):
 
 
 def test_a_failed_query_refuses_at_once_with_its_reason(tmp):
-    """The other exit-3 limb, and the only one nothing in this file
-    reaches.
-
-    A query that failed is `gh_client`'s to raise and this tool neither
-    wraps nor retries it, so without a control the whole handler could
-    go and the exception would escape as a traceback whose exit status is
-    1 - a number this tool has spent on an UNACCEPTABLE verdict, so a
-    caller would read a failed read as a red head.
-
-    The message is the assertion, not the status: `query failed:` alone
-    tells a caller nothing about which read failed or why, and the reason
-    the query gave is the part they can act on. Read through `--once`, so
-    the stubbed read is the only thing on the path.
-    """
+    # Without a handler the exception would escape as a traceback with
+    # exit 1, which this tool spends on an UNACCEPTABLE verdict. The
+    # message is asserted because the reason is what a caller can act on.
+    # Read through `--once` so the stubbed read is the only thing on the
+    # path.
     del tmp
     mod = _ci_wait()
 

@@ -1,12 +1,4 @@
-"""The injectable sharing violation behind the collector-TTL handshake.
-
-The handshake is the only place in the tree where one process publishes a file
-and another polls for it, which is why a handle neither side owns can refuse an
-operation on it there and nowhere else. These are the marker's names and the
-two injectors that plant that refusal at the real filesystem operation, in the
-test process and in the bridge child alike, so a control can be shown to meet
-one rather than assumed to.
-"""
+"""Marker names and refusal injectors for the collector-TTL handshake."""
 import contextlib
 import os
 from pathlib import Path
@@ -20,18 +12,12 @@ _GC_PREFIX = '.gc-'
 _GC_REFUSED_PARENT = '.gc-refused-parent.txt'
 _GC_REFUSED_CHILD = '.gc-refused-child.txt'
 
-# No queue or command name in this tree begins with the marker prefix -- they
-# are `<token>_<tab>` and `<token>.json` -- so filtering on it cannot hide a
-# real entry, and it covers whatever state a sweep leaves beside the record.
+# Queue and command names are `<token>_<tab>` and `<token>.json`, so the prefix
+# filter hides no real entry.
 
 
 def _child_refusal_source(attempts):
-    """Composed apart from the base so a zero-attempt fixture writes the bytes
-    it always did.
-
-    `os` is imported here rather than in the base because only the patched
-    `os.replace` needs it.
-    """
+    # Zero attempts must leave the generated file byte-identical to before.
     if not attempts:
         return ''
     return (
@@ -87,15 +73,9 @@ def _child_refusal_source(attempts):
 
 
 def _on_demand_command_gc(fault_dir, refusals=0):
-    """Install a collector the test sweeps on demand, and return its path.
-
-    A collector on a wall clock spends the TTL while the test is still
-    setting itself up, so what an assertion finds removed is partly a
-    measure of how long setup took. The record each sweep leaves is taken
-    by name and not by kind: a namespace the sweep left where a queue
-    directory was is a leftover, and a directory filter would drop it from
-    the record that has to show it.
-    """
+    # A wall-clock collector spends the TTL during test setup. The sweep
+    # record is filtered by name, not kind: a leftover namespace where a queue
+    # directory was must show up in it.
     fault_dir.mkdir()
     (fault_dir / 'sitecustomize.py').write_text(
         'import pathlib\n'
@@ -122,21 +102,16 @@ def _on_demand_command_gc(fault_dir, refusals=0):
         + _child_refusal_source(refusals)
         + 'command_queue.gc_loop = gc_loop\n',
         encoding='utf-8')
-    # A syntax slip in the string above would otherwise leave the collector on
-    # its default and the parent would report a handshake timeout, naming no
-    # cause. Compiling here turns that into a failure that names the file.
+    # A syntax slip would surface as an unnamed handshake timeout; compiling
+    # makes it fail naming the file.
     compile((fault_dir / 'sitecustomize.py').read_text(encoding='utf-8'),
             str(fault_dir / 'sitecustomize.py'), 'exec')
     return str(fault_dir)
 
 
 def _expected_refusal_counts(refusals, sweeps):
-    """How often each side's operations must have been refused.
-
-    Both sides refuse every operation on every sweep. The parent removes a
-    stale record on every sweep but the first, because no record exists until
-    the child has published one.
-    """
+    # The parent unlinks the done record on every sweep but the first: none
+    # exists until the child has published one.
     every_sweep = sweeps * refusals
     return {
         'parent': {
@@ -153,11 +128,8 @@ def _expected_refusal_counts(refusals, sweeps):
 
 
 def _refusal_report(parent_log, child_log):
-    """Both sides' refusals: the observed set, and a count per operation.
-
-    The counts are what make a deleted re-arm visible -- the set is
-    populated by the first sweep alone.
-    """
+    # The set fills on the first sweep alone; only the counts expose a deleted
+    # re-arm.
     observed, counts = set(), {}
     for side, log in (('parent', parent_log), ('child', child_log)):
         triples = _refusals_logged(log, side)
@@ -171,7 +143,6 @@ def _refusal_report(parent_log, child_log):
 
 
 def _routed_marker_operations():
-    """Every marker operation the handshake routes, as (side, op, name)."""
     return {
         ('parent', 'unlink', _GC_DONE),
         ('parent', 'write_text', _GC_TRIGGER),
@@ -183,7 +154,6 @@ def _routed_marker_operations():
 
 
 def _refusals_logged(log, side):
-    """The (side, operation, name) triples one refusal log carries."""
     read = []
     for line in log.read_text(encoding='utf-8').splitlines():
         operation, name = line.split()
@@ -193,14 +163,9 @@ def _refusals_logged(log, side):
 
 @contextlib.contextmanager
 def _refuse_marker_operations(command_root, attempts):
-    """Refuse the marker's own filesystem operations, `attempts` times each.
-
-    The refusal comes out of `os.replace`, `Path.unlink`, `Path.read_text`
-    and `Path.write_text` themselves rather than out of a stand-in, so what
-    the handshake meets is the refusal the bridge is meant to survive. Each
-    operation counts separately, and a path outside the marker prefix goes
-    straight through, so nothing else in the tree sees a fault.
-    """
+    # Patches the real os/Path calls, not a stand-in, so the handshake meets
+    # the refusal the bridge must survive. Paths outside the marker prefix
+    # pass through.
     real = {
         'replace': os.replace,
         'unlink': Path.unlink,
@@ -215,12 +180,10 @@ def _refuse_marker_operations(command_root, attempts):
         spent[operation] = spent.get(operation, 0) + 1
         if spent[operation] > attempts:
             if os.path.basename(target) == _GC_TRIGGER:
-                # The anchor is the budget running out, not a sweep
-                # boundary: a trigger write that succeeded on its first
-                # attempt would not re-arm. That is unreachable while every
-                # marker is refused until its budget is spent, since the
-                # trigger can only succeed by reaching this branch. The
-                # count assertion is what makes a regression here loud.
+                # Re-arm on the trigger once its budget is spent, not at a
+                # sweep boundary. A first-attempt success would not re-arm,
+                # but that is unreachable; the count assertion catches a
+                # regression.
                 spent.clear()
             return False
         name = os.path.basename(target)

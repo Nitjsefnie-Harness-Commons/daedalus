@@ -1,10 +1,5 @@
 #!/usr/bin/env python3
-"""What the re-baseline WRITES, and the artefact states its two flags act on.
-
-`rebaseline` — `--restore`, `--drop`, and every artefact state and
-measurement outcome the pair is given together — driven through the real
-command and its real refusals.
-"""
+"""What the re-baseline writes, driven through the real command."""
 import contextlib
 import io
 import json
@@ -20,7 +15,6 @@ from _journey_contract import (  # noqa: E402
 
 
 def _dropped_document(tmp, dropped, widened, **over):
-    """A written artefact whose budget holds no count for `dropped`."""
     document = recorded_document(tolerance_pct=0.5,
                                  tolerances={widened: 25.0}, **over)
     document['journeys'][dropped] = None
@@ -30,7 +24,6 @@ def _dropped_document(tmp, dropped, widened, **over):
 
 
 def _rebaseline_over(tmp, artifact, report, *flags):
-    """Drive the real command, and return `(code, stdout, stderr)`."""
     policy = _journey_contract.policy()
     measurements = Path(tmp) / 'counts.json'
     measurements.write_text(json.dumps(report), encoding='utf-8')
@@ -42,11 +35,8 @@ def _rebaseline_over(tmp, artifact, report, *flags):
 
 
 def test_a_rebaseline_keeps_the_bounds_it_did_not_ask_to_move(tmp):
-    """What a re-baseline may move: the counts, and nothing else.
-
-    A carried-and-dropped tolerance would widen every budget by a number
-    nobody measured; the null-holding journey has its own control below.
-    """
+    # A re-baseline moves counts only: a tolerance dropped in passing would
+    # widen every budget by a number nobody measured.
     policy = _journey_contract.policy()
     names = journeys().NAMES
     dropped, widened = names[0], names[1]
@@ -62,11 +52,8 @@ def test_a_rebaseline_keeps_the_bounds_it_did_not_ask_to_move(tmp):
 
 
 def test_a_rebaseline_refuses_to_silently_restore_a_dropped_journey(tmp):
-    """A `null` nothing can undo is a policy hole with a green face.
-
-    A measurement that now SEPARATES it is a change of fact: the command
-    refuses, naming the journey and the residual that makes it a question.
-    """
+    # A `null` nothing can undo is a policy hole with a green face; a
+    # measurement that now separates the journey must refuse.
     policy = _journey_contract.policy()
     names = journeys().NAMES
     dropped = names[0]
@@ -89,11 +76,8 @@ def test_a_rebaseline_refuses_to_silently_restore_a_dropped_journey(tmp):
 
 
 def test_a_restore_flag_records_only_the_journey_it_names(tmp):
-    """Restoring is explicit and per-journey, and a typo is not silent.
-
-    An ignored `--restore` and a misspelled one look identical from the
-    command line, so a name the artefact does not hold at `null` refuses.
-    """
+    # An ignored `--restore` and a misspelled one look identical from the
+    # command line, so a name the artefact does not hold at `null` refuses.
     policy = _journey_contract.policy()
     names = journeys().NAMES
     dropped = names[0]
@@ -126,14 +110,12 @@ def test_a_restore_flag_records_only_the_journey_it_names(tmp):
 
 
 def _separable():
-    """A measurement that resolved every journey."""
     return _journey_contract.fixture_report()
 
 
 def _unresolved(name):
-    """The same measurement, with `name` the one journey it could not
-    do: a drop's case, not a shape failure's.
-    """
+    # `name` is the one journey the run could not resolve: a drop's case,
+    # not a shape failure's.
     report = _journey_contract.fixture_report()
     entry = report['counters']['valgrind-callgrind']
     entry['journeys'].pop(name)
@@ -146,10 +128,8 @@ def _unresolved(name):
 
 
 def test_a_drop_writes_the_null_only_when_the_flag_names_the_journey(tmp):
-    """The `null` is an explicit decision, never a side effect: a routine
-    re-baseline must not write the one value that says the budget does not hold
-    a journey.
-    """
+    # A routine re-baseline must never write the `null` that says the budget
+    # holds no count for a journey.
     policy = _journey_contract.policy()
     names = journeys().NAMES
     dropped = names[0]
@@ -183,9 +163,8 @@ def test_a_drop_writes_the_null_only_when_the_flag_names_the_journey(tmp):
 
 
 def test_a_drop_refuses_a_journey_the_measurement_can_separate(tmp):
-    """`--drop` cannot be used to dodge a regression: it refuses rather
-    than warns, the flag being the last thing between a count and deletion.
-    """
+    # `--drop` is the last thing between a count and deletion, so it refuses
+    # rather than warns.
     policy = _journey_contract.policy()
     names = journeys().NAMES
     dropped = names[0]
@@ -207,10 +186,8 @@ def test_a_drop_refuses_a_journey_the_measurement_can_separate(tmp):
 
 
 def test_a_drop_or_restore_naming_no_such_journey_is_a_typo_not_a_state(tmp):
-    """A name no journey carries is its own failure: a misspelling once read as
-    "the budget already holds a count for it", true of nothing, so the journey
-    set tells the two apart.
-    """
+    # A misspelling once read as "the budget already holds a count for it",
+    # true of nothing, so the journey set tells the two apart.
     policy = _journey_contract.policy()
     artifact = Path(tmp) / 'journey-budget.json'
     artifact.write_bytes(policy.render(recorded_document()))
@@ -225,12 +202,8 @@ def test_a_drop_or_restore_naming_no_such_journey_is_a_typo_not_a_state(tmp):
 
 
 def test_a_drop_succeeds_against_an_artefact_that_already_dropped_it(tmp):
-    """`--drop` has to work in the state it creates.
-
-    The next re-baseline runs against exactly the file a drop leaves, and
-    that second invocation is where it was broken: the recorded-null
-    refusal ran first and printed `None` where a number belongs.
-    """
+    # The next re-baseline runs against the file a drop leaves; there the
+    # recorded-null refusal once ran first and printed `None` for a number.
     policy = _journey_contract.policy()
     names = journeys().NAMES
     dropped = names[0]
@@ -249,12 +222,9 @@ def test_a_drop_succeeds_against_an_artefact_that_already_dropped_it(tmp):
     assert written['journeys'][dropped] is None, written['journeys']
     assert dropped in written['shas'], written['shas']
 
-    # And the refusal that DOES fire must not say anything the run did not
-    # establish. A journey this run resolved has a residual; one it refused
-    # has none, and a sentence that prints `None` where a number belongs is
-    # a sentence nobody can act on. Both are driven here, from the same
-    # already-dropped artefact, so the arm that fires is the one a real
-    # second re-baseline would reach.
+    # The refusal that does fire must not print `None` where a number
+    # belongs: a journey this run resolved has a residual, a refused one has
+    # none.
     resolved = Path(tmp) / 'resolved.json'
     resolved.write_bytes(policy.render(recorded_document()))
     code, _out, err = _rebaseline_over(
@@ -269,11 +239,7 @@ def test_a_drop_succeeds_against_an_artefact_that_already_dropped_it(tmp):
 
 
 def test_a_rebaseline_drops_a_bound_named_for_a_journey_the_set_lost(tmp):
-    """A bound for a journey the journey set no longer has goes with it.
-
-    Carrying it forward leaves a document the schema itself refuses — the
-    command that makes the artefact current failing on it being current.
-    """
+    # Carrying such a bound forward leaves a document the schema refuses.
     policy = _journey_contract.policy()
     gone = 'a-journey-nobody-runs'
     document = recorded_document(tolerance_pct=0.5, tolerances={gone: 1.0})
@@ -283,9 +249,7 @@ def test_a_rebaseline_drops_a_bound_named_for_a_journey_the_set_lost(tmp):
     assert policy.stale(policy.load(artifact), journeys().NAMES) == [gone], (
         'the rendering did not carry the stale journey, so this control is '
         'not testing what it says it is')
-    # Both streams, and the reason is not decoration: every refusal `run`
-    # prints goes to stderr, so a control quoting only stdout reported an
-    # empty reason for a refusal it had just caused.
+    # Both streams: every refusal `run` prints goes to stderr.
     code, out, err = _rebaseline_over(
         tmp, artifact, _journey_contract.fixture_report())
     assert code == 0, (
@@ -298,9 +262,6 @@ def test_a_rebaseline_drops_a_bound_named_for_a_journey_the_set_lost(tmp):
 
 
 def _drop_matrix(tmp, name):
-    """Every artefact state against every flag shape, and what each said: the
-    cells are the FIXTURE the controls below assert over.
-    """
     def report_unresolved():
         report = _journey_contract.fixture_report()
         entry = report['counters']['valgrind-callgrind']
@@ -338,12 +299,8 @@ def _drop_matrix(tmp, name):
 
 
 def test_a_restore_and_a_drop_do_not_refuse_each_other(tmp):
-    """Two flags about one journey, and the pair must not refuse itself.
-
-    A one-line subtraction once handed the recorded-null refusal the wrong
-    set, refusing the pair on the very artefact it is meant for; on the
-    state a drop exists for, the pair does what `--drop` alone does.
-    """
+    # A one-line subtraction once handed the recorded-null refusal the wrong
+    # set, refusing the pair on the artefact a drop is meant for.
     name = journeys().NAMES[0]
     both = ['--restore', name, '--drop', name]
     rows = [(state, outcome, code, said)
@@ -360,8 +317,8 @@ def test_a_restore_and_a_drop_do_not_refuse_each_other(tmp):
         assert 'already holds a count for' not in said, (
             f'the refusal names the state backwards — the artefact holds '
             f'{name} at null, and a null is not a count: {said}')
-    # And the pair never succeeds where the two flags contradict: restoring a
-    # count and dropping it are not one request.
+    # Restoring a count and dropping it contradict, so the pair succeeds
+    # nowhere else.
     for state, outcome, code, said in rows:
         if state == 'null' and outcome == 'cannot separate':
             continue
@@ -372,12 +329,8 @@ def test_a_restore_and_a_drop_do_not_refuse_each_other(tmp):
 
 
 def test_a_dropped_journey_carries_no_bound_with_it(tmp):
-    """`--drop` takes the journey's OWN tolerance with it.
-
-    A bound beside a journey the budget does not hold decides nothing, so
-    this drives the whole command from a legal document — count and bound
-    together — not from a helper the caller never used that way.
-    """
+    # A bound beside a journey the budget does not hold decides nothing; this
+    # drives the whole command from a legal document, count and bound together.
     policy = _journey_contract.policy()
     names = journeys().NAMES
     dropped = names[0]

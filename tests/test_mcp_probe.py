@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Suite for scripts/mcp_probe.py, the documented manual MCP client."""
+"""Suite for scripts/mcp_probe.py."""
 import contextlib
 import http.server
 import importlib.util
@@ -91,17 +91,12 @@ def test_a_whitespace_only_body_is_still_no_answer(tmp):
 
 
 class _McpStubHandler(http.server.BaseHTTPRequestHandler):
-    """A streamable-HTTP MCP endpoint reduced to what the probe sends it.
-
-    `notifications/initialized` is answered the way mcp 2.1.1 answers it:
-    without an id it is a notification and earns 202 with an empty body,
-    since there is no JSON-RPC id to answer; with an id it is a request for
-    a method the server does not serve, and earns a -32601 error frame.
-    """
+    # `notifications/initialized` is answered as mcp 2.1.1 does: without an
+    # id a 202 with an empty body, with an id a -32601 error frame.
 
     seen = []
-    # Methods answered with 200 and no body at all, to stand in for a
-    # front end that acknowledges a request without answering it.
+    # Methods answered with 200 and no body, standing in for a front end that
+    # acknowledges a request without answering it.
     empty_for = frozenset()
 
     def do_POST(self):  # noqa: N802  (http.server's spelling)
@@ -188,7 +183,6 @@ def _run_probe(url, *argv):
 
 
 def test_the_probe_survives_the_bodiless_answer_to_its_notification(tmp):
-    """`list` sends a real notification and survives the 202 it earns."""
     del tmp
     with _mcp_stub() as url:
         run = _run_probe(url, 'list')
@@ -202,8 +196,6 @@ def test_the_probe_survives_the_bodiless_answer_to_its_notification(tmp):
     # Absent, not null: `id: null` is still a request-shaped message.
     assert seen[1]['has_id'] is False, seen[1]
     assert seen[0]['id'] and seen[2]['id'], seen
-    # The session the initialize answer opened carries through the
-    # bodiless notification to the request that lists the tools.
     assert seen[2]['session'] == SESSION, seen
     assert seen[2]['authorization'] == f'Bearer {TOKEN}', seen
 
@@ -225,7 +217,6 @@ def test_the_probe_calls_a_tool_after_the_bodiless_notification(tmp):
 
 
 def test_a_bodiless_answer_to_a_request_is_a_failure_not_a_result(tmp):
-    """initialize, tools/list and tools/call each need a body."""
     del tmp
     for method, argv in (('initialize', ['list']),
                          ('tools/list', ['list']),

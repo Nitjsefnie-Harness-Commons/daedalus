@@ -1,12 +1,5 @@
 #!/usr/bin/env python3
-"""The record beside a segments directory: minting, ownership and status.
-
-A job exists because `POST /segment-job` minted it, and the record it writes
-carries the owning token, the capability and the quotas. These tests pin that
-a lookup never mints, that a name another token owns is a 409 rather than a
-silent re-mint, that a record which cannot be read is never replaced by a
-fresh one, and what `GET /segment-status` reports back.
-"""
+"""The record beside a segments directory: minting, ownership and status."""
 import http.client
 import json
 import os
@@ -22,14 +15,6 @@ from _segments import BRIDGE_ENV, TOK, mint_job, seg_job  # noqa: E402
 
 
 def test_looking_up_a_segment_job_creates_nothing(tmp):
-    """Asking about a job must not be what brings it into existence.
-
-    The capability /segment-status needs was only handed out by POST
-    /segment-job, which mints on a name it has not seen — so a status query
-    for a mistyped job created that job, left a permanent record beside the
-    segments directory, and answered zero segments as though the name had
-    been right.
-    """
     with _util.bridge(tmp, env=BRIDGE_ENV) as (base, docroot):
         job = seg_job()
         record = docroot / 'segments' / f'{job}.json'
@@ -44,7 +29,6 @@ def test_looking_up_a_segment_job_creates_nothing(tmp):
         assert status == 200 and body == {
             'ok': True, 'sig': minted['sig']}, (status, body)
 
-        # A job someone else owns is a 409, not a silent re-mint.
         record.write_text(json.dumps({
             'token': 'someoneelse', 'sig': 'their-capability',
             'max_segment_index': 10, 'max_segment_count': 10,
@@ -52,8 +36,6 @@ def test_looking_up_a_segment_job_creates_nothing(tmp):
         status, body = _util.get_json(f'{base}/segment-job?{query}')
         assert status == 409, (status, body)
 
-    # The lookup is token-gated, so it answers a wrong token before it
-    # answers anything about the job.
     with _util.bridge(tmp, env=BRIDGE_ENV) as (base, _docroot):
         query = urllib.parse.urlencode({'token': 'wrong', 'job': 'anything'})
         status, body = _util.get_json(f'{base}/segment-job?{query}')
@@ -66,14 +48,12 @@ def test_segment_job_mint_idempotent_and_owned(tmp):
         status, body = mint_job(base, TOK, job)
         assert status == 200 and body['ok'] is True and body['sig'], (status, body)
         sig = body['sig']
-        # Idempotent for the owner: the same sig comes back, so resume works.
+        # Same sig for the owner, so resume works.
         status, again = mint_job(base, TOK, job)
         assert status == 200 and again['sig'] == sig, (status, again)
-        # A different request token cannot reach ownership checks.
         status, body = mint_job(base, 'othertok', job)
         assert status == 401 and 'sig' not in body, (status, body)
-        # A record owned by an earlier configured token remains protected after
-        # token rotation, when the current configured token reaches the handler.
+        # A record from a token since rotated out stays protected.
         foreign_job = seg_job()
         segment_root = Path(docroot) / 'segments'
         (segment_root / foreign_job).mkdir()
@@ -86,13 +66,11 @@ def test_segment_job_mint_idempotent_and_owned(tmp):
         }))
         status, body = mint_job(base, TOK, foreign_job)
         assert status == 409 and 'sig' not in body, (status, body)
-        # Validation: the job name, and the token check of the shared JSON
-        # POST path (bad_token runs before the handler).
         status, _ = mint_job(base, TOK, 'a/b')
         assert status == 400, status
+        # bad_token runs before the handler on the shared JSON POST path.
         status, _ = mint_job(base, 'a/b', seg_job())
         assert status == 400, status
-        # The record sits beside the job's directory, both under the docroot.
         seg_dir = Path(docroot) / 'segments' / job
         assert seg_dir.is_dir(), os.listdir(Path(docroot) / 'segments')
         record = json.loads((Path(docroot) / 'segments' / f'{job}.json').read_text(encoding='utf-8'))
@@ -108,12 +86,7 @@ def test_segment_job_mint_idempotent_and_owned(tmp):
 
 
 def test_a_mint_seeds_totals_from_a_directory_it_did_not_create(tmp):
-    """A record can be gone while its segments are not, and zero would lie.
-
-    Seeding a fresh mint with zero would hand such a job a budget it has
-    already spent. The mint counts instead, which is also where a temp left
-    behind by a crashed write is swept -- off the per-segment path.
-    """
+    # Zero would hand a job whose record is gone a budget it already spent.
     with _util.bridge(tmp, env=BRIDGE_ENV) as (base, docroot):
         job = seg_job()
         seg_dir = Path(docroot) / 'segments' / job
@@ -128,17 +101,14 @@ def test_a_mint_seeds_totals_from_a_directory_it_did_not_create(tmp):
             (Path(docroot) / 'segments' / f'{job}.json').read_text(
                 encoding='utf-8'))
         assert (record['stored_count'], record['stored_bytes']) == (2, 6), record
-        # The crashed write's temp is gone, and it never counted toward bytes.
+        # The mint sweeps a crashed write's temp; it never counted toward
+        # bytes.
         assert not list(seg_dir.glob('.*.tmp')), sorted(seg_dir.iterdir())
 
 
 def test_a_corrupt_job_record_is_not_replaced_by_a_fresh_mint(tmp):
-    """A record that cannot be read is not a job that does not exist.
-
-    Both arrived as None, and the mint reads None as "not minted yet", so a
-    truncated record was overwritten with a fresh owner and capability — the
-    job's resume identity destroyed, and the caller told the mint succeeded.
-    """
+    # The mint reads a missing record as "not minted yet"; an unreadable one
+    # must not look the same.
     with _util.bridge(tmp, env=BRIDGE_ENV) as (base, docroot):
         job = seg_job()
         status, minted = mint_job(base, TOK, job)
@@ -156,13 +126,8 @@ def test_a_corrupt_job_record_is_not_replaced_by_a_fresh_mint(tmp):
 
 
 def test_a_segment_job_that_escapes_through_a_symlink_is_refused(tmp):
-    """A job name can be spotless and still name somewhere else.
-
-    `escape` passes every component rule, so the only thing that can notice a
-    symlink out of the segment root is a check on where the path landed. The
-    mint would otherwise create a record and a directory outside the bridge's
-    own tree, under a name the caller chose.
-    """
+    # `escape` passes every component rule: only a check on where the path
+    # lands catches the symlink.
     with _util.bridge(tmp, env=BRIDGE_ENV) as (base, docroot):
         job = seg_job()
         status, _ = mint_job(base, TOK, job)
@@ -180,8 +145,8 @@ def test_a_segment_job_that_escapes_through_a_symlink_is_refused(tmp):
         assert (status, raw.get('error')) == (400, 'bad job'), (status, raw)
         assert sorted(outside.iterdir()) == [], list(outside.iterdir())
 
-        # The record is a sibling of the directory, `<job>.json`, so it is a
-        # second join and escapes independently of the first.
+        # The `<job>.json` record is a second path join and escapes
+        # independently.
         elsewhere = outside / 'stolen.json'
         elsewhere.write_text('{}', encoding='utf-8')
         (Path(docroot) / 'segments' / 'record.json').symlink_to(elsewhere)
@@ -192,24 +157,18 @@ def test_a_segment_job_that_escapes_through_a_symlink_is_refused(tmp):
 
 
 def test_segment_job_dotted_name_collision_is_a_clean_409(tmp):
-    """Job names may contain dots, so '<name>' and '<name>.json' collide on
-    disk whichever is minted first: one side's record file is the other
-    side's directory. The second mint must be a clean 409 that writes
-    nothing — not an uncaught IsADirectoryError that drops the connection,
-    orphans the tmp record and half-creates the job directory.
-    """
+    # '<name>' and '<name>.json' collide on disk in either mint order: one's
+    # record file is the other's directory.
     with _util.bridge(tmp, env=BRIDGE_ENV) as (base, docroot):
         seg_root = Path(docroot) / 'segments'
 
-        # Plain name first, then the dotted one.
         plain = 'zz-' + uuid.uuid4().hex[:8]
         status, _ = mint_job(base, TOK, plain)
         assert status == 200, status
         status, body = mint_job(base, TOK, plain + '.json')
         assert status == 409 and body['error'] == 'job name unavailable', (status, body)
 
-        # Dotted name first, then the plain one — the ordering whose
-        # os.replace targets a directory.
+        # This order makes os.replace target a directory.
         dotted = 'zz-' + uuid.uuid4().hex[:8] + '.json'
         owner = dotted[:-len('.json')]
         status, _ = mint_job(base, TOK, dotted)
@@ -222,9 +181,7 @@ def test_segment_job_dotted_name_collision_is_a_clean_409(tmp):
                 f'{type(e).__name__}: {e}') from e
         assert status == 409 and body['error'] == 'job name unavailable', (status, body)
 
-        # Neither refused mint wrote anything: only the two successful jobs'
-        # directories and records exist — no orphaned tmp file, no
-        # half-created job directory.
+        # No orphaned tmp file or half-created job directory.
         assert sorted(p.name for p in seg_root.iterdir()) == sorted(
             [plain, f'{plain}.json', dotted, f'{dotted}.json']), \
             sorted(p.name for p in seg_root.iterdir())
@@ -254,7 +211,6 @@ def test_segment_resume_contract(tmp):
         assert status == 200, (status, body)
         assert body == {'done': [0, 1, 3], 'count': 3}, body
 
-        # A re-post (resume retry) is idempotent: same status, new bytes.
         status, _ = post_seg(1, b'segment-1-RETRY')
         assert status == 200, status
         status, body = _util.get_json(base + f'/segment-status?job={job}&sig={sig}')
@@ -270,11 +226,9 @@ def test_segment_status_validation(tmp):
         assert status == 400, status
         status, _ = _util.get_json(base + '/segment-status')
         assert status == 400, status
-        # An unknown job has no capability to check against: same 403 as a
-        # wrong sig, not a 404 that would reveal which jobs exist.
+        # 403 like a wrong sig, not a 404 that reveals which jobs exist.
         status, _ = _util.get_json(base + '/segment-status?job=never-seen')
         assert status == 403, status
-        # Minted job + its capability: 200 with an empty list.
         _, minted = mint_job(base, TOK, 'never-seen')
         status, body = _util.get_json(
             base + f'/segment-status?job=never-seen&sig={minted["sig"]}')
@@ -282,7 +236,6 @@ def test_segment_status_validation(tmp):
 
 
 def test_segment_status_ignores_non_ascii_digit_filenames(tmp):
-    """Only ASCII decimal segment stems are converted to result indices."""
     with _util.bridge(tmp, env=BRIDGE_ENV) as (base, docroot):
         job = seg_job()
         _, minted = mint_job(base, TOK, job)
@@ -300,7 +253,6 @@ def test_segment_status_ignores_non_ascii_digit_filenames(tmp):
 
 
 def test_segment_status_enumeration_error_is_answered(tmp):
-    """A job-directory enumeration failure returns a segment storage error."""
     fault_dir = Path(tmp) / 'segment-status-fault'
     fault_dir.mkdir()
     (fault_dir / 'sitecustomize.py').write_text(
@@ -334,15 +286,8 @@ def test_segment_status_enumeration_error_is_answered(tmp):
 
 
 def test_the_record_loader_answers_a_collision_and_a_corruption_apart(tmp):
-    """Absent, name collision and corrupt are three answers, on every platform.
-
-    The first version of this separation asked which exception the read
-    raised, and that answer is per-platform: reading a directory raises
-    IsADirectoryError on Linux and PermissionError on Windows, so the
-    dotted-name collision — whose record path is another job's directory —
-    stayed a clean 409 here and became a storage failure there. The question
-    is about the path, so it is asked of the path.
-    """
+    # Reading a directory raises IsADirectoryError on Linux but PermissionError
+    # on Windows, so the loader must ask about the path, not the exception.
     probe = (
         'import os, server\n'
         'from daedalus_bridge import segment_store\n'
@@ -374,13 +319,6 @@ def test_the_record_loader_answers_a_collision_and_a_corruption_apart(tmp):
 
 
 def test_a_legacy_upgrade_that_cannot_write_its_record_answers_500(tmp):
-    """A refused upgrade write is a 500 that leaves the record alone.
-
-    The retry the temp write carries is bounded, so a refusal that never
-    clears ends the conversion; the answer is the same 500 the other
-    storage failures give, with neither a half-written temp nor a record
-    that lost its owner behind it.
-    """
     for failure in ('write', 'scan'):
         _legacy_upgrade_failure(tmp, failure)
 
@@ -467,16 +405,10 @@ print('MINTROOT ' + json.dumps({
 
 
 def _mint_root_probe(tmp):
-    """Mint one job under a root configuration does not name."""
     return _alt_probe(tmp, _MINT_ROOT_PROBE, 'MINTROOT ')
 
 
 def test_the_segments_root_governs_where_a_mint_writes(tmp):
-    """The record follows the passed root, and the configured one stays empty.
-
-    The negative half is the control: a record path resolved from
-    `config.SEG_DIR` splits the pair across two trees.
-    """
     answer = _mint_root_probe(tmp)
     assert answer['status'] == 200, answer
     assert answer['sig_matches'] is True, answer
@@ -485,19 +417,14 @@ def test_the_segments_root_governs_where_a_mint_writes(tmp):
 
 
 def test_the_passed_quotas_are_the_ones_a_new_record_carries(tmp):
-    """A mint records the quotas it was handed, not the configured ones."""
     answer = _mint_root_probe(tmp)
     assert answer['quotas'] == [11, 2, 512], answer
     assert answer['configured_defaults'] != answer['quotas'], answer
 
 
 def _alt_probe(tmp, script, marker):
-    """Run `script` in a throwaway configured tree beside one it does not
-    name, and return the one JSON object `script` marked.
-
-    `DAEDALUS_DIR` is set, so `config.SEG_DIR` is a real second tree the
-    probe can both read and assert stayed untouched.
-    """
+    # DAEDALUS_DIR makes config.SEG_DIR a real second tree the probe can assert
+    # stayed untouched.
     env = {name: value for name, value in os.environ.items()
            if not name.startswith('DAEDALUS_')}
     env.update({
@@ -554,13 +481,6 @@ print('RESUMEROOT ' + json.dumps({
 
 
 def test_the_segments_root_governs_where_a_mint_resumes(tmp):
-    """A resume reads the record under the root it was handed.
-
-    Re-deriving that root finds no record there, so the documented
-    resume mints a fresh capability instead of returning the same one,
-    and a name another token owns is answered 200 and re-owned rather
-    than 409.
-    """
     answer = _alt_probe(tmp, _RESUME_ROOT_PROBE, 'RESUMEROOT ')
     assert answer['roots_differ'] is True, answer
     assert answer['first_status'] == 200, answer
@@ -612,21 +532,13 @@ print('RECONCILE ' + json.dumps({
 
 
 def test_the_segments_root_governs_where_a_resume_reconciles(tmp):
-    """The resume's dirty mark and its refreshed totals go to the record
-    under the passed root.
-
-    Re-deriving either root leaves that record at the totals it already
-    carried, so the quota it enforces under-counts what the job already
-    stores, and drops the mark into the configured tree beside it.
-    """
     answer = _alt_probe(tmp, _RECONCILE_ROOT_PROBE, 'RECONCILE ')
     assert answer['roots_differ'] is True, answer
     assert answer['first_status'] == 200, answer
     assert answer['before_totals'] == [0, 0], answer
     assert answer['resume_status'] == 200, answer
     assert answer['resume_sig_same'] is True, answer
-    # The varied value reached this assertion through the resume's own
-    # write_usage, not through anything this fixture supplied by default.
+    # Totals come from the resume's own write_usage, not a fixture default.
     assert answer['after_totals'] == [2, 7], answer
     assert answer['configured_unchanged'] is True, answer
 

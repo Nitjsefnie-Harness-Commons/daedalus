@@ -1,8 +1,4 @@
-"""Read leading anchor and tag properties on workflow scalars.
-
-Only `!!str` is supported. Bare `!` requires schema/tag resolution outside
-this reader, even where `yaml.BaseLoader` could stringify the value.
-"""
+"""Read leading anchor and tag properties on workflow scalars."""
 import re
 
 if __package__:
@@ -14,14 +10,14 @@ else:
 
 _ALIAS = re.compile(r'\*(?P<name>[^\s\[\]{},]+)')
 _ANCHOR_NAME = re.compile(r'[^\s\[\]{},]+')
+# Only `!!str`: bare `!` needs schema/tag resolution outside this reader, even
+# where `yaml.BaseLoader` could stringify the value.
 _STRING_TAGS = ('!!str',)
 
 
 def node_properties(value):
-    """Leave malformed properties for `validate_node_properties`.
-
-    The document-wide scan also encounters values this reader never decodes.
-    """
+    # Malformed properties are left for `validate_node_properties`: the
+    # document-wide scan also meets values this reader never decodes.
     tokens = []
     while value[:1] in ('&', '!'):
         end = 0

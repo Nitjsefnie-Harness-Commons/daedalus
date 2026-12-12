@@ -7,8 +7,6 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import _util  # noqa: E402
-# Aliased to the names these suites have always called them, so the
-# extraction is the only thing the call sites see.
 from _ci_wait_fixtures import (  # noqa: E402
     _ci_wait_run as _run,
     _ci_wait_clock as _Clock,
@@ -25,32 +23,24 @@ def _ci_wait():
 
 
 def _filter_verdict(runs):
-    """`verdict` with the published check switched off.
-
-    Every case in this suite is about the RUN filter, so each says so
-    here rather than each call carrying the keyword. A head whose
-    publisher has written no verdict is a different state, read by
-    `ci_wait`; `tests/test_ci_wait_published.py` is where it is under test.
-    """
+    """`verdict` with the published check off (see
+    test_ci_wait_published.py)."""
     return _ci_wait_verdict(runs, required_checks=frozenset())
 
 
 def _filter_wait(mod, repo, sha, interval, bound, out, grace=300):
-    """`wait` with the published check switched off, as above.
+    """`wait` with the published check off.
 
-    The parameters are named, never `*args`/`**kwargs`: a mapping
-    unpack hid a `timeout=` from the retired layout audit.
+    Parameters are named, not `**kwargs`: a mapping unpack hid a `timeout=`.
     """
     return mod.wait(repo, sha, interval, bound, out, grace=grace,
                     required_checks=frozenset())
 
 
 def test_superseded_cancelled_run_is_ignored(tmp):
-    """The defect case: a re-run's cancelled remnant must not fail the wait."""
     del tmp
-    # Named as the gating workflow because an `acceptable` verdict also
-    # requires that workflow to have a run at all; a green set without it
-    # reads as incomplete, which is the defect itself.
+    # Named as the gating workflow: an acceptable verdict needs it to have a
+    # run.
     runs = [
         _run(1, 'cancelled', '2026-09-07T10:00:00Z'),
         _run(2, 'success', '2026-09-07T10:05:00Z', name='tests'),
@@ -88,11 +78,6 @@ def test_the_ignored_run_cannot_complete_the_wait_either(tmp):
 
 
 def test_a_superseded_open_run_does_not_hold_the_verdict(tmp):
-    """Whether a run is still open never decided whether it is judged -
-    supersession did, and does. So an older run that has not concluded is
-    dropped like any other superseded run, and the newer one answers. This
-    replaces a control that asserted the opposite on the strength of a
-    status that the filter never consulted."""
     del tmp
     runs = [
         _run(1, None, '2026-09-07T10:00:00Z', status='in_progress',
@@ -103,10 +88,8 @@ def test_a_superseded_open_run_does_not_hold_the_verdict(tmp):
 
 
 def test_the_newest_run_decides_even_when_it_is_still_queued(tmp):
-    """The other order, and the one that is a real dispatch: a re-run of a
-    workflow leaves its predecessor's green behind, and the run the verdict
-    reads is the queued one. A superseded completed run must not settle the
-    wait - otherwise the wait certifies a head whose newest run has not run."""
+    """A re-run leaves its predecessor's green; the queued newest run
+    decides."""
     del tmp
     runs = [
         _run(1, 'success', '2026-09-07T10:00:00Z', name='tests'),
@@ -117,11 +100,9 @@ def test_the_newest_run_decides_even_when_it_is_still_queued(tmp):
 
 
 def test_a_superseded_failure_beside_a_newer_green_run_is_acceptable(tmp):
-    """A close/reopen dispatches a second run of a workflow against a new
-    merge ref while the first run's failure still hangs on the same SHA.
-    Counting both would let the older failure outvote the newer green and
-    read the head unacceptable. The verdict for a workflow is the run
-    GitHub's required-check status reports, which is the newest one."""
+    """A close/reopen dispatches a second run against a new merge ref while
+    the first run's failure stays on the SHA; the required-check status
+    GitHub reports is the newest run's."""
     del tmp
     runs = [
         _run(1, 'failure', '2026-09-07T10:00:00Z', name='tests'),
@@ -132,12 +113,8 @@ def test_a_superseded_failure_beside_a_newer_green_run_is_acceptable(tmp):
 
 
 def test_a_failure_nobody_re_ran_is_still_unacceptable(tmp):
-    """The other limb, and the one a filter that dropped unconditionally
-    would empty: supersession is what takes a run out of the judged set, so
-    a failure with no newer run of its own workflow is still an offender.
-    A filter replaced by `runs[:1]` would pass this fixture too - it is one
-    run, which `runs[:1]` keeps - so what is pinned here is the single-run
-    verdict, and the filters it rules out are the ones that return nothing."""
+    """A filter replaced by `runs[:1]` also passes this one-run fixture; this
+    rules out the filters that return nothing."""
     del tmp
     state, offenders = _filter_verdict(
         [_run(1, 'failure', '2026-09-07T10:00:00Z', name='tests')])
@@ -179,19 +156,11 @@ def test_created_at_stands_in_for_a_missing_run_started_at(tmp):
 
 
 def test_a_start_time_beats_a_creation_time_that_disagrees(tmp):
-    """The `run_started_at` preference, on the only shape that can see it.
+    """Other fixtures stamp both keys alike, so the `run_started_at` preference
+    could be deleted unnoticed; here the two keys order the runs oppositely.
 
-    Every other fixture gives a run the same stamp under both keys, so
-    reading `created_at` alone orders them exactly as reading
-    `run_started_at` does and the whole suite stays green - the preference
-    could be deleted and nothing here would notice. Here the two runs are
-    ordered one way by the instant each began and the other way by the
-    instant each was created, so only the preference says which is newest.
-
-    A shape no run can carry: `_run_from_suites` sets `run_started_at` and
-    `created_at` to the same `createdAt`, so the preference and the `or`
-    fallback are unreachable from the producer. It is kept as a guard on
-    the code that reads the two keys, not as a description of a run."""
+    No producer emits this shape (`_run_from_suites` sets both keys to
+    `createdAt`); it guards the code that reads the two keys."""
     del tmp
     runs = [
         _run(1, 'cancelled', '2026-09-07T10:00:00Z', name='tests',
@@ -214,13 +183,9 @@ def test_fractional_second_stamps_are_ordered_by_instant_not_text(tmp):
 
 
 def test_an_unidentifiable_run_is_never_superseded(tmp):
-    """A run with no workflow id and no file path belongs to no workflow, and
-    `gh_client` emits exactly that shape when the suite's workflow record and
-    its file are both null. Grouping two such runs together would let the
-    newer clear the older one's conclusion, dropping an unrelated failure by a
-    filter with nothing to tell the two apart. With no workflow to group on,
-    the conservative answer is that the run is judged as it stands.
-    """
+    """`gh_client` emits a run with no workflow id and no path when the
+    workflow record and its file are both null. Grouping such runs would let
+    the newer clear the older's failure, so each is judged as it stands."""
     del tmp
     runs = [
         _run(1, 'failure', '2026-09-07T10:00:00Z', name='Alpha',
@@ -232,8 +197,6 @@ def test_an_unidentifiable_run_is_never_superseded(tmp):
     state, offenders = _filter_verdict(runs)
     assert state == 'unacceptable', state
     assert [run['id'] for run in offenders] == [1], offenders
-    # The guard is the GROUP, not the verdict: a run that does name its
-    # workflow still supersedes within it, by id and by path alike.
     assert _filter_verdict([
         _run(1, 'cancelled', '2026-09-07T10:00:00Z', name='tests',
              workflow=11),
@@ -284,10 +247,8 @@ def test_only_the_newest_cancelled_run_of_a_workflow_survives(tmp):
 def test_the_zero_and_green_contracts_are_unchanged(tmp):
     del tmp
     assert _filter_verdict([]) == ('waiting', [])
-    # One workflow per run, as the producer emits it: three runs sharing a
-    # workflow id are three runs of ONE workflow, and the filter keeps only
-    # the newest of them - so the three acceptable conclusions cannot be
-    # judged from one workflow at all.
+    # One workflow per run, as the producer emits: runs sharing a workflow id
+    # collapse to the newest.
     runs = [
         _run(1, 'success', '2026-09-07T10:00:00Z', name='tests',
              workflow=11),
@@ -299,9 +260,6 @@ def test_the_zero_and_green_contracts_are_unchanged(tmp):
 
 
 def test_the_acceptable_line_names_the_failure_it_discarded(tmp):
-    """Every run the filter dropped is named with its workflow, its run id,
-    its conclusion and its URL. The rationale for naming them is ci_wait's
-    module docstring; what is pinned here is the four fields."""
     del tmp
     mod = _ci_wait()
     runs = [
@@ -319,12 +277,9 @@ def test_the_acceptable_line_names_the_failure_it_discarded(tmp):
 
 
 def test_the_discarded_count_agrees_with_the_runs_it_names(tmp):
-    """A count the line does not add up to is a count nobody can audit, so
-    the two are pinned together - and both are derived from the set the
-    filter reports rather than from a restated literal, which is what a
-    literal lets them drift away from. One of the superseded runs concluded
-    ACCEPTABLY, so a count drawn from the non-acceptable conclusions alone
-    agrees with the number of lines here only by luck."""
+    """The count and the named lines derive from the filter's reported set.
+    One superseded run concluded acceptably, so a count of non-acceptable
+    conclusions would match the lines only by luck."""
     del tmp
     mod = _ci_wait()
     runs = [
@@ -333,9 +288,8 @@ def test_the_discarded_count_agrees_with_the_runs_it_names(tmp):
         _run(3, 'cancelled', '2026-09-07T10:10:00Z', name='tests'),
         _run(4, 'success', '2026-09-07T10:15:00Z', name='tests'),
     ]
-    # One workflow in start order, so every run but the newest is the one
-    # the filter drops - stated from the fixture rather than asked of the
-    # function, which would make the expectation agree with a broken filter.
+    # Stated from the fixture: asking the function would let a broken filter
+    # agree with itself.
     discarded = runs[:-1]
     named = ''.join(
         f'  {run["name"]} (run {run["id"]}): {run["conclusion"]} '
@@ -352,11 +306,9 @@ def test_the_discarded_count_agrees_with_the_runs_it_names(tmp):
 
 
 def test_the_grouping_is_by_workflow_and_not_by_run_name(tmp):
-    """The discriminator the control above cannot be, because on the shape
-    the producer emits the two groupings agree. Two runs of ONE workflow
-    whose names differ - a shape the producer does not emit - are still one
-    workflow, and the newer still supersedes the older. A filter grouping on
-    `name` sees two workflows here and judges both."""
+    """On the producer's shape the name and workflow groupings agree. Two runs
+    of one workflow with different names (never emitted) expose a filter
+    grouping on `name`."""
     del tmp
     runs = [
         _run(1, 'cancelled', '2026-09-07T10:00:00Z', name='gate freshness'),
@@ -368,16 +320,15 @@ def test_the_grouping_is_by_workflow_and_not_by_run_name(tmp):
 def test_the_success_line_counts_judged_runs_only(tmp):
     del tmp
     mod = _ci_wait()
-    # One name for both runs of the one workflow, which is what the
-    # producer emits; the matrix then prints the workflow twice, as it does
-    # on a head a re-run left two runs on.
+    # One name for both runs of the workflow, as the producer emits; the
+    # matrix prints it twice, as on a head a re-run left two runs on.
     runs = [
         _run(1, 'cancelled', '2026-09-07T10:00:00Z', name='tests'),
         _run(2, 'success', '2026-09-07T10:05:00Z', name='tests'),
     ]
-    # Direct on purpose, unlike the setattr elsewhere: these two stubs
-    # (here and in the next test) are the file's recorded type errors,
-    # and setattr would zero that count and graduate the baseline entry.
+    # Direct assignment, unlike setattr elsewhere: these two stubs are the
+    # file's recorded type errors, and setattr would zero that count and
+    # graduate the baseline entry.
     mod.ci_on = lambda repo, sha: _state(runs)
     out = io.StringIO()
     code = _filter_wait(mod, 'o/r', 'a' * 40, 60, 60, out)
@@ -409,8 +360,6 @@ def test_the_success_line_is_unchanged_without_ignored_runs(tmp):
 
 
 def test_a_timeout_names_the_runs_still_open(tmp):
-    """A bound reached with no refusal pending is a plain
-    timeout, so it must name the runs that are still open."""
     del tmp
     mod = _ci_wait()
     clock = _Clock()
@@ -446,8 +395,6 @@ def test_a_timeout_before_any_run_says_so(tmp):
 
 
 def test_a_pause_that_ends_the_wait_still_reports_the_limit(tmp):
-    """The other half of the rate-limit path: a refusal whose pause
-    consumed the whole remaining budget ends the wait, and says so."""
     del tmp
     mod = _ci_wait()
     clock = _Clock()
@@ -500,10 +447,9 @@ def test_a_refusal_that_ended_early_still_answers_the_wait(tmp):
 
 
 def test_a_pause_that_ended_early_does_not_label_the_next_timeout(tmp):
-    """The discriminator: the polls after a pause that ended well before
-    the bound are ordinary polls, so a bound that passes among them is an
-    ordinary timeout. Recording that a refusal happened at all would make
-    this one report the rate limit again."""
+    """Polls after a pause that ended well before the bound are ordinary, so a
+    timeout among them is ordinary. Recording that a refusal happened at all
+    would make it report the rate limit again."""
     del tmp
     mod = _ci_wait()
     clock = _Clock()
@@ -532,13 +478,10 @@ def test_a_pause_that_ended_early_does_not_label_the_next_timeout(tmp):
 
 
 def _counting_watcher(mod, raised):
-    """The real Watcher, counting its bound's escape hatch firing.
+    """The real Watcher, counting WaitExpired raised by its poll loop.
 
-    Both exit-2 routes print the same line, so the report alone cannot
-    tell them apart: the WaitExpired handler and the `remaining <= 0`
-    exit are observationally identical from outside. This counts the one
-    signal that differs - a WaitExpired actually raised by the real poll
-    loop - so a control can prove which exit the wait took.
+    Both exit-2 routes print the same line; only a raised WaitExpired tells
+    the handler route from the `remaining <= 0` exit.
     """
     real = mod.gh_client.Watcher
 
@@ -554,12 +497,10 @@ def _counting_watcher(mod, raised):
 
 
 def test_a_poll_that_overruns_the_bound_reports_the_runs(tmp):
-    """The `remaining <= 0` exit: a poll that takes longer than the whole
-    budget leaves nothing to wait for, so the bound is reached with the
-    runs already in hand - no refusal, and no WaitExpired, which is what
-    `raised == []` pins: with that branch deleted the loop sleeps zero and
-    the very next poll raises WaitExpired, printing the same line by the
-    other route."""
+    """A poll longer than the whole budget leaves nothing to wait for, so the
+    runs in hand are reported. `raised == []` pins the `remaining <= 0` exit:
+    without that branch the next poll raises WaitExpired, printing the same
+    line by the other route."""
     del tmp
     mod = _ci_wait()
     clock = _Clock()
@@ -590,12 +531,8 @@ def test_a_poll_that_overruns_the_bound_reports_the_runs(tmp):
 
 
 def test_a_bound_before_the_first_poll_reports_from_empty_runs(tmp):
-    """The pre-first-poll report: `runs = []` is what lets it name a state
-    the API was never asked about. At timeout 0 the bound is already at the
-    first poll's top-of-loop check, so WaitExpired fires before any request
-    and the handler reports the no-runs line off an empty list. main()
-    refuses timeout <= 0, so this is reachable only by an in-process
-    caller; what it pins is that the line is a report, not a crash."""
+    """main() refuses timeout <= 0, so only an in-process caller reaches
+    this; it pins that the no-runs line is a report, not a crash."""
     del tmp
     mod = _ci_wait()
     clock = _Clock()
@@ -611,9 +548,7 @@ def test_a_bound_before_the_first_poll_reports_from_empty_runs(tmp):
 
 
 def test_a_non_positive_timeout_is_refused(tmp):
-    """A bound that fires before the first poll would report on runs the
-    wait never asked for, and --timeout -5 a negative elapsed time. The CLI
-    refuses both, the way it refuses --interval."""
+    """A bound firing before the first poll reports runs never asked for."""
     del tmp
     mod = _ci_wait()
     for value in ('0', '-5'):
@@ -631,9 +566,8 @@ def test_a_malformed_sha_is_refused(tmp):
     mod = _ci_wait()
     clock = _Clock()
     err = io.StringIO()
-    # --timeout 0 is an inert guard: with this refusal deleted the
-    # fall-through would reach a poll, and this stops it at the timeout
-    # refusal so the control still dies here, finitely, with no request.
+    # --timeout 0 stops a fall-through at the timeout refusal: with this
+    # refusal deleted the test still dies finitely, with no request.
     with _frozen_wait_clock(mod, clock), contextlib.redirect_stderr(err):
         code = mod.main(['notasha', '--timeout', '0'])
     assert code == 3, (code, err.getvalue())
@@ -646,8 +580,8 @@ def test_a_non_positive_interval_is_refused(tmp):
     mod = _ci_wait()
     clock = _Clock()
     err = io.StringIO()
-    # --timeout 0 is the same inert guard: an interval of 0 deleted from
-    # here would reach a poll and then spin a wait that never advances.
+    # --timeout 0 as above: without the refusal an interval of 0 would spin a
+    # wait that never advances.
     with _frozen_wait_clock(mod, clock), contextlib.redirect_stderr(err):
         code = mod.main(['a' * 40, '--interval', '0', '--timeout', '0'])
     assert code == 3, (code, err.getvalue())

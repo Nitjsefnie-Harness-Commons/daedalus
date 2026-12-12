@@ -52,8 +52,6 @@ class _ToolRegistry:
 
 
 class _BridgeProbe:
-    """Records each ext_cmd call and answers with a fixed bridge marker."""
-
     def __init__(self, marker):
         self.marker = marker
         self.calls = []
@@ -67,15 +65,9 @@ class _BridgeProbe:
 
 
 def test_store_hotfix_carries_a_scope_out_and_hands_the_record_back(_tmp):
-    """C9/C11: the MCP surface forwards the scope, and an unstated one is
-    not sent at all.
-
-    The extension keeps a re-stored fix's scope only when the field is
-    absent, so an unstated scope travelling as an empty string or a null
-    would either be refused as unparseable or read as a scope the operator
-    never set. Absence is the only spelling that leaves the stored one
-    alone.
-    """
+    # The extension keeps a re-stored fix's scope only when the field is
+    # absent; an empty string or null would be refused or read as a scope the
+    # operator never set.
     scope = '*://*.example.com/*'
     composition = _load_composition('hotfix-scope')
     registered = composition.mcp.registered
@@ -108,26 +100,16 @@ def test_store_hotfix_carries_a_scope_out_and_hands_the_record_back(_tmp):
     with mock.patch.object(composition.bridge, 'ext_cmd', answer):
         listed = asyncio.run(registered['list_hotfixes']())
 
-    # The read direction is the extension's own record: the tool rewrites
-    # nothing, so the scope that came back is the one that was stored and
-    # a fix that carried none still reads as carrying none.
+    # The tool rewrites nothing it reads back from the extension's record.
     assert listed == record, listed
     assert listed['fixes'][0]['match'] == scope, listed
     assert 'match' not in listed['fixes'][1], listed
 
 
 def test_store_hotfix_forwards_the_empty_pattern_it_cannot_swallow(_tmp):
-    """C15: `match=""` travels to the extension, which is what refuses it.
-
-    The extension owns the pattern grammar, so the surface's whole job is to
-    forward what the caller wrote and let the extension answer. A guard that
-    drops an empty string turns that refusal into silence: the store keeps
-    the scope the operator was trying to change and reports success. This is
-    the one routing decision on this surface whose truthy-guard mutant
-    changes behaviour without turning any other control red — the empty
-    string is refused, so no accepted-store control sees it — and it is
-    pinned here rather than left to the extension's own refusal.
-    """
+    # The extension owns the pattern grammar and refuses an empty string; a
+    # truthy guard here would drop it, so the store would keep the old scope
+    # and report success. No other control sees that mutant.
     composition = _load_composition('hotfix-empty-match')
     registered = composition.mcp.registered
 
@@ -139,9 +121,8 @@ def test_store_hotfix_forwards_the_empty_pattern_it_cannot_swallow(_tmp):
                                 code='console.log(1)', match='', wait=True),
     ]
 
-    # The anti-vacuity half: the same field forwards a real pattern and
-    # forwards nothing at all when it is unstated, so the assertion above
-    # reads the value rather than the field's presence.
+    # Anti-vacuity: a real pattern and an unstated one differ from the
+    # empty one.
     composition.bridge.calls.clear()
     asyncio.run(registered['store_hotfix']('fix', 'console.log(1)',
                                            match=SCOPE))
@@ -156,14 +137,8 @@ def test_store_hotfix_forwards_the_empty_pattern_it_cannot_swallow(_tmp):
 
 
 def test_store_hotfix_carries_a_clear_out_and_refuses_a_contradiction(_tmp):
-    """C12/C13, MCP direction: the clear reaches the extension as the clear.
-
-    An unstated clear is not sent — the extension reads an absent field as
-    "leave the scope alone", so sending `False` by default would be a second
-    spelling of the same instruction. A clear that travels beside a pattern
-    is refused here rather than sent as a contradiction the extension has to
-    guess at.
-    """
+    # The extension reads an absent field as "leave the scope alone", so an
+    # unstated clear must not be sent as `False`.
     composition = _load_composition('hotfix-clear')
     registered = composition.mcp.registered
 
@@ -191,8 +166,8 @@ def test_store_hotfix_carries_a_clear_out_and_refuses_a_contradiction(_tmp):
             'fix', 'console.log(1)', match=SCOPE, clear_scope=True))
     except ValueError:
         refused = True
-    # The anti-vacuity half: the refusal is the PAIR, so the same call
-    # without the clear is still forwarded.
+    # Anti-vacuity: the refusal is the pair, so the call without the clear
+    # is still forwarded.
     assert refused, 'clear_scope with a match was not refused'
     assert composition.bridge.calls == [], composition.bridge.calls
     asyncio.run(registered['store_hotfix']('fix', 'console.log(1)',

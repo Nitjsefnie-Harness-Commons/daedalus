@@ -32,14 +32,9 @@ export function mount(container) {
   let total = 0;
   let items = [];
 
-  // An <a href> cannot carry an Authorization header, so a file is fetched
-  // with one and handed to the browser as an object URL, the way §03 shows
-  // a screenshot. The listed path begins with the token, so a link to it
-  // would write the credential into browser history and the proxy access
-  // log. Fetched on demand rather than with the listing: a page holds fifty
-  // arbitrary files, and fetching each one up front is a download of the
-  // page. One fetch per file serves both its preview and its download, and
-  // the page's URLs are revoked when its rows go.
+  // The listed path begins with the token, so a plain link would leak it to history and proxy logs.
+  // Fetched on demand, since a page holds fifty arbitrary files; one fetch serves both preview and
+  // download, and release() revokes the page's URLs.
   let held = new Map();
 
   function release() {
@@ -51,17 +46,12 @@ export function mount(container) {
 
   function fileUrl(f) {
     if (!held.has(f.path)) {
-      // `<id>/<file>` — the shape the listing's own `path` names, relative
-      // to the namespace the Bearer header establishes, so no request
-      // target carries the token. encodeURIComponent, because `#`, `%`
-      // and `&` are legal in a filename and each would end or split the
-      // query otherwise.
+      // Relative to the Bearer namespace, so no request target carries the token.
+      // Encoded because `#`, `%` and `&` are legal in a filename.
       const selector = encodeURIComponent(f.id + '/' + f.filename);
       const fetched = objectUrl('/upload?path=' + selector)
         .catch((e) => {
-          // Only this fetch's own entry: a re-render may already hold a
-          // newer fetch for the same path, and deleting that one would
-          // leave its object URL out of every release() to come.
+          // Only this fetch's own entry: a newer fetch for the same path must stay releasable.
           if (held.get(f.path) === fetched) held.delete(f.path);
           throw e;
         });
@@ -73,8 +63,6 @@ export function mount(container) {
   async function download(f) {
     try {
       const url = await fileUrl(f);
-      // A synthesized anchor: the object URL exists only once the fetch
-      // has settled, so a rendered href could never have carried it.
       const anchor = h('a', { href: url, download: f.filename });
       document.body.appendChild(anchor);
       anchor.click();
@@ -100,15 +88,12 @@ export function mount(container) {
 
   async function load() {
     const token = getToken();
-    // The rows go either way from here, so what they held goes first,
-    // including on a refresh with no token or one whose listing failed: every
-    // object URL of the page is revoked before a notice replaces them.
+    // Revoke first: the rows are replaced even with no token or a failed listing.
     release();
     if (!token) { listEl.innerHTML = '<div class="dim italic small">no token.</div>'; return; }
     listEl.innerHTML = '<div class="dim italic small">loading…</div>';
     try {
-      // A delete can shrink total below this load's offset; keep reading
-      // until the offset names a page the total still has.
+      // A delete can shrink total below the offset; loop until the offset names an existing page.
       for (;;) {
         const r = await api.get(`/upload?limit=${PAGE_SIZE}&offset=${offset}`);
         items = r.items || [];

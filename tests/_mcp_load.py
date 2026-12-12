@@ -1,13 +1,5 @@
-"""Loading the MCP front end against a fixture bridge, and driving it.
-
-Not a suite itself — pytest only collects `test_*.py`.
-
-Every suite that needs the MCP server loads it through here, so the
-settings deciding WHERE it loads from are read in one place: a shell
-exporting `DAEDALUS_*` cannot redirect one caller's load into another
-caller's process. The session and command-answering helpers read off the
-same loaded module and `TOK`.
-"""
+"""Loads the MCP front end for every suite, so a shell's `DAEDALUS_*` cannot
+redirect a load."""
 import asyncio
 import contextlib
 import http.client
@@ -25,8 +17,8 @@ from unittest import mock
 import _daedalus_env
 import _util
 
-# find_spec asks whether the dependency is installed without importing it: an
-# import kept only for its truthiness reads as dead code to every linter.
+# find_spec avoids an import kept only for its truthiness, which linters read
+# as dead.
 DEPS = all(importlib.util.find_spec(name) is not None
            for name in ('httpx', 'mcp', 'starlette'))
 
@@ -35,8 +27,9 @@ BRIDGE_ENV = {'DAEDALUS_TOKEN': TOK, 'DAEDALUS_TOKEN_OVERRIDE': TOK}
 
 
 def token_env():
-    # Requests resolve credentials after load isolation ends, so publish a
-    # nonempty override to keep a legacy shell alias from replacing TOK.
+    # Requests resolve credentials after load isolation ends; a nonempty
+    # override
+    # keeps a legacy shell alias from replacing TOK.
     return mock.patch.dict(os.environ, BRIDGE_ENV)
 
 
@@ -55,11 +48,8 @@ def quiet_token_env():
 
 
 class _FakeUvicornServer:
-    """Stands where uvicorn.Server stands, minus the OS behind it: `handed`
-    and `built` are class state so the front end can be subclassed the way
-    it subclasses the real one — `_serve` derives its own Server from
-    whatever `uvicorn.Server` names, and a lambda is not a base class.
-    """
+    # `handed` and `built` are class state because `_serve` subclasses whatever
+    # `uvicorn.Server` names, and a lambda is not a base class.
     handed = []
     built = []
 
@@ -86,12 +76,9 @@ class _FakeUvicornServer:
 
 
 class _FakeConfig:
-    """Stands where uvicorn.Config stands, for the members `_serve` reads.
-
-    `load()` is what resolves `http` into a protocol class on the real
-    Config, so the fake does the same; `date_header` and `encoded_headers`
-    are the two the tick reads to rebuild the cached headers.
-    """
+    # `date_header` and `encoded_headers` are what the tick reads to rebuild
+    # the
+    # cached headers.
 
     def __init__(self, app, **settings):
         self.app = app
@@ -106,8 +93,6 @@ class _FakeConfig:
 
 
 class _FakeProtocol:
-    """Stands where uvicorn's HTTP protocol class stands."""
-
     def __init__(self, config=None, server_state=None, app_state=None,
                  _loop=None):
         self.config = config
@@ -120,13 +105,9 @@ class _FakeProtocol:
 
 
 def _serve_with_fake_uvicorn(mod):
-    """Run _serve to completion without its real front end.
-
-    The fake stands where uvicorn.Config, uvicorn.Server and the HTTP
-    protocol class stand, serving nothing. Returns (handed sockets, the
-    captured banner text, the built Server instances); the caller closes
-    any real socket in the first.
-    """
+    # Returns (handed sockets, banner text, built Servers); the caller closes
+    # any
+    # real socket in the first.
     handed, built, banner = [], [], io.StringIO()
     names = {'Config': _FakeConfig,
              'Server': type('Server', (_FakeUvicornServer,),
@@ -147,7 +128,6 @@ def _serve_with_fake_uvicorn(mod):
 
 
 def _refusal_date(port):
-    """The Date one parser-level refusal answers with, over a new socket."""
     sock = socket.create_connection(('127.0.0.1', port), timeout=10)
     try:
         sock.sendall(b'NOT-A-REQUEST\r\n\r\n')
@@ -215,12 +195,10 @@ def _load_mcp_at_port(base_url, port, max_body_size=None):
 
 
 def _start_mcp_in_process(base, max_body_size=None, diagnostics=None):
-    """Start the in-process listener with its [MCP] prints captured.
-
-    `diagnostics`, when given, receives the captured (stdout, stderr) texts.
-    Neither capture is raced: the banner precedes the listener's first
-    accepted request and the crash print precedes the serve thread's exit.
-    """
+    # `diagnostics`, when given, receives the captured (stdout, stderr).
+    # Neither is
+    # raced: the banner precedes the first accepted request and the crash print
+    # precedes the serve thread's exit.
     out, err = io.StringIO(), io.StringIO()
     with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
         mod = _load_mcp_at_port(base, 0, max_body_size=max_body_size)
@@ -244,7 +222,7 @@ def _start_mcp_in_process(base, max_body_size=None, diagnostics=None):
 
 def _mcp_request(port, body, authorizations=None, session_ids=None,
                  hosts=None, origins=None):
-    """Send one MCP request while preserving repeated physical headers."""
+    # Repeated headers are sent as repeated physical headers.
     raw = body if isinstance(body, bytes) else json.dumps(body).encode()
     connection = http.client.HTTPConnection(
         '127.0.0.1', port, timeout=10)
@@ -272,7 +250,6 @@ def _mcp_request(port, body, authorizations=None, session_ids=None,
 
 
 def _mcp_payload(raw):
-    """Decode either a JSON MCP response or its streamable-HTTP SSE wrapper."""
     for line in raw.splitlines():
         if line.startswith(b'data: '):
             return json.loads(line[6:])
@@ -280,7 +257,6 @@ def _mcp_payload(raw):
 
 
 def _open_mcp_session(port):
-    """Initialize one live MCP session and return its transport id."""
     initialize = {
         'jsonrpc': '2.0', 'id': 'initialize', 'method': 'initialize',
         'params': {'protocolVersion': '2024-11-05', 'capabilities': {},
@@ -296,7 +272,6 @@ def _open_mcp_session(port):
 
 
 def _call_mcp_tool(port, session_id, request_id, name, arguments=None):
-    """Call one tool through the authenticated live MCP transport."""
     status, _unused, raw = _mcp_request(
         port,
         {'jsonrpc': '2.0', 'id': request_id, 'method': 'tools/call',
@@ -307,7 +282,6 @@ def _call_mcp_tool(port, session_id, request_id, name, arguments=None):
 
 
 def _mcp_tool_text(reply):
-    """Join the text blocks returned by one MCP tools/call response."""
     return ''.join(
         item.get('text', '')
         for item in reply.get('result', {}).get('content', [])
@@ -316,13 +290,8 @@ def _mcp_tool_text(reply):
 
 @contextlib.contextmanager
 def surface_responder_errors(thread, errors, timeout, stop=None):
-    """Join a responder thread and prefer its failure to the caller's.
-
-    A responder that fails in its own thread leaves the caller to report a
-    timeout instead, so the two are joined and the responder's own
-    exception is re-raised in the caller's place. `stop` is set first when
-    given, for a responder that loops until told to stop.
-    """
+    # A responder failing in its own thread would leave the caller reporting a
+    # timeout, so the responder's exception is re-raised instead.
     try:
         yield
     finally:
@@ -336,25 +305,18 @@ def surface_responder_errors(thread, errors, timeout, stop=None):
 
 
 def _answer_mcp_command(base, docroot, mod, call, result, tab='extension'):
-    """Run one MCP tool that sends a command, and answer what it sends.
-
-    `call` is invoked with `wait=False`, so the bridge hands back the command
-    it enqueued and this thread holds its bytes without reading the queue
-    directory for them — nothing blocks, so there is no worker and no poll.
-    Returns (what the tool returned, the payload the bridge got).
-
-    `docroot` is unused because the queue is not read; it stays in the
-    signature so a call site that passes the fixture unchanged keeps working.
-    """
+    # `call` runs with `wait=False`, so the bridge returns the enqueued command
+    # and
+    # nothing blocks or polls. Returns (tool result, payload the bridge got).
+    # `docroot` is unused; it stays so call sites passing the fixture keep
+    # working.
     del docroot
-    # The token is a ContextVar, and a tool call reaches the bridge through
-    # it: this is what BearerAuth does per request.
+    # The token is a ContextVar, as BearerAuth sets it per request.
     mod._token.set(TOK)
     value = asyncio.run(call())
     queued = value.get('command') if isinstance(value, dict) else None
-    # Named before the answer, not while posting it: a truthy command that
-    # is missing either field would otherwise die as a bare KeyError on the
-    # next line, naming neither the tool nor what it answered.
+    # Checked here so a command missing a field fails with a message, not a
+    # bare KeyError.
     if not isinstance(queued, dict) or not {'id', '_did'} <= set(queued):
         raise AssertionError(
             "a wait=False send answers {'command': <the enqueued command>}"

@@ -1,12 +1,5 @@
 #!/usr/bin/env python3
-"""Suite for daedalus_cli — the content commands' refusals and payloads.
-
-The refusals that must land before anything is sent (an uploads delete
-without an id, rule id zero, an unreadable set-permanent value), the
-spellings _boolean_argument reads, and what store-hotfix puts on the
-wire for a missing file, an ambiguous positional, and --code vs --file.
-The CLI is always run as a subprocess, the way a shell would run it.
-"""
+"""The content commands' refusals and payloads, run as CLI subprocesses."""
 import base64
 import subprocess
 import sys
@@ -26,12 +19,8 @@ def run_python(code, env, timeout=60):
 
 
 def _queued_extension_command(base, docroot, argv, what):
-    """Run one CLI invocation and return the extension command it enqueued.
-
-    The invocation waits for a result no extension is going to post, so it is
-    started rather than run: what these tests ask about is what went onto the
-    queue, which is decided before the wait begins.
-    """
+    # Started, not run: no extension posts a result, and the queued command is
+    # decided before the wait begins.
     proc = subprocess.Popen(
         CLI + argv, cwd=str(_util.ROOT),
         env=cli_env(DAEDALUS_URL=base, DAEDALUS_TOKEN=TOK),
@@ -45,7 +34,7 @@ def _queued_extension_command(base, docroot, argv, what):
 
 
 def test_uploads_delete_refuses_a_filename_without_an_id(tmp):
-    """Naming one file must not become deleting the token's whole namespace."""
+    # Naming one file must not become deleting the token's whole namespace.
     with _util.bridge(tmp, env=BRIDGE_ENV) as (base, docroot):
         status, _ = _util.post_json(base + '/upload', {
             'token': TOK, 'id': 'alpha', 'filename': 'one.txt',
@@ -60,12 +49,8 @@ def test_uploads_delete_refuses_a_filename_without_an_id(tmp):
 
 
 def test_set_permanent_refuses_a_value_it_cannot_read(tmp):
-    """A misspelling must not read as false and clear the flag it was setting.
-
-    Every value outside the true list was taken as false, so `ture` turned a
-    permanent hotfix version-gated and reported success while doing it. The
-    refusal has to come before the mutation is sent, not after.
-    """
+    # A misspelling must not read as false and clear the flag; the refusal must
+    # precede the send.
     missing = Path(tmp) / 'not-here.js'
     cases = (
         (['set-permanent', 'critical-fix', 'ture'], 'ture'),
@@ -88,7 +73,6 @@ def test_set_permanent_refuses_a_value_it_cannot_read(tmp):
 
 
 def test_set_permanent_reads_every_documented_spelling(tmp):
-    """Both halves of the documented set parse, in any case."""
     del tmp
     code = ('from daedalus_cli.commands_content import '
             '_boolean_argument as b\n'
@@ -102,7 +86,7 @@ def test_set_permanent_reads_every_documented_spelling(tmp):
 
 
 def test_store_hotfix_sends_a_code_value_verbatim(tmp):
-    """`--code` is source even when the string names a file that exists."""
+    # `--code` is source even when the string names an existing file.
     decoy = Path(tmp) / 'decoy.js'
     decoy.write_text('/* FROM THE FILE */\n', encoding='utf-8')
     with _util.bridge(tmp, env=BRIDGE_ENV) as (base, docroot):

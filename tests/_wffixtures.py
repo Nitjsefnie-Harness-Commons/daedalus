@@ -32,7 +32,6 @@ def _real(tmp, source, name='tests.yml'):
 
 
 def _replaced(old, new, name='tests.yml'):
-    """Return a shipped workflow with one real block swapped for a rewrite."""
     workflow = _tests_yml() if name == 'tests.yml' else (
         ROOT / '.github' / 'workflows' / name).read_text(encoding='utf-8')
     assert old in workflow, old
@@ -42,7 +41,6 @@ def _replaced(old, new, name='tests.yml'):
 
 
 def _refuses(call, *args, contains=None):
-    """Return the message from the refusal `call` must raise."""
     try:
         call(*args)
     except (AssertionError, ValueError, YAMLReadError) as error:
@@ -54,11 +52,8 @@ def _refuses(call, *args, contains=None):
 
 
 def _value_error(call):
-    """The ValueError `call` raised, or None when it raised none.
-
-    The None is the assertion: a caller comparing it with the message it
-    expects goes red on an acceptance, where `_refuses` raises on one.
-    """
+    # The None is the assertion: a caller comparing it with the expected
+    # message goes red on an acceptance, where `_refuses` raises.
     try:
         call()
     except ValueError as error:

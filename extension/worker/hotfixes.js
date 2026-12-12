@@ -7,31 +7,17 @@
 /* global storageEntryBytes */
 /* global _parseMatch, _scopeRefusal */
 
-// ─── Hotfix system ───
+// Hotfix system.
 
 const HOTFIX_KEY = 'daedalus-hotfixes';
 
-// HOTFIX_QUOTA_BYTES bounds the record in BYTES, not in fixes. The record
-// shares Chrome's `local` area with the token, the seen-delivery ledger and
-// page-facing GM storage; a count cap does not bound that area — 160 fixes of
-// 64 KiB is the repro.
-//
-//   Chrome area                 10,485,760
-//   GM_TOTAL_QUOTA_BYTES         5,242,880   (5 MiB, every origin summed)
-//   HOTFIX_QUOTA_BYTES           2,097,152   (2 MiB, this bound)
-//   ------------------------------------------------------------
-//   reserve for the extension    3,145,728   (3 MiB)
-//
-// The reserve spends on daedalus-token, daedalus-server,
-// daedalus-segment-origins and daedalus-seen-dids; the ledger is largest,
-// capped at 1000 entries of `<ms>_<counter>`, so ~22 KB against a reserve
-// 140x that term.
+// Bounds the record in bytes, not fixes: it shares Chrome's 10 MiB `local`
+// area with GM storage (GM_TOTAL_QUOTA_BYTES, 5 MiB) and the extension's own
+// keys (3 MiB reserve), and a count cap does not bound that.
 const HOTFIX_QUOTA_BYTES = 2 * 1024 * 1024;
 
-// Replay runs from here rather than the page relay, whose `eval` and blob
-// <script> a page CSP forbids. It is the routing ordinary eval uses: a
-// source-free probe, banner-free MAIN-world injection when dynamic
-// compilation is available, CDP when not.
+// Replay runs here, not in the page relay, whose `eval` and blob <script> a
+// page CSP forbids. Routing is the same as ordinary eval.
 async function _eligibleHotfixes() {
   const data = await chrome.storage.local.get([HOTFIX_KEY]);
   const stored = data[HOTFIX_KEY];
@@ -41,8 +27,8 @@ async function _eligibleHotfixes() {
       && (f.permanent === true || stored.version === VERSION));
 }
 
-// Chrome supplies a url on every content-script message, so a null here is
-// an unbindable request, not a page's path.
+// Chrome supplies a url on every content-script message, so null means an
+// unbindable request.
 function _pageUrl(url) {
   if (typeof url !== 'string' || url === '') return null;
   try {
@@ -52,49 +38,35 @@ function _pageUrl(url) {
   }
 }
 
-// What the CDP channel compares: the document binding, so it keeps the port,
-// a real discriminator between two documents on one host. Spelled out rather
-// than folded into `origin` because `file:` has none — its origin is "null",
-// which a pattern from its own text can never match.
+// What the CDP channel compares. It keeps the port, which distinguishes two
+// documents on one host; not `origin`, because `file:` origin is "null".
 function _boundIdentity(parsed) {
   return parsed.protocol + '//' + parsed.host + parsed.pathname
     + parsed.search;
 }
 
-// What the site scope is matched against, a different job: Chrome match
-// patterns have no port in the host position and ignore one, so a scope
-// naming a host covers its other ports — what an operator writing
-// `*://shop.example.com/*` means. Both drop the fragment: a hash change is
-// not a new document, and the MAIN channel binds by document.
+// What the site scope is matched against. Chrome match patterns ignore the
+// port, so a scope naming a host covers its other ports. Both identities drop
+// the fragment: a hash change is not a new document.
 function _scopedIdentity(parsed) {
   return parsed.protocol + '//' + parsed.hostname + parsed.pathname
     + parsed.search;
 }
 
-// A tab id names a tab, not a document. Both MAIN-channel calls therefore name
-// the document the request carried, and the answer's own documentId is
-// checked against it. CDP is tab-bound and cannot name one — the protocol
-// has no document identifier at all — so both of its checks live inside the
-// evaluation that runs the fix, and one evaluation leaves no window between
-// a check and the run.
+// A tab id names a tab, not a document. The MAIN-channel calls name the
+// request's document and check the answer's documentId. CDP is tab-bound and
+// the protocol has no document id, so both its checks (location, token) run
+// inside the one evaluation that runs the fix, leaving no window.
 //
-// `location` is the coarse one: unforgeable, so the page cannot spoof it, but
-// a prerender and the document it will replace carry the SAME location. The
-// token is the fine one. A page can read the token and rewrite it — the value
-// is in its own DOM by construction — and that buys it exactly one thing:
-// suppressing its own fix. It cannot make a fix run in a document it does not
-// hold, and NOT because it cannot reach one: a same-origin
-// `iframe.contentDocument`, or a same-origin `window.open` reference, both
-// reach a second document's DOM and it could plant a token in either. Two
-// facts carry the property instead.
-//
-// The evaluation is submitted to `{tabId}` with no `contextId`, so it always
-// reads the tab's TOP-FRAME document and never a subframe's — a planted token
-// in a frame it owns is in a document this check never consults. And the
-// asker holds no handle to a second top-frame document in its own tab: a
-// successor document is reached only by navigating, and the successor's own
-// content script plants its own token, which is the case the comparison
-// refuses. The direction is the property, not the secrecy.
+// `location` is unforgeable but a prerender and the document it replaces share
+// it; the token is the fine check. A page can rewrite its own token, which only
+// suppresses its own fix. It cannot make a fix run in a document it does not
+// hold, even though a same-origin iframe or window.open reference reaches
+// another document's DOM, because: the evaluation targets `{tabId}` with no
+// `contextId`, so it reads only the TOP-FRAME document, never a planted
+// subframe token; and a successor top-frame document is reached only by
+// navigating, and its own content script plants its own token, which the
+// comparison refuses. The direction is the property, not the secrecy.
 const DOCUMENT_GONE = 'the document that asked for this fix is no longer'
   + ' the tab\'s live document';
 const PAGE_IDENTITY = 'location.protocol + \'//\' + location.host'
@@ -104,17 +76,13 @@ const DOC_TOKEN_IDENTITY = 'document.documentElement.getAttribute('
   + JSON.stringify(DOC_TOKEN_ATTRIBUTE) + ')';
 
 async function _replayViaCdp(chromeTabId, identity, docToken, code) {
-  // A request with no token cannot be bound to any document, and there is
-  // no evaluation worth submitting to find that out. Refusing here means the
-  // refusal costs no debugger attachment and no banner; comparing an absent
-  // token instead would pass every document whose attribute happens to be
-  // absent, which is the widening this check exists to close.
+  // Refused before attaching (no banner); comparing an absent token would pass
+  // every document whose attribute is absent.
   if (typeof docToken !== 'string' || docToken === '') {
     return DOCUMENT_GONE + ': the request carried no document token';
   }
-  // A capture or a kept session already owns the attachment; the claim
-  // joins it rather than attaching over it, and the release below gives back
-  // only this replay's share.
+  // A capture or kept session may already own the attachment; the claim joins
+  // it and release gives back only this replay's share.
   const claim = cdpClaimAttachment(chromeTabId);
   try {
     await claim.ready;
@@ -122,10 +90,8 @@ async function _replayViaCdp(chromeTabId, identity, docToken, code) {
     return 'cdp attach failed: ' + (error && (error.message || String(error)));
   }
   try {
-    // Leading statements, not a wrapper: an IIFE would move the fix's own
-    // `var` and function declarations out of global scope and turn its
-    // top-level `await` into a syntax error, so every stored fix written that
-    // way breaks.
+    // Leading statements, not an IIFE, which would move the fix's `var` and
+    // function declarations out of global scope and break its top-level `await`.
     const refuse = (read, expected) => 'if (' + read + ' !== '
       + JSON.stringify(expected) + ') throw new Error('
       + JSON.stringify(DOCUMENT_GONE) + ');\n';
@@ -155,11 +121,8 @@ async function _replayHotfix(chromeTabId, documentId, identity, docToken, code,
     });
     useMainWorld = probe[0]?.result === true;
   } catch (error) {
-    // A document-bound probe that throws means the document that asked is
-    // gone. Falling through to CDP here IS the misdelivery: that channel is
-    // tab-bound and would run the fix in whatever document now holds the tab.
-    // A page whose executeScript fails for another reason loses replay
-    // instead, an honest refusal.
+    // The asking document is gone. Falling through to CDP would misdeliver:
+    // it is tab-bound and would run the fix in whatever document holds the tab.
     return DOCUMENT_GONE + ': '
       + (error && (error.message || String(error)));
   }
@@ -204,8 +167,7 @@ async function handleHotfixReplay(chromeTabId, documentId, senderUrl,
     return;
   }
   if (fixes.length === 0) return;
-  // Chrome supplies the document and url on every content-script message, so
-  // no real page reaches this; it is what an unbindable shape gets.
+  // Chrome always supplies document and url, so no real page reaches this.
   const page = _pageUrl(senderUrl);
   if (typeof documentId !== 'string' || documentId === '' || !page) {
     console.error('[Daedalus] hotfix replay on tab ' + chromeTabId
@@ -224,15 +186,11 @@ async function handleHotfixReplay(chromeTabId, documentId, senderUrl,
       continue;
     }
     let failure;
-    // The replay picks its channel at run time, so the bound's refusal
-    // carries the one that actually ran; a fix wedged in its own probe
-    // reached none and is named without one.
+    // The channel is chosen at run time; a fix wedged in its probe reached none.
     let channel = '';
     try {
-      // The bound covers the WHOLE per-fix operation — the routing decision,
-      // the probe and the inject — not only the injection call, so a fix
-      // that wedges anywhere in its own replay cannot stop the fixes after
-      // it on this or any later load of the page.
+      // The time bound covers the whole per-fix operation (routing, probe,
+      // inject), so a wedged fix cannot stop the fixes after it.
       failure = await _raceMainWorldEval(
         _replayHotfix(chromeTabId, documentId, identity, docToken,
                       hf.code, (c) => { channel = c; }),
@@ -244,9 +202,8 @@ async function handleHotfixReplay(chromeTabId, documentId, senderUrl,
     if (failure) failures.push(hf.id + ': ' + failure);
     else ran++;
   }
-  // Reported here rather than in the page: a page console is not where an
-  // operator looks, and a page that refuses the fix is exactly the page whose
-  // console is least trustworthy about why.
+  // Reported here, not in the page console, which is untrustworthy about why
+  // a page refused the fix.
   if (failures.length > 0) {
     console.error('[Daedalus] hotfix replay failed on tab ' + chromeTabId
                   + ': ' + failures.join('; '));
@@ -254,8 +211,7 @@ async function handleHotfixReplay(chromeTabId, documentId, senderUrl,
     console.log('[Daedalus] replayed ' + ran + ' hotfix(es) on tab '
                 + chromeTabId);
   }
-  // Separate from the failure aggregation: a fix the operator deliberately
-  // scoped away is not an error, and the replayed count excludes it.
+  // A fix scoped away on purpose is not an error and is not counted as replayed.
   if (skipped.length > 0) {
     console.log('[Daedalus] skipped ' + skipped.length
                 + ' hotfix(es) by site scope on tab ' + chromeTabId
@@ -263,16 +219,14 @@ async function handleHotfixReplay(chromeTabId, documentId, senderUrl,
   }
 }
 
-// Every mutation of the shared hotfix record runs through this lock. Without
-// it two stores read one snapshot, both answer success, and only the later
-// write survives: acknowledged loss of persisted user code.
+// Every mutation of the hotfix record takes this lock; otherwise two stores
+// read one snapshot, both report success and only the later write survives.
 const _withHotfixLock = _serializer();
 
 async function handleStoreHotfix(cmd) {
   try {
     if (!cmd.fixId || !cmd.code) return postResult(
       cmd._execution, null, 'Missing fixId or code', 'extension');
-    // The clear is a boolean beside the scope, not a value in it.
     if (cmd.clearScope !== undefined
         && typeof cmd.clearScope !== 'boolean') {
       return postResult(cmd._execution, null,
@@ -299,9 +253,8 @@ async function handleStoreHotfix(cmd) {
       const permanent = (cmd.permanent === true) ? true
                       : (cmd.permanent === false) ? false
                       : (existing ? existing.permanent === true : false);
-      // Carried over the way `permanent` is: a store leaving the field out
-      // means "update the code", and dropping a scope would widen a fix for
-      // one site into a fix for every site. `clearing` takes it away.
+      // Carried over like `permanent`: dropping the scope would widen a
+      // one-site fix to every site.
       const match = clearing ? undefined
         : (cmd.match === undefined || cmd.match === null)
           ? (existing ? existing.match : undefined) : cmd.match;
@@ -311,10 +264,7 @@ async function handleStoreHotfix(cmd) {
       };
       if (match) entry.match = match;
       stored.fixes.push(entry);
-      // Measured on the composed record, after the replaced fixId stopped
-      // counting, and refused before the write: an eviction would destroy
-      // operator-persisted code, and a refusal is reversible through the
-      // clear commands the operator already has.
+      // Refuse rather than evict: eviction would destroy persisted code.
       if (storageEntryBytes(HOTFIX_KEY, stored) > HOTFIX_QUOTA_BYTES) {
         throw new Error(
           'hotfix store would exceed the ' + HOTFIX_QUOTA_BYTES
@@ -340,10 +290,7 @@ async function handleClearHotfix(cmd) {
       const data = await chrome.storage.local.get([HOTFIX_KEY]);
       const stored = data[HOTFIX_KEY];
       if (!stored) return { cleared: cmd.fixId, found: false };
-      // `found` reports the fix, not the record: an id the record never held
-      // was not found, and `set-permanent` says so for the same id. The
-      // count is the evidence, and `remaining` beside it is the whole
-      // answer either way.
+      // `found` reports the fix, not the record, matching `set-permanent`.
       const before = stored.fixes.length;
       stored.fixes = stored.fixes.filter(f => f.id !== cmd.fixId);
       await chrome.storage.local.set({ [HOTFIX_KEY]: stored });

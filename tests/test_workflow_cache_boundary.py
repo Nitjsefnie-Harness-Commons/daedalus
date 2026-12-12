@@ -1,7 +1,5 @@
 #!/usr/bin/env python3
-"""Direct shell detection is bounded literal scanning; arbitrary shell,
-checked-in scripts, constructed names, and downloaded code are not interpreted.
-"""
+"""Direct shell cache detection scans literals; scripts are not read."""
 import sys
 from pathlib import Path
 

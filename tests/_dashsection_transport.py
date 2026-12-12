@@ -1,22 +1,5 @@
-"""The transport half of the section harness.
-
-`_dashsection.SHELL` is `_dashnode.DOM` and the elements half followed
-by this string, and the two share one module scope in the child, so
-this half reads names the other halves declare rather than importing
-them. From `_dashsection._ELEMENTS` those are `PARKED`, `SELECTORS`,
-`PUMP`, `spendOne`, `openPump`, `hostImmediate` and `realSetTimeout`,
-of which it writes `PARKED`, `SELECTORS` and `PUMP`; from
-`_dashnode.DOM` they are `CLICKS`, `ERRORS`, `STORAGE`, `MODULES`,
-`phase`, `jsonResponse` and `unmodelled`, all read. The split is the
-size-ratchet action's own remedy -- a file over the 700-line test ceiling
-is relocated, never given an entry -- and it puts each half's code with
-the half that owns it.
-
-Every response member and every plan a scenario reads is answered by
-name; a request the scenario never planned is recorded and then
-refused.
-"""
-# The strict transport, the driver and the report.
+"""The transport half of the section harness; shares one child module scope
+with `_dashsection` and `_dashnode.DOM`."""
 TRANSPORT = r"""
 const ROUTES = new Map();
 const REQUESTS = [];

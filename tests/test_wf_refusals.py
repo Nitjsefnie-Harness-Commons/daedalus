@@ -17,10 +17,10 @@ from workflow_yaml import (  # noqa: E402
     workflow_step_items as _step_items)
 
 
-# A key written twice can hide a `run:` behind a decoy, so every decoder
-# below refuses one. The shipped reader is the exception: it decodes only
-# `name`, `id` and `uses`, so a repeated `run:` is recorded as None every
-# time and no consumer sees either write.
+# A key written twice can hide a `run:` behind a decoy, so every decoder here
+# refuses one.
+# The shipped reader decodes only `name`, `id` and `uses`, so a repeated `run:`
+# is recorded as None.
 STEP_JOB_HEAD = 'jobs:\n  sample:\n    steps:\n'
 JOB_HEAD = 'jobs:\n  sample:\n'
 DUP = 'duplicate mapping key: '
@@ -89,10 +89,8 @@ def test_an_over_indented_step_scalar_is_refused(_tmp):
     assert _value_error(lambda: _step_items(source, 'sample')) == MULTILINE
 
 
-# The same class in `_yamlread`, the reader `_yamlsteps` is built on.  A
-# combined plant of all six of its duplicate-key sites left exactly one
-# surviving test noticing, and that test does not name a duplicate key,
-# so these five are the only rows pinning five of the six sites.
+# `_yamlread` is the reader `_yamlsteps` is built on; these five tests pin five
+# of its six duplicate-key sites.
 def test_a_duplicate_top_level_mapping_key_is_refused(_tmp):
     source = JOB_HEAD + '    steps: []\njobs:\n  other:\n    steps: []\n'
     assert _value_error(

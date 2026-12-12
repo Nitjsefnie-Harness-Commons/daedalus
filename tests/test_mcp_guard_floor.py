@@ -1,13 +1,7 @@
 #!/usr/bin/env python3
-"""The refusal witness floor's own detection limbs, on synthetic input.
-
-Every guard the tools reach is witnessed on a healthy tree, so the
-registration-driven pass in test_mcp_tools.py never sees a gap; these
-drive the floor directly, the only way its detection is banked. The
-shapes `_mcp_import_closure` declares ACCEPTED (a call's result, a handed
-tracked module, a runtime-computed value) are pinned by no control, for
-a control that pinned them would forbid closing them.
-"""
+"""The refusal witness floor's own detection limbs, on synthetic input."""
+# The shapes `_mcp_import_closure` declares ACCEPTED are pinned by no control:
+# a control that pinned them would forbid closing them.
 import ast
 import importlib.util
 import sys
@@ -20,12 +14,8 @@ import _util  # noqa: E402
 
 
 def test_the_guard_scan_reads_every_raise_shape_the_tools_use(_tmp):
-    """Each raise shape the scan can meet resolves to exactly one site key.
-
-    A shape resolving to nothing would leave the floor passing vacuously. The
-    fixture carries an `assert` too; the set equality is what holds it
-    spelled at no site.
-    """
+    # A shape resolving to nothing would leave the floor passing vacuously;
+    # the set equality also holds the fixture's `assert` spelled at no site.
     sites, _module = _mcp_guard_floor.guard_shape_probe(_tmp)
 
     assert set(_mcp_guard_floor.guard_keys(sites)) == (
@@ -33,11 +23,8 @@ def test_the_guard_scan_reads_every_raise_shape_the_tools_use(_tmp):
 
 
 def test_the_witness_names_the_innermost_raise_site(_tmp):
-    """The innermost scanned raise site on the traceback is the one credited.
-
-    The middle call shares its line with a scanned raise: stopping at the
-    first match would credit a raise that never fired.
-    """
+    # The middle call shares its line with a scanned raise: stopping at the
+    # first match would credit a raise that never fired.
     sites, module = _mcp_guard_floor.guard_shape_probe(
         _tmp, _mcp_guard_floor.SELECT_SHAPES, 'select_shapes')
     witnessed = None
@@ -60,12 +47,6 @@ def twin(value):
 
 
 def test_two_sites_spelling_one_condition_are_refused(_tmp):
-    """One witness cannot answer for two sites in one function.
-
-    The two handlers below raise the same message, so their site keys spell
-    one condition text in one (module, function); the scan refuses them
-    rather than silently merging.
-    """
     try:
         _mcp_guard_floor.guard_shape_probe(
             _tmp, SAME_TEXT_SHAPES, 'same_text_shapes')
@@ -89,12 +70,8 @@ def twin(value):
 
 
 def test_two_sites_under_one_predicate_name_a_remedy_that_moves_the_key(_tmp):
-    """Two sites the predicate keys name the remedy the predicate can take.
-
-    The bare re-raise carries no message, so a text key cannot be restored;
-    the refusal fires only while it takes the `if`'s key, so this dies with
-    that clause.
-    """
+    # A bare re-raise has no message, so only the `if`'s key can name it; this
+    # dies with that clause.
     try:
         _mcp_guard_floor.guard_shape_probe(
             _tmp, SHARED_PREDICATE_SHAPES, 'shared_predicate_shapes')
@@ -117,11 +94,6 @@ def armed(first, second):
 
 
 def test_a_reached_or_guard_is_refused(_tmp):
-    """A raise a tool reaches refuses on one condition only.
-
-    The unit of witnessing is the raise site, so an `or` of two conditions
-    is refused rather than witnessed.
-    """
     sites, module = _mcp_guard_floor.guard_shape_probe(
         _tmp, OR_SHAPES, 'or_shapes')
     try:
@@ -141,11 +113,6 @@ def armed(first, second):
 
 
 def test_an_or_nested_in_the_test_is_refused(_tmp):
-    """The refusal walks the whole test expression, not its top node.
-
-    Wrapping the `or` in a call keeps both conditions in one raise site,
-    so the walk that reads the test finds it wherever it sits.
-    """
     sites, module = _mcp_guard_floor.guard_shape_probe(
         _tmp, NESTED_OR_SHAPES, 'nested_or_shapes')
     try:
@@ -159,10 +126,6 @@ def test_an_or_nested_in_the_test_is_refused(_tmp):
 
 
 def test_a_compound_condition_hides_in_no_nested_statement(_tmp):
-    """A `try` under the deciding `if` does not hide its `or`.
-
-    The shape: the raise is wrapped in a `try` that decides nothing.
-    """
     sites, module = _mcp_guard_floor.guard_shape_probe(_tmp)
     try:
         _mcp_guard_floor.reachable_guards(sites, [module.nested.__code__])
@@ -183,11 +146,6 @@ def armed(first, second, third):
 
 
 def test_an_or_in_an_outer_test_still_refuses_the_inner_site(_tmp):
-    """The innermost statement names the key; every statement decides the `or`.
-
-    A two-`if` chain is the elif spelling: the inner test is the condition,
-    and the outer one still carries two conditions of its own.
-    """
     sites, module = _mcp_guard_floor.guard_shape_probe(
         _tmp, OUTER_OR_SHAPES, 'outer_or_shapes')
     assert _mcp_guard_floor.guard_keys(sites) == [
@@ -217,11 +175,8 @@ def matched(value):
 
 
 def test_a_raise_under_a_match_case_is_refused(_tmp):
-    """A `match` case decides the raise and the floor cannot read its test.
-
-    Keying it on the raise's own text would leave the case a site no tool's
-    key can answer for, so the scan refuses instead.
-    """
+    # Keying on the raise's own text would leave a site no tool's key can
+    # answer for, so the scan refuses.
     try:
         _mcp_guard_floor.guard_shape_probe(_tmp, MATCH_SHAPES, 'match_shapes')
     except AssertionError as raised:
@@ -242,11 +197,8 @@ def guarded(value):
 
 
 def test_a_construct_the_walk_does_not_classify_is_refused(_tmp):
-    """A construct dropped from the table refuses the scan.
-
-    The class comes off the node the parsed fixture's own tree produced, so
-    the plant cannot miss the statement it means.
-    """
+    # The class comes off the fixture's own parsed tree, so the plant cannot
+    # miss the statement it means.
     path = Path(_tmp) / 'unclassified_shapes.py'
     path.write_text(UNCLASSIFIED_SHAPES, encoding='utf-8')
     planted = next(node for node in ast.walk(ast.parse(UNCLASSIFIED_SHAPES))
@@ -267,11 +219,6 @@ def test_a_construct_the_walk_does_not_classify_is_refused(_tmp):
 
 
 def test_an_or_in_a_negated_test_still_refuses(_tmp):
-    """Each loop shape records the test it read, and the else reads it whole.
-
-    A `while` else is decided by the test its key negates, so the `or` it
-    names is the test's; the constant test beside it keys on `True`.
-    """
     sites, _module = _mcp_guard_floor.guard_shape_probe(_tmp)
     looped = {key: or_test for (_file, _line), (key, or_test)
               in sites.items() if key[1] == 'looped'}
@@ -285,9 +232,8 @@ def test_an_or_in_a_negated_test_still_refuses(_tmp):
     }, looped
 
 
-# One source per statement the walk reads as deciding nothing, each with its
-# raise as the direct child of that statement, so removing the entry leaves
-# the walk no other ancestor to read.
+# Each raise is the direct child of its statement, so removing the entry
+# leaves the walk no other ancestor to read.
 TRANSPARENT_SOURCES = {
     'AsyncFor': '''
 async def blocked(values):
@@ -347,12 +293,6 @@ def blocked(values):
 
 
 def test_every_transparent_statement_is_pinned_by_its_own_plant(_tmp):
-    """Each entry the walk is transparent through is a control, not a name.
-
-    The same source is read twice: shipped, where the site is the
-    surrounding `if`'s, and with its own entry gone, where the walk can no
-    longer classify it and refuses.
-    """
     for name, source in TRANSPARENT_SOURCES.items():
         path = Path(_tmp) / f'{name.lower()}_shapes.py'
         path.write_text(source, encoding='utf-8')
@@ -378,11 +318,8 @@ def test_every_transparent_statement_is_pinned_by_its_own_plant(_tmp):
 
 
 def test_a_conjunction_is_one_condition(_tmp):
-    """A test spelled `not (a and b)` decides the raise once, like any other.
-
-    The `or` refusal exists because one witness cannot answer for two
-    conditions; a conjunction is one condition.
-    """
+    # The `or` refusal exists because one witness cannot answer for two
+    # conditions; a conjunction is one condition.
     sites, _module = _mcp_guard_floor.guard_shape_probe(_tmp)
     joined = {key: or_test for (_file, _line), (key, or_test)
               in sites.items() if key[1] == 'joined'}
@@ -399,11 +336,8 @@ def twin(value):
 
 
 def test_two_raises_on_one_line_are_refused(_tmp):
-    """A traceback names the line, not the statement.
-
-    The two raises are unguarded and spell distinct messages, so sharing
-    one physical line is the only shape at fault.
-    """
+    # A traceback names the line, not the statement; the raises are otherwise
+    # unguarded and distinct.
     try:
         _mcp_guard_floor.guard_shape_probe(_tmp, TWIN_SHAPES, 'twin_shapes')
     except AssertionError as raised:
@@ -427,11 +361,8 @@ def tool(value):
 
 
 def test_a_module_global_helper_site_is_reached(_tmp):
-    """A tool reaches a guard through a module-global function.
-
-    A guard moved into a module-global helper stays on the tool's reach;
-    otherwise the ordinary refactor could declare it off-surface.
-    """
+    # A guard moved into a module-global helper must stay on the tool's reach,
+    # or an ordinary refactor could declare it off-surface.
     sites, module = _mcp_guard_floor.guard_shape_probe(
         _tmp, HELPER_TREE, 'helper_tree')
     reached = _mcp_guard_floor.reachable_guards(
@@ -443,12 +374,8 @@ def test_a_module_global_helper_site_is_reached(_tmp):
 
 
 def test_a_helper_defined_under_tests_is_not_walked(_tmp):
-    """The reach walk stays out of tests/.
-
-    A function whose file sits under a tests/ directory of the probe root
-    is somebody else's raise: following it would put suite code on the
-    tool's obligation set.
-    """
+    # Following a function under tests/ would put suite code on the tool's
+    # obligation set.
     root = Path(_tmp)
     helper = root / 'tests' / 'helper.py'
     helper.parent.mkdir(parents=True, exist_ok=True)
@@ -467,7 +394,6 @@ def test_a_helper_defined_under_tests_is_not_walked(_tmp):
 
 
 def test_the_refusal_floor_refuses_a_stranded_guard(_tmp):
-    """unwitnessed_guard_gaps detects, not merely passes a healthy table."""
     del _tmp
     a, b, c = ('m', 'f', 'a'), ('m', 'f', 'b'), ('m', 'g', 'a')
     gaps = _mcp_guard_floor.unwitnessed_guard_gaps
@@ -497,11 +423,8 @@ def test_the_refusal_floor_refuses_a_stranded_guard(_tmp):
 
 
 def test_a_site_two_refusal_cases_witness_is_a_duplicate_gap(_tmp):
-    """duplicate_witness_gaps reports each pair's surplus witnesses.
-
-    A count above one means a case has no condition of its own to refuse,
-    and deleting it would ship green.
-    """
+    # A count above one means a case has no condition of its own to refuse,
+    # and deleting it would ship green.
     del _tmp
     site, other = ('m', 'f', 'c'), ('m', 'f', 'd')
     gaps = _mcp_guard_floor.duplicate_witness_gaps
@@ -520,7 +443,6 @@ def test_a_site_two_refusal_cases_witness_is_a_duplicate_gap(_tmp):
 
 
 def test_a_guard_outside_the_tool_surface_is_not_covered_by_reachability(_tmp):
-    """A guard no tool reaches is surfaced, wherever its module sits."""
     del _tmp
     reached_guard = ('tools_network', 'net_capture', 'max_requests < 1')
     moved_guard = ('transport', 'validate', 'max_requests < 1')
@@ -538,12 +460,8 @@ def test_a_guard_outside_the_tool_surface_is_not_covered_by_reachability(_tmp):
 
 
 def test_every_off_surface_citation_names_a_test_that_exists(_tmp):
-    """A citation is data, so a renamed or deleted test goes red here.
-
-    The real-table assertion alone would pass vacuously the moment the
-    check behind it broke, so the negative controls feed it tables that
-    must be reported.
-    """
+    # The real-table assertion alone would pass vacuously if the check broke,
+    # so the negative controls feed it tables that must be reported.
     del _tmp
     assert _mcp_guard_floor.missing_citations(
         _mcp_guard_floor.GUARDS_OFF_THE_TOOL_SURFACE, _util.ROOT) == []
@@ -560,7 +478,7 @@ def test_every_off_surface_citation_names_a_test_that_exists(_tmp):
 
 
 def test_module_level_async_function_citations_are_reported_missing(_tmp):
-    """The runner refuses an async test, so a citation to one pins nothing."""
+    # The runner refuses an async test, so a citation to one pins nothing.
     suite = Path(_tmp) / 'tests' / 'test_probe.py'
     suite.parent.mkdir()
     suite.write_text('async def test_probe():\n    pass\n', encoding='utf-8')
@@ -571,7 +489,6 @@ def test_module_level_async_function_citations_are_reported_missing(_tmp):
 
 
 def test_module_level_sync_test_citations_are_accepted(_tmp):
-    """A plain def test function is a valid citation target."""
     suite = Path(_tmp) / 'tests' / 'test_probe.py'
     suite.parent.mkdir()
     suite.write_text('def test_probe():\n    pass\n', encoding='utf-8')
@@ -582,7 +499,6 @@ def test_module_level_sync_test_citations_are_accepted(_tmp):
 
 
 def test_a_module_level_helper_citation_is_reported_missing(_tmp):
-    """A helper the runner never collects pins nothing."""
     del _tmp
     citation = 'tests/test_mcp_tools.py::_bridge_interactions'
     missing = _mcp_guard_floor.missing_citations([
@@ -593,11 +509,8 @@ def test_a_module_level_helper_citation_is_reported_missing(_tmp):
 
 
 def test_a_stated_gap_is_data_the_suite_holds_true(_tmp):
-    """The stated-gap class is data, and the data is held both ways.
-
-    Retiring a citation to None is the polite deletion, so None is not
-    free: an uncovered None row reports, and a stale entry reports.
-    """
+    # Retiring a citation to None is the polite deletion, so None is not free:
+    # an uncovered None row reports, and a stale entry reports.
     del _tmp
     unaccounted = ('m', 'f', 'c', None)
     with mock.patch.dict(
@@ -638,12 +551,8 @@ def outer(value):
 
 
 def test_a_bare_reraise_carries_its_own_line(_tmp):
-    """A bare re-raise is its own site, spelled by its line.
-
-    `raise` unparses identically everywhere, so the line is the only text
-    that keeps two bare re-raises in one module from colliding into one
-    condition.
-    """
+    # `raise` unparses identically everywhere, so the line is the only text
+    # keeping two bare re-raises in one module from colliding.
     sites, _module = _mcp_guard_floor.guard_shape_probe(
         _tmp, RERAISE_SHAPES, 'reraise_shapes')
     assert _mcp_guard_floor.guard_keys(sites) == [

@@ -18,7 +18,6 @@ request_token: ContextVar[str] = ContextVar(
 
 
 def early_refusal(request, max_body_size):
-    """Return a header-decided refusal before any body is requested."""
     duplicate = ambiguous_request_carrier(
         name for name, _value in request.scope.get('headers', ()))
     if duplicate == 'token':
@@ -72,7 +71,6 @@ def early_refusal(request, max_body_size):
 
 
 async def drain_refused_body(request):
-    """Discard until one ASGI chunk reaches or passes the threshold."""
     remaining = REFUSED_BODY_DRAIN
     try:
         async for chunk in request.stream():
@@ -80,5 +78,4 @@ async def drain_refused_body(request):
             if remaining <= 0:
                 break
     except ClientDisconnect:
-        # Best-effort discard cannot change the already-decided refusal.
         pass

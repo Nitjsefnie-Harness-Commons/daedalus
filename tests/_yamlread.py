@@ -1,12 +1,5 @@
-"""Read complete scalar values from the small workflow YAML subset we use.
-
-This module deliberately does not parse YAML generally.  It locates a named
-job or step, decodes one plain, folded, or literal scalar, and refuses a shape
-whose full value cannot be proved from the source.  A blank line inside a
-block scalar is data, never an extraction boundary.  One byte-order mark is
-removed exactly where a real parser removes one, the source's first
-character; a mark anywhere else is data.
-"""
+"""Reads complete scalars from the small workflow YAML subset; any shape it
+cannot fully prove is refused."""
 import re
 
 from _yamllines import (
@@ -28,7 +21,6 @@ _BLOCK_HEADER = re.compile(r'^(?P<style>[>|])(?P<first>[1-9]?)'
 
 
 def job_scalar(workflow, job, key):
-    """Return a complete scalar named `key` on the named top-level job."""
     lines = _lines(workflow)
     jobs = _top_level_entry(lines, 'jobs')
     if jobs is None:
@@ -52,7 +44,6 @@ def job_scalar(workflow, job, key):
 
 
 def job_mapping(workflow, job, key):
-    """Return one decoded scalar mapping on the named top-level job."""
     lines = _lines(workflow)
     jobs_entry = _decoded_mapping_entry(
         lines, 0, len(lines), -1, 'jobs')
@@ -85,7 +76,6 @@ def job_mapping(workflow, job, key):
 
 
 def top_level_mapping(workflow, key):
-    """Return one decoded scalar mapping at the workflow's top level."""
     lines = _lines(workflow)
     mapping_entry = _decoded_mapping_entry(
         lines, 0, len(lines), -1, key)
@@ -100,7 +90,6 @@ def top_level_mapping(workflow, key):
 
 
 def step_mapping_scalar(workflow, job, step, mapping_name, key):
-    """Return one scalar from a mapping on a named step."""
     lines = _lines(workflow)
     jobs = _decoded_mapping_entry(lines, 0, len(lines), -1, 'jobs')
     if jobs is None:
@@ -152,7 +141,6 @@ def step_mapping_scalar(workflow, job, step, mapping_name, key):
 
 
 def step_scalar(workflow, job, step, key):
-    """Return a complete scalar named `key` on a named step in `job`."""
     lines = _lines(workflow)
     jobs = _top_level_entry(lines, 'jobs')
     if jobs is None:
@@ -194,7 +182,6 @@ def step_scalar(workflow, job, step, key):
 
 
 def step_scalars(workflow, job, key):
-    """Return decoded values of `key` from every step in a named job."""
     lines = _lines(workflow)
     jobs = _decoded_mapping_entry(lines, 0, len(lines), -1, 'jobs')
     if jobs is None:
@@ -223,7 +210,6 @@ def step_scalars(workflow, job, key):
 
 
 def _require_mapping_body(lines, start, end, parent_indent, owner):
-    """Refuse a sequence where a mapping body is required."""
     first = _first_child(lines, start, end, parent_indent)
     if first is not None:
         text, _ended = lines[first]
@@ -232,7 +218,6 @@ def _require_mapping_body(lines, start, end, parent_indent, owner):
 
 
 def _require_sequence_body(lines, start, end, parent_indent, owner):
-    """Refuse a mapping or empty value where a sequence is required."""
     first = _first_child(lines, start, end, parent_indent)
     if first is None:
         raise YAMLReadError(f'{owner} is not a sequence')
@@ -244,7 +229,6 @@ def _require_sequence_body(lines, start, end, parent_indent, owner):
 def _mapping_entry(
         lines, start, end, parent_indent, name,
         child_indent=None) -> _Entry | None:
-    """Find one child mapping entry and return its index, indent, and rest."""
     matches = []
     for index in range(start, end):
         line = lines[index]
@@ -274,7 +258,6 @@ def _mapping_entry(
 
 def _decoded_mapping_entry(
         lines, start, end, parent_indent, name) -> _Entry | None:
-    """Find one child mapping field by its decoded scalar key."""
     child_indent = None
     matches = []
     for index in range(start, end):
@@ -302,7 +285,6 @@ def _decoded_mapping_entry(
 
 
 def _scalar_mapping(lines, start, end, parent_indent, owner):
-    """Decode a nonempty mapping whose keys and values are inline scalars."""
     first = _first_child(lines, start, end, parent_indent)
     if first is None:
         raise YAMLReadError(f'{owner} is not a scalar mapping')
@@ -335,7 +317,6 @@ def _scalar_mapping(lines, start, end, parent_indent, owner):
 
 
 def _mapping_value(lines, index, end, indent, raw_value, name):
-    """Decode one inline scalar mapping value, folding a plain wrap."""
     _value_start, value_end = _section(lines, index, indent)
     if _first_child(lines, index + 1, value_end, indent) is None:
         return _decode_inline_value(raw_value, name)
@@ -347,7 +328,6 @@ def _mapping_value(lines, index, end, indent, raw_value, name):
 
 
 def _sequence_scalar_values(lines, start, end, parent_indent, key):
-    """Decode one scalar field wherever it occurs in a sequence mapping."""
     first = _first_child(lines, start, end, parent_indent)
     item_indent = _indent(lines[first])
     values = []
@@ -392,7 +372,6 @@ def _sequence_scalar_values(lines, start, end, parent_indent, key):
 
 def _sequence_entry(
         lines, start, end, parent_indent, name) -> _Entry | None:
-    """Find one sequence item whose name mapping field matches."""
     item_indent = None
     items = []
     for index in range(start, end):
@@ -461,7 +440,6 @@ def _sequence_entry(
 
 
 def _sequence_item_scalar(lines, item, start, end, name):
-    """Read a scalar from either field spelling in one sequence mapping."""
     text, _ended = lines[item.index]
     field = text[item.indent + 2:]
     raw_key, rest = _split_mapping_field(field, 'step')
@@ -478,25 +456,20 @@ def _sequence_item_scalar(lines, item, start, end, name):
 
 
 def _scalar_entry(lines, start, end, parent_indent, name):
-    """Read one mapping scalar, returning None when its key is absent."""
     return _entry_scalar(
         lines, _mapping_entry(lines, start, end, parent_indent, name),
         end, name)
 
 
 def _entry_scalar(lines, entry, end, name):
-    """Decode one located entry over the lines its own field spans.
-
-    Every reader bounds an entry here, because a field's value ends where
-    the field does: a later sibling's nested block is not its continuation.
-    """
+    # A field's value ends where the field does; a later sibling's nested block
+    # is not its continuation.
     if entry is not None:
         _value_start, end = _section(lines, entry.index, entry.indent)
     return _scalar_value(lines, entry, end, name)
 
 
 def _scalar_value(lines, entry, end, name):
-    """Decode the scalar at one already-located mapping entry."""
     if entry is None:
         return None
     index = entry.index
@@ -514,8 +487,7 @@ def _scalar_value(lines, entry, end, name):
                         and _indent(lines[following]) > key_indent):
                     raise YAMLReadError(
                         f'{name} has an unsupported multiline scalar')
-            # A quoting style is spelling: the decoded value is what the
-            # workflow means, so it decodes rather than being refused.
+            # Quoting is spelling only, so decode rather than refuse.
             return _decode_inline_scalar(value, name)
         if not _strip_inline_comment(value):
             raise YAMLReadError(f'{name} has no scalar value')
@@ -537,13 +509,8 @@ def _scalar_value(lines, entry, end, name):
 
 
 def _folded_plain(lines, index, end, key_indent, value, name):
-    """Fold a plain scalar's continuation lines into the one value.
-
-    A plain scalar carries its continuation more indented than its key, and
-    they join with the single space YAML would.  A comment ends the scalar,
-    and so does a blank line YAML would fold to a newline; text after either
-    continues nothing, and what it is instead this subset does not decide.
-    """
+    # A comment or a blank line (which YAML folds to a newline) ends the
+    # scalar; later text is refused.
     parts = []
     ended = False
     for following in range(index, end):
@@ -568,7 +535,6 @@ def _folded_plain(lines, index, end, key_indent, value, name):
 
 
 def _parse_header(value, name):
-    """Parse a block scalar header and reject an incomplete shape."""
     header = value
     if ' #' in header:
         header = header.split(' #', 1)[0].rstrip(' ')
@@ -584,7 +550,6 @@ def _parse_header(value, name):
 
 
 def _decode_block(lines, parent_indent, style, chomp, explicit, name):
-    """Decode a complete folded or literal block and apply its chomping."""
     if not lines:
         return ''
     if explicit:

@@ -1,35 +1,5 @@
-"""The refusal SITES the analysers spell, derived by what they MEAN.
-
-`test_mcp_import_refusals.py` compares what this reads with the tables
-that claim to cover it, so a derivation recognising a raiser or a
-reachable module by its SPELLING goes green on a real arm: the walk
-reaches a module through whatever the runtime reaches, and a refusal is
-raised through whatever object the module hands away; neither is a name.
-
-An EDGE is what the walk would FOLLOW: a static import, and a call the walk
-resolves to the import-by-name operation and hands a LITERAL module name
-(`__import__('_mcp_dead_code')` reaches the same module the `import` above
-it reaches). A name the walk cannot read is a REFUSAL at that call rather
-than an edge — the arm is already one of that module's own sites, and the
-module it might have named is unprovable. The readers are the walk's own —
-`_mcp_import_closure._dynamic_callees`, `_mcp_selection_fold.callee_value`,
-`is_dynamic_import` and `_mcp_import_closure._folded_string` — so a
-spelling the walk accepts is an edge and one it declines is not; only the
-resolution differs, a name resolving against the module names handed in
-rather than the filesystem, which is what lets the same reader run over a
-control tree that is only a string.
-
-A RAISER is the OBJECT a call reaches: `REFUSAL_RAISERS` names the ones the
-analysers spell out, plus every name one is BOUND to (by a store of
-another, resolved to a fixed point so a chain of stores is a chain) and
-every `functools.partial` built from one. An ATTRIBUTE is matched on its
-own name whatever its base. The MESSAGE is not read at all: an arm whose
-detail is assembled, passed by keyword, forwarded through a local,
-produced by a helper or raised as an unanticipated exception type is a site
-here exactly as one that spells a literal.
-
-This module RAISES nothing, hence absent from the derived set.
-"""
+"""Derives the refusal sites the `_mcp_*` analysers spell, by what they mean
+rather than how they are spelled."""
 import ast
 from pathlib import Path
 
@@ -39,26 +9,19 @@ import _mcp_selection_fold
 
 TESTS = Path(__file__).resolve().parent
 
-# The names a refusal can be raised through, spelled here rather than read
-# out of the analysers because the two modules disagree about which is which
-# — one DEFINES the raiser and the other only calls it — and because what
-# makes a site recognizable is the object a call reaches, not its message.
+# Spelled here, not read out of the analysers: one module defines the raiser
+# and the other only calls it.
+# This module raises nothing, so it is absent from the derived set.
 REFUSAL_RAISERS = frozenset({'_refuse', 'refuse', 'AssertionError'})
 
-# The walk's entry, named by the FUNCTION it defines rather than by its
-# path, so a rename carries the anchor with it. A derivation needs one seed;
-# everything else about the module set follows from it.
+# Named by the function it defines, not its path, so a rename carries the
+# anchor.
 WALK_ENTRY = 'composition_scan_set'
 
 
 def arm_sites(source, name):
-    """Every site in one module's SOURCE that can raise a refusal, as
-    `(enclosing function, line)`.
-
-    A `raise` is a site whatever it raises, and so is a call that reaches a
-    refusal raiser. A call that IS a raise's exception is the same site and
-    is not counted twice. A module-level site carries the module's own name
-    for its scope."""
+    # A `call` that is a raise's own exception is the same site, not a second
+    # one.
     tree = ast.parse(source)
     bound = _bound_raisers(tree)
     parents = {child: node for node in ast.walk(tree)
@@ -76,14 +39,9 @@ def arm_sites(source, name):
 
 
 def analyser_modules():
-    """The analyser modules the walk is built from, derived: the CONNECTED
-    COMPONENT of the `_mcp_*` module graph the walk's entry belongs to,
-    keeping the members that spell a refusal site at all. The helpers
-    `_mcp_code_eval`, `_mcp_dead_code` and `_mcp_selection_fold` are in the
-    component and are absent because they raise nothing, rather than by
-    being named out; a module the walk REACHES joins the component and has
-    to be declared.
-    """
+    # Helpers like `_mcp_code_eval` are absent because they raise nothing, not
+    # because they are named out; a module the walk reaches joins the component
+    # and has to be declared.
     sources = {path.stem: path.read_text(encoding='utf-8')
                for path in sorted(TESTS.glob('_mcp_*.py')) if path.is_file()}
     entries = {name for name, source in sources.items()
@@ -95,13 +53,8 @@ def analyser_modules():
 
 
 def component(sources, entry):
-    """The module NAMES one entry's closure reaches, as a set.
-
-    The relation is followed in BOTH directions, because a module that
-    imports this one and one this one imports are the same closure: the walk
-    reaches either. A name the component does not hold is not an edge, so an
-    import of something outside the set contributes nothing rather than a
-    phantom member."""
+    # Edges are followed in both directions: the walk reaches an importer as
+    # well as an importee.
     edges = {name: _edges(source, set(sources))
              for name, source in sources.items()}
     reached = {entry}
@@ -118,8 +71,6 @@ def component(sources, entry):
 
 
 def _edges(source, known):
-    """The module names one source reaches: a static import, and a call the
-    walk resolves to the operation and hands a literal name."""
     tree = ast.parse(source)
     found = set()
     for node in ast.walk(tree):
@@ -132,13 +83,8 @@ def _edges(source, known):
 
 
 def _dynamic_edges(source, tree, known):
-    """The module names one parse reaches through the import-by-name
-    operation, read with the WALK's own readers.
-
-    Only the LITERAL name is an edge, and the walk's other two answers are
-    not: a name it cannot read is a refusal at that call, and a constant it
-    can see is not a name at all. Neither reaches a module, so neither adds
-    one here — the first is already one of this module's own sites."""
+    # Only a literal name is an edge: an unreadable name is a refusal at that
+    # call, already one of this module's own sites.
     bound = _mcp_import_closure._dynamic_callees(tree)
     scopes = _mcp_code_eval.scopes_for(tree, source, '')
     found = set()
@@ -157,9 +103,8 @@ def _dynamic_edges(source, tree, known):
 
 
 def _reachable(name, known):
-    """The module names one dotted import name reaches among `known`: the
-    module itself and the package initialisers the runtime executes to
-    reach it, which is what `_import_targets` collects for the walk."""
+    # The module itself plus the package initialisers the runtime executes to
+    # reach it, as `_import_targets` collects them.
     parts = name.split('.')
     return {'.'.join(parts[:index + 1])
             for index in range(len(parts))
@@ -167,15 +112,8 @@ def _reachable(name, known):
 
 
 def _bound_raisers(tree):
-    """The names this module binds a refusal raiser to, at a fixed point.
-
-    A store of something already known to raise a refusal binds one — a
-    plain assignment, an annotated one, or a walrus, which are the three
-    forms a binding of a name takes here — and a store of anything else
-    takes a name back out, so the LAST store of a name is what says what it
-    holds. The point is fixed rather than reached in one pass, and each pass
-    carries the last one's answer into the next, because a store may name an
-    alias a LATER store makes."""
+    # The last store of a name decides what it holds; iterated to a fixed point
+    # because a store may name an alias a later store makes.
     partials = _partial_factories(tree)
     stores = sorted((node for node in ast.walk(tree)
                      if isinstance(node, (ast.Assign, ast.AnnAssign,
@@ -202,19 +140,14 @@ def _bound_raisers(tree):
 
 
 def _holds_raiser(value, bound, partials):
-    """Whether a stored value RAISES a refusal: a raiser itself, an alias of
-    one, or a `functools.partial` wrapping one."""
     if isinstance(value, ast.Call) and _key(value.func) in partials:
         return bool(value.args) and _reaches_raiser(value.args[0], bound)
     return _reaches_raiser(value, bound)
 
 
 def _reaches_raiser(node, bound):
-    """Whether an expression IS a refusal raiser, by the object it reaches.
-
-    A walrus is the value it binds, which is what the walk's own fold says
-    of it and what the runtime evaluates it to, so a call through one calls
-    what the store put in the name."""
+    # A walrus is the value it binds, as the walk's own fold and the runtime
+    # treat it.
     if isinstance(node, ast.Name):
         return node.id in bound
     if isinstance(node, ast.Attribute):
@@ -225,11 +158,8 @@ def _reaches_raiser(node, bound):
 
 
 def _partial_factories(tree):
-    """The call keys that BUILD a `functools.partial` in this module, read
-    off its own imports: `f.partial` for an `import functools [as f]`, and
-    the bare name for a `from functools import partial [as p]`. Nothing
-    else is one — a `partial` this module never imported is a function of
-    its own, whatever it is called."""
+    # Read off this module's own imports: a `partial` it never imported is a
+    # function of its own.
     keys = set()
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
@@ -242,7 +172,6 @@ def _partial_factories(tree):
 
 
 def _key(node):
-    """`a` for a name, `a.b` for an attribute over one, None otherwise."""
     if isinstance(node, ast.Name):
         return node.id
     if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name):
@@ -251,7 +180,6 @@ def _key(node):
 
 
 def _owning_scope(node, parents, name):
-    """The innermost function or class a node sits in, or `name`."""
     parent = parents.get(node)
     while parent is not None:
         if isinstance(parent, (ast.FunctionDef, ast.AsyncFunctionDef,
@@ -262,6 +190,5 @@ def _owning_scope(node, parents, name):
 
 
 def _defines_function(source, function):
-    """Whether one module defines a top-level function of that name."""
     return any(isinstance(node, ast.FunctionDef) and node.name == function
                for node in ast.parse(source).body)

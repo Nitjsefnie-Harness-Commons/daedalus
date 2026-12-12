@@ -1,76 +1,5 @@
-"""The strict harness every `dashboard/sections/*.js` suite shares.
-
-`_dashnode.DOM` mounts one section into a fresh container. The shipped
-sections read surface that double does not carry -- sibling links, a real
-class set, a clock the scenario drives, an observable `innerHTML` -- and
-each gap is silent: an unmodelled member answers `undefined`, the section
-misbehaves, and the suite pins the misbehaviour as though it were
-behaviour. Every gap is filled here and every fill is a refusal by name.
-
-The document-wide selector and the `[data-*]` attribute grammar are NOT
-among them: both are modelled by `_dashnode_dom` and held there, because
-`overview.js` is a shipped section that reads both.
-
-The house rule is `_dashdom`'s and it is the reason the fills refuse
-rather than answer: a surface that is not modelled fails by name, because
-"the scaffold did not understand" and "nothing matched" are different
-situations that a permissive double renders identical. The rule is
-`_dashdom`'s; the double this module composes is not. `_dashnode.DOM`
-carries no parking clock at all, which is why the clock below is
-`sectionPark` rather than an import of `_dashdom`'s.
-
-`SHELL` is `_dashnode.DOM` followed by the two halves below, which share
-one module scope in the child. `_dashshell` composes the same way and with
-the OTHER double, `_dashdom.DOM`, over its own transport; this one composes
-`_dashnode.DOM` over the section transport, and every JavaScript name the
-two halves define for themselves carries a `section` prefix so the two
-preludes never collide by accident. The real `dashboard/api.js` is
-imported off disk and runs for real: the token header, the
-`URLSearchParams` assembly, the `/command` + `/result` two-leg retry and
-the per-tab serialisation are the shipped code, never a re-implementation.
-The transport decides only what a planned request answers.
-
-The plan is keyed on the WHOLE request target: a route-shaped match would
-serve an origin the scenario never declared, and a relative target is not
-the absolute one that was planned. A target the scenario did not plan is
-recorded on `unplanned` and then refused with a throw, because no section
-wraps its fetch in a catch that turns a throw into a stream error the way
-`sse.js` does, so a thrown refusal is readable and a swallowed one is not.
-The double never answers an unrecognised request: every branch either
-matches a plan or refuses.
-
-The clock parks every timer for the scenario to fire, and a parked
-poll sleep would strand every command inside its first attempt:
-`api.js` waits 250 ms between result polls and no scenario can drive
-that from outside its own `await`. So a command window opens when a
-`/command` is answered, and a pump spends the poll sleep inside it per
-turn against a virtual clock. One `settle()` is then all a scenario
-needs, and a two-click `armedAction` and a toast that has not faded stay
-assertable because nothing outside a window runs.
-
-The transport half lives in `tests/_dashsection_transport.py`, and that
-file's docstring names every name the two halves share. A `tests/` module
-is capped at 700 lines and a file near that cap shares its headroom with
-every other branch, so the transport is kept apart.
-
-Not every refusal in here is controlled, and the docstring should not
-read as though it were. What the retired harness suite held by mutation:
-the selector registry (same element, refusal by name), `nextSibling`,
-`insertBefore`, the class set in both directions, the parked clock and
-its cancellation,
-the `innerHTML` parse and its refusal, an unplanned request refused and
-recorded, a duplicate plan refused, an envelope that names another
-command, the poll retrying until the result is its own, the
-`localStorage` round trip, the fan-out bus and its live dispatch, the
-pump's selectivity, a `Headers` bag, a poll with no command behind it, a
-duplicate selector, a response header other than `content-type`, and the
-`console.error` recorder. What is not held by mutation and is a refusal by
-inspection only: `removeChild` of a non-child, `remove()` outside the
-tree, an `insertBefore` reference outside its parent, an `innerHTML`
-read, a non-string body and a body that will not parse. A refusal
-nothing exercises is still better than an answer, but it is not a
-control and should not be counted as one.
-"""
+"""The strict harness every `dashboard/sections/*.js` suite shares:
+`_dashnode.DOM` plus fills that refuse by name."""
 from _dashnode import DOM as _DOM
 from _dashsection_transport import TRANSPORT as _TRANSPORT
 from _dashshell import dashboard_module as section_path
@@ -79,9 +8,6 @@ from _dashshell import run_scenario
 __all__ = ['SHELL', 'section_runner', 'section_path']
 
 
-# The gaps `_dashnode.DOM` carries for a section, and the bus the
-# section's second argument is. Everything here either answers a name the
-# shipped sections read or refuses by naming itself.
 _ELEMENTS = r"""
 import { setImmediate as hostImmediate, setTimeout as realSetTimeout }
   from 'node:timers';
@@ -371,21 +297,10 @@ SHELL = _DOM + _ELEMENTS + _TRANSPORT
 
 
 def section_runner(scenario, sections, *, plan, setup, by_type=None):
-    """The `_run` the section suites share, bound to one suite's own parts.
-
-    Each suite assembles its own `scenario` from its own fixtures and names
-    the one section it mounts, and what the six suites' `_run`s have in
-    common is everything except those defaults. So the body lives here once
-    and each suite binds the result under its own module name, rather than
-    six copies of four lines drifting apart from one another.
-
-    `setup`, `plan` and `by_type` are the suite's own `_run` defaults, passed
-    in rather than guessed: three suites default `setup` to a fixture, two to
-    nothing and one to `None` its `scenario` resolves, so a shared default
-    would be a claim about a suite this module has never read. `by_type` is
-    left out of the call entirely for the suites whose `scenario` has no such
-    parameter, which is why it is a keyword the factory adds only when set.
-    """
+    # `setup`, `plan` and `by_type` are passed in because the six suites
+    # default them
+    # differently; `by_type` is added only when set, as some `scenario`s lack
+    # it.
     def _run(body, *, setup=setup, answers=(), plan=plan, by_type=by_type):
         extra = {} if by_type is None else {'by_type': by_type}
         return run_scenario(

@@ -48,13 +48,8 @@ def cdp_eval(node, target, expression):
 
 
 def _browser_version(browser):
-    """What the browser calls itself, for a skip that has to be actionable.
-
-    A leg that skips the real-browser tests says nothing useful unless it
-    says which browser refused: the fixture works on one Chromium and not on
-    whatever a runner image happens to ship, and that difference is the
-    whole question.
-    """
+    # Names the browser in skip messages: the fixture works on one Chromium
+    # and not on whatever a runner image ships.
     try:
         reported = subprocess.run(
             [browser, '--version'], capture_output=True, text=True, timeout=15)
@@ -64,12 +59,7 @@ def _browser_version(browser):
 
 
 def _browser_args(browser, loaded, profile):
-    """The launch for a headless session carrying `loaded` extensions.
-
-    Shared by the fixture launch and the worker-absence diagnosis so the two
-    cannot drift: whatever the fixture needed to start on a leg, the
-    diagnosis needs to start under the same conditions.
-    """
+    # Shared with the worker-absence diagnosis so both launch the same way.
     return [
         browser,
         '--headless=new',
@@ -138,32 +128,19 @@ def _devtools_targets(port):
 
 
 def _worker_targets(targets, declared):
-    """Every service worker whose script is declared by the extension.
-
-    More than one extension can be loaded at once, and a CI runner's browser
-    carries one of its own, so this is a list rather than the first match:
-    which of them is this extension's is a question only the worker's own
-    declarations answer, and DevTools happens to list the other one first.
-    """
+    # A list, not the first match: several extensions can be loaded, a CI
+    # runner's browser carries its own, and DevTools may list that one first.
     return [item for item in targets
             if item.get('type') == 'service_worker'
             and item.get('url', '').endswith('/' + declared)]
 
 
 def ready_worker(node, workers):
-    """The worker among `workers` whose script declares this extension.
-
-    Returns (target, reached, error). `reached` says whether any of them
-    could be evaluated in at all, which is the line between a machine that
-    cannot talk to a worker and an extension that did not load.
-
-    What is asserted is that the worker's own script ran to the end: a script
-    that threw defines none of these, and neither does another extension's
-    worker. Waiting on keepaliveTimer instead waited on the async boot chain,
-    and a worker that answers with the timer still unset is a different thing
-    from a worker that never loaded — the caller configures the extension
-    explicitly, so it does not need that chain to have finished.
-    """
+    # Returns (target, reached, error); `reached` is whether any worker could
+    # be evaluated in, which separates a machine that cannot talk to a worker
+    # from an extension that did not load. Readiness is the script running to
+    # its end, not keepaliveTimer: the caller configures the extension itself,
+    # so the async boot chain need not have finished.
     reached = False
     error = 'no service worker target is listed'
     for candidate in workers:
@@ -183,7 +160,6 @@ def ready_worker(node, workers):
 
 
 def worker_state(node, target):
-    """What one worker says about itself, for a failure that names which."""
     try:
         return cdp_eval(node, target, _WORKER_STATE_PROBE)
     except AssertionError as why:
@@ -196,14 +172,9 @@ WORKER_ABSENCE_DEADLINE = 30
 
 
 def _control_extension(tmp, directory='control-extension'):
-    """Write a known-good MV3 extension whose worker answers its probe.
-
-    Its script name is unique on purpose: the diagnosis launch carries our
-    extension too, so two service workers are listed over DevTools at once
-    and `_worker_targets` tells them apart by that name alone. It must never
-    be our own script name, or the worker whose absence is being diagnosed
-    could answer for the control.
-    """
+    # The script name must differ from ours: `_worker_targets` tells the two
+    # workers apart by name alone, and a clash would let ours answer for the
+    # control.
     root = Path(tmp) / directory
     root.mkdir()
     (root / 'manifest.json').write_text(json.dumps({
@@ -218,7 +189,6 @@ def _control_extension(tmp, directory='control-extension'):
 
 
 def _devtools_port(profile):
-    """The port Chromium wrote for this profile, or '' before it does."""
     try:
         lines = (Path(profile) / 'DevToolsActivePort').read_text(
             encoding='utf-8').splitlines()
@@ -238,12 +208,8 @@ def _listed_workers(profile, declared):
 
 
 def _control_worker_answered(node, items):
-    """Whether a listed control worker ran its script to the flag.
-
-    An unreadable answer is not an answer: a transport failure or an
-    exception inside the probe leaves the control undemonstrated, and the
-    next poll asks again instead of settling a verdict it did not observe.
-    """
+    # An unreadable answer leaves the control undemonstrated; the next poll
+    # asks again.
     for item in items:
         try:
             if cdp_eval(
@@ -256,7 +222,6 @@ def _control_worker_answered(node, items):
 
 
 def _absence_guilt(browser, extension, worker_script):
-    """The failure raised when the control proves the browser can do this."""
     return (
         'the extension source kept its own service worker from loading: '
         f'{extension} declares {worker_script}, and a control extension '
@@ -303,7 +268,6 @@ def _diagnosis_launch(node, browser, extension, worker_script, tmp,
 
 
 def _worker_absence_verdict(node, browser, extension, worker_script, tmp):
-    """Return the owner of a fixture launch that produced no worker."""
     first_status, first_control = _diagnosis_launch(
         node, browser, extension, worker_script, tmp,
         'control-extension', 'control-profile')

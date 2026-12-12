@@ -2,16 +2,13 @@
 /* exported handleNetCaptureStop, handleNetCaptureGet */
 /* global cdpClaimAttachment, cdpForgetAttachment, postResult */
 
-// ─── Network capture (CDP) ───
+// Network capture (CDP).
 
-// The claim travels with the capture: it is what holds the attachment for
-// as long as the capture runs, and the stop gives it back.
+// The claim holds the attachment while the capture runs; stop releases it.
 const _netCaptures = {}; // tabId → { requests, maxRequests, claim }
 
-// A capture buffer lives in the service worker and grows to hold headers and
-// response bodies, so its size is a memory budget rather than a preference.
-// The limit is validated rather than taken as sent: -1 would be kept and
-// evict the only event on arrival, leaving an empty capture, and 1e9 would
+// The buffer lives in the service worker, so its size is a memory budget. The
+// limit is validated: -1 would evict the only event on arrival, 1e9 would
 // buffer everything.
 const NET_CAPTURE_DEFAULT = 1000;
 const NET_CAPTURE_MAX = 20000;
@@ -43,7 +40,6 @@ function _netEventHandler(source, method, params) {
       initiator: params.initiator ? (params.initiator.url || params.initiator.type || '') : '',
     };
     cap.requests.push(entry);
-    // Find matching entry to attach response later
   } else if (method === 'Network.responseReceived') {
     const entry = cap.requests.find(r => r.requestId === params.requestId);
     if (entry) {
@@ -61,7 +57,6 @@ function _netEventHandler(source, method, params) {
     }
   }
 
-  // Evict oldest if over limit
   if (cap.requests.length > cap.maxRequests) {
     cap.requests.shift();
   }
@@ -76,22 +71,17 @@ async function handleNetCapture(cmd) {
       chromeTabId = active.id;
     }
     chromeTabId = typeof chromeTabId === 'number' ? chromeTabId : parseInt(chromeTabId);
-    // Before the attach: a limit this worker will not honour is not a reason
-    // to attach a debugger to someone's tab. Throws, and the catch below
-    // reports it to the caller.
+    // Validated before attaching a debugger; a bad limit throws to the catch.
     const limit = _netCaptureLimit(cmd.maxRequests);
 
     if (_netCaptures[chromeTabId]) {
       return postResult(cmd._execution, { already: true, tabId: chromeTabId, buffered: _netCaptures[chromeTabId].requests.length }, null, 'extension');
     }
 
-    // The `already` return above ruled out an existing capture, so the only
-    // claim this can join is a kept CDP session's — joined, not replaced.
-
-    // Publish the capture only once attach AND Network.enable have succeeded.
-    // A half-set-up capture would make the next call answer `already: true`
-    // over a tab nothing is attached to, and leak the attachment when
-    // Network.enable is what failed.
+    // Published only after attach and Network.enable succeed; otherwise the
+    // next call answers `already: true` over an unattached tab, and a failed
+    // Network.enable leaks the attachment. The claim can only join a kept CDP
+    // session's.
     let claim = null;
     try {
       claim = cdpClaimAttachment(chromeTabId);
@@ -124,7 +114,6 @@ async function handleNetCaptureStop(cmd) {
     const cap = _netCaptures[chromeTabId];
     if (!cap) return postResult(cmd._execution, { stopped: false, reason: 'not capturing' }, null, 'extension');
 
-    // Optionally fetch response bodies before stopping
     if (cmd.bodies) {
       for (const entry of cap.requests) {
         if (entry.done && !entry.body) {
@@ -139,8 +128,7 @@ async function handleNetCaptureStop(cmd) {
 
     const requests = cap.requests.slice();
     delete _netCaptures[chromeTabId];
-    // The capture's own claim, given back — a kept CDP session on the same
-    // tab still holds its share and keeps the attachment.
+    // A kept CDP session on the same tab keeps the attachment.
     if (cap.claim) await cap.claim.release();
     await postResult(cmd._execution, { stopped: true, tabId: chromeTabId, count: requests.length, requests }, null, 'extension');
   } catch (e) {
@@ -167,7 +155,6 @@ async function handleNetCaptureGet(cmd) {
       requests = requests.filter(r => pat.test(r.url) || pat.test(r.type));
     }
 
-    // Optionally fetch response bodies
     if (cmd.bodies) {
       for (const entry of requests) {
         if (entry.done && !entry.body) {
@@ -186,21 +173,17 @@ async function handleNetCaptureGet(cmd) {
   }
 }
 
-// Wire up CDP event listener (once, globally)
 chrome.debugger.onEvent.addListener(_netEventHandler);
 
-// Clean up on tab close. One attachment serves both features, so the claim
-// decides whether there is anything to give back, and the capture record
-// goes with it.
+// One attachment serves capture and kept sessions, so the claim decides
+// whether there is anything to give back.
 chrome.tabs.onRemoved.addListener((tabId) => {
   delete _netCaptures[tabId];
   cdpForgetAttachment(tabId, { detach: true });
 });
 
-// Drop sticky CDP state when Chrome detaches us (DevTools opened, target
-// crashed, etc.). A capture whose attachment is gone receives no further
-// events, so it must not keep answering `already: true` either. Chrome has
-// already detached, so there is nothing left to detach.
+// Chrome detached us (DevTools opened, target crashed): drop the capture so it
+// stops answering `already: true`; there is nothing left to detach.
 chrome.debugger.onDetach.addListener((source) => {
   if (source && source.tabId != null) {
     delete _netCaptures[source.tabId];

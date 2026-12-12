@@ -1,10 +1,6 @@
 #!/usr/bin/env python3
-"""The upstream release verifier for the actions/cache pins.
-
-These tests drive scripts/ci/cache_action_releases.py through its injected
-`run` seam with bodies captured from the real endpoint; one test spans the
-three modules so the scanner sees the pins the offline guard reviews.
-"""
+"""Tests for the actions/cache release verifier, driven through its injected
+`run` seam."""
 import contextlib
 import io
 import json
@@ -91,8 +87,8 @@ def _refusing_run(argv):
 
 
 def _upstream(responses):
-    """A `run` double answering `gh api` by path; an unknown path raises
-    what `check=True` raised for the real 404."""
+    """A `run` double answering `gh api` by path; an unknown path raises as
+    `check=True` does on a 404."""
     calls = []
 
     def run(argv):
@@ -117,8 +113,7 @@ def test_zero_workflow_files_is_a_refusal_not_a_clean_run(tmp):
 
 
 def test_every_cache_family_pin_shape_is_recognised(tmp):
-    """Plain, list-item and folded `uses:`, any case, all three actions;
-    a folded scalar's comment can only sit on its header line."""
+    """A folded scalar's comment can only sit on its header line."""
     mod = _verifier()
     root = _workflow(tmp, _PLAIN)
     pins, refusals = mod.scan(root)
@@ -137,8 +132,8 @@ def test_every_cache_family_pin_shape_is_recognised(tmp):
 
 
 def test_an_unclassifiable_uses_naming_no_cache_action_is_left_alone(tmp):
-    """The line grammar leaves it alone and the decoder, reading the
-    file, finds the cache pin matched by its own step: no refusal."""
+    """The line grammar leaves it alone; the decoder finds the cache pin
+    matched by its own step."""
     mod = _verifier()
     root = _workflow(tmp, (
         'jobs:\n  j:\n    steps:\n'
@@ -152,8 +147,8 @@ def test_an_unclassifiable_uses_naming_no_cache_action_is_left_alone(tmp):
 
 
 def test_a_block_header_ending_the_file_is_left_alone(tmp):
-    """No content line can follow, so there is nothing to classify and
-    nothing that names a cache action: no refusal, and no crash."""
+    """No content line can follow, so nothing is classified and nothing
+    crashes."""
     mod = _verifier()
     root = _workflow(
         tmp, 'jobs:\n  j:\n    steps:\n      - uses: >-  # v6.1.0')
@@ -179,9 +174,8 @@ def test_both_workflow_extensions_github_accepts_are_scanned(tmp):
 
 
 def test_a_reference_the_grammar_did_not_account_for_is_refused(tmp):
-    """A non-comment line spelling an `actions/cache…@` reference
-    literally is a pin or a refusal; a spelling that hides the reference
-    from the line grammar is the decoder cross-check's to catch."""
+    """A hidden spelling is the decoder cross-check's to catch; a literal one
+    is a pin or a refusal."""
     mod = _verifier()
     root = _workflow(tmp, (
         'jobs:\n  j:\n    steps:\n'
@@ -229,8 +223,7 @@ def test_a_workflow_that_is_not_utf8_is_refused_by_path(tmp):
 
 
 def test_a_block_header_that_keeps_a_newline_is_refused(tmp):
-    """Only strip chomping (`>-`, `|-`) yields a bare reference; `>`, `|`
-    and `+` leave a trailing newline in the value."""
+    """Only strip chomping (`>-`, `|-`) yields a bare reference."""
     mod = _verifier()
     for header in ('>', '|', '>+', '|+'):
         root = _workflow(tmp, (
@@ -307,8 +300,8 @@ def test_a_block_header_that_keeps_a_newline_is_refused(tmp):
 
 
 def test_an_escaped_reference_is_refused_by_the_decoder_cross_check(tmp):
-    """The line grammar sees no `@` or no `actions/cache`; the decoder
-    sees the runnable reference, and the two must agree."""
+    """The line grammar sees no `@` or no `actions/cache`; the decoder sees the
+    runnable reference."""
     mod = _verifier()
     for spelling, action in (
             (f'"actions/cache\\x40{V610}"', 'actions/cache'),
@@ -406,7 +399,6 @@ def test_a_comment_that_is_not_a_full_release_is_refused(tmp):
 
 
 def test_one_malformed_pin_stops_every_request(tmp):
-    """One refused shape refuses the tree: no sibling pin is resolved."""
     mod = _verifier()
     root = _workflow(tmp, _PLAIN.replace('uses: >-  # v6.1.0', 'uses: >-'))
     verified, refusals = mod.verify(root, _refusing_run)
@@ -543,9 +535,7 @@ def test_main_reports_every_refusal_and_exits_nonzero(tmp):
 
 
 def test_the_real_tree_carries_both_pins_for_every_cache_writing_job(tmp):
-    """Every inventoried writer has restore and save pins; online CI and
-    zizmor check their revisions and annotations.
-    """
+    """Online CI and zizmor check the pins' revisions and annotations."""
     del tmp
     mod = _verifier()
     pins, refusals = mod.scan(ROOT)

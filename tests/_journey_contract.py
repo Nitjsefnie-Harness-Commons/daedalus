@@ -1,13 +1,4 @@
-"""What the journey-budget suites share: how to load each module, the
-documents they hand it, and the profile fixture they write.
-
-A shared module rather than one copy each, for the reason every other shared
-module here exists: the loaders are the same four lines, and a duplicated
-loader is one that drifts from the module it names without anything
-noticing. The profile fixture is here because a callgrind out file is a
-journey fact rather than a counter fact. Not a suite itself —
-pytest only collects `test_*.py`.
-"""
+"""Loaders, documents and fixtures shared by the journey-budget suites."""
 import contextlib
 import io
 import json
@@ -25,16 +16,14 @@ ROOT = _util.ROOT
 POLICY_SOURCE = ROOT / 'scripts' / 'ci' / 'journey_budget.py'
 ARTIFACT = ROOT / '.github' / 'journey-budget.json'
 
-# Fields a rendered journey must never carry, whatever the round: each is
-# minted per run or per store, and a rendering holding one has no stable sha.
-# The command id and the `ts` the journey posts itself are fixed inputs, so
-# they are absent here and pinned by value in the test that reads them back.
+# Minted per run or per store, so a rendering holding one has no stable sha.
+# The command id and the `ts` the journey posts are fixed inputs, pinned by
+# value in the test that reads them back.
 PER_RUN = ('did', '_did', 'deliveryId', 'resultGeneration', 'roundtrip_ms',
            'age')
 
 
-# Any toolchain the schema accepts, used where a test needs one that
-# MATCHES; its python decides the signature gate's derivation.
+# Its python decides the signature gate's derivation.
 IDENTITY = {'python': '3.15.1 (main, Oct 21 2026, 14:53:25) [GCC 13.3.0]',
             'valgrind_version': 'valgrind-3.22.0',
             'runner_image': 'ubuntu24 20261023.334.3'}
@@ -45,29 +34,22 @@ def policy():
 
 
 def threads():
-    """The thread classifier, loaded the way the policy module loads it."""
     source = ROOT / 'scripts' / 'ci' / 'journey_threads.py'
     return _util.load(source, 'journey_threads_contract')
 
 
 def counters():
-    """The counter module, loaded the way the policy module loads it."""
     source = ROOT / 'scripts' / 'ci' / 'journey_counters.py'
     return _util.load(source, 'journey_counters_contract')
 
 
 def residual():
-    """The residual builder, loaded the way the policy module loads it."""
     source = ROOT / 'scripts' / 'ci' / 'journey_residual.py'
     return _util.load(source, 'journey_residual_contract')
 
 
 def summaries():
-    """The step-summary module, loaded the way the policy module loads it.
-
-    Not named `report`: another tests module already owns that name, and a
-    shared helper may not re-implement a name its tree has an owner for.
-    """
+    # Not named `report`: another tests module owns that name.
     source = ROOT / 'scripts' / 'ci' / 'journey_report.py'
     return _util.load(source, 'journey_report_contract')
 
@@ -83,15 +65,7 @@ def journeys():
 
 def callgrind_profile(directory, name, slot, thread, ir, signature=(),
                       pid=4242, cmd=None):
-    """The out-file valgrind leaves for one thread, in the shape the
-    reader that sums it expects.
-
-    `signature` writes the `fn=` lines the thread's role is read from, so a
-    fixture can say a background thread ran a loop or executed module
-    bodies instead of only how big it was. `cmd` is the command line of the
-    PROCESS the thread belongs to, because that is what the classifier reads
-    first; it defaults to the harness child, which is what most of them are.
-    """
+    # `cmd` is the PROCESS command line, which the classifier reads first.
     path = Path(directory) / f'callgrind.{name}.{slot}'
     body = ''.join(f'fn=({index}) {symbol}\n1 12\n'
                    for index, symbol in enumerate(signature, start=1))
@@ -104,27 +78,16 @@ def callgrind_profile(directory, name, slot, thread, ir, signature=(),
     return path
 
 
-# The two command lines a counter measures, spelled the way a real profile
-# spells them: the harness child it launched, and the bridge that child
-# started. The classifier reads the PROCESS before it reads any symbol, so a
-# fixture that gives every row one cmd is a fixture for a different gate.
+# Spelled as a real profile spells them. The classifier reads the PROCESS
+# before any symbol, so one cmd for every row would test a different gate.
 HARNESS_CMD = 'python3 tests/_journeys.py --journey mcp-exec --root .'
 BRIDGE_CMD = 'python3 server.py'
 
 
 def bridge_profile(main, request=0, imported=0, served=0):
-    """The classifier's own rows for a two-process profile, one per role.
-
-    The counterpart to `callgrind_profile`, which writes the FILES a real
-    profile arrives as; this hands back what `journey_threads.read` would
-    have read out of them, with the signatures from the classifier's own
-    table rather than symbols copied here. `main` and `request` are the
-    journey's own process; `imported` and `served` are the bridge's. A
-    role left at zero is omitted rather than written as an empty thread: a
-    thread below `REQUEST_FROM` is a refusal about the SHAPE of a
-    profile, and a control that wanted one would be testing something
-    else.
-    """
+    # `main` and `request` are the journey's process; `imported` and `served`
+    # the bridge's. A zero role is omitted: a thread below `REQUEST_FROM` is
+    # a refusal about the profile's SHAPE, a different test.
     policy = threads()
     rows = [{'pid': 1, 'thread': 1, 'ir': main, 'cmd': HARNESS_CMD,
              'names': frozenset()}]
@@ -135,8 +98,7 @@ def bridge_profile(main, request=0, imported=0, served=0):
             ((policy.IMPORT, imported), (policy.SERVE, served)), start=3):
         if not ir:
             continue
-        # `serve` is what no signature claims, so it is the one role with no
-        # symbols to write and no table entry to read.
+        # `serve` is what no signature claims, so it has no table entry.
         rows.append({'pid': 2, 'thread': thread, 'ir': ir, 'cmd': BRIDGE_CMD,
                      'names': frozenset(policy.SIGNATURES.get(role, ()))})
     return rows
@@ -153,25 +115,13 @@ def budget_document(**overrides):
     return document
 
 
-# ─── the artefact ──────────────────────────────────────────────────────────
-
-
 def line_endings(data):
-    """`data` with CRLF folded to LF, so a checkout's endings are not content.
-
-    The repository has no `.gitattributes`, so a Windows runner's
-    `core.autocrlf` hands this file over with CRLF while `render()` writes
-    LF, and a raw comparison would fail on the line endings alone. Folding
-    them leaves the invariant the test is for: the artefact's CONTENT is
-    what `render()` writes for it. A hand-edited or out-of-date file still
-    fails, because its content differs and its endings are not the thing
-    being compared.
-    """
+    # No `.gitattributes`: a Windows runner's `core.autocrlf` yields CRLF
+    # while `render()` writes LF.
     return data.replace(b'\r\n', b'\n')
 
 
 def measurements_file(path, document, **over):
-    """A measurements file whose report carries the document's identity."""
     names = journeys().NAMES
     report = {'rounds': 1, 'python': sys.version, 'shas': fixture_shas(),
               'toolchain': dict(over.get('toolchain', IDENTITY)),
@@ -188,28 +138,15 @@ def measurements_file(path, document, **over):
 
 
 def fixture_shas():
-    """One sha per journey: the shape a real measurement reports.
-
-    A content hash of the journey's NAME, which is as good as any other for a
-    test: what is under test is that a recorded sha is compared and that a
-    differing one refuses, not which bytes hash to which digest. A LIST,
-    because a measurement carries one per round and the shape check reads
-    them across rounds.
-    """
+    # A LIST per journey: a measurement carries one sha per round.
     import hashlib
     return {name: [hashlib.sha256(name.encode('utf-8')).hexdigest()]
             for name in journeys().NAMES}
 
 
 def recorded_document(**over):
-    """A budget whose recorded maps all MATCH a fixture measurement.
-
-    A check that compares anything needs every gate's recorded value
-    present, because an un-recorded one is a refusal. So the document a
-    comparison hands the gate is built here rather than spelled out per
-    test, or a test that means to exercise the budget would silently be
-    exercising the refusal.
-    """
+    # An un-recorded gate value is a refusal, so a test of the budget needs
+    # every one present.
     policy = threads()
     document = budget_document(
         toolchain=dict(IDENTITY),
@@ -225,14 +162,8 @@ def recorded_document(**over):
 
 
 def recorded_maps():
-    """The three maps a measurement carries so a comparison can happen.
-
-    The fourth gate is the SIGNATURES, derived from the measurement's
-    own toolchain rather than carried here. A check refuses on any
-    recorded value being un-recorded, so a test that means to exercise
-    the BUDGET rather than the refusal has to hand the gate a
-    measurement that says the other three.
-    """
+    # The fourth gate, the SIGNATURES, is derived from the measurement's
+    # own toolchain rather than carried.
     policy = threads()
     return {'shas': fixture_shas(),
             'toolchain': dict(IDENTITY),
@@ -241,14 +172,8 @@ def recorded_maps():
 
 
 def measured_report(counts, **maps):
-    """A measurement whose median per journey is `counts`, gates all matching.
-
-    A named journey may simply be absent from `counts`, which is what a
-    runner whose counter refused one journey reports - and what a control
-    about a journey with no count hands the check on purpose. Every gate's
-    recorded side is carried too, or the check would refuse on the first one
-    instead of reaching the budget the control is about.
-    """
+    # A journey absent from `counts` is what a runner whose counter refused
+    # it reports.
     report = {'rounds': 3, 'python': sys.version, **recorded_maps(), **maps}
     report['counters'] = {'perf-instructions': {
         'available': True, 'startup_only': 0,
@@ -260,14 +185,8 @@ def measured_report(counts, **maps):
 
 @contextlib.contextmanager
 def environment(name, value):
-    """`name` set to `value` for a block, and the ambient value back after.
-
-    `None` removes it for the block, which is a state a setting has and a
-    dict that only ever assigns cannot express. The name arrives as an
-    argument on purpose: a helper holding the name would be the shared
-    literal a control then reads its expectation out of, so each caller
-    spells the name its own subject reads and the drive proves they agree.
-    """
+    # `None` unsets it. The name is an argument so no shared literal is the
+    # source of a control's expectation.
     saved = os.environ.get(name)
     if value is None:
         os.environ.pop(name, None)
@@ -281,25 +200,15 @@ def environment(name, value):
             os.environ[name] = saved
 
 
-# The variable a counted child reads its compiled helper's path from. It is
-# spelled HERE as well as in each of the two modules that read it, because a
-# control that read the name out of either of those would pin only that the
-# two agree -- which they would, by construction. A control spells it a third
-# time and drives both subjects with that spelling, so a rename in either one
-# is a red.
+# Spelled here a third time, apart from the two modules that read it, so a
+# rename in either one fails a control instead of the two agreeing by
+# construction.
 BOUNDARY_ENV = 'DAEDALUS_CALLGRIND_BOUNDARY'
 
 
 def boundary_loader(*, fails=False, **symbol):
-    """The journeys module's own `CDLL` name, and its two records.
-
-    `served` is every path a load was asked for and `zeroed` every call of
-    the zero symbol; they are separate records because a control pinning
-    only the load passes against a module that loads the helper and then
-    never asks it to zero anything. Naming the symbol makes the stub serve
-    it, and `fails` makes the call raise -- one of the ways the boundary can
-    be unavailable.
-    """
+    # `served` and `zeroed` are separate records: pinning only the load
+    # passes a module that loads the helper and never zeroes anything.
     served, zeroed = [], []
 
     def load(path):
@@ -318,31 +227,16 @@ def boundary_loader(*, fails=False, **symbol):
 
 
 def boundary_set(path='/cgzero.so'):
-    """`BOUNDARY_ENV` pointed at a helper, for a control about what the
-    counter does once it has started.
-
-    The boundary is a PRECONDITION of the callgrind counter, so a control
-    about the work it does after that has to establish it rather than read
-    as the refusal the boundary control pins. Nothing here loads the path.
-    """
+    # The boundary is a precondition of the callgrind counter. Nothing here
+    # loads the path.
     return environment(BOUNDARY_ENV, path)
 
 
 class _Spawned(Exception):
-    """Raised by the bridge spy the instant the harness reaches for it.
-
-    It stops `main()` AT the spawn, so a boundary that failed to refuse
-    reads as this rather than as whatever the journey body does with a
-    base URL nothing ever served.
-    """
+    """Stops `main()` at the spawn, so a failed refusal reads as this."""
 
 
 def _bridge_spy(spawned):
-    """`_util.bridge` as a recorder: it records that it was asked to, and
-    stops the run there, so a boundary that failed to refuse reads as the
-    spy's marker rather than as a crash in a double -- a red naming the
-    wrong conjunct.
-    """
     def bridge(*_args, **_kwargs):
         spawned.append(True)
         raise _Spawned
@@ -351,20 +245,10 @@ def _bridge_spy(spawned):
 
 
 def boundary_probe(boundary, loader, establish, call=None):
-    """One counted-boundary setting, driven, and everything it produced.
-
-    `(code, said, spawned)`: the exit code and the refusal it printed, and
-    the calls the bridge spawner received. All three in one record because
-    a control reading one proves only that one -- an absence assertion over
-    the spawner is an assertion only once the same record shows the probe
-    CAN reach it, which is what separates "nothing spawned because the
-    boundary refused" from "nothing spawned because nothing ran".
-
-    `loader` is planted as the journeys module's own `CDLL`, bound to the
-    subject rather than to the stdlib module. `call` defaults to the
-    boundary itself; naming `main` is how the case that has to prove WHERE
-    the boundary runs drives the real call site instead.
-    """
+    # Returns `(code, said, spawned)`. One record, so an absence assertion
+    # over the spawner is paired with proof the probe can reach it.
+    # `loader` is planted as the subject's own `CDLL`; `call` defaults to
+    # the boundary, and `main` drives the real call site.
     spawned = []
     subject = sys.modules[establish.__module__]
     with contextlib.redirect_stderr(io.StringIO()) as said:
@@ -383,14 +267,8 @@ def boundary_probe(boundary, loader, establish, call=None):
 
 def counted_run(counters, name, root, workdir,
                 boundary: str | None = '/cgzero.so'):
-    """What the callgrind counter did with the boundary set to `boundary`.
-
-    The spawn is answered rather than performed, because a real one is a
-    whole journey under valgrind and the only question here is whether the
-    refusal fired before it. `None` is the UNSET case -- the one the
-    refusal exists for -- while the default is a counted run that has its
-    helper.
-    """
+    # The spawn is answered, not performed: a real one is a whole journey
+    # under valgrind. `None` is the UNSET case the refusal exists for.
     argv = []
     with environment(BOUNDARY_ENV, boundary), planting(
             counters,
@@ -402,13 +280,7 @@ def counted_run(counters, name, root, workdir,
 
 @contextlib.contextmanager
 def summary_file(tmp, name='step-summary.md'):
-    """`GITHUB_STEP_SUMMARY` aimed at a file, and the caller's value back.
-
-    What a reader of a run meets is the FILE, so a control reads the file
-    rather than a stand-in collector: the wrong call writing the right lines
-    still puts them there, and a summary written nowhere reads as a run that
-    said nothing.
-    """
+    # Controls read the FILE a run's reader meets, not a stand-in collector.
     path = Path(tmp) / name
     saved = os.environ.get('GITHUB_STEP_SUMMARY')
     os.environ['GITHUB_STEP_SUMMARY'] = str(path)
@@ -421,12 +293,6 @@ def summary_file(tmp, name='step-summary.md'):
 
 
 def _report_file(tmp, toolchain_over, maps):
-    """A measurements file whose report carries `maps` over a valid identity.
-
-    The first argument overrides the identity so a test can hand the gate a
-    measurement taken somewhere else; the second is the recorded maps the
-    report should carry, verbatim.
-    """
     report = {'rounds': 1, 'python': sys.version, 'counters': {}}
     report.update(maps)
     for field, value in toolchain_over.items():
@@ -437,13 +303,11 @@ def _report_file(tmp, toolchain_over, maps):
 
 
 def artifact():
-    """The artefact's document module, loaded the way the others are."""
     source = ROOT / 'scripts' / 'ci' / 'journey_artifact.py'
     return _util.load(source, 'journey_artifact_contract')
 
 
 def fixture_report():
-    """A measurement shaped like a real one: a counter, a toolchain, shas."""
     shas = fixture_shas()
     names = journeys().NAMES
     return {'selected_counter': 'valgrind-callgrind',
@@ -464,7 +328,7 @@ def fixture_report():
 
 
 def never_recorded_gates():
-    """Each recorded field, and the subject its refusal is printed under."""
+    # (recorded field, subject its refusal is printed under)
     return (('toolchain', 'toolchain'),
             ('excluded_threads', 'excluded threads'),
             ('thread_signatures', 'thread signatures'),
@@ -483,7 +347,6 @@ def probe():
 
 
 def counter_facts():
-    """What `measure` reads off the probe, with a counter it can use."""
     found = dict(probe())
     found['perf_stat'] = {'event': 'instructions:u', 'returncode': 0,
                           'counts': False, 'stderr': 'not permitted'}
@@ -491,22 +354,10 @@ def counter_facts():
 
 
 def launch_refusal(argv):
-    """`str()` of the `OSError` this platform raises for an `argv` that
-    cannot start, or None where the `argv` started.
-
-    The expectation for a refusal that is the OS's own words rather than a
-    sentence this repository wrote, computed by asking the platform the same
-    question the module under test asks: POSIX spells a missing program
-    `No such file or directory: '<program>'`, while Windows answers
-    `[WinError 2] The system cannot find the file specified` and names no
-    program at all -- `subprocess` reports the winerror there, never the
-    `argv`, so a control that asserts the basename it launched is asserting a
-    spelling only a POSIX refusal carries.
-
-    None rather than an assertion, so the caller that launches successfully
-    reads its own failure: a control with nothing to compare against must not
-    pass because both sides are None.
-    """
+    # POSIX names the missing program (`No such file or directory:
+    # '<program>'`);
+    # Windows answers `[WinError 2] ...` and never names it. Returns None, not
+    # an assertion, when `argv` starts, so None == None cannot pass a control.
     try:
         subprocess.run(argv, capture_output=True, text=True, check=False)
     except OSError as error:
@@ -516,14 +367,9 @@ def launch_refusal(argv):
 
 @contextlib.contextmanager
 def planting(module, **attributes):
-    """Set a loaded module's attributes for a block, and put them back.
-
-    `setattr` rather than `module.name = ...`: the module came out of
-    `_util.load`, so a type checker knows nothing about its attributes and
-    the assignment is the one shape it cannot see. The restore matters as
-    much as the set, because the module object outlives the test that loaded
-    it.
-    """
+    # `setattr`, because a type checker knows nothing of a `_util.load`
+    # module's attributes. The module outlives the test, so the restore
+    # matters.
     missing = object()
     saved = {name: getattr(module, name, missing)
              for name in attributes}
@@ -540,14 +386,8 @@ def planting(module, **attributes):
 
 
 def artifact_shapes():
-    """Every artefact shape that must be refused, and the words it says.
-
-    A table rather than a test body, and beside the suites rather than in
-    one: the rows are one thing with one owner, and the suite that reads
-    them is at its size ceiling. Each entry is `(document, fragment)`, and
-    the fragment is the exact refusal — naming it is what makes a plausible
-    simplification of the validator die here instead of in a later run.
-    """
+    # Rows are `(document, fragment)`; the fragment is the exact refusal. A
+    # table here because the suite that reads it is at its size ceiling.
     name = journeys().NAMES[0]
 
     def over(field, value):
@@ -556,13 +396,7 @@ def artifact_shapes():
         return shaped
 
     def dropped(name):
-        """A document that HOLDS no count for `name`, and bounds it anyway.
-
-        `budget_of` answers None for such a journey before it reads a
-        tolerance, so an entry naming one decides nothing — and a committed
-        document is where a rule that decides nothing is a rule nobody
-        enforces.
-        """
+        # `budget_of` answers None for it before reading a tolerance.
         shaped = budget_document()
         shaped['journeys'][name] = None
         shaped['tolerances'] = {name: 1.0}
@@ -584,10 +418,9 @@ def artifact_shapes():
          'repeats a role'),
         (over('excluded_threads', {name: ['no-such-role']}),
          'unknown excluded thread role'),
-        # `main` and `request` are what a journey's OWN process produces, so a
-        # list naming either drops every thread of the work the count exists
-        # to measure. The refusal names the journey beside the role, because
-        # one list per journey is seven lists in one document.
+        # `main` and `request` are the journey's OWN process: excluding
+        # either drops the work the count measures. The refusal names the
+        # journey because the document holds one list per journey.
         (over('excluded_threads', {name: ['front-end-import',
                                           'uvicorn-serve', 'request']}),
          f'a journey may not exclude its own work: request for {name}'),
@@ -597,8 +430,7 @@ def artifact_shapes():
         (over('thread_bands', {'no-such-band': 1}), 'unknown thread band'),
         (over('thread_bands', {'front-end-import': 0}),
          'a thread band must be a positive integer'),
-        # `main` is read from a thread's POSITION, so a threshold for it is
-        # a claim about a role no total can put a thread in.
+        # `main` is read from a thread's POSITION, not its total.
         (over('thread_bands', {'main': 1_000}),
          'a thread band cannot be a role read from position: main'),
         (over('thread_signatures', 'big'),
@@ -616,17 +448,13 @@ def artifact_shapes():
          'shas names a journey with no count'),
         (over('shas', {name: 'abc'}), '64 lowercase hex characters'),
         (over('shas', {name: '  '}), 'a recorded sha is a non-empty string'),
-        # A PADDED sha is the one a length check that strips and a hex
-        # check that does not lets through: it validates, then reads as a
-        # change rather than a format refusal.
+        # Passes a length check that strips and a hex check that does not.
         (over('shas', {name: f'  {"a" * 64}  '}),
          '64 lowercase hex characters'),
         (over('counter', 'wall-clock'), 'unknown counter'),
         (over('tolerance_pct', -1), 'must be a nonnegative number'),
-        # The three shapes `tolerance_pct` refuses, and each refusal has to
-        # name the JOURNEY: a per-journey bound is seven numbers in one
-        # document, so "must be a nonnegative number" without the name is a
-        # question a reader cannot answer from the document.
+        # Each refusal must name the JOURNEY: the document holds one bound
+        # per journey.
         (over('tolerances', 'wide'), 'tolerances must be an object'),
         (over('tolerances', {'no-such-journey': 1.0}),
          'tolerances names a journey with no count'),
@@ -636,8 +464,6 @@ def artifact_shapes():
          f'a journey tolerance must be a nonnegative number: {name} = '),
         (over('tolerances', {name: True}),
          f'a journey tolerance must be a nonnegative number: {name} = True'),
-        # A bound for a journey the budget does not hold reads nothing:
-        # `budget_of` answers None before it reaches the tolerance.
         (dropped(name),
          'a tolerance for a journey the budget does not hold decides nothing'),
         (over('journeys', []), 'journeys must be an object'),
@@ -648,7 +474,6 @@ def artifact_shapes():
 
 
 def unreadable_artifacts(tmp):
-    """The two ways a file cannot be read at all, and the words for each."""
     broken = Path(tmp) / 'broken.json'
     broken.write_text('{not json', encoding='utf-8')
     return ((Path(tmp) / 'absent.json', 'cannot read'),

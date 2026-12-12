@@ -363,8 +363,7 @@ FRAME_NAMESPACE_PLANTS = (
      "    _ = getattr(sys._getframe(), 'f_' + 'locals').get('args')"
      '.undeclared_probe\n',
      "getattr(sys._getframe(), 'f_' + 'locals')"),
-    # The unreadable-subscript arm's four escapes: a member name the audit
-    # cannot read, produced four ways, each a sole catcher for that arm.
+    # The unreadable-subscript arm's four escapes, each its sole catcher.
     ('computed key, concatenation', "member = 'f_locals'\n",
      'def do_reload(args):\n',
      'def do_reload(args):\n    frame = sys._getframe()\n'
@@ -403,7 +402,6 @@ FRAME_MEMBERS = tuple(sorted(
 
 
 def plant_in_reload(base, replacement, prelude=''):
-    """Splice a replacement for the real do_reload into the real module."""
     source = base
     if prelude:
         assert source.count('import json\n') == 1, prelude
@@ -413,10 +411,8 @@ def plant_in_reload(base, replacement, prelude=''):
 
 
 def assert_every_frame_namespace_plant_refused(read_module, base):
-    """Each plant, spliced into the real handler module, is refused once
-    — the plants run through the real package walk, not a synthetic tree,
-    so a fixture-only rule cannot pass this.
-    """
+    # The real package walk, not a synthetic tree, so a fixture-only rule
+    # cannot pass.
     for name, prelude, _anchor, replacement, receiver in \
             FRAME_NAMESPACE_PLANTS:
         escapes = read_module(
@@ -426,12 +422,8 @@ def assert_every_frame_namespace_plant_refused(read_module, base):
 
 
 def assert_domain_covers_a_second_module(read_module, package):
-    """A frame read in a module other than the handler's is refused.
-
-    Every other plant splices into the handler's own module, so a walk
-    narrowed to it satisfies all of them; this handler-less module can
-    only be caught by the walk's coverage.
-    """
+    # Every other plant splices into the handler's own module, so a walk
+    # narrowed to it passes them all; only this module tests the coverage.
     source = (package / 'transport.py').read_text(encoding='utf-8')
     anchor = 'def token():\n'
     assert source.count(anchor) == 1
@@ -444,10 +436,8 @@ def assert_domain_covers_a_second_module(read_module, package):
 
 
 def assert_every_frame_member_refused(read_module, base):
-    """Each member types.FrameType carries, planted, is refused once —
-    the member list is this module's own reading of the interpreter, so a
-    short literal derivation fails here on the members lost.
-    """
+    # FRAME_MEMBERS is read off the interpreter, so a short literal derivation
+    # fails here on the members lost.
     for member in FRAME_MEMBERS:
         body = (f'def do_reload(args):\n    _ = sys._getframe(1).{member}'
                 "['undeclared_probe']\n")
@@ -457,11 +447,9 @@ def assert_every_frame_member_refused(read_module, base):
 
 
 def assert_admitted_call_shapes(read_module, base):
-    """Call shapes the arm admits, one row each: the 131 constant-
-    second-argument CLI calls stay out of the answer; the other-dunder
-    row pins the dunder equality, the shadowed-object row the protocol
-    store's veto.
-    """
+    # The 131 constant-second-argument CLI calls stay out of the answer; the
+    # other-dunder row pins the dunder equality, the shadowed-object row the
+    # protocol store's veto.
     shapes = {
         'literal receiver, namespace key':
             "def do_reload(args):\n    api('GET', 'args')\n",
@@ -485,7 +473,6 @@ def assert_admitted_call_shapes(read_module, base):
 
 
 def assert_resolved_frame_receiver_refused(read_module, base, frame):
-    """The frame-type test's case: a receiver resolved to a frame refuses."""
     body = ("def do_reload(args):\n"
             "    _ = HELD.f_locals.get('args').undeclared_probe\n")
     escapes = read_module(

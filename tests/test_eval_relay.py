@@ -1,12 +1,5 @@
 #!/usr/bin/env python3
-"""Which evaluator runs submitted source, and what may answer for it.
-
-The background tries a source-free probe, then main-world injection, then
-CDP, then the page relay — and once submitted source has been dispatched, the
-outcome is terminal whatever it is. These run the shipped scripts in a Node
-VM so the ordering, the handle release and the invocation-id bounds can be
-observed rather than inferred.
-"""
+"""Evaluator ordering, handle release and invocation-id bounds."""
 import functools
 import json
 import sys
@@ -32,15 +25,10 @@ from _mainworldharness import (run_main_world_eval_timeout,  # noqa: E402
                                run_hotfix_replay_inside,
                                run_timed_eval)
 
-# The chosen MAIN-world settlement ceiling, in ms. Equal to the CDP
-# settlement bound so one caller sees the same limit whichever channel the
-# source-free probe selects; the two are pinned independently, by this suite
-# and by tests/test_starvation_bounds.py. The harness's eval-inside mode
-# settles at 9000, strictly inside it: of the ceilings the inside tests can
-# be given, a quarter (2500) is caught by the value assertion, a half (5000)
-# one assertion earlier by the arming list, which halts before the value
-# assertion ever runs, and any other value the arming list names is caught
-# at the arming list.
+# MAIN-world settlement ceiling in ms, equal to the CDP settlement bound so a
+# caller sees one limit on either channel; pinned independently here and in
+# tests/test_starvation_bounds.py. The harness's eval-inside mode settles at
+# 9000.
 _SETTLE_MS = 10000
 
 
@@ -49,39 +37,23 @@ def _replay_errors(replay):
 
 
 def test_a_gm_request_handle_can_actually_cancel_its_fetch(tmp):
-    """`abort()` cancelled nothing: it was an empty function.
-
-    The handle GM.xmlhttpRequest returns was `{ abort: function() {} }`, so a
-    caller that stopped caring about a slow request had no way to say so. The
-    fetch ran to completion or to its timeout in the service worker, holding
-    the relay entry and the connection, and the page's callbacks fired for a
-    response nobody was waiting for.
-
-    All three scripts run here — page, content script and service worker —
-    because the cancellation has to cross both hops to reach the
-    AbortController, and a relay that drops it at either one looks identical
-    from the page.
-    """
+    # Cancellation must cross the content script and the service worker to
+    # reach the AbortController; a relay dropping it at either hop looks
+    # identical from the page.
     del tmp
     outcome = run_gm_abort()
     assert outcome['inFlight'] == 1, outcome
     assert outcome['aborted'] is True, outcome
-    # Exactly one terminal callback, and it is the abort one: a load or error
-    # arriving afterwards must find nothing to call.
+    # A load or error arriving after the abort must find nothing to call.
     assert outcome['onabort'] is True, outcome
     assert outcome['onload'] is False, outcome
     assert outcome['onerror'] is False, outcome
     assert outcome['ontimeout'] is False, outcome
-    # Two abort() calls, one message: idempotent, and the second finds the
-    # request already gone rather than telling the worker about a fetch it is
-    # no longer running.
     assert outcome['abortMessages'] == 1, outcome
-    # The worker keeps no controller for a request that is over.
     assert outcome['controllers'] == 0, outcome
 
 
 def test_main_world_injection_result_shapes_are_explicit(tmp):
-    """Every transport shape differs from a valid evaluated `null`."""
     del tmp
     actual = run_main_world_injection_shapes()
     assert actual == {
@@ -118,7 +90,6 @@ def test_main_world_injection_result_shapes_are_explicit(tmp):
 
 
 def test_page_replaced_evaluators_use_injection_before_cdp(tmp):
-    """A source-free probe keeps ordinary eval on the injection channel."""
     del tmp
     without_cdp = run_eval_with_poisoned_page_globals(False)
     assert without_cdp == {
@@ -138,25 +109,19 @@ def test_page_replaced_evaluators_use_injection_before_cdp(tmp):
 
 
 def test_cdp_failure_after_dispatch_never_reruns_the_source(tmp):
-    """Once the inspector has the source, no other evaluator may run it.
-
-    Falling back after a dispatched evaluation would execute a command's side
-    effects a second time, so a mid-flight inspector failure has to surface as
-    an error rather than as a page-influenced answer.
-    """
+    # Falling back after a dispatched evaluation would run the command's side
+    # effects twice.
     del tmp
     actual = run_eval_after_cdp_fails_mid_flight()
     assert actual['cdpSideEffects'] == 1, actual
     assert actual['scriptingCalls'] == 1, actual
     assert actual['result'] is None, actual
-    # The error still names the channel that executed the command.
     assert actual['world'] == 'cdp', actual
     assert 'inspector detached mid-evaluation' in (actual['error'] or ''), (
         actual)
 
 
 def test_cdp_eval_releases_every_remote_handle_in_held_sessions(tmp):
-    """CDP routes preserve transport fields and release every handle."""
     del tmp
     actual = run_cdp_handle_lifecycle()
     transport = {
@@ -180,14 +145,13 @@ def test_cdp_eval_releases_every_remote_handle_in_held_sessions(tmp):
         'throw-result',
     ], actual
     assert actual['pendingHasTimeout'] is True, actual
-    # The settle path (the reject case) and the reject path (the pending
-    # case) must both tear their sampler down once the race resolves.
+    # The reject case's settle path and the pending case's reject path must
+    # both tear their sampler down.
     assert actual['armedSamplers'] == 0, actual
     assert actual['resultWorlds'] == ['cdp', 'cdp', 'cdp'], actual
 
 
 def test_eval_relay_same_id_overlap_uses_bounded_invocation_ids(tmp):
-    """Eval results retain delivery ids and unknown relay ids are ignored."""
     del tmp
     actual = {
         'a-first': run_eval_relay_overlap(['owner-a', 'owner-b']),
@@ -212,7 +176,6 @@ def test_eval_relay_same_id_overlap_uses_bounded_invocation_ids(tmp):
 
 
 def test_same_tab_page_cannot_preempt_direct_eval_result(tmp):
-    """A page-forged relay result cannot win a direct eval invocation."""
     del tmp
     actual = run_eval_same_tab_preemption()
     assert actual == {
@@ -222,7 +185,6 @@ def test_same_tab_page_cannot_preempt_direct_eval_result(tmp):
 
 
 def test_page_eval_relay_world_is_namespaced_and_not_page_overridable(tmp):
-    """Reserved hostnames and a forged marker stay in the page namespace."""
     del tmp
     hostnames = ('cdp', 'page-main', 'extension', 'page', 'relay.test')
     actual = {
@@ -240,44 +202,30 @@ def test_page_eval_relay_world_is_namespaced_and_not_page_overridable(tmp):
 
 
 def test_a_main_world_eval_that_never_settles_reports_the_bound(tmp):
-    """`exec x 'await new Promise(()=>{})'` used to await `executeScript`
-    with no deadline, so the caller timed out and could retry a command that
-    had already run. The bound is armed worker-side, and crossing it posts
-    one ordinary result through the same channel every other failure uses.
-    """
+    # The bound is armed worker-side; with none, the caller times out and may
+    # retry a command that already ran.
     del tmp
     outcome = run_main_world_eval_timeout()
     assert outcome['armed'] is True, outcome
-    # The probe's arming and the injection's are the same ceiling; a second
-    # or differently-timed one would be a different entry here.
     assert outcome['deadlines'] == [_SETTLE_MS, _SETTLE_MS], outcome
-    # Nothing is posted while the page promise is open; the single result
-    # appears only once the worker-side bound has been crossed.
     assert outcome['postedBeforeClock'] == 0, outcome
     assert outcome['got'] is True, outcome
     assert len(outcome['posted']) == 1, outcome
     posted = outcome['posted'][0]
     assert posted['result'] is None, outcome
-    # The whole refusal, not a substring: the channel is the part a caller
-    # keys on, and a number alone would survive a dropped label.
+    # The whole refusal: callers key on the channel label.
     assert posted['error'] == (
         'MAIN-world eval failed: MAIN-world eval timed out after '
         + f'{_SETTLE_MS} ms'), outcome
     assert posted['world'] == 'page-main', outcome
-    # Nothing left armed once the race has settled: a leaked one-shot timer
-    # delays an MV3 worker suspend.
+    # A leaked one-shot timer delays an MV3 worker suspend.
     assert outcome['remaining'] == [], outcome
 
 
 def test_a_main_world_eval_settling_inside_the_bound_returns_its_value(tmp):
-    """The clock is driven to strictly inside the window before the page
-    promise resolves, so a ceiling that fires early is caught by the
-    assertion on the real value rather than passing because nothing was ever
-    crossed. A quarter (2500) is caught by that value assertion; a half
-    (5000) never reaches it, because the arming-list assertion on the line
-    above — which names the ceiling twice — catches it first. Any other
-    value the arming list names is caught at the arming list.
-    """
+    # The clock is driven strictly inside the window, so a ceiling that fires
+    # early fails the value assertion instead of passing because nothing was
+    # crossed.
     del tmp
     outcome = run_main_world_eval_inside()
     assert outcome['armed'] is True, outcome
@@ -288,29 +236,19 @@ def test_a_main_world_eval_settling_inside_the_bound_returns_its_value(tmp):
     assert posted['result'] == 'V', outcome
     assert posted['error'] is None, outcome
     assert posted['world'] == 'page-main', outcome
-    # A settled envelope still carries its own timing, the channel identity
-    # intact, so a caller can tell which channel answered.
     assert isinstance(posted['exec_ms'], (int, float)), outcome
-    # The fast settle is the one that must tear its timer down.
     assert outcome['remaining'] == [], outcome
 
 
 def test_a_wedged_eval_probe_does_not_hold_the_worker(tmp):
-    """A probe that never answers is the same shape as one that fails: the
-    MAIN-world path is unavailable, so the eval is answered on CDP.
-
-    The replay's bound covers the whole per-fix operation precisely because
-    its probe is inside it; the eval path holds to the same rationale, so a
-    worker serving no later command is not the price of diagnosing a page.
-    """
+    # A probe that never answers counts as failed: the eval is answered on CDP,
+    # so a hung diagnosis does not hold the worker.
     del tmp
     outcome = run_main_world_eval_probe_hang()
     assert outcome['armed'] is True, outcome
     assert outcome['deadlines'] == [_SETTLE_MS], outcome
-    # Nothing is posted while the probe is open.
     assert outcome['postedBeforeClock'] == 0, outcome
     assert outcome['got'] is True, outcome
-    # The bound released the routing, and the eval was dispatched on CDP.
     assert outcome['dispatches'] == 1, outcome
     assert outcome['posted'] == [{
         'result': 2, 'error': None, 'world': 'cdp', 'exec_ms': None,
@@ -319,17 +257,13 @@ def test_a_wedged_eval_probe_does_not_hold_the_worker(tmp):
 
 
 def test_a_stuck_hotfix_fix_does_not_block_a_later_fix(tmp):
-    """Replay is sequential, so one fix whose MAIN-world injection never
-    settles stopped every later stored fix on every load of that page, with
-    nothing in the console. The per-fix refusal must reach the operator's
-    only surface and name the limit it enforced.
-    """
+    # Replay is sequential: a fix whose injection never settles used to block
+    # every later fix silently.
     del tmp
     outcome = run_hotfix_replay_timeout()
     assert outcome['armed'] is True, outcome
     assert outcome['deadlines'] == [_SETTLE_MS, _SETTLE_MS], outcome
     assert outcome['fix1Started'] is True, outcome
-    # The stuck fix is the only thing that fails; the fix after it runs.
     assert outcome['ranSecond'] is True, outcome
     errors = _replay_errors(outcome['replay'])
     assert len(errors) == 1, outcome
@@ -342,14 +276,11 @@ def test_a_stuck_hotfix_fix_does_not_block_a_later_fix(tmp):
 
 
 def test_a_cdp_routed_stuck_fix_names_the_channel_that_ran(tmp):
-    """An operator reading a MAIN-world label for a fix that never entered
-    the MAIN world is sent to the wrong subsystem, so the channel in the
-    refusal is the one the replay actually took.
-    """
+    # The refusal must name the channel the replay took, not a MAIN-world
+    # label.
     del tmp
     outcome = run_hotfix_replay_cdp_timeout()
     assert outcome['armed'] is True, outcome
-    # Both fixes dispatched through CDP and were bounded there.
     assert outcome['dispatches'] == 2, outcome
     assert outcome['deadlines'] == [_SETTLE_MS, _SETTLE_MS], outcome
     errors = _replay_errors(outcome['replay'])
@@ -362,21 +293,17 @@ def test_a_cdp_routed_stuck_fix_names_the_channel_that_ran(tmp):
 
 
 def test_the_replay_bound_covers_the_whole_per_fix_operation(tmp):
-    """The first fix's source-free probe never answers, so its injection is
-    never reached. A bound placed around the injection alone would sit
-    downstream of the hang and let this fix stop the ones after it.
-    """
+    # The probe hangs before injection, so a bound around the injection alone
+    # would sit downstream of the hang.
     del tmp
     outcome = run_hotfix_replay_probe_hang()
     assert outcome['armed'] is True, outcome
     assert outcome['deadlines'] == [_SETTLE_MS, _SETTLE_MS], outcome
-    # The wedged fix never reached its own source; the later fix still ran.
     assert outcome['fix1Ran'] is False, outcome
     assert outcome['ranSecond'] is True, outcome
     errors = _replay_errors(outcome['replay'])
     assert len(errors) == 1, outcome
-    # The fix wedged before its channel was chosen, so the refusal names
-    # none: the operator must not be sent to a channel the fix never took.
+    # The fix wedged before a channel was chosen, so the refusal names none.
     assert errors[0]['text'] == (
         '[Daedalus] hotfix replay failed on tab 7: '
         + f'fix1: hotfix fix timed out after {_SETTLE_MS} ms'), outcome
@@ -392,25 +319,18 @@ def test_a_hotfix_fix_settling_inside_the_bound_is_not_a_failure(tmp):
     assert outcome['ranSecond'] is True, outcome
     assert not outcome['errors'], outcome
     assert outcome['clear'], outcome
-    # Both fixes settled inside the window, so both bounds tore down.
     assert outcome['remaining'] == [], outcome
 
 
 def test_the_eval_and_replay_paths_arm_only_the_named_ceiling(tmp):
-    """The deadlines are read from the two real runs, not from source text.
-
-    A source-text pin cannot see a second ceiling worded so the refusal
-    string never mentions a second number, nor a stray worker timer, so
-    what the control observes is the armings themselves: each operation
-    arms the one deadline the constant names, and no other.
-    """
+    # Read from real runs: a source-text pin cannot see a second ceiling or a
+    # stray worker timer.
     del tmp
     eval_outcome = run_main_world_eval_timeout()
     replay_outcome = run_hotfix_replay_timeout()
     assert eval_outcome['deadlines'] == [_SETTLE_MS, _SETTLE_MS], eval_outcome
     assert replay_outcome['deadlines'] == [_SETTLE_MS, _SETTLE_MS], (
         replay_outcome)
-    # The refusal each side receives names the same ceiling, in full.
     assert eval_outcome['posted'][0]['error'] == (
         'MAIN-world eval failed: MAIN-world eval timed out after '
         + f'{_SETTLE_MS} ms'), eval_outcome
@@ -422,9 +342,9 @@ def test_the_eval_and_replay_paths_arm_only_the_named_ceiling(tmp):
             replay_outcome)
 
 
-# The stamps each world's path takes, in the order the run takes them, after
-# the two the bridge wrote. `page-main` and `cdp` have no content-script hop,
-# and the page relay's harness never fires the receipt tick (`sw_tick`).
+# Stamps each world's path takes, in order, after the two the bridge wrote.
+# `page-main` and `cdp` have no content-script hop; the relay harness never
+# fires the receipt tick (`sw_tick`).
 _PROBE = ['sw_recv', 'sw_probe_call', 'sw_tick']
 _STAMPS = {
     'eval-plain': _PROBE + ['sw_probe_done', 'pg_probe', 'sw_eval_call',
@@ -461,8 +381,8 @@ _PROBE_CALL = {'target': {'tabId': 7}, 'world': 'MAIN',
                'func': '_canUseMainWorldEval'}
 
 
-# One child per (world, flag): both timing tests read the same runs. Flag
-# off, the relay's page hands stamps back unasked: they must not be kept.
+# One child per (world, flag), shared by both timing tests. With the flag off
+# the relay's page hands stamps back unasked; they must not be kept.
 @functools.cache
 def _timed(world, flag):
     if world == 'relay':
@@ -485,18 +405,13 @@ def _posted_timing(run):
 
 
 def test_with_the_flag_off_an_eval_takes_no_stamp_and_posts_base_bytes(tmp):
-    """Issue Expected 3: no `_timing` from the bridge, no clock read and the
-    result POST body is today's string, on every channel, also for a
-    `_timing` that is not an object and for page stamps handed back
-    unasked. The flag-on run of the same path proves the read counters are
-    live; `date` stays the one `ts` read every result already takes.
-    """
+    # The flag-on run proves the read counters are live; `date` is the one `ts`
+    # read every result takes.
     del tmp
     for world, body in _BASE_BODIES.items():
         off = _timed(world, '0')
         assert off['reads'] == {'worker': 0, 'page': 0, 'date': 1}, off
         assert off['bodies'] == [body], off
-        # The page relay's two window messages keep today's fields.
         assert off.get('messages', _RELAY_FIELDS) == _RELAY_FIELDS, off
         on = _timed(world, '1')['reads']
         assert on['worker'] > 0, (world, on)
@@ -515,11 +430,8 @@ def test_with_the_flag_off_an_eval_takes_no_stamp_and_posts_base_bytes(tmp):
 
 
 def test_with_the_flag_on_each_world_posts_the_legs_it_traversed(tmp):
-    """Issue Expected 1, per world, timeouts included: the bridge's stamps
-    come back untouched, then every leg the path took, in order, each an
-    unrounded `performance.timeOrigin + performance.now()` of its own realm
-    (the doubles' 0.25 + 0.5: a rounded or Date.now stamp differs).
-    """
+    # Stamps are unrounded `performance.timeOrigin + performance.now()` of each
+    # realm (doubles: 0.25 + 0.5), so a rounded or Date.now stamp differs.
     del tmp
     for world, names in _STAMPS.items():
         timing = _posted_timing(_timed(world, '1'))
@@ -529,9 +441,6 @@ def test_with_the_flag_on_each_world_posts_the_legs_it_traversed(tmp):
 
 
 def test_a_timed_relay_keeps_only_numbers_a_page_hands_back(tmp):
-    """A relayed result whose `timing` the page withheld still posts, and
-    a page-chosen non-number never reaches the posted `_timing`.
-    """
     del tmp
     worker = [name for name in _STAMPS['relay'] if name.startswith('sw_')]
     withheld = _posted_timing(run_timed_relay('1', {}))
@@ -543,9 +452,6 @@ def test_a_timed_relay_keeps_only_numbers_a_page_hands_back(tmp):
 
 
 def test_a_page_that_breaks_its_own_clock_loses_only_its_stamps(tmp):
-    """`performance.now` throwing in the page leaves the eval's outcome as it
-    is with the flag off, and drops only the page's own stamps.
-    """
     del tmp
     off, on = (run_timed_eval('eval-plain', flag, 'poison')
                for flag in ('0', '1'))
@@ -559,8 +465,8 @@ def test_a_page_that_breaks_its_own_clock_loses_only_its_stamps(tmp):
         if not name.startswith('pg_')], on
 
 
-# page.js alone under a page clock that works or throws, answering one
-# relayed eval: the messages it posts back and what its listener threw.
+# page.js alone, answering one relayed eval under a working or throwing page
+# clock.
 _PAGE_ONLY = r"""
 const fs = require('fs');
 const vm = require('vm');
@@ -603,11 +509,7 @@ process.stdout.write(JSON.stringify({ errors, posted }));
 
 
 def test_a_page_whose_clock_throws_still_answers_a_relayed_eval(tmp):
-    """A page whose `performance.now` throws still answers a relayed eval
-    (unguarded, the eval waited out the relay TTL): without `ms`, also when
-    only the first or only a later read throws, and a timed relay keeps its
-    stamps.
-    """
+    # Unguarded, the eval waited out the relay TTL.
     del tmp
 
     def answer(poison, timed):

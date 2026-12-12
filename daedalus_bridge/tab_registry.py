@@ -1,9 +1,4 @@
-"""Tab registry state and the four routes that operate it.
-
-Authoritative source: /sync-tabs (replaces all). /register only updates
-existing. Each route returns `(status, payload)` and takes the command
-directory as a parameter rather than importing `config`.
-"""
+"""Tab registry; /sync-tabs is authoritative, /register only updates."""
 import threading
 import time
 
@@ -15,7 +10,6 @@ _lock = threading.Lock()
 
 
 def normalized_tab_id(value):
-    """Normalize string or integer tab-id values; None otherwise."""
     if isinstance(value, str):
         return value
     if isinstance(value, int) and not isinstance(value, bool):
@@ -24,7 +18,6 @@ def normalized_tab_id(value):
 
 
 def list_tabs(token, now=None):
-    """GET /tabs — every registered tab with its registration age."""
     now = time.time() if now is None else now
     with _lock:
         tabs = _registry.get(token, {})
@@ -38,7 +31,6 @@ def list_tabs(token, now=None):
 
 
 def refresh(cmd_dir, token, body):
-    """POST /register — refresh one tab the registry already holds."""
     raw_tab_id = body.get('tabId', '')
     tab_id = normalized_tab_id(raw_tab_id)
     url = body.get('url', '')
@@ -58,17 +50,12 @@ def refresh(cmd_dir, token, body):
             cmd_dir, token,
             {'type': 'tab-updated', 'tabId': tab_id,
              'url': url, 'title': title})
-    # This route is update-only, so a tab the registry has never seen
-    # is a no-op — and answering it {'ok': True} told the caller its
-    # state had been refreshed when nothing had. `updated` is what
-    # separates the two, so a client whose tab has fallen out of the
-    # registry can notice and re-sync instead of reporting stale
-    # entries forever.
+    # Update-only: `updated` lets a client whose tab fell out of the registry
+    # notice and re-sync.
     return 200, {'ok': True, 'updated': updated}
 
 
 def replace(cmd_dir, token, body):
-    """POST /sync-tabs — replace this token's registry wholesale."""
     tabs_list = body.get('tabs', [])
     if (not isinstance(tabs_list, list)
             or any(not isinstance(tab, dict) for tab in tabs_list)):
@@ -88,10 +75,8 @@ def replace(cmd_dir, token, body):
                 'title': tab_info.get('title', ''),
                 'ts': time.time(),
             }
-        # The count describes the list this caller sent, so it comes from
-        # the local the write loop consumed; re-reading the shared
-        # registry would let a concurrent sync of the same token answer
-        # for this caller once the lock releases.
+        # From the local list, not the shared registry: a concurrent sync of
+        # the same token must not answer for this caller.
         count = len(normalized_tabs)
     command_queue.notify_dashboard(
         cmd_dir, token, {'type': 'tabs-synced', 'count': count})
@@ -99,7 +84,6 @@ def replace(cmd_dir, token, body):
 
 
 def remove(cmd_dir, token, body):
-    """POST /unregister — drop one tab from this token's registry."""
     tab_id = body.get('tabId', '')
     if not tab_id:
         return 400, {'error': 'missing tabId'}
@@ -113,6 +97,5 @@ def remove(cmd_dir, token, body):
 
 
 def counts():
-    """GET /health — the registered token and tab totals."""
     with _lock:
         return len(_registry), sum(len(v) for v in _registry.values())

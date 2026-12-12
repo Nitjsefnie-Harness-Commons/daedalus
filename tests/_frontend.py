@@ -1,9 +1,4 @@
-"""Stub proxies that answer the way a front end in front of the bridge does.
-
-`TruncatingFrontEndHandler` cuts a body off mid-read (issues 647 and 700);
-`HtmlFrontEndHandler` answers every request with one HTML page, the shape a
-captive portal or a sign-in wall produces.
-"""
+"""Stub front ends that truncate bodies or answer with an HTML page."""
 import contextlib
 import http.server
 import json
@@ -11,12 +6,8 @@ import threading
 
 
 class TruncatingFrontEndHandler(http.server.BaseHTTPRequestHandler):
-    """Answers `truncate` GETs (None: all) with the fault, then properly.
-
-    `body` None sends 5 of 40 declared bytes; bytes are sent whole, so a
-    complete error body is one fault too. Every request is recorded.
-    """
-
+    # `body` None sends 5 of 40 declared bytes; a bytes body is sent whole, so
+    # a complete error body is a fault too.
     truncate = 0
     status = 200
     body = None
@@ -85,15 +76,9 @@ def truncating_front_end(truncate, status=200, body=None):
 
 
 class HtmlFrontEndHandler(http.server.BaseHTTPRequestHandler):
-    """Answers every request with one HTML page, whatever was asked.
-
-    A captive portal, a sign-in wall or a proxy error page arrives as a
-    complete HTML response with a success or proxy status — never as the
-    JSON the bridge would have written. `declared` overrides the advertised
-    Content-Length: a promise the body does not keep, the shape of a front
-    end cut off mid-answer. Each `interim` status is sent first.
-    """
-
+    # A captive portal or sign-in wall answers with complete HTML, never the
+    # bridge's JSON. `declared` overrides Content-Length with a promise the
+    # body does not keep.
     interim = ()
     wbufsize = 1 << 16  # one send under 64 KiB: no reset
     status = 200

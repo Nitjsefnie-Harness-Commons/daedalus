@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""What the dashboard's entry point does, each test pinned by the
-production change that turns it red."""
+"""Dashboard entry-point tests, each named for the production change that turns
+it red."""
 import re
 import sys
 from pathlib import Path
@@ -12,22 +12,18 @@ from _repo import ROOT  # noqa: E402
 _SERVER = 'https://example.com'
 _TOKEN = 'tok-abcdefghijklmnop'
 _SHORT = 'short-tokenx'
-# One past the boundary `maskToken` draws, so `<= 12` written `<= 13`
-# cannot pass: twelve characters is the valid member, thirteen is the
-# member that has to be masked.
+# One past `maskToken`'s boundary, so `<= 12` written `<= 13` fails.
 _OVER = 'short-tokenxy'
 _ELLIPSIS = '…'
 _DASH = '—'
-# Truthy on an object literal, so it takes the mount path; not
-# callable, so the call throws in the try. Chosen against the CURRENT
-# lookup: a null-prototype table or an `Object.hasOwn` guard would send
-# it down the no-module path, and the test would fail on the tag.
+# Truthy on an object literal but not callable, so the mount throws.
+# A null-prototype table or `Object.hasOwn` guard would send it down the
+# no-module path instead.
 _THROWS = '__proto__'
 
 _APP = ('app.js', 'sections/_util.js')
 _APP_SSE = ('app.js', 'sections/_util.js', 'sse.js')
 
-# Every scenario opens the same way: `h`, the storage, one stream.
 _OPEN = r"""
 (async () => {
 const util = await bounded(load('sections/_util.js'), 'util import',
@@ -41,7 +37,6 @@ await bounded(load('app.js'), 'app import', _dashnodeStepTimeoutMs);
 await bounded(settle(), 'import with boot deferred', _dashnodeStepTimeoutMs);
 """
 
-# The same import, keeping the namespace for `bus`.
 _IMPORT_BUS = r"""
 document.readyState = 'loading';
 const app = await bounded(load('app.js'), 'app import',
@@ -54,8 +49,7 @@ await bounded(load('app.js'), 'app import', _dashnodeStepTimeoutMs);
 await bounded(settle(), 'import booted immediately', _dashnodeStepTimeoutMs);
 """
 
-# A module script is deferred, so `index.html:124` presents this, not
-# `complete`.
+# A module script is deferred, so the shipped page presents `interactive`.
 _IMPORT_INTERACTIVE = r"""
 document.readyState = 'interactive';
 await bounded(load('app.js'), 'app import', _dashnodeStepTimeoutMs);
@@ -72,7 +66,6 @@ _CLOSE = """
 })().catch(leave);
 """
 
-# The meta bar as `dashboard/index.html` spells it, every cell seeded.
 _BAR = r"""
 const bar = h('div', { class: 'meta-bar' }, [
   h('span', { class: 'meta-v', 'data-meta': 'server' }, 'SEED'),
@@ -90,7 +83,6 @@ document.body.appendChild(bar);
 document.body.appendChild(status);
 """
 
-# The rail the shell highlights, and the sections its links name.
 _RAIL = r"""
 const rail = h('ol', { class: 'rail-list' }, [
   h('li', {}, h('a', { href: '#s00' }, 'ONE')),
@@ -103,7 +95,7 @@ for (const id of ['s00', 's01', 's02']) {
 }
 """
 
-# The scaffold holds no layout, so a scenario places what it measures.
+# The scaffold has no layout, so a scenario places what it measures.
 _PLACE = r"""
 const place = (id, top) => {
   document.querySelector('#' + id).rect = { top };
@@ -115,7 +107,6 @@ _READ_CELL = (
     "document.querySelector(selector).textContent;\n"
 )
 
-# `relTime`'s bands at each boundary and one step inside it.
 _BANDS = [
     (0, 'now'), (1999, 'now'), (2000, '2s ago'), (59999, '59s ago'),
     (60000, '1m ago'), (3599999, '59m ago'), (3600000, '1h ago'),
@@ -132,7 +123,6 @@ def _storage(token=_TOKEN, server=_SERVER):
 
 
 def _run(body, storage=None, modules=_APP):
-    """Opener, storage, body, closer -- then run it."""
     scenario = (_OPEN + (_storage() if storage is None else storage)
                 + body + _CLOSE)
     return run_scenario(scenario, modules=modules)
@@ -143,15 +133,13 @@ def _bar(body, storage=None, modules=_APP):
 
 
 def _masked(token):
-    """`maskToken`: verbatim at twelve or fewer, masked above that."""
     if len(token) <= 12:
         return token
     return token[:8] + _ELLIPSIS + token[-4:]
 
 
 def test_a_loading_document_defers_the_boot_to_domcontentloaded(_tmp):
-    """`app.js`'s `readyState` check inverted: the cells are masked
-    before the event."""
+    # Mutation: `app.js`'s `readyState` check inverted.
     report = _bar(_READ_CELL + _IMPORT
                   + "const before = cell('[data-meta=\"token\"]');\n"
                   + _FIRE
@@ -162,7 +150,7 @@ def test_a_loading_document_defers_the_boot_to_domcontentloaded(_tmp):
 
 
 def test_a_ready_document_boots_without_waiting_for_the_event(_tmp):
-    """`app.js` always deferring its boot: the seeded cells survive."""
+    # Mutation: `app.js` always defers its boot.
     report = _bar(_READ_CELL + _IMPORT_NOW + r"""
 report({ readyState: document.readyState,
   after: cell('[data-meta="token"]'),
@@ -174,11 +162,7 @@ report({ readyState: document.readyState,
 
 
 def test_an_interactive_document_boots_before_the_event_too(_tmp):
-    """A document `interactive` boots on the import, as `complete` does.
-
-    `app.js`'s `readyState` check reads one value, not one direction:
-    gating on
-    `complete` alone leaves the shipped page unbooted, green here."""
+    # Gating on `complete` alone leaves the shipped page unbooted, green here.
     report = _bar(_READ_CELL + _IMPORT_INTERACTIVE + r"""
 report({ readyState: document.readyState,
   after: cell('[data-meta="token"]'),
@@ -190,7 +174,7 @@ report({ readyState: document.readyState,
 
 
 def test_each_section_is_mounted_with_its_own_element_and_the_bus(_tmp):
-    """`mountSections` passing no bus, or one element to every mount."""
+    # Mutation: `mountSections` passes no bus, or one element to every mount.
     report = _run(r"""
 const a = h('div', { class: 'panel-b', 'data-section': 'overview' }, 'OWN-A');
 const b = h('div', { class: 'panel-b', 'data-section': 'settings' }, 'OWN-B');
@@ -206,9 +190,8 @@ const seen = (el, own) => {
 };
 report({ a: seen(a, 'OWN-A'), b: seen(b, 'OWN-B') });
 """)
-    # `seeded` certifies the fixture; "its own element" is the
-    # cross-assertions -- a mount landing in the other container puts
-    # its marker there.
+    # `seeded` certifies the fixture; the cross-assertions catch a mount
+    # landing in the other container.
     assert report['a']['seeded'] is True, report
     assert report['b']['seeded'] is True, report
     assert report['a']['failed'] is None, report
@@ -220,7 +203,7 @@ report({ a: seen(a, 'OWN-A'), b: seen(b, 'OWN-B') });
 
 
 def test_a_section_with_no_module_renders_the_message_after_a_clear(_tmp):
-    """`mountSections`'s no-module arm dropping the message, or `clear`."""
+    # Mutation: the no-module arm drops the message, or `clear`.
     report = _run(r"""
 const el = h('div', { class: 'panel-b', 'data-section': 'nonesuch' },
   'SEED-CHILD');
@@ -239,8 +222,7 @@ report({ children: el.children.length,
 
 
 def test_a_section_that_throws_is_reported_and_the_next_still_mounts(_tmp):
-    """`mountSections`'s catch swallowing the throw, or the loop
-    breaking."""
+    # Mutation: the catch swallows the throw, or the loop breaks.
     head = r"""
 const bad = h('div', { class: 'panel-b', 'data-section': '%s' },
   'SEED-CHILD');
@@ -265,8 +247,8 @@ report({ tag: pane === null ? null : pane.tag,
 
 
 def test_the_meta_bar_masks_the_token_once_and_the_short_token_apart(_tmp):
-    """`wireMetaBar` swapping the selectors, `maskToken` dropping the
-    mask."""
+    # Mutation: `wireMetaBar` swaps the selectors, or `maskToken` drops the
+    # mask.
     long_token = _bar(_READ_CELL + _IMPORT_NOW + r"""
 report({ token: cell('[data-meta="token"]'),
   short: cell('[data-meta="token-short"]'),
@@ -291,8 +273,7 @@ report({ token: cell('[data-meta="token"]'),
     assert absent['server'] == '(same origin)', absent
 
 
-# The settings panel mounted, its token field saved unchanged, and the
-# three bar cells read either side of the save.
+# Settings panel mounted, token saved unchanged, bar cells read either side.
 _SAVE_PANEL = _BAR + r"""
 const panel = h('div', { class: 'panel-b', 'data-section': 'settings' });
 document.body.appendChild(panel);
@@ -312,21 +293,16 @@ report({ before, after: read() });
 
 
 def test_a_saved_token_reads_the_same_in_the_bar_as_it_did_at_boot(_tmp):
-    """`settings.js`'s own mask, which had no length guard: a token of
-    twelve or fewer reads verbatim when the bar is wired and masked
-    behind an ellipsis after a save. The panel delegates to `wireMetaBar`,
-    so a mutation in the `maskToken` beside it in `sections/_util.js`
-    turns this red; a copy kept in `settings.js` would not. The short cell
-    and the server label are read beside it because the same three writes
-    are one delegation."""
+    # The panel delegates to `wireMetaBar`, so a mutation in `maskToken` in
+    # `sections/_util.js` turns this red; a copy kept in `settings.js` would
+    # not. The three cells are read because they are one delegation.
     for token in (_SHORT, _OVER):
         report = _run(_SAVE_PANEL, storage=_storage(token))
         assert report['before'] == {'token': _masked(token),
                                     'short': token[:8] + _ELLIPSIS,
                                     'server': _SERVER}, (token, report)
-        # The restart is the liveness of the assertion: two stream
-        # requests and the server probe is what a save actually did, so a
-        # handler that never ran cannot leave the two readings equal.
+        # Two stream requests and the probe prove the save handler ran, so
+        # equal readings are not vacuous.
         assert [r['target'] for r in report['requests']] == [
             _SERVER + '/stream?tab=dashboard',
             _SERVER + '/stream?tab=dashboard',
@@ -336,14 +312,9 @@ def test_a_saved_token_reads_the_same_in_the_bar_as_it_did_at_boot(_tmp):
 
 
 def test_the_settings_panel_does_not_import_the_entry_point(_tmp):
-    """`sections/settings.js` reaching `app.js` closes a cycle: the entry
-    point imports the panel, so the panel importing the entry point makes
-    which body runs first depend on who was loaded first. The meta-bar
-    writer lives beside the panel in `sections/_util.js`.
-
-    The specifiers are read rather than the text searched, so the whole
-    list is what a failure prints and a mention in a comment cannot
-    satisfy or break it."""
+    # `app.js` imports the panel, so the reverse import is a cycle whose
+    # first-run order depends on load order. Specifiers are parsed so a
+    # comment mention cannot satisfy or break it.
     source = (ROOT / 'dashboard' / 'sections' / 'settings.js').read_text(
         encoding='utf-8')
     specifiers = re.findall(r"^import\s[^;]*?from\s+'([^']+)';", source, re.M)
@@ -352,8 +323,7 @@ def test_the_settings_panel_does_not_import_the_entry_point(_tmp):
 
 
 def test_an_internal_sse_status_reaches_the_dot_and_both_status_texts(_tmp):
-    """`wireStatusLine`'s status subscriber dropping the guard, the
-    dot or `txt2`."""
+    # Mutation: the status subscriber drops the guard, the dot or `txt2`.
     report = _bar(_READ_CELL + _IMPORT_BUS + r"""
 const sse = await bounded(load('sse.js'), 'sse import',
   _dashnodeStepTimeoutMs);
@@ -382,8 +352,7 @@ report({ connected, rogue, page, idle: read(),
 """, modules=_APP_SSE)
     assert report['connected'] == {'status': 'connected', 'one': 'connected',
                                    'two': 'connected'}, report
-    # An absence is worth nothing unless the frame arrived, so the
-    # bus says so first: the anchors above travel another channel.
+    # Absence proves nothing unless the frame arrived, so check the bus first.
     assert 'sse-status/false' in report['rogueDelivered'], report
     assert 'tab-updated/false' in report['pageDelivered'], report
     assert report['rogue'] == report['connected'], report
@@ -393,7 +362,7 @@ report({ connected, rogue, page, idle: read(),
 
 
 def test_the_last_event_clock_writes_nothing_until_its_interval_runs(_tmp):
-    """`wireStatusLine`'s interval called at wire time, or dropped."""
+    # Mutation: the interval is called at wire time, or dropped.
     report = _bar(_READ_CELL + _IMPORT + _FIRE + r"""
 const live = drive.live();
 const before = cell('[data-meta="last-event"]');
@@ -408,7 +377,7 @@ report({ live, before, after: cell('[data-meta="last-event"]') });
 
 
 def test_rel_time_reports_each_band_from_its_nearest_miss_boundary(_tmp):
-    """`relTime`'s `<` bands: one `<` becoming `<=` moves one boundary."""
+    # One `<` becoming `<=` in `relTime` moves one boundary.
     ticks = ''.join(
         f"clock = start + {off};\ndrive.fire(id);\n"
         f"""seen.push([{off}, cell('[data-meta="last-event"]')]);\n"""
@@ -439,16 +408,9 @@ report({ id, text: cell('[data-meta="last-event"]') });
 
 
 def test_the_observer_activates_the_intersecting_link_nearest_the_top(_tmp):
-    """`wireRailHighlight`'s sort taking the last visible or dropping
-    it.
-
-    The `rootMargin` asserted below is DISPUTED, not endorsed: a -60%
-    bottom margin shrinks the root to the top 40% of the viewport, so
-    at the bottom of a long page the last section may stop being
-    highlighted. The shell cannot settle it -- its observer double
-    never reads the margin -- and it is filed as its own issue.
-    Fixing it turns the assertion red: that is it reporting that it
-    moved."""
+    # The `rootMargin` asserted below is disputed, not endorsed: -60% shrinks
+    # the root to the top 40%, so the last section may stop highlighting at
+    # the page bottom. The observer double never reads the margin.
     report = _run(_RAIL + _PLACE + _IMPORT + _FIRE + r"""
 const links = Array.from(document.querySelectorAll('.rail-list a'));
 const active = () => links.map((a) => a.classList.contains('active'));
@@ -478,8 +440,7 @@ report({ start, afterClick, nearest: active(),
 
 
 def test_the_observer_activates_nothing_when_no_entry_is_intersecting(_tmp):
-    """`wireRailHighlight`'s empty-list guard removed: an empty list
-    throws or clears the rail."""
+    # Mutation: the empty-list guard is removed.
     report = _run(_RAIL + _IMPORT + _FIRE + r"""
 const links = Array.from(document.querySelectorAll('.rail-list a'));
 const active = () => links.map((a) => a.classList.contains('active'));
@@ -503,16 +464,10 @@ report({ before, after: active(), refusal });
 
 
 def test_the_rail_follows_the_whole_band_and_not_only_the_new_entries(_tmp):
-    """`wireRailHighlight` reading the callback's batch as the band.
-
-    A real observer delivers only the entries whose intersection state
-    changed since the last delivery, so the section that scrolled into
-    the band arrives ALONE: the section above it is still in the band
-    and is never mentioned again.
-
-    `s01` is the negative control the batch cannot invent -- out of the
-    band and dark in the first two deliveries, and in the third it enters
-    below the section being read."""
+    # A real observer delivers only entries whose intersection changed, so a
+    # section entering the band arrives alone while the one above stays in it.
+    # `s01` is the negative control: dark twice, then entering below the
+    # section being read.
     report = _run(_RAIL + _PLACE + _IMPORT + _FIRE + r"""
 const links = Array.from(document.querySelectorAll('.rail-list a'));
 const active = () => links.map((a) => a.classList.contains('active'));
@@ -554,8 +509,8 @@ report({ before, after, band, left: active(),
 
 
 def test_the_bus_reaches_every_listener_and_contains_a_throwing_one(_tmp):
-    """`bus.emit` reaching one listener, an escaping throw, a no-op
-    unsubscribe."""
+    # Mutation: `bus.emit` reaches one listener, lets a throw escape, or the
+    # unsubscribe is a no-op.
     report = _run(_IMPORT_BUS + r"""
 const bus = app.bus;
 const seen = [];
@@ -579,11 +534,8 @@ report({ emitted, escaped, after: seen.slice(), offType: typeof offOne });
 
 
 def test_a_listener_added_during_a_dispatch_joins_it_in_app_js(_tmp):
-    """A listener added during a dispatch joins that dispatch.
-
-    `bus.emit` iterates the `Set` itself, and a `Set` iterator visits
-    entries added while it runs -- so the snapshot the brief expected
-    is not what the code does. This pins what it does, and why."""
+    # `bus.emit` iterates the `Set` itself, and a `Set` iterator visits
+    # entries added while it runs, so there is no snapshot.
     report = _run(_IMPORT_BUS + r"""
 const order = [];
 app.bus.on(() => {
@@ -597,7 +549,7 @@ report({ order });
 
 
 def test_an_event_sse_dispatches_reaches_the_bus(_tmp):
-    """`app.js`'s bus forwarder dropped leaves the listener nothing."""
+    # Mutation: `app.js`'s bus forwarder is dropped.
     report = _run(_IMPORT_BUS + r"""
 const sse = await bounded(load('sse.js'), 'sse import',
   _dashnodeStepTimeoutMs);

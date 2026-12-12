@@ -1,21 +1,13 @@
 name: release
 
-# Publishes the wheel a consumer installs. The checksum file is not optional
-# decoration: an installer that fetches "the newest release" has no other way
-# to prove it got the artifact this workflow built, so SHA256SUMS ships beside
-# the wheel and the installer verifies against it before installing.
+# Publishes the wheel a consumer installs. SHA256SUMS ships beside it and the
+# installer verifies against it, but it is published by the same authority as
+# the artifacts and does not prove where they came from. Build provenance
+# does: verify with `gh attestation verify <file> --repo <repo>`.
 #
-# SHA256SUMS proves the published files go together. It does NOT prove where
-# they came from — it is published by the same authority as the artifacts, so
-# anything that could replace one could replace both. Build provenance is the
-# other half: a signed statement naming this workflow, this commit and the
-# runner that produced each file, verifiable with `gh attestation verify
-# <file> --repo <repo>` against GitHub rather than against this repository's
-# own word.
-#
-# Immutable releases are enabled on the repository, so a published release's
-# assets cannot be replaced at all. The pre-flight below refuses the same
-# attempt earlier, before a full suite run and a build have been spent on it.
+# Immutable releases are enabled, so a published release's assets cannot be
+# replaced; the pre-flight below refuses that earlier, before the suite and
+# build are spent.
 
 on:
   push:
@@ -23,11 +15,9 @@ on:
   workflow_dispatch:
 
 permissions:
-  # contents: write publishes the release. id-token and attestations are what
-  # the provenance step needs — it mints a short-lived OIDC token to prove to
-  # GitHub's attestation service which workflow is speaking, and writes the
-  # resulting statement. Neither can be narrowed further, and this stays the
-  # only job in the repository holding any of the three.
+  # contents: write publishes the release; id-token and attestations are what
+  # the provenance step needs. This stays the only job holding any of the
+  # three.
   contents: write
   id-token: write
   attestations: write
@@ -39,24 +29,18 @@ concurrency:
 jobs:
   publish:
     runs-on: ubuntu-latest
-    # The wait below can spend half an hour reading the gates on this commit,
-    # and the suite and build come after it. A ceiling shorter than the wait
-    # would kill the job for being patient, which is the one thing it is
-    # supposed to be.
+    # The gate wait below can take half an hour and the suite and build follow.
     timeout-minutes: 60
 
     steps:
-      # FIRST, before a checkout, an install, a test run or a build. This job
-      # holds contents: write, and workflow_dispatch accepts any ref — so a
-      # manual run started on a branch reached the publishing step, where the
-      # action defaults tag_name to github.ref_name and would cut a release
-      # named after the branch. The version-versus-tag check below could not
-      # catch that: it only ran when the ref was already a tag.
+      # First, before anything else: workflow_dispatch accepts any ref, and
+      # the publishing action defaults tag_name to github.ref_name, so a run
+      # on a branch would cut a release named after it. The version-versus-tag
+      # check below only ran on a tag already.
       - name: Refuse a run that is not on a v* tag
         if: ${{ github.ref_type != 'tag' || !startsWith(github.ref_name, 'v') }}
         env:
-          # Through the environment, not interpolated into the script: a ref
-          # name is caller-controlled text.
+          # Through the environment: a ref name is caller-controlled text.
           DAEDALUS_REF_TYPE: ${{ github.ref_type }}
           DAEDALUS_REF_NAME: ${{ github.ref_name }}
         run: |
@@ -71,13 +55,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           DAEDALUS_REPO: ${{ github.repository }}
           DAEDALUS_TAG: ${{ github.ref_name }}
-        # Immutable releases refuse the replacement at the API, but they refuse
-        # it after the suite has run and the wheel has been built — and a run
-        # that fails there reads as a release that nearly worked. A tag whose
-        # release already carries assets has been published; publishing it
-        # again is a different artifact under the same name. Branch on the exit
-        # code, never the output: `gh api` prints its JSON error body to stdout
-        # on a 404 and exits nonzero.
+        # Immutable releases refuse the replacement only after the suite and
+        # build. A tag whose release already carries assets has been published.
+        # Branch on the exit code, never the output: `gh api` prints its JSON
+        # error body to stdout on a 404 and exits nonzero.
         run: |
           if assets="$(gh api -H "Cache-Control: no-cache" \
                          "repos/$DAEDALUS_REPO/releases/tags/$DAEDALUS_TAG" \
@@ -100,14 +81,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           DAEDALUS_REPO: ${{ github.repository }}
           DAEDALUS_SHA: ${{ github.sha }}
-        # Wait for every workflow run on this tagged commit except release
-        # itself, issue_comment events, and pr gate and pin test screen, whose
-        # pull_request_target runs carry a PR's head SHA and judge that PR.
-        # A tests cell queued for a macOS runner holds this job until it
-        # concludes.
-        # ZERO runs is a failure after the registration grace, never a pass.
-        # Release dispatch waits for this same set to go green before tagging,
-        # so its tag usually finds every gate already concluded here.
+        # Every run on this commit except release itself, issue_comment events,
+        # and pr gate and pin test screen, whose pull_request_target runs carry
+        # a PR's head SHA and judge that PR. Zero runs after the registration
+        # grace is a failure, never a pass.
         run: |
           grace=$(( $(date +%s) + 5 * 60 ))
           deadline=$(( $(date +%s) + 30 * 60 ))
@@ -158,44 +135,36 @@ jobs:
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # Nothing here pushes, and a token left in .git/config
-          # is reusable by every later step in the job.
+          # Nothing here pushes, and a token left in .git/config is reusable
+          # by every later step.
           persist-credentials: false
-          # This job runs the suites from a DETACHED TAG, and a tag is a
-          # commit ON main, so the merge base of a tag checkout IS its
-          # head. No suite pins this setting; it is kept conservative
-          # for tag builds, which have no branch to compare against.
+          # A tag checkout has no branch to compare against; no suite pins
+          # this, so it stays conservative.
           fetch-depth: 0
 
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.15"
 
-      # The suite step below globs every suite, and those suites skip on
-      # node. A release job that runs them inherits node from the hosted
-      # image and says nothing, which is the state the declaration control
-      # in test_ci_tool_declarations.py refuses — a published release is the last
-      # place a silently-skipped suite belongs. Above the suite step, not
-      # beside it: the control reads ORDER, and a declaration after the
-      # suites have already run declares nothing.
+      # The suites skip on node; without this declaration the job would
+      # inherit node from the hosted image silently, which the control in
+      # test_ci_tool_declarations.py refuses. It sits above the suite step
+      # because that control reads order.
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "24.22.3"
           package-manager-cache: false
 
       - name: Install the build backend and test dependencies
-        # The MCP suite skips without its extra, and the suites run under the
-        # pytest toolchain pinned by requirements-test.txt.
+        # The MCP suite skips without its extra; the toolchain is pinned by
+        # requirements-test.txt.
         run: |
           python -m pip install -r requirements-release.txt . ".[mcp]"
           python -m pip install -r requirements-test.txt --only-binary=:all: --no-binary=PyYAML
 
-      # A mistagged release publishes a wheel whose version contradicts the
-      # tag, and the checksums then make the wrong pairing authoritative.
+      # A mistagged release would publish a wheel contradicting its tag.
       - name: Refuse a tag that does not match the version being built
-        # This check has no `if:`: the guard above has already established
-        # that this run is on a v* tag, so the check is unconditional rather
-        # than skipping itself on exactly the refs it could not vouch for.
+        # No `if:`: the guard above already established a v* tag.
         run: |
           tagged="${GITHUB_REF_NAME#v}"
           built=$(python -c "import daedalus_cli; print(daedalus_cli.__version__)")
@@ -205,10 +174,8 @@ jobs:
           fi
           echo "tag $GITHUB_REF_NAME matches package version $built"
 
-      # The suites drive real binaries, and a suite that finds one missing
-      # SKIPS — on every leg, silently, so a release can be cut by a job that
-      # verified less than its green said. One of the two tools it names
-      # arrives with the install above; the step runs no pip itself.
+      # A suite that finds a binary missing skips silently on every leg. One of
+      # the two tools arrives with the install above; the step runs no pip.
       - name: Install the lint tools the suites drive
         run: python scripts/ci/install_lint_tools.py
 
@@ -218,27 +185,21 @@ jobs:
         run: python -m pytest -n auto tests/
 
       - name: Build the wheel and the source distribution
-        # Both formats. The wheel is what almost everyone installs, but it is
-        # a built artifact: the sdist is what lets someone rebuild it, audit
-        # what went into it, or install on a platform no wheel targets. A
-        # release that ships only the wheel makes the git tag the sole source
-        # of the source, which is exactly the thing checksums exist to avoid
-        # depending on.
+        # Both formats: the sdist lets someone rebuild, audit or install where
+        # no wheel targets.
         run: python -m build
 
       - name: Publish checksums beside the artifacts
         working-directory: dist
         # `--` so an artifact whose name began with a dash would be read
         # as a file rather than as options (shellcheck SC2035). Both formats
-        # are checksummed: an artifact published without one is an artifact
-        # nobody can verify, which is the whole reason this file exists.
+        # are checksummed.
         run: sha256sum -- *.whl *.tar.gz > SHA256SUMS
 
       - name: Attest what this run built
-        # Runs before the upload, so a release never carries an artifact whose
-        # provenance failed to record. The subjects are the artifacts
-        # themselves rather than SHA256SUMS: a consumer verifies the file they
-        # installed, not a file that describes it.
+        # Before the upload, so no artifact ships without recorded provenance.
+        # Subjects are the artifacts, not SHA256SUMS: a consumer verifies the
+        # file they installed.
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: |
@@ -248,11 +209,8 @@ jobs:
       - name: Attach the wheel and its checksums to the release
         # zizmor: ignore[superfluous-actions] — `gh release` can upload
         # these files, but this step also creates the release with generated
-        # notes on a tag push, and rewriting the one path that publishes the
-        # artifacts is a change that belongs on its own, after it has been
-        # proved by a release rather than alongside a lint fix.
-        #
-        # This step passes only `files` and `generate_release_notes`.
+        # notes on a tag push, and rewriting the publishing path belongs in
+        # its own change, proved by a release.
         uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
         with:
           files: |

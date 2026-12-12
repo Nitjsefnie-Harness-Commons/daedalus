@@ -1,11 +1,6 @@
 #!/usr/bin/env python3
-"""A transient sharing violation on a result or command temp write is retried.
-
-The atomic replace of those temp files already retried one; the writes that
-produce them did not. One refusal is injected per site, in a real bridge,
-through the sitecustomize channel the other storage tests use. Every injection
-records itself in a marker file each test asserts on.
-"""
+"""A transient sharing violation on a result or command temp write is
+retried."""
 import json
 import sys
 from pathlib import Path
@@ -15,8 +10,7 @@ import _util  # noqa: E402
 from _write_faults import _write_fault_dir  # noqa: E402
 from _bridge import BRIDGE_ENV, TOK, put_command  # noqa: E402
 
-# The sharing violation Windows reports when another process holds the
-# handle: the same shape the replace retry already treats as transient.
+# What Windows reports when another process holds the handle.
 _REFUSAL = 'PermissionError(32, "The process cannot access the file")'
 
 _QUEUE = f'{TOK}_tab1'
@@ -29,7 +23,7 @@ _HEADER = (
     '_log = pathlib.Path(os.environ["DAEDALUS_DIR"], "refusals.txt")\n'
 )
 
-# A refusal records itself, so a silent trigger cannot pass vacuously.
+# Each refusal records itself, so a trigger that never fires cannot pass.
 _RECORD = (
     '        with _log.open("a", encoding="utf-8") as handle:\n'
     '            handle.write("refused\\n")\n'
@@ -37,19 +31,16 @@ _RECORD = (
 
 
 def _bridge_with(tmp, body):
-    """A bridge whose child raises one injected PermissionError."""
     fault_dir = _write_fault_dir(tmp, body, _HEADER)
     return _util.bridge(tmp, env={**BRIDGE_ENV, 'PYTHONPATH': str(fault_dir)})
 
 
 def _recorded_refusals(docroot):
-    """What the marker recorded; empty when no injection ever fired."""
     marker = Path(docroot) / 'refusals.txt'
     return marker.read_text(encoding='utf-8') if marker.exists() else ''
 
 
 def test_result_temp_write_retries_transient_refusal(tmp):
-    """One refused result temp write retries, and the result still lands."""
     with _bridge_with(tmp, (
             '_refused = [True]\n'
             'def _refuse_one_result_write(path, data):\n'
@@ -77,7 +68,6 @@ def test_result_temp_write_retries_transient_refusal(tmp):
 
 
 def test_an_exhausted_result_write_still_answers_500(tmp):
-    """A refusal that never clears is not retried forever: 500, no residue."""
     with _bridge_with(tmp, (
             'def _refuse_every_result_write(path, data):\n'
             '    if (path.name.startswith(".result-")\n'
@@ -102,7 +92,6 @@ def test_an_exhausted_result_write_still_answers_500(tmp):
 
 
 def test_command_temp_write_retries_transient_refusal(tmp):
-    """One refused command temp write retries, and the command still queues."""
     with _bridge_with(tmp, (
             f'_queue = "{_QUEUE}"\n'
             '_refused = [True]\n'
@@ -132,7 +121,6 @@ def test_command_temp_write_retries_transient_refusal(tmp):
 
 
 def test_an_exhausted_command_write_still_answers_500(tmp):
-    """A refusal that never clears is not retried forever: 500, no residue."""
     with _bridge_with(tmp, (
             f'_queue = "{_QUEUE}"\n'
             'def _refuse_every_command_write(path, data, **kw):\n'

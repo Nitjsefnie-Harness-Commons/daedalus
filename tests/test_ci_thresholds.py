@@ -130,7 +130,6 @@ def test_coverage_floor_cli_emits_the_loaded_numeric_floor(tmp):
 
 
 def test_required_and_unknown_fields_are_rejected(tmp):
-    """Every absent and every extra member, at both levels, in one table."""
     path = Path(tmp) / 'thresholds.json'
     cases = []
     for key in ('schema_version', 'coverage'):
@@ -162,7 +161,7 @@ def test_required_and_unknown_fields_are_rejected(tmp):
 
 
 def test_duplicate_keys_are_rejected_before_mapping_construction(tmp):
-    """A last-key-wins JSON parser could forge the accepted calibration."""
+    # A last-key-wins parser could forge the accepted calibration.
     path = Path(tmp) / 'duplicate.json'
     path.write_text(
         '{"schema_version":1,"schema_version":1,'
@@ -203,12 +202,9 @@ def test_invalid_utf8_and_malformed_json_are_refused(tmp):
 
 
 def test_load_base_drops_members_this_loader_does_not_define(tmp):
-    """A base document was written by the base revision's own loader.
-
-    The direction guard reads the base document with this loader, so the
-    base reading must accept a document still carrying a member this
-    loader has retired; the current document keeps the strict reading.
-    """
+    # The base document was written by the base revision's loader, so it may
+    # carry a retired
+    # member; the current document keeps the strict reading.
     path = Path(tmp) / 'base.json'
     base = _valid()
     base['retired_baseline'] = {'tests/gone.py': 10}
@@ -223,7 +219,7 @@ def test_load_base_drops_members_this_loader_does_not_define(tmp):
 
 
 def test_in_memory_coverage_rejects_nonfinite_and_nonobject_values(tmp):
-    """These two never round-trip through JSON, so they reach `normalise`."""
+    # These never round-trip through JSON, so they reach `normalise`.
     del tmp
     thresholds = _thresholds()
     candidate = _valid()

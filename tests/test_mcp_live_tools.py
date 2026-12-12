@@ -1,15 +1,5 @@
 #!/usr/bin/env python3
-"""Every ext-routing MCP tool reaches the real extension as a live row.
-
-Relocated from test_mcp_server, which sat at its size baseline, so the table
-has headroom. A completeness guard fails when a registered ext-routing tool
-has no row, so the table cannot drift behind the registry.
-
-The cases below the table are the other half of that headroom: live tool
-behaviour a real bridge is the only thing that can see, and which the pinned
-table drives through a double. They live here for the same reason the table
-does — test_mcp_server had none of the room and never would.
-"""
+"""Every ext-routing MCP tool reaches the real extension as a live row."""
 import asyncio
 import base64
 import json
@@ -23,8 +13,6 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import _mcp_load  # noqa: E402
-# The absorbed controls spell the shared module as _mcp_load; the suite's
-# own controls keep the binding they already carried.
 # pylint: disable-next=reimported
 import _mcp_load as mcp  # noqa: E402
 import _mcp_tool_commands  # noqa: E402
@@ -41,12 +29,8 @@ suite_scope = mcp.token_env
 
 
 def _ext_routing_tools():
-    """Registered tools whose pinned command routes a typed ext command.
-
-    TOOL_COMMANDS is the registry-backed inventory: test_mcp_tools pins its
-    keys equal to the registered tool set, so a tool is in scope exactly when
-    one of its expected calls is an 'ext_cmd'.
-    """
+    # TOOL_COMMANDS keys are pinned equal to the registered tool set by
+    # test_mcp_tools.
     return {
         name
         for name, cases in _mcp_tool_commands.TOOL_COMMANDS.items()
@@ -160,7 +144,6 @@ LIVE_ROWS = {
 
 
 def test_every_ext_routing_tool_has_a_live_bridge_row(_tmp):
-    """A registered ext-routing tool with no live row fails, by name."""
     routing = _ext_routing_tools()
     covered = set(LIVE_ROWS)
     missing = sorted(routing - covered)
@@ -171,14 +154,8 @@ def test_every_ext_routing_tool_has_a_live_bridge_row(_tmp):
 
 
 def test_every_mcp_command_tool_sends_its_documented_command(tmp):
-    """Each MCP tool reaches the extension as the command it claims.
-
-    The MCP surface is a second sender of the CLI's wire protocol and can
-    disagree about a `type` or field name unnoticed; this pins the wire, read
-    back from the command the bridge itself reported enqueuing. That report is
-    what a caller that must answer the command has to work from, so the file
-    the bridge published is checked against it here rather than polled for.
-    """
+    # The MCP surface is a second sender of the CLI's wire protocol and can
+    # disagree about a `type` or field name unnoticed.
     _need_deps()
     with _util.bridge(tmp, env=BRIDGE_ENV) as (base, docroot):
         mod = _load_mcp(base)
@@ -186,25 +163,20 @@ def test_every_mcp_command_tool_sends_its_documented_command(tmp):
         mod._token.set(TOK)
         queue = Path(docroot) / 'commands' / f'{TOK}_extension'
         for name, (cmd_type, fields, build) in LIVE_ROWS.items():
-            # A file an earlier iteration left behind is the OLDER of the
-            # two, so comparing the first would pass against the wrong
-            # command for the rest of the loop. Empty the queue before the
-            # send instead of unlinking after it.
+            # A leftover from an earlier iteration would be compared instead of
+            # this row's file, so empty the queue before the send.
             for leftover in queue.glob('*.json'):
                 leftover.unlink()
             _value, queued = _answer_mcp_command(
                 base, docroot, mod, build(mod), {})
             assert queued.get('type') == cmd_type, (name, cmd_type, queued)
-            # Routing is consumed at enqueue time, so the queue a command was
-            # read from is what proves it addressed the extension worker.
+            # Routing is consumed at enqueue time, so the queue is the proof.
             assert 'tab' not in queued, (name, cmd_type, queued)
             for key, expected in fields.items():
                 assert queued.get(key) == expected, (
                     name, cmd_type, key, queued)
-            # The reported command is the file the bridge published, not a
-            # reconstruction of it, and this queue is empty before the send
-            # — so a comparison that held would be a comparison against
-            # this row's own file, never a leftover's.
+            # The queue was empty before the send, so this is the row's own
+            # file.
             published = sorted(queue.glob('*.json'))
             assert len(published) == 1, (name, published, queued)
             stored = json.load(published[0].open(encoding='utf-8'))
@@ -212,15 +184,8 @@ def test_every_mcp_command_tool_sends_its_documented_command(tmp):
 
 
 def test_a_waited_eval_round_trip_reaches_the_extension(tmp):
-    """`wait=True` still answers its result, live.
-
-    A waited send must answer exactly its result, and the harness sends
-    unwaited, so this is the only live EVAL round trip: the pinned table
-    answers through a double, and the typed path runs live only through
-    the coalesced second call in test_client_credentials. The extension
-    simulator answers a tab-targeted command exactly as it answers a
-    broadcast one.
-    """
+    # The harness sends unwaited, so this is the only live EVAL round trip:
+    # the pinned table answers through a double.
     _need_deps()
     with _util.bridge(tmp, env=BRIDGE_ENV) as (base, docroot):
         mod = _load_mcp(base)
@@ -246,8 +211,7 @@ def test_a_waited_eval_round_trip_reaches_the_extension(tmp):
             evaluated = asyncio.run(mod.exec(
                 tab_id='waited', cmd_id='_waited', code='1 + 1'))
 
-    # The envelope comes back whole, with `value` grafted; the two per-run
-    # fields in it are the bridge's own and are not pinned.
+    # The two per-run fields in the envelope are the bridge's own, not pinned.
     assert evaluated['id'] == '_waited', evaluated
     assert evaluated['tabId'] == 'waited', evaluated
     assert evaluated['world'] == 'page-main', evaluated
@@ -256,15 +220,10 @@ def test_a_waited_eval_round_trip_reaches_the_extension(tmp):
 
 
 def test_an_image_returning_tool_reaches_the_caller_through_the_manager(tmp):
-    """The conversion boundary a return annotation crosses.
-
-    A tool with a return annotation gets an output schema, and the server
-    then runs its answer through `dump_python(..., mode='json')`. `Image` has
-    no JSON form, so annotating an image-returning tool's return turns every
-    such call into `UnexpectedToolError` — while the bare function, which is
-    what the rest of the tree drives, still returns `[meta, Image]` and reads
-    green. Only the manager's own path is the one an MCP client takes.
-    """
+    # A return annotation gives a tool an output schema, and the server then
+    # runs its answer through `dump_python(..., mode='json')`. `Image` has no
+    # JSON form, so annotating an image-returning tool turns every call into
+    # `UnexpectedToolError` while the bare function still reads green.
     _need_deps()
     with _util.bridge(tmp, env=BRIDGE_ENV) as (base, docroot):
         mod = _load_mcp(base)
@@ -299,22 +258,16 @@ def test_an_image_returning_tool_reaches_the_caller_through_the_manager(tmp):
 
         schemas = {tool.name: tool.output_schema
                    for tool in asyncio.run(mod.mcp.list_tools())}
-        # Unannotated is what keeps the schema off, and the schema is what
-        # puts the conversion in the caller's way.
+        # Unannotated keeps the schema, and so the conversion, off.
         assert schemas['screenshot'] is None, schemas['screenshot']
         assert [item.type for item in answer.content] == ['text', 'image'], (
             answer.content)
 
 
 def test_a_nonpositive_timeout_admits_no_command_on_either_send_path(tmp):
-    """The pre-PUT refusal, on the eval path and the typed one.
-
-    `poll_result` evaluates the deadline only after the command has been
-    submitted, so a non-positive timeout polled zero times, raised a timeout
-    for a command the browser has already been handed, and left the caller
-    believing nothing ran. `ext_cmd` validates on the same terms, and a guard
-    on one path and not the other is the same failure one level down.
-    """
+    # `poll_result` evaluates the deadline only after the command is
+    # submitted, so a non-positive timeout would time out for a command the
+    # browser already has. `ext_cmd` validates on the same terms.
     _need_deps()
     with _util.bridge(tmp, env=BRIDGE_ENV) as (base, docroot):
         mod = _load_mcp(base)
@@ -356,7 +309,6 @@ def test_list_tabs_tool_against_real_bridge(tmp):
 
 
 def test_ping_tool_round_trip(tmp):
-    """ping() PUTs a command and correlates the extension's result delivery."""
     _mcp_load._need_deps()
     with _util.bridge(tmp, env=_mcp_load.BRIDGE_ENV) as (base, docroot):
         mod = _mcp_load._load_mcp(base)
@@ -397,8 +349,7 @@ def test_ping_tool_round_trip(tmp):
 
 
 def test_two_concurrent_mcp_callers_receive_only_their_own_results(tmp):
-    """MCP waiters stay correlated when both results land
-    before either consumes."""
+    # Both results land before either waiter consumes.
     _mcp_load._need_deps()
     owners = ('owner-a', 'owner-b')
     with _util.bridge(tmp, env=_mcp_load.BRIDGE_ENV) as (base, docroot):
@@ -467,8 +418,7 @@ def test_two_concurrent_mcp_callers_receive_only_their_own_results(tmp):
 
 
 def test_segment_status_tool_fetches_sig_and_reports_foreign_jobs(tmp):
-    """segment_status obtains the job capability itself and reports a job owned
-    by another token, rather than a bare httpx 409 through raise_for_status."""
+    # The alternative is a bare httpx 409 through raise_for_status.
     _mcp_load._need_deps()
     with _util.bridge(tmp, env=_mcp_load.BRIDGE_ENV) as (base, _docroot):
         mod = _mcp_load._load_mcp(base)
@@ -499,7 +449,7 @@ def test_segment_status_tool_fetches_sig_and_reports_foreign_jobs(tmp):
 
 
 def test_screenshot_returns_the_bytes_its_own_result_named(tmp):
-    """Inline this capture, not a later file sharing its `_ss` directory."""
+    # Inline this capture, not a later file sharing its `_ss` directory.
     _mcp_load._need_deps()
     with _util.bridge(tmp, env=_mcp_load.BRIDGE_ENV) as (base, docroot):
         mod = _mcp_load._load_mcp(base)
@@ -508,7 +458,6 @@ def test_screenshot_returns_the_bytes_its_own_result_named(tmp):
         failure = []
 
         def extension():
-            """Store this capture, supersede it, then answer its command."""
             try:
                 command = queued_command(qdir, 'the screenshot command')
                 for name, payload in (('mine.png', b'this-invocation'),
@@ -545,8 +494,8 @@ def test_screenshot_returns_the_bytes_its_own_result_named(tmp):
 
 
 def test_a_client_reads_why_a_tool_failed_and_never_a_crash(tmp):
-    """A refusal reaches the client with its reason; a crash, a library's
-    error of a carried type and a subclass of one included, stays bare."""
+    # A crash, including a library's error of a carried type or a subclass of
+    # one, reaches the client bare.
     _need_deps()
     import httpx
     from mcp import Client

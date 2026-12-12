@@ -1,18 +1,5 @@
 #!/usr/bin/env python3
-"""Segment storage locks: one job's stripe, and never two jobs'.
-
-Two segments of the SAME job cannot both spend the same remaining bytes,
-and that invariant needs only a stripe per job, because a job's files are
-disjoint from every other job's; independent HLS relays therefore do not
-serialise behind each other's disk writes. The files are not entirely
-disjoint: the namespace is flat, so the job named `a` and the job named
-`a.json` own one filesystem entry between them. Both halves are pinned
-here, and neither is pinned with a clock: the injected patch records which
-lock object each caller was given, so a claim about who blocked whom is
-settled by the record and not by how fast the machine was.
-
-
-"""
+"""Segment storage locks: one job's stripe, and never two jobs'."""
 import json
 import sys
 import threading
@@ -28,7 +15,6 @@ from _segments import (BRIDGE_ENV, TOK, mint_job,  # noqa: E402
 
 
 def _recording_setup(tmp, held_job='', park_job='', park_convert=''):
-    """The injected seams, and the env that installs them."""
     patch_dir = Path(tmp) / 'segstripe-patch'
     patch_dir.mkdir()
     gate_dir = Path(tmp) / 'segstripe-gate'
@@ -43,7 +29,6 @@ def _recording_setup(tmp, held_job='', park_job='', park_convert=''):
 
 
 def _lock_calls(gate_dir):
-    """Every (job, lock id) the bridge child recorded, in call order."""
     path = gate_dir / 'lock-calls'
     if not path.is_file():
         return []
@@ -57,7 +42,6 @@ def _job_lock_ids(gate_dir, job):
 
 
 def _holder_lock(gate_dir):
-    """The (job, lock id) pair the injected holder took."""
     text = (gate_dir / 'holder-lock').read_text(encoding='utf-8')
     parts = text.strip().split('\t', 1)
     assert len(parts) == 2, parts
@@ -65,7 +49,6 @@ def _holder_lock(gate_dir):
 
 
 def _await_lock_call(gate_dir, job, count):
-    """Wait until the child recorded `count` stripe selections for `job`."""
     deadline = time.time() + 30
     while len(_job_lock_ids(gate_dir, job)) < count:
         assert time.time() < deadline, (
@@ -75,8 +58,8 @@ def _await_lock_call(gate_dir, job, count):
 
 
 def _await_file(gate_dir, name, what):
-    """Wait for the child to reach a state. Bounded, because a bridge that
-    never starts is a broken fixture rather than a property under test."""
+    # Bounded: a bridge that never starts is a broken fixture, not a property
+    # under test.
     deadline = time.time() + 30
     while not (gate_dir / name).exists():
         assert time.time() < deadline, f'{what} never happened'
@@ -84,31 +67,24 @@ def _await_file(gate_dir, name, what):
 
 
 def _holder_failure(gate_dir):
-    """The holder's traceback, or None while it is still in charge."""
     path = gate_dir / 'holder-error'
     return path.read_text(encoding='utf-8') if path.is_file() else None
 
 
 def _require_holder_holding(gate_dir):
-    """Refuse to grade a run whose holder was not actually holding.
-
-    A holder that failed, or that let the stripe go before the request
-    reached it, would satisfy a "the other job was not blocked" assertion
-    with nothing in the way. `holding` is removed by the holder's own
-    `finally`, and `holder-error` outranks it: a holder that died and failed
-    to clean up leaves a stale marker behind, and trusting that would call a
-    run that held nothing a passing one.
-    """
+    # A holder that failed or let go early would pass "the other job was not
+    # blocked" with nothing in the way.
+    # `holder-error` outranks `holding`: a holder that died without cleanup
+    # leaves a stale `holding`.
     failed = _holder_failure(gate_dir)
     if failed is not None:
         _util.skip(
             'the injected holder failed, so the property was never '
             'exercised: ' + failed)
-    # `holding-acquired` is written by the ACQUIRE path when a real acquire
-    # completes while the holder has announced. `holding` is the holder's own
-    # announcement and is on disk whether or not it ever took the lock, so a
-    # premise read from it would pass a run that held nothing. A premise the
-    # control did not earn must skip the run, not grade it.
+    # `holding` is the holder's own announcement, on disk even if it never took
+    # the lock;
+    # `holding-acquired` is written by the acquire path when a real acquire
+    # completes under it.
     if not (gate_dir / 'holding-acquired').exists():
         _util.skip(
             'the injected holder announced a hold but no acquire completed '
@@ -117,26 +93,16 @@ def _require_holder_holding(gate_dir):
 
 
 def _shared_lock_witness(gate_dir, held_job, unrelated):
-    """The two jobs were handed ONE lock object, with the ids.
-
-    This is the structural answer to "is the red the host or the lock?" — a
-    fact about lock identity that no amount of machine speed changes. The
-    control asserts it on the failure path, because a witness that only
-    appears in a log line nobody reads is not a control.
-    """
+    # Lock identity answers "the host or the lock?" independent of machine
+    # speed.
     held = _job_lock_ids(gate_dir, held_job)
     other = _job_lock_ids(gate_dir, unrelated)
     return sorted(set(held) & set(other)), held, other
 
 
 def _await_blocked(gate_dir, count):
-    """Wait until `count` requests have been recorded kept out of a lock.
-
-    A recorded failed acquire, not a clock and not an arrival. Releasing the
-    conversion on a timeout instead would grade a run in which the write had
-    not reached the lock yet, which is the run where the hold is what
-    matters.
-    """
+    # Waits on a recorded failed acquire: a timeout would release before the
+    # write reached the lock.
     path = gate_dir / 'blocked'
     deadline = time.time() + 30
     while True:
@@ -151,19 +117,10 @@ def _await_blocked(gate_dir, count):
 
 
 def test_a_legacy_conversion_does_not_refuse_a_concurrent_write(tmp):
-    """A legacy conversion in flight must not turn a valid write into 403.
-
-    A job whose record predates the quotas is converted on its next mint,
-    and the conversion REWRITES the record's `max_*` fields. A `POST
-    /segment` that read the record inside that window sees no quotas,
-    `quota()` returns None, and the request answers `403 bad sig` for a job
-    that exists and whose capability is valid. The admit hold is what
-    excludes the window, and the release below is what makes the control
-    able to see it: the conversion is parked inside its OWN hold and is
-    let go only once the seam has recorded the write BLOCKED — a recorded
-    failed acquire, not a deadline. With the hold removed the write is
-    never kept out, nothing is recorded, and the control fails on that.
-    """
+    # The conversion rewrites the record's `max_*` fields; a write reading it
+    # mid-rewrite sees no quotas and answers 403 bad sig.
+    # The conversion stays parked in its hold until the write is recorded
+    # BLOCKED.
     job = 'legacy-conversion'
     gate_dir, env = _recording_setup(tmp, park_convert=job)
     with _util.bridge(tmp, env=env) as (base, docroot):
@@ -208,20 +165,12 @@ def test_a_legacy_conversion_does_not_refuse_a_concurrent_write(tmp):
 
 
 def test_a_held_job_stripe_blocks_only_that_job(tmp):
-    """A held job stripe blocks that job's segment write and nothing else.
-
-    The stripe is held inside the bridge process; this test only observes
-    what that does to real requests. The injected patch records the lock
-    every caller was given, so a failure can tell a request that took the
-    wrong lock from a holder that fell over.
-    """
     held_job = 'stripe-held'
     gate_dir, env = _recording_setup(tmp, held_job)
     with _util.bridge(tmp, env=env) as (base, _docroot):
         _await_file(gate_dir, 'ready', 'the lock recorder was installed')
         unrelated = (gate_dir / 'unrelated-job').read_text(encoding='utf-8')
-        # Both jobs are minted before the holder arms: the mint takes a
-        # stripe too, and this control is about the segment write.
+        # Minted before the holder arms: the mint takes a stripe too.
         for job in (held_job, unrelated):
             status, body = mint_job(base, TOK, job)
             assert status == 200, (job, status, body)
@@ -242,13 +191,9 @@ def test_a_held_job_stripe_blocks_only_that_job(tmp):
 
         held_thread = threading.Thread(target=post_held)
         held_thread.start()
-        # The write is recorded when it SELECTS the stripe, which happens
-        # before it blocks on it, so waiting for the record is how the test
-        # learns the request reached the lock rather than dying earlier.
+        # Recorded when the write selects the stripe, before it blocks on it.
         _await_lock_call(gate_dir, held_job, 1)
 
-        # A segment write to an unrelated job must complete while the held
-        # job's write is provably still waiting on that same held stripe.
         try:
             status, body = post_segment(
                 base, unrelated, sigs[unrelated], '0', payload=b'abcdef')
@@ -256,9 +201,6 @@ def test_a_held_job_stripe_blocks_only_that_job(tmp):
             _require_holder_holding(gate_dir)
             shared, held_ids, other_ids = _shared_lock_witness(
                 gate_dir, held_job, unrelated)
-            # The red is the lock, not a slow host: the two jobs were given
-            # one lock object. If they were not, this is some other fault and
-            # the message has to say so rather than borrow this explanation.
             assert shared, (
                 'the unrelated write did not complete, but the two jobs were '
                 'NOT given one lock object, so this is not the single-lock '
@@ -274,49 +216,28 @@ def test_a_held_job_stripe_blocks_only_that_job(tmp):
         assert status == 200, (status, body)
         _require_holder_holding(gate_dir)
         holder = _holder_lock(gate_dir)
-        # Its stripe is not the held one, so completing is what the property
-        # predicts rather than an accident of scheduling, and the held
-        # write is still inside the lock the holder owns.
         unrelated_ids = _job_lock_ids(gate_dir, unrelated)
         assert unrelated_ids, (holder, _lock_calls(gate_dir))
         assert set(unrelated_ids).isdisjoint({holder[1]}), (
             holder, unrelated_ids, _lock_calls(gate_dir))
-        # Recorded, not sampled: the held job acquiring a lock while its own
-        # stripe is held IS the claim that it was blocked, and it is a fact
-        # about an acquire rather than a moment's reading of a thread. A
-        # liveness sample here would go green whenever the write was merely
-        # slow, and RED whenever the hold was neutered even though the
-        # control's claim — an unrelated job's write completes — was
-        # satisfied. A fixture that announces it is holding without holding
-        # is not a block, so the seam counts real holds rather than reading
-        # that announcement.
         (gate_dir / 'release').write_text('release', encoding='utf-8')
         held_thread.join(timeout=30)
         assert not held_thread.is_alive(), held_box
         assert held_box.get('error') is None, held_box
         assert held_box.get('value') == (200, b'{"ok": true}'), held_box
 
-        # Premise FIRST. A holder that died mid-hold has to skip here, not
-        # be graded: the marker below is absent in that run for the same
-        # reason it is absent before the join, and a hard fail on a fixture
-        # that fell over reads as a product defect.
+        # A holder that died mid-hold skips rather than fails, which would read
+        # as a product defect.
         failed = _holder_failure(gate_dir)
         if failed is not None:
             _util.skip(
                 'the injected holder failed while the request was waiting, '
                 'so the property was never exercised end to end: ' + failed)
-        # After the join, where a marker can exist at all. Before it, the
-        # only thread that could record `overlap-<held job>` is the held
-        # write, which is blocked inside acquire() and never reaches the
-        # recording line; the marker the run does produce is
-        # `overlap-<unrelated>`, which this does not read.
-        #
-        # CORROBORATING, and this control's own assertions carry it — NOT
-        # `_await_settlements`, which belongs to the site-agreement control
-        # and has nothing to do with this one. What carries this control is
-        # the unrelated write answering 200 above, which cannot happen under
-        # one lock, and the lock-id witness below. This marker names WHICH
-        # job took a lock during the hold, which those two do not.
+        # Read only after the join: before it, the only thread that could
+        # record
+        # `overlap-<held job>` is the held write, still blocked in acquire().
+        # Corroborating only; the unrelated write's 200 and the lock-id witness
+        # carry this test.
         assert not _overlap_report(gate_dir, held_job), \
             _overlap_report(gate_dir, held_job)
         held_ids = _job_lock_ids(gate_dir, held_job)
@@ -326,13 +247,11 @@ def test_a_held_job_stripe_blocks_only_that_job(tmp):
 
 
 def _holder_thread(gate_dir):
-    """The injected holder's thread ident, recorded from inside its hold."""
     path = gate_dir / 'holder-thread'
     return path.read_text(encoding='utf-8').strip() if path.is_file() else ''
 
 
 def _settlements(gate_dir):
-    """The recorded outcomes, as (thread ident, name asked for, outcome)."""
     path = gate_dir / 'settled'
     if not path.is_file():
         return []
@@ -345,20 +264,11 @@ def _settlements(gate_dir):
 
 
 def _await_settlements(gate_dir, count, exclude):
-    """Wait until `count` distinct requests have each recorded an outcome.
-
-    A hand-off, not a count and not a poll interval. Every request records a
-    settlement — its thread, the name it asked for, and whether it was kept
-    out of the lock or took one — and the release waits for one record per
-    request, identified by its thread, so a request that contributes two
-    records cannot stand in for two.
-
-    The `blocked` half is what carries the release: a site on its own stripe
-    acquires, so it never contributes one, and a run in which all three
-    settled as blocked cannot have had one. It waits for the records and not
-    for the overlap, because an overlap is the DEFECT and the release must not
-    depend on having already seen it.
-    """
+    # One record per request, keyed by thread, so one request's two records
+    # cannot stand in for two.
+    # A site on its own stripe acquires and never records "blocked". The
+    # release must not wait
+    # on the overlap, which is the defect itself.
     deadline = time.time() + 60
     while True:
         idents = {ident for ident, _name, _outcome in _settlements(gate_dir)
@@ -372,35 +282,13 @@ def _await_settlements(gate_dir, count, exclude):
 
 
 def _overlap_report(gate_dir, job=None):
-    """Evidence that a hold did not cover what it was supposed to cover.
-
-    `job` names one: the claim is that THIS job took a lock while its own
-    stripe was held, read from the per-job record. `job` omitted: the claim
-    is that nothing took any lock while a hold was in place, read from the
-    global record. The site-agreement control wants the second (all three of
-    its requests are for one job, so any acquisition during the hold is the
-    defect); the held-stripe control wants the first, because an unrelated
-    job is *supposed* to take its own stripe while another is held.
-
-    CORROBORATING in both controls that read it, and each carries itself
-    with its OWN assertions. The site-agreement control is carried by
-    `_await_settlements` (three distinct requests each recording an outcome,
-    which a site pointed at its own stripe cannot produce) and by its
-    `asked == job` check, which is exact where this is a hash. The
-    held-stripe control is carried by the unrelated write completing and by
-    its lock-id witness; it has no settlement assertion at all, and reading
-    this marker as though it shared the other control's coverage is a
-    mistake. The marker's own value is that it says WHICH job took
-    a lock during a hold, which none of those assertions says.
-
-    Read it only once every request has finished. A selection trace cannot
-    answer this — a request can be seen choosing a stripe and still be
-    blocked on it — so what is recorded is the acquire itself, against the
-    state of the world at that instant. That is the difference between this
-    and a thread's liveness sampled at a moment. Read it BEFORE the release
-    and it says nothing: the only thread that can record a per-job marker
-    is the blocked one.
-    """
+    # With `job`, the per-job record: that job took a lock while its own stripe
+    # was held.
+    # Without, the global record: anything took a lock during a hold. An
+    # unrelated job
+    # legitimately takes its own stripe, so the held-stripe test passes `job`.
+    # Read it only after every request finished: a stripe selection does not
+    # show an acquire.
     path = gate_dir / ('overlap' if job is None else f'overlap-{job}')
     if not path.exists():
         return None
@@ -414,29 +302,13 @@ def _overlap_report(gate_dir, job=None):
 
 
 def test_two_writes_to_one_job_stay_atomic_inside_the_critical_section(tmp):
-    """Two writes to one job cannot both spend the same remaining bytes.
-
-    The overlap is FORCED, not raced for. The injected patch parks the first
-    write inside the critical section — after its quota check, before it
-    publishes — and releases it only once the second request has been seen at
-    a lock. With the hold in place the second request reads totals the first
-    is about to invalidate and is refused; with the hold removed it reads
-    them instead, accepts, and both answer 200. A barrier released before the
-    requests are sent cannot produce that ordering, which is why this control
-    exists rather than a repeated barrier trial.
-
-    Every assertion here is a consequence: the answers, the files on disk and
-    what the record claims. The injected overlap marker is only ever read
-    after both requests have finished, so it is evidence for a failure and
-    never a substitute for one.
-
-    The budget assertion is the one that normally reports this defect. A
-    mutation that does not remove the hold but lets the two writes drift
-    further apart — a park released far too late, say — is caught by the
-    `join` timeout instead, and that assertion moves with host speed. It is
-    named here so a reader who sees a timeout red knows which assertion
-    spoke and why.
-    """
+    # The overlap is forced: the first write parks in the critical section
+    # (quota checked,
+    # unpublished) until the second is seen at a lock. Without the hold both
+    # answer 200.
+    # A mutation that only delays the park's release is caught by the `join`
+    # timeout,
+    # which moves with host speed.
     job = 'one-budget'
     gate_dir, env = _recording_setup(tmp, park_job=job)
     env.update({
@@ -464,7 +336,6 @@ def test_two_writes_to_one_job_stay_atomic_inside_the_critical_section(tmp):
 
         first = threading.Thread(target=post('first', '0'))
         first.start()
-        # The first write is now inside the hold, quota checked, unpublished.
         _await_file(gate_dir, 'parked', 'the first write parked in the hold')
         second = threading.Thread(target=post('second', '1'))
         second.start()
@@ -493,34 +364,15 @@ def test_two_writes_to_one_job_stay_atomic_inside_the_critical_section(tmp):
 
 
 def test_every_site_takes_one_stripe_for_a_job(tmp):
-    """The mint, the lookup and the write serialise on one job's stripe.
-
-    Keyed, the four sites agree only while each asks for the same job's
-    lock, and the load-bearing pair cannot drift at all because the
-    admission carries what the write path holds. The holder parks inside one
-    job's stripe; a site that asked for a different one would acquire it
-    while the holder is provably inside this one, and the injected seam
-    records that acquire.
-
-    The three requests are released only once each has been recorded BLOCKED
-    from the held lock — a real failed acquire against a counted hold, not an
-    arrival, which proves nothing. So a site off on its own stripe has
-    necessarily acquired during the hold, and the marker is read after every
-    request has finished.
-
-    Which assertion kills which direction, since a reader would otherwise not
-    know what this control is carrying:
-
-    - the overlap assertion kills a site pointed at a stripe of its own,
-      which is the `lookup` and `admit` half;
-    - it ALSO kills the mint's accounting race, and that is the `mint` half.
-      A mint on another stripe reconciles the record — recount, mark_dirty,
-      write_usage — with nothing holding it apart from a concurrent write's
-      usage read, quota check and record write. Both mutations of that shape
-      survive every accounting assertion in the tree; what catches them is
-      this one, because a reconcile that ran during the hold is exactly an
-      acquire during the hold. No accounting assertion elsewhere would fail.
-    """
+    # The holder parks inside one job's stripe; a site on any other stripe
+    # acquires during the
+    # hold and the seam records it. Release waits for each request to be
+    # recorded BLOCKED.
+    # The overlap assertion also catches the mint's accounting race: a mint on
+    # another stripe
+    # reconciles the record (recount, mark_dirty, write_usage) unserialised
+    # against a write,
+    # and no accounting assertion elsewhere fails for it.
     job = seg_job()
     gate_dir, env = _recording_setup(tmp, held_job=job)
     with _util.bridge(tmp, env=env) as (base, _docroot):
@@ -567,15 +419,10 @@ def test_every_site_takes_one_stripe_for_a_job(tmp):
             'a site took a different stripe for one job, so the hold never '
             f'covered it: {overlap}\nlock-calls: {_lock_calls(gate_dir)!r}')
         assert answers['write'][0] == 200, answers
-        # The mint and the lookup are both idempotent resumes of one job.
         assert answers['mint'] == (200, {'ok': True, 'sig': sig}), answers
         assert answers['lookup'] == (200, {'ok': True, 'sig': sig}), answers
-        # Every request asked for THIS job, by name. That is exact — no hash
-        # and no stripe count between the record and the claim — so a site
-        # that decorates the name to reach a stripe of its own is caught here
-        # by the name it asked for rather than by a coincidence of hashing.
-        # Comparing lock ids for the exact job name alone would miss it: a
-        # decorated name simply never appears under that name.
+        # Exact by name, no hash: a site decorating the name to reach its own
+        # stripe never appears under the job's name in lock ids.
         for ident, asked, outcome in _settlements(gate_dir):
             assert asked == job, (
                 f'thread {ident} was handed {asked!r} for job {job!r} '

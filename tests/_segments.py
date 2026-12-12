@@ -10,21 +10,16 @@ import _util  # noqa: E402
 
 TOK = 'segtok'
 
-# The child env applied at every bridge spawn of these suites: the credential
-# the suites' requests present, with `DAEDALUS_TOKEN_OVERRIDE` cleared so an
-# ambient one-off override cannot shadow it.
+# The override is cleared so an ambient one cannot shadow the token.
 BRIDGE_ENV = {'DAEDALUS_TOKEN': TOK, 'DAEDALUS_TOKEN_OVERRIDE': ''}
 
-# The headers a segment upload carries its parameters and capability in.
 JOB_HEADER = 'X-Daedalus-Segment-Job'
 SEG_HEADER = 'X-Daedalus-Segment-Seg'
 TOTAL_HEADER = 'X-Daedalus-Segment-Total'
 SIG_HEADER = 'X-Daedalus-Segment-Sig'
 
-# Segment storage lives under the bridge's own data root (<docroot>/segments/),
-# not a world-shared /tmp/hls-segments. One test pins that nothing lands there;
-# that path means something else on Windows, so the /tmp assertion skips
-# there.
+# Segments live under <docroot>/segments/, not here; /tmp means something else
+# on Windows, so the /tmp assertion skips there.
 TMP_SEG_ROOT = Path('/tmp/hls-segments')
 
 
@@ -33,7 +28,6 @@ def seg_job():
 
 
 def mint_job(base, token, job):
-    """POST /segment-job and return (status, body)."""
     return _util.post_json(base + '/segment-job', {'token': token, 'job': job})
 
 
@@ -45,12 +39,6 @@ def post_segment(base, job, sig, segment, payload=b'bytes', total='1'):
 
 
 def alt(tmp, name):
-    """Two genuinely different roots, and the modules that take one.
-
-    The roots are checked distinct before the mkdirs, so a fixture that
-    aliased them would fail on this assertion rather than on the mkdir
-    that would follow.
-    """
     configured = Path(tmp) / 'segments'
     passed = Path(tmp) / 'passed-segments'
     assert passed != configured, 'the fixture made the roots equal'
@@ -63,13 +51,8 @@ def alt(tmp, name):
 
 
 def isolated_env(func):
-    """Run an in-process control against only `DAEDALUS_DIR`, then restore.
-
-    Delegated to the tree's existing `_daedalus_env.isolated`, so there is
-    one DAEDALUS environment-isolation idiom rather than two. `DAEDALUS_DIR`
-    is the only name left set because a mutated call site re-derives its
-    root from it.
-    """
+    # `DAEDALUS_DIR` alone stays set because a mutated call site re-derives
+    # its root from it.
     @functools.wraps(func)
     def wrapper(tmp):
         with _daedalus_env.isolated({'DAEDALUS_DIR': str(tmp)}):

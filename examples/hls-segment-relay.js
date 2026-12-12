@@ -1,65 +1,36 @@
 (async () => {
-// HLS segment relay — a worked example of the /segment + /segment-status API.
-//
-// Run it in a page with `daedalus put` (or the MCP `put` tool). It reads a
-// media playlist, resolves every segment URI against the playlist URL, fetches
-// the playlist and segments through the background GM relay, and POSTs the raw
-// bytes to the bridge, which assembles them under the job name. The point of
-// the example is the RELAY protocol, not any particular site.
-//
-// Placeholders are substituted before the script is sent (the bridge cannot
-// pass arguments to `put`):
+// HLS segment relay — worked example of the /segment + /segment-status API; run with `daedalus put`.
+// Placeholders are substituted before sending, since `put` takes no arguments:
 //   __SERVER__   bridge base URL, e.g. http://127.0.0.1:8081
-//   __JOB__      server-safe path component, for example relay_job-1
-//   __SIG__      job capability — optional: `daedalus segment-job <job>`
-//                prints it; left unsubstituted, the script mints its own
-//                through the extension (see below)
-//   __PLAYLIST__ absolute URL of the media playlist (.m3u8) to download
+//   __JOB__      server-safe path component, e.g. relay_job-1
+//   __SIG__      job capability, optional (see below)
+//   __PLAYLIST__ absolute URL of the media playlist (.m3u8)
 //   __CONC__     concurrent workers (default 3)
 //
-// Three endpoints do all the work. The first is reached from the trusted side
-// (CLI or MCP) or, through `GM.segmentJob`, by the extension on this page's
-// behalf; this script itself only ever calls the other two:
+// This script calls only the last two endpoints; /segment-job is reached from the CLI or MCP,
+// or through `GM.segmentJob` by the extension:
 //   POST /segment-job                        {token, job} -> {ok, sig}
 //   GET  /segment-status?job=J               -> {done:[1,2,...], count:N}
 //   POST /segment                            raw arraybuffer body
 //
-// Both carry the capability in the X-Daedalus-Segment-Sig header rather than
-// in the query: a sig authorizes this job until the job is gone, and a
-// request target is retained by proxy access logs and browser tooling. The
-// upload sends job (percent-encoded), seg and total as X-Daedalus-Segment-Job,
-// -Seg and -Total, so all of a job's uploads share one URL and preflight.
+// The sig goes in the X-Daedalus-Segment-Sig header, not the query: it authorizes the job until the
+// job is gone, and request targets are kept by proxy logs. The upload sends job (percent-encoded),
+// seg and total as X-Daedalus-Segment-Job, -Seg and -Total, so all of a job's uploads share one URL and preflight.
 //
-// __SIG__ is a capability scoped to this one job, minted by POST /segment-job
-// — deliberately NOT the bridge token. This script runs in the page's MAIN
-// world, so anything it carries the page can read, and the bridge token grants
-// full browser control. A stolen sig authorizes only this job's status reads
-// and segment writes; the finalized segment set stays within the job record's
-// quotas, and stale temporary writes are cleared before another is admitted.
+// The sig is scoped to one job, deliberately NOT the bridge token: this script runs in the page's
+// MAIN world, which can read anything it carries, and the bridge token grants full browser control.
+// A stolen sig allows only this job's status reads and segment writes, within the job record's quotas.
 //
-// Two ways to obtain it. Substitute __SIG__ with the output of
-// `daedalus segment-job <job>` (or the MCP `segment_job` tool), or leave the
-// placeholder alone and the script asks the extension to mint it with
-// `await window.GM.segmentJob(JOB)`. The extension answers only for an
-// origin the operator allowlisted beforehand, once per origin, before the
-// first run:
-//   daedalus allow-segment-origin https://<host>
-// Every other origin, and an empty allowlist, is refused without a bridge
-// request, and the page sees exactly the sig, never the bridge token (the
-// GM storage shim refuses `daedalus-` keys, the allowlist's own included).
-// Any script on an allowlisted origin can create jobs under the bridge
-// token until `daedalus revoke-segment-origin` removes it, so allowlist a
-// site you trust, not one you merely visit.
+// Get the sig from `daedalus segment-job <job>` (or the MCP `segment_job` tool), or leave
+// the placeholder and the script mints one with `await window.GM.segmentJob(JOB)`. The extension answers
+// only for an origin allowlisted beforehand with `daedalus allow-segment-origin https://<host>`;
+// any other origin is refused without a bridge request, and the page never sees the bridge token
+// (the GM storage shim refuses `daedalus-` keys). Any script on an allowlisted origin can create jobs
+// until `daedalus revoke-segment-origin`, so allowlist only a site you trust.
 //
-// `/segment-status` is what makes this resumable when its status GET is
-// available: the script asks which segments the bridge already holds and skips
-// them, so re-running after a crashed tab or reload costs only what is missing.
-// Segment writes are independently idempotent — posting the same index again
-// replaces the same file.
-//
-// Stop a run from outside with `window.__relayStop['<job>'] = true` via
-// `daedalus exec`; workers check the flag in both loops and exit cleanly,
-// leaving everything already uploaded in place.
+// Resumable: the script skips segments /segment-status says the bridge holds. Segment writes are idempotent.
+// Stop a run with `window.__relayStop['<job>'] = true` via `daedalus exec`; workers exit cleanly,
+// leaving uploaded segments in place.
 
 const SERVER = '__SERVER__';
 const JOB = '__JOB__';
@@ -69,14 +40,10 @@ const SIG_UNSET = '__SIG' + '__';
 const PLAYLIST = '__PLAYLIST__';
 const CONCURRENCY = '__CONC__'.startsWith('__') ? 3 : parseInt('__CONC__', 10);
 
-// Playlist and segment reads go through the background GM bridge, which is not
-// subject to page CORS. The status GET and segment POST are plain page-side
-// fetches, so a cross-origin deployment must allow both and their preflights.
-// The bridge adds no CORS headers; the reverse-proxy paragraph of "Security"
-// in README.md has /segment preflights send Access-Control-Max-Age and list
-// Content-Type and X-Daedalus-Segment-Sig, -Job, -Seg, -Total in
-// Access-Control-Allow-Headers. Without that policy, route both bridge
-// requests through the GM bridge instead.
+// GM reads are not subject to page CORS; the status GET and segment POST are page-side fetches.
+// Cross-origin they need the reverse-proxy policy in README.md "Security" (preflights send
+// Access-Control-Max-Age; Allow-Headers list Content-Type and X-Daedalus-Segment-Sig, -Job, -Seg, -Total).
+// The bridge adds no CORS headers.
 function gmGet(url, responseType) {
   return new Promise((resolve, reject) => {
     window.GM.xmlhttpRequest({
@@ -90,9 +57,7 @@ function gmGet(url, responseType) {
   });
 }
 
-// Segment URIs come out of the playlist itself rather than being guessed from
-// a filename pattern: every encoder names them differently, and a URI line may
-// be absolute, root-relative, or relative to the playlist's own directory.
+// A URI line may be absolute, root-relative, or relative to the playlist's directory.
 function parsePlaylist(body, playlistUrl) {
   const base = playlistUrl.replace(/[^/]*(\?.*)?$/, '');
   return body.split('\n')
@@ -133,9 +98,7 @@ async function run() {
   const TOTAL = segments.length;
   if (!TOTAL) { badge('relay: no segments in playlist', '#dc2626'); return; }
 
-  // A blocked, unavailable, non-2xx, or invalid status response leaves `done`
-  // empty. The run then POSTs every segment again: existing per-index files are
-  // replaced safely, but the status-based resume/skip benefit is lost.
+  // A failed status response leaves `done` empty: every segment is re-POSTed, losing only the resume skip.
   let done = new Set();
   try {
     const r = await fetch(`${SERVER}/segment-status?job=${encodeURIComponent(JOB)}`,
@@ -154,8 +117,7 @@ async function run() {
     while (idx < queue.length) {
       if (window.__relayStop[JOB]) return;
       const seg = queue[idx++];
-      // Bounded retry with exponential backoff. A 429 is the origin asking
-      // for less load, so it spends the same attempt budget as any failure.
+      // A 429 spends the same attempt budget as any failure.
       for (let attempt = 1; ; attempt++) {
         if (window.__relayStop[JOB]) return;
         try {

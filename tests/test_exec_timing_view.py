@@ -24,7 +24,6 @@ _LEAD = 5000  # the browser clock's lead on the server's
 
 
 def _stamps(server, browser):
-    """Real elapsed ms after `_T` as each clock stamps them."""
     timing = {name: _T * 1000 + round(ms * 1000)
               for name, ms in server.items()}
     timing.update({name: _T + ms + _LEAD for name, ms in browser.items()})
@@ -41,7 +40,6 @@ def _legs(view):
 
 
 def _exchange(window, out, back, lead=_LEAD):
-    """An exec whose delivery takes `out` ms and result post `back`."""
     timing = {'srv_enqueue_us': _T * 1000, 'srv_write_us': _T * 1000,
               'sw_recv': _T + out + lead, 'sw_post': _T + out + 1 + lead,
               'srv_result_us': (_T + out + 1 + back) * 1000}
@@ -55,9 +53,6 @@ def _offset(estimate, uncertainty, consistent=True, samples=1):
 
 
 def test_a_lone_exec_splits_its_round_trip_evenly_across_the_clocks(tmp):
-    """Issue Expected 2, one exec: a 5000 ms browser lead is estimated, and
-    the 4 ms outside the browser (3 out, 1 back) splits evenly, 2 / 2. An
-    off-grid server stamp keeps its fraction."""
     del tmp
     timing = _stamps(
         {'srv_enqueue_us': 0, 'srv_write_us': 1.5, 'srv_result_us': 23.5},
@@ -86,8 +81,6 @@ def test_a_lone_exec_splits_its_round_trip_evenly_across_the_clocks(tmp):
 
 
 def test_fast_execs_pin_the_offset_so_a_slow_one_shows_its_direction(tmp):
-    """Alone, a 100 ms delivery and 2 ms post read 51 / 51; after two fast
-    execs pin the offset, 100 / 2."""
     del tmp
     alone = _legs(_exchange(_window(), 100, 2))
     assert (alone[1][2], alone[3][2]) == (51.0, 51.0), alone
@@ -104,8 +97,6 @@ def test_fast_execs_pin_the_offset_so_a_slow_one_shows_its_direction(tmp):
 
 
 def test_the_window_holds_64_samples_none_older_than_ten_minutes(tmp):
-    """A sample 600 s old counts, an older one does not; the 65th drops the
-    first."""
     del tmp
     now = [0.0]
     window = _window(now)
@@ -126,9 +117,6 @@ def test_the_window_holds_64_samples_none_older_than_ten_minutes(tmp):
 
 
 def test_bounds_that_no_longer_intersect_fall_back_to_the_exec_alone(tmp):
-    """A browser clock step empties the intersection: own bounds, marked
-    inconsistent, and the window restarts from them, so the next fast exec
-    narrows from post-step samples only."""
     del tmp
     window = _window()
     _exchange(window, 1, 1)
@@ -145,8 +133,6 @@ def test_bounds_that_no_longer_intersect_fall_back_to_the_exec_alone(tmp):
 
 
 def test_a_negative_leg_is_clamped_with_its_raw_value_beside_it(tmp):
-    """Crossed bounds render, marked inconsistent; a negative leg renders
-    0 beside its raw value, and the parts exceed the total by as much."""
     del tmp
     timing = _stamps({'srv_enqueue_us': 0, 'srv_write_us': 10,
                       'srv_result_us': 20},
@@ -170,8 +156,6 @@ def test_a_negative_leg_is_clamped_with_its_raw_value_beside_it(tmp):
 
 
 def test_stamps_a_result_does_not_carry_render_as_unknown(tmp):
-    """A `_timing` no producer shaped renders what it can, never raising;
-    without an offset only the legs that cross the clocks are null."""
     del tmp
     for timing in ([], {'srv_enqueue_us': 'x', 'sw_recv': True}):
         view = timing_view.render(timing, 5, _window())
@@ -191,7 +175,8 @@ def test_stamps_a_result_does_not_carry_render_as_unknown(tmp):
     assert (cross['parts_ms'], cross['total_ms']) == (0.5, 1.0), cross
 
 
-# What each producer world posts in the vm harnesses, and how it renders.
+# world -> (rendered world, legs with no stamp, stamps between sw_recv and
+# sw_post)
 _WORLDS = {
     'relay-withheld': ('relay', ['cs_recv', 'pg_recv', 'pg_done',
                                  'cs_result'], [
@@ -214,9 +199,6 @@ _WORLDS = {
 
 
 def test_every_stamp_a_producer_takes_is_one_the_view_renders(tmp):
-    """Issue Expected 1: the real producers' stamps render as each world's
-    legs in path order, the ones with no stamp listed, and are exactly the
-    stamps the view consumes."""
     bridge = json.loads(_probe(tmp, '1')['eval']['slot'])['_timing']
     emitted = set(bridge) | {'mcp_read_us'}
     for world, (name, missing, path) in _WORLDS.items():
@@ -235,8 +217,7 @@ def test_every_stamp_a_producer_takes_is_one_the_view_renders(tmp):
     assert emitted == timing_view.CONSUMED, emitted ^ timing_view.CONSUMED
 
 
-# The probe and the eval as the page runs them, loaded from evaluate.js so
-# their own lines are the ones measured: untimed, then timed.
+# Loaded from evaluate.js so its own lines are measured, untimed then timed.
 _PAGE_SIDE = r"""
 const fs = require('fs');
 const vm = require('vm');
@@ -260,10 +241,6 @@ process.stdout.write(JSON.stringify(out));
 
 
 def test_the_page_side_probe_and_eval_stamp_only_when_timed(tmp):
-    """Untimed, the probe answers a bare boolean and the eval envelope has no
-    stamp; timed, both add the page's clock, which a throwing clock leaves
-    out without changing the answer.
-    """
     del tmp
     result = run_node_argv(require_node(), ['-e', _PAGE_SIDE],
                            _util.ROOT)
@@ -278,8 +255,6 @@ def test_the_page_side_probe_and_eval_stamp_only_when_timed(tmp):
 
 
 class _Bridge:
-    """The bridge calls a waited exec makes."""
-
     def __init__(self, body):
         self.body = body
 
@@ -306,9 +281,6 @@ _RESULT = {'token': 'tok', 'id': 'c', 'tabId': '7', 'result': '4',
 
 
 def test_exec_renders_timing_only_for_a_result_that_carries_it(tmp):
-    """Issue Expected 3: untimed, the base bytes and no clock read; timed,
-    `timing` replaces `_timing`, and one registration keeps one window. The
-    flag is set against each arm."""
     del tmp
     reads = []
 

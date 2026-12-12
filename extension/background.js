@@ -1,4 +1,4 @@
-// Daedalus Extension — background service worker
+// Daedalus extension background service worker.
 /* global handleScreenshot */
 /* global handleCookies, handleSetCookie */
 /* global handleRemoveCookie, handleClearCookies */
@@ -22,9 +22,8 @@
 /* exported DEFAULT_SERVER, dispatchCommand */
 
 const VERSION = '0.28.0.1';
-// No default server. A bridge URL is deployment-specific, and a build that
-// ships someone's hostname would have every install of it call home to that
-// host. The extension stays idle until a URL is set in its options page.
+// No default server: a shipped hostname would make every install call home. The
+// extension stays idle until the options page sets a URL.
 /* eslint-disable-next-line no-unused-vars */
 const DEFAULT_SERVER = '';
 
@@ -47,8 +46,6 @@ importScripts(
   'worker/stream.js',
   'worker/gm_storage.js',
   'worker/messaging.js');
-
-// ─── Command dispatch ───
 
 /* eslint-disable-next-line no-unused-vars */
 function dispatchCommand(receivedCommand) {
@@ -96,18 +93,15 @@ function dispatchCommand(receivedCommand) {
   });
 }
 
-// ─── Alarms: survive MV3 service worker kills ───
-
 chrome.alarms.onAlarm.addListener(async (alarm) => {
   if (alarm.name === 'daedalus-heartbeat') {
-    // Ensure config is loaded (race: alarm can fire before loadConfig resolves on worker restart)
+    // The alarm can fire before loadConfig resolves after a worker restart.
     if (!config.token) {
       try {
         await loadConfig();
       } catch (err) {
-        // Chrome discards what an onAlarm listener returns, so a rejection
-        // here escapes unhandled: report it and skip the tick. The next tick
-        // retries, and the memo already cleared.
+        // Chrome discards an onAlarm listener's return value, so a rejection would
+        // escape unhandled; skip the tick and let the next one retry.
         console.warn('[Daedalus] heartbeat config read failed; '
           + 'next tick will retry', err);
         return;
@@ -115,7 +109,6 @@ chrome.alarms.onAlarm.addListener(async (alarm) => {
     }
     ensureKeepAlive();
     registerAllTabs();
-    // Restart stream if dead
     if (!sseAbort && config.token) {
       console.log('[Daedalus] Heartbeat: stream dead, restarting');
       startStream();
@@ -123,18 +116,14 @@ chrome.alarms.onAlarm.addListener(async (alarm) => {
   }
 });
 
-// ─── Keep-alive: content script ports prevent service worker termination ───
-
 chrome.runtime.onConnect.addListener((port) => {
   if (port.name === 'keepalive') {
-    // Hold the port open — as long as any content script has a port,
-    // Chrome keeps the service worker alive. Port messages reset the
-    // 5-minute timeout Chrome imposes on long-lived ports.
+    // An open content-script port keeps the worker alive; a message resets Chrome's
+    // 5-minute long-lived-port timeout.
     port.onMessage.addListener(() => {
-      // Receiving a ping keeps the SW alive and resets port timeout
+      // A ping is enough to keep the worker alive.
     });
     port.onDisconnect.addListener(() => {});
-    // Also ensure stream is running — if we just got revived, restart it
     if (!sseAbort && config.token) {
       console.log('[Daedalus] Keep-alive connect: restarting stream');
       startStream();
@@ -142,20 +131,14 @@ chrome.runtime.onConnect.addListener((port) => {
   }
 });
 
-// ─── Boot ───
-
 loadConfig().then(() => {
   console.log(`[Daedalus] Extension v${VERSION} — token: ${config.token.substring(0, 8)}...`);
   ensureKeepAlive();
   startStream();
   registerAllTabs();
 }).catch((err) => {
-  // A failed config read must not escape unhandled, and the .finally below
-  // still arms the retry path.
   console.warn('[Daedalus] boot config read failed; heartbeat will retry', err);
 }).finally(() => {
-  // In the .finally because chrome.alarms survives service worker kills
-  // (setInterval does not): the heartbeat arms whether the read resolved or
-  // rejected.
+  // chrome.alarms survives worker kills (setInterval does not); arm it even if the read failed.
   chrome.alarms.create('daedalus-heartbeat', { periodInMinutes: 0.5 });
 });

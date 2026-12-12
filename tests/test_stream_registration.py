@@ -1,12 +1,5 @@
 #!/usr/bin/env python3
-"""A failed header delivery must release the stream registration.
-
-GET /stream registers the stream before its response headers are written, so
-the try/finally that unregisters must cover the header flush too. A peer that
-is already gone raises out of the flush, and a registration left behind
-leaks: a tabless stream's until process exit, /health overcounting by one per
-such failure.
-"""
+"""A failed header delivery must release the stream registration."""
 import io
 import os
 import sys
@@ -21,8 +14,6 @@ TOKEN = 'registration-test'
 
 
 class _DeadPeer:
-    """A wfile standing for a peer that left before the headers landed."""
-
     def write(self, _data):
         raise BrokenPipeError('the peer is gone')
 
@@ -32,12 +23,8 @@ class _DeadPeer:
 
 @contextmanager
 def _server(tmp, name):
-    """The real Handler under a private configuration window.
-
-    The window must cover the requests too, not just the import: the
-    bridge token is resolved from the environment at request time, and an
-    inherited value would be answered 401 before anything registers.
-    """
+    # The window covers the requests, not just the import: the token is read
+    # from the environment per request, and an inherited one would get a 401.
     root = Path(tmp) / name
     root.mkdir(parents=True)
     saved = {key: os.environ[key] for key in os.environ
@@ -59,11 +46,6 @@ def _server(tmp, name):
 
 
 def _request_stream(server, tab):
-    """The BrokenPipeError the flush raises propagates out of do_GET whether
-    or not the registration is released; what the handler leaves in the
-    registry afterwards is the contract, read through the service's own
-    public snapshot.
-    """
     handler_path = f'/stream?token={TOKEN}' + (f'&tab={tab}' if tab else '')
     handler = server.Handler.__new__(server.Handler)
     handler.requestline = f'GET {handler_path} HTTP/1.1'

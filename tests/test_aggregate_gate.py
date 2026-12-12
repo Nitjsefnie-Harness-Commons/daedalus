@@ -37,7 +37,6 @@ def _needs(**results):
 
 
 def _run(rid, conclusion, started, workflow=11, **fields):
-    """One workflow run as the actions API reports it."""
     run = {
         'id': rid,
         'name': f'run {rid}',
@@ -52,7 +51,7 @@ def _run(rid, conclusion, started, workflow=11, **fields):
 
 
 def _recorder(own, pages, polls=None, jobs=None):
-    """A gh read; `polls` is one page-LIST per poll of the secrets wait."""
+    # `polls` is one page-list per poll of the secrets wait.
     calls = []
     remaining = list(polls or [[]])
 
@@ -111,7 +110,6 @@ def _drive_scan(polls, jobs=None, readings=(EPOCH,)):
 
 
 def _query_error(mod, call):
-    """Return the QueryError `call` raised; fail the test when it did not."""
     try:
         call()
     except mod.QueryError as exc:
@@ -310,7 +308,6 @@ def test_gh_read_reports_failures_and_returns_stdout(tmp):
 
 
 def test_every_single_dependency_result_is_tabled(tmp):
-    """The standing per-job table: what each result means for the verdict."""
     del tmp
     mod = _gate()
     states = ('success', 'failure', 'cancelled', 'skipped')
@@ -352,7 +349,6 @@ _CANCEL_MESSAGES = {
 
 
 def _joint_expectation(names, states, context):
-    """The joint contract: verdict and exact message for two deps."""
     deviants = [
         (name, state) for name, state in zip(names, states)
         if state != 'success'
@@ -373,7 +369,6 @@ def _joint_expectation(names, states, context):
 
 
 def test_two_dependencies_are_decided_jointly(tmp):
-    """The joint table: two deviating dependencies, one verdict."""
     del tmp
     mod = _gate()
     deps = STRICT_JOBS + SKIPPABLE_JOBS
@@ -482,7 +477,6 @@ MARKER_STEP = {
 
 
 def test_the_marker_step_is_the_claim_port_verbatim(tmp):
-    """Keep the marker port verbatim and immediately before the gate."""
     del tmp
     steps = (complete_job_mapping(_tests_yml(), 'aggregate') or {})['steps']
     matched = [s for s in steps if s.get('name') == MARKER_STEP['name']]
@@ -505,7 +499,6 @@ CLEAN_JOBS = [_scan_job(), _scan_job(name='summarize')]
 
 
 def test_the_deadline_keeps_a_found_verdict_and_refuses_an_absent_one(tmp):
-    """The bound governs the CONTINUE, so a verdict found at it stands."""
     del tmp
     cases = (
         ([[], [CLEAN]], (EPOCH, EPOCH + 600.0), 'passed', 2),
@@ -528,7 +521,7 @@ def test_the_deadline_keeps_a_found_verdict_and_refuses_an_absent_one(tmp):
 
 
 def test_both_secrets_queries_carry_the_head_sha_and_the_workflow(tmp):
-    """A query whose arguments are dropped reads some other run entirely."""
+    # A query with dropped arguments would read some other run entirely.
     del tmp
     calls, _verdict, _message = _drive_scan([[CLEAN]], CLEAN_JOBS)
     assert ['gh', 'api', '-H', 'Cache-Control: no-cache', '--paginate',
@@ -560,7 +553,6 @@ def test_every_scan_the_gate_cannot_read_clean_is_red_and_says_why(tmp):
 
 
 def test_an_unreadable_answer_is_red_not_an_absent_run_and_not_retried(tmp):
-    """One subject, three refusals: the answer, the transport, the retry."""
     del tmp
     mod = _gate()
     run = mock.Mock(return_value=mock.Mock(
@@ -596,7 +588,6 @@ def test_an_unreadable_answer_is_red_not_an_absent_run_and_not_retried(tmp):
 
 
 def test_the_poll_bound_is_read_and_refused_outside_its_range(tmp):
-    """Honour an in-range override and refuse values on either side."""
     del tmp
     mod = _gate()
     with mock.patch.dict(os.environ, {}, clear=True):
@@ -620,7 +611,6 @@ def _gate_step():
 
 
 def test_an_unidentified_identity_is_refused_rather_than_read(tmp):
-    """What the API will not identify is not read, and the gate reds."""
     del tmp
     mod = _gate()
     for repository, run_id in (('o/r', '7a'), ('not-a-repo', 7)):
@@ -631,7 +621,7 @@ def test_an_unidentified_identity_is_refused_rather_than_read(tmp):
 
 
 def _named_workflow(mod, constant):
-    """A selector names a shipped file, not its API-refused path."""
+    # A selector names a shipped file, not its API-refused path.
     name = getattr(mod, constant)
     path = ROOT / '.github' / 'workflows' / name
     assert path.is_file(), f'{name} names no workflow file'
@@ -639,7 +629,7 @@ def _named_workflow(mod, constant):
 
 
 def test_both_selectors_name_shipped_workflows_and_the_right_job(tmp):
-    """The gate matches `jobs[].name`: a declared `name:`, else the job id."""
+    # The gate matches `jobs[].name`: a declared `name:`, else the job id.
     del tmp
     mod = _gate()
     assert _named_workflow(mod, 'WORKFLOW').is_file()

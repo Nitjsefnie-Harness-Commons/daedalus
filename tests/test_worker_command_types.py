@@ -1,17 +1,5 @@
 #!/usr/bin/env python3
-"""The worker's served command types, checked against every shipped client.
-
-Without an enumeration of the command types the worker serves, a `case` no
-client sends and no route-table row names would pass every suite. The switch
-is read lexically, the clients from the AST, and the two compared both ways;
-nothing is derived twice, so neither read can vouch for the other, and a
-runtime dispatch pins the one served type no client names.
-
-The readers live in ``_command_type_readers``; this suite observes them. A
-marker nothing observes is a comment, so every marker they carry has a
-synthetic source here that manufactures the input it exists to catch, and
-removing any one of them from the reader turns this suite red.
-"""
+"""The worker's served command types, checked against every shipped client."""
 import sys
 from pathlib import Path
 
@@ -26,7 +14,6 @@ _CODE_COMMAND = {'id': 'code-path-control', 'code': 'return 1'}
 
 
 def test_the_dispatch_switch_is_read_and_its_labels_enumerated(tmp):
-    """The served set is read whole, and every label is a usable type."""
     del tmp
     labels = served_types()
     assert labels, 'the dispatch switch has no case label'
@@ -37,7 +24,6 @@ def test_the_dispatch_switch_is_read_and_its_labels_enumerated(tmp):
 
 
 def _refusal_from(read, accepted):
-    """`read`'s refusal message, or a failure naming what was accepted."""
     try:
         read()
     except AssertionError as error:
@@ -57,7 +43,6 @@ def _dispatch_source(*arms, comment=''):
 
 
 def test_a_case_label_that_is_not_a_plain_literal_is_refused(tmp):
-    """A computed label is named with its line, not skipped."""
     del tmp
     source = _dispatch_source(
         "case 'cookies': return handleCookies(cmd);",
@@ -71,11 +56,8 @@ def test_a_case_label_that_is_not_a_plain_literal_is_refused(tmp):
 
 
 def test_a_case_hidden_in_a_comment_makes_the_arm_counts_disagree(tmp):
-    """The raw/masked arm marker fires, and names what it saw.
-
-    Nothing in the tree exercises it, and deleting the `js_mask` call
-    outright leaves every other test green: the two counts then agree.
-    """
+    # Deleting the `js_mask` call leaves every other test green: the two counts
+    # then agree.
     del tmp
     source = _dispatch_source(
         "case 'cookies': return handleCookies(cmd);",
@@ -93,7 +75,6 @@ def test_a_case_hidden_in_a_comment_makes_the_arm_counts_disagree(tmp):
 
 
 def test_a_second_switch_in_the_background_is_named(tmp):
-    """A switch outside `dispatchCommand` fails rather than going unread."""
     del tmp
     source = (
         'function otherSwitch(value) {\n'
@@ -119,7 +100,6 @@ def test_a_second_switch_in_the_background_is_named(tmp):
 
 
 def test_every_served_type_appears_in_the_one_route_table(tmp):
-    """The switch and the shared route table agree in both directions."""
     del tmp
     served = set(served_types())
     table = {command_type for _, _, command_type in ROUTES}
@@ -129,11 +109,6 @@ def test_every_served_type_appears_in_the_one_route_table(tmp):
 
 
 def test_every_served_type_is_sent_by_a_client_but_one(tmp):
-    """One served type is absent from the clients, and it is named.
-
-    A decidable claim, not a waiver: exactly one, and it must be `eval`, so
-    a second is reported by name. The residual is then a two-way equality.
-    """
     del tmp
     sent_sets = clients()[0]
     served = set(served_types())
@@ -153,14 +128,10 @@ def test_every_served_type_is_sent_by_a_client_but_one(tmp):
 
 
 def _eval_path_observation():
-    """The code-only command's route observation, or a named failure.
-
-    A worker that stops deriving `eval` from `code` sends the command to the
-    default arm, which posts a result the scenario does not declare, so the
-    node child exits with no output and the harness raises before this suite
-    sees an observation. Named as this control's failure, with the
-    mechanism, without claiming the decode error proves it.
-    """
+    # A worker that stops deriving `eval` from `code` sends the command to the
+    # default arm, which
+    # posts an undeclared result, so the node child exits with no output and
+    # the harness raises.
     try:
         return run_extension_capability_routes([{
             'symbol': 'handleEval',
@@ -177,11 +148,8 @@ def _eval_path_observation():
 
 
 def test_a_type_the_worker_does_not_serve_reaches_the_unknown_arm(tmp):
-    """The served-marker limb: an unserved type falls to `default`.
-
-    Split from the eval limb because different edits break these two, and
-    when they shared one function the first assertion decided which ran.
-    """
+    # Split from the eval limb: different edits break the two, and a shared
+    # function let the first assertion decide.
     del tmp
     marker = run_extension_command_result(
         {'id': 'marker-control', 'type': 'probe-capability'})
@@ -192,11 +160,8 @@ def test_a_type_the_worker_does_not_serve_reaches_the_unknown_arm(tmp):
 
 
 def test_the_code_path_and_not_a_type_literal_reaches_eval(tmp):
-    """Runtime evidence for the `eval` exception, and nothing else.
-
-    Unconditional on purpose: breaking the `code` -> `eval` derivation is
-    reported here even though every served-type test stays green.
-    """
+    # Breaking the `code` -> `eval` derivation is reported here though every
+    # served-type test stays green.
     del tmp
     observed = _eval_path_observation()
     assert observed['callCount'] == 1 and observed['answered'], observed
@@ -205,7 +170,6 @@ def test_the_code_path_and_not_a_type_literal_reaches_eval(tmp):
 
 
 def test_the_dashboard_command_scan_accounts_for_every_call_site(tmp):
-    """The dashboard's sent set is read from every `extCmd` reference."""
     del tmp
     literals = dashboard_sent_types()
     assert literals, 'no dashboard extCmd call site was enumerated'
@@ -216,7 +180,6 @@ def test_the_dashboard_command_scan_accounts_for_every_call_site(tmp):
 
 
 def test_a_client_type_argument_that_is_not_a_literal_is_refused(tmp):
-    """An indirect command type in a client is named with its file:line."""
     written = Path(tmp) / 'commands_probe.py'
     written.write_text(
         'from .invoke import ext_cmd\n'
@@ -239,12 +202,6 @@ def _python_source(tmp, name, body):
 
 
 def test_a_python_client_aliasing_the_send_helper_is_refused(tmp):
-    """Binding the helper to a name and calling that name is refused.
-
-    The reader enumerates the identifier, not a call's spelling, so the
-    aliased call is considered -- and refused, only a direct literal call is
-    readable.
-    """
     written = _python_source(tmp, 'commands_alias.py', (
         'from .invoke import ext_cmd\n'
         '\n'
@@ -260,7 +217,6 @@ def test_a_python_client_aliasing_the_send_helper_is_refused(tmp):
 
 
 def test_a_python_client_bare_alias_with_no_call_is_refused(tmp):
-    """A bare binding is the first step of the escape, so it is refused too."""
     written = _python_source(tmp, 'commands_bare.py', (
         'from .invoke import ext_cmd\n'
         '\n'
@@ -273,11 +229,8 @@ def test_a_python_client_bare_alias_with_no_call_is_refused(tmp):
 
 
 def test_a_python_surface_with_no_helper_definition_is_refused(tmp):
-    """A surface that defines no helper yields no references to read.
-
-    Without this, a rename leaves the reader matching nothing and reporting
-    a clean bill of health.
-    """
+    # Without this, a rename leaves the reader matching nothing and reporting a
+    # clean bill of health.
     written = _python_source(tmp, 'commands_nodef.py', (
         'def do_probe():\n'
         "    return something.elsewhere('_probe', 'probe-nodef')\n"))
@@ -288,10 +241,6 @@ def test_a_python_surface_with_no_helper_definition_is_refused(tmp):
 
 
 def test_a_dashboard_call_not_spelling_extcmd_before_its_paren_is_refused(tmp):
-    """`(extCmd)(...)` reaches the send path without the call spelling.
-
-    Found because the reader looks for the identifier, not for `extCmd(`.
-    """
     written = Path(tmp) / 'section.js'
     written.write_text(
         "import { extCmd } from '../api.js';\n"
@@ -306,13 +255,8 @@ def test_a_dashboard_call_not_spelling_extcmd_before_its_paren_is_refused(tmp):
 
 
 def test_prose_naming_the_send_helper_is_not_a_reference(tmp):
-    """The over-recognition direction: prose is not a call.
-
-    A string that MENTIONS the helper, and a comment, are not references.
-    A string or comment that QUOTES the name is refused by the string rule
-    instead -- the comment below is deliberately unquoted, and quoting it
-    would go red. Without the masking, this comment is classified.
-    """
+    # A string or comment that QUOTES the name is refused by the string rule,
+    # so the comments below stay unquoted.
     python_written = _python_source(tmp, 'commands_prose.py', (
         '"""The ext_cmd helper sends one command type."""\n'
         '# ext_cmd is named in this comment too\n'
@@ -336,12 +280,8 @@ def test_prose_naming_the_send_helper_is_not_a_reference(tmp):
 
 
 def test_a_python_string_naming_the_send_helper_is_refused(tmp):
-    """`getattr(bridge, 'ext_cmd')` is a lookup no reference walk can see.
-
-    A dynamic lookup can only exist if the name appears as a string
-    literal. The shipped clients hold none, so this control is the only
-    thing that observes the rule firing.
-    """
+    # The shipped clients hold no such string, so this is the only test that
+    # sees the rule fire.
     written = _python_source(tmp, 'commands_lookup.py', (
         'from .invoke import ext_cmd\n'
         '\n'
@@ -357,7 +297,6 @@ def test_a_python_string_naming_the_send_helper_is_refused(tmp):
 
 
 def test_a_dashboard_string_naming_the_send_helper_is_refused(tmp):
-    """`globalThis['extCmd']` is a lookup the blanked scan cannot see."""
     written = Path(tmp) / 'section.js'
     written.write_text(
         "import { extCmd } from '../api.js';\n"
@@ -373,11 +312,8 @@ def test_a_dashboard_string_naming_the_send_helper_is_refused(tmp):
 
 
 def test_a_python_client_aliasing_the_import_is_refused(tmp):
-    """`from .invoke import ext_cmd as send` binds a second name.
-
-    A call through `send` is a `Name` the callee matcher never sees, so the
-    binding is the only place it can be refused.
-    """
+    # A call through `send` is a `Name` the callee matcher never sees, so the
+    # binding is the only place to refuse it.
     written = _python_source(tmp, 'commands_import_alias.py', (
         'from .invoke import ext_cmd as send\n'
         '\n'
@@ -393,7 +329,6 @@ def test_a_python_client_aliasing_the_import_is_refused(tmp):
 
 
 def test_a_dashboard_aliasing_the_import_is_refused(tmp):
-    """`import { extCmd as send }` is the same fifth way, on the JS side."""
     written = Path(tmp) / 'section.js'
     written.write_text(
         "import { extCmd as send } from '../api.js';\n"
@@ -409,7 +344,6 @@ def test_a_dashboard_aliasing_the_import_is_refused(tmp):
 
 def test_a_python_surface_defining_the_helper_and_nothing_else_is_refused(
         tmp):
-    """The reference census: a definition with no reference to it."""
     written = _python_source(tmp, 'commands_unused.py', (
         'def ext_cmd(cmd_id, cmd_type, **fields): return cmd_type\n'))
     message = _refusal_from(
@@ -419,7 +353,6 @@ def test_a_python_surface_defining_the_helper_and_nothing_else_is_refused(
 
 
 def test_a_dashboard_defining_the_helper_and_nothing_else_is_refused(tmp):
-    """The dashboard reference census, driven the same way."""
     written = Path(tmp) / 'section.js'
     written.write_text(
         'export async function extCmd(type) { return type; }\n',
@@ -431,7 +364,6 @@ def test_a_dashboard_defining_the_helper_and_nothing_else_is_refused(tmp):
 
 
 def test_a_surface_referencing_the_helper_but_never_calling_it_is_refused(tmp):
-    """The call-site census: an import and a definition, and no call."""
     written = _python_source(tmp, 'commands_nocall.py', (
         'from .invoke import ext_cmd\n'
         '\n'
@@ -443,11 +375,6 @@ def test_a_surface_referencing_the_helper_but_never_calling_it_is_refused(tmp):
 
 
 def test_a_python_call_unpacking_a_starred_argument_is_refused(tmp):
-    """`ext_cmd(*pair, 'cookies')` hides the value that lands second.
-
-    The second argument written is not the second argument passed, so
-    reading it as the command type is a guess, not a read.
-    """
     written = _python_source(tmp, 'commands_starred.py', (
         'from .invoke import ext_cmd\n'
         '\n'
@@ -477,7 +404,6 @@ def _python_reads(written):
 
 
 def test_a_case_below_the_switch_block_is_refused(tmp):
-    """A `case` token at depth two is not an arm of this switch."""
     del tmp
     source = _dispatch_source("case 'a': return { case: 1 };")
     message = _refusal_from(
@@ -487,7 +413,6 @@ def test_a_case_below_the_switch_block_is_refused(tmp):
 
 
 def test_a_switch_with_two_default_arms_is_refused(tmp):
-    """The unknown-command arm is counted, not assumed."""
     del tmp
     source = ('function dispatchCommand(cmd) {\n  switch (cmd.type) {\n'
               "    case 'a': return 1;\n"
@@ -499,7 +424,6 @@ def test_a_switch_with_two_default_arms_is_refused(tmp):
 
 
 def test_duplicate_case_labels_are_refused(tmp):
-    """Two arms spelling the same type would read as one."""
     del tmp
     source = _dispatch_source("case 'a': return 1;", "case 'a': return 2;")
     message = _refusal_from(
@@ -509,7 +433,6 @@ def test_duplicate_case_labels_are_refused(tmp):
 
 
 def test_a_source_without_dispatch_command_is_refused(tmp):
-    """The switch is located by name, so the name must be there."""
     del tmp
     source = ('function elsewhere(cmd) {\n  switch (cmd.type) {\n'
               "    case 'a': return 1;\n    default: return null;\n  }\n}\n")
@@ -520,7 +443,6 @@ def test_a_source_without_dispatch_command_is_refused(tmp):
 
 
 def test_a_dashboard_type_argument_that_is_not_a_literal_is_refused(tmp):
-    """The command type must be spelled where the reader can see it."""
     written = _js_source(tmp, 'section.js', (
         "import { extCmd } from '../api.js';\n"
         'export async function extCmd(type) { return type; }\n'
@@ -532,7 +454,6 @@ def test_a_dashboard_type_argument_that_is_not_a_literal_is_refused(tmp):
 
 
 def test_a_dashboard_with_two_definitions_is_refused(tmp):
-    """The definition census is a count, not a presence check."""
     written = _js_source(tmp, 'section.js', (
         'export async function extCmd(type) { return type; }\n'
         'export function extCmd(type) { return type; }\n'
@@ -544,7 +465,6 @@ def test_a_dashboard_with_two_definitions_is_refused(tmp):
 
 
 def test_a_dashboard_send_call_with_no_argument_is_refused(tmp):
-    """A call that passes no type cannot have its type enumerated."""
     written = _js_source(tmp, 'section.js', (
         "import { extCmd } from '../api.js';\n"
         'export async function extCmd(type) { return type; }\n'
@@ -556,7 +476,6 @@ def test_a_dashboard_send_call_with_no_argument_is_refused(tmp):
 
 
 def test_a_python_call_in_the_wrong_callee_form_is_refused(tmp):
-    """The CLI surface reads a bare name, not an attribute."""
     written = _python_source(tmp, 'commands_form.py', (
         'def ext_cmd(cmd_id, cmd_type, **fields):\n'
         '    return cmd_type\n\n'
@@ -572,7 +491,6 @@ def test_a_python_call_in_the_wrong_callee_form_is_refused(tmp):
 
 
 def test_a_python_call_with_no_type_argument_is_refused(tmp):
-    """The type is the second positional argument; without one it is absent."""
     written = _python_source(tmp, 'commands_onearg.py', (
         'from .invoke import ext_cmd\n\n'
         'def ext_cmd(cmd_id, cmd_type, **fields):\n'
@@ -586,11 +504,8 @@ def test_a_python_call_with_no_type_argument_is_refused(tmp):
 
 
 def test_a_python_import_binding_another_name_to_the_helper_is_refused(tmp):
-    """`from x import other as ext_cmd` binds the wrong object to the name.
-
-    The alias-target arm is a different condition from the aliased-import
-    arm above it, and this is the only input that reaches it.
-    """
+    # The alias-target arm differs from the aliased-import arm above it, and
+    # only this input reaches it.
     written = _python_source(tmp, 'commands_target.py', (
         'from .invoke import other as ext_cmd\n\n'
         'def ext_cmd(cmd_id, cmd_type, **fields):\n'
@@ -604,7 +519,6 @@ def test_a_python_import_binding_another_name_to_the_helper_is_refused(tmp):
 
 
 def test_a_python_payload_type_that_is_not_a_parameter_is_refused(tmp):
-    """A module constant is not a parameter of anything."""
     written = _python_source(tmp, 'commands_dict.py', (
         'from .invoke import ext_cmd\n\n'
         "PROBE_TYPE = 'probe-dict'\n\n"
@@ -621,12 +535,10 @@ def test_a_python_payload_type_that_is_not_a_parameter_is_refused(tmp):
 
 
 def test_a_client_forwarding_a_payload_outside_the_helpers_is_refused(tmp):
-    """A third file forwarding a payload type is refused, not counted.
-
-    Both mechanisms are needed to reach it: a literal call, so the surface
-    clears its call-site census, and a payload whose type is a parameter,
-    so the reader classifies it as a forwarding rather than refusing.
-    """
+    # Reaching it takes a literal call, to clear the call-site census, and a
+    # payload whose type
+    # is a parameter, so the reader classes it as forwarding rather than
+    # refusing.
     written = _python_source(tmp, 'commands_forward.py', (
         'from .invoke import ext_cmd\n\n'
         'def ext_cmd(cmd_id, cmd_type, **fields):\n'
@@ -641,13 +553,8 @@ def test_a_client_forwarding_a_payload_outside_the_helpers_is_refused(tmp):
 
 
 def test_a_python_payload_type_from_a_sibling_scope_is_refused(tmp):
-    """A sibling function's parameter name forwards nothing here.
-
-    Parameters are collected per enclosing function, so a payload built in
-    `do_probe` may only forward through `do_probe`'s own parameters. A
-    file-wide name set would let `other`'s parameter forward a type that no
-    scope around the payload ever bound.
-    """
+    # Parameters are collected per enclosing function; a file-wide name set
+    # would let `other`'s parameter forward here.
     written = _python_source(tmp, 'commands_sibling.py', (
         'from .invoke import ext_cmd\n\n'
         'def ext_cmd(cmd_id, cmd_type, **fields):\n'

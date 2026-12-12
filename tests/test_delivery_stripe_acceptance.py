@@ -1,14 +1,6 @@
 #!/usr/bin/env python3
-"""The delivery-write stripe acceptance is recorded where the stripes live.
-
-A caller can read stripe membership off the timing of its own delivery
-writes, and the tree accepts that rather than implying a privacy guarantee
-nothing enforces. The acceptance is therefore stated twice -- beside the
-stripe table, and on the delivery-write path in the architecture map -- and
-both statements are pinned here, because an acceptance nothing pins is a
-comment. The bounded lock table the acceptance trades on is pinned to the
-target names a caller produces.
-"""
+"""The stripe timing acceptance is recorded beside the stripes and in the
+map."""
 import ast
 import os
 import re
@@ -21,11 +13,9 @@ ROOT = _util.ROOT
 RESULT_STORE = ROOT / 'daedalus_bridge' / 'result_store.py'
 ARCHITECTURE_MAP = ROOT / 'AGENTS.md'
 
-# What turns a paragraph into this acceptance rather than another paragraph
-# about locks: the decision itself, the wait that reveals it, the subject it
-# is about, and the alternative the acceptance declines. Patterns, so an
-# inflected rewrite stays the same statement while the prose already on the
-# bullet -- "acceptance stamp", "delivery id" -- does not carry it for free.
+# Decision, the wait that reveals it, its subject and the alternative it
+# declines. Patterns, so an inflected rewrite still matches while the bullet's
+# existing prose ("acceptance stamp", "delivery id") does not match for free.
 ACCEPTANCE_TERMS = (
     r'\bstripe',
     r'\bwaits?\b',
@@ -33,11 +23,9 @@ ACCEPTANCE_TERMS = (
     r'\bunbounded\b',
 )
 
-# How far a statement may sit from what it is a statement about. A move to
-# another module or another section is a withdrawal of the record; a move
-# within the stripe definitions is not. The bullet is one line of prose and
-# the record lives on that line, so the adjacent bullets -- one and two lines
-# away -- are not the record either.
+# A move to another module or section withdraws the record; a move within the
+# stripe definitions does not. The record is the bullet's own line, not
+# adjacent bullets.
 REGION_MARGIN = 2
 BULLET_ADJACENCY = 0
 
@@ -54,11 +42,8 @@ def _term_lines(lines, pattern):
 
 
 def _stripe_region(lines):
-    """The span the stripe table and its selector occupy, as (first, last).
-
-    Anchored on the definitions rather than on a line distance from them, so
-    unrelated growth elsewhere in the module does not read as a move.
-    """
+    # Anchored on the definitions, not a line distance, so unrelated growth in
+    # the module does not read as a move.
     table = _term_lines(lines, STRIPE_TABLE)
     parsed = ast.parse('\n'.join(lines))
     functions = [node for node in parsed.body
@@ -69,7 +54,6 @@ def _stripe_region(lines):
 
 
 def _states_acceptance(text):
-    """Whether every acceptance pattern matches `text`."""
     missing = [term for term in ACCEPTANCE_TERMS
                if not re.search(term, text, re.IGNORECASE)]
     return not missing
@@ -80,7 +64,6 @@ def _lines(path):
 
 
 def _comment_blocks(lines):
-    """Maximal runs of consecutive comment lines, as inclusive line spans."""
     blocks, start, previous = [], None, 0
     for number, line in enumerate(lines, start=1):
         if line.lstrip().startswith('#'):
@@ -101,7 +84,6 @@ def _block_text(lines, span):
 
 
 def _acceptance_span(lines, spans, region):
-    """The first in-region span stating the acceptance, or None."""
     first, last = region
     for span in spans:
         low = span[0] >= first - REGION_MARGIN
@@ -112,7 +94,6 @@ def _acceptance_span(lines, spans, region):
 
 
 def test_acceptance_stated_beside_the_stripe_definitions(tmp):
-    """The acceptance sits in a comment beside the stripe definitions."""
     del tmp
     lines = _lines(RESULT_STORE)
     region = _stripe_region(lines)
@@ -130,7 +111,6 @@ def test_acceptance_stated_beside_the_stripe_definitions(tmp):
 
 
 def test_acceptance_recorded_on_the_delivery_write_path(tmp):
-    """The architecture map records the acceptance beside the write."""
     del tmp
     lines = _lines(ARCHITECTURE_MAP)
     bullets = _term_lines(lines, DELIVERY_WRITE_BULLET)

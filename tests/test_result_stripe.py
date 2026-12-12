@@ -1,19 +1,5 @@
 #!/usr/bin/env python3
-"""The delivery stripe's contract: an entry, or nothing to lock on.
-
-`result_store.delivery_lock_for` is keyed on the target directory's own
-entry, and there are three states that question can be in -- the entry
-exists, the entry does not exist, and the entry exists on a filesystem that
-reports no inode number -- plus the two rules the routes owe each of them.
-They are here rather than in `test_result_routes.py` because together they
-are one contract, and because the routes suite is at the repository's
-700-line test ceiling.
-
-The properties are host-independent by construction: every fixture here
-runs on a case-sensitive filesystem, and the folding-parent half of the same
-contract is pinned against a real case-folding parent in
-`test_case_fold_parent.test_a_folded_target_is_one_directory_and_one_stripe`.
-"""
+"""The delivery stripe's contract: an entry, or nothing to lock on."""
 import errno
 import os
 import sys
@@ -33,7 +19,6 @@ def _load(name):
 
 
 def _roots(tmp):
-    """A results root and a commands root of this test's own."""
     res_dir = Path(tmp) / 'results'
     cmd_dir = Path(tmp) / 'commands'
     res_dir.mkdir(parents=True, exist_ok=True)
@@ -50,25 +35,13 @@ def _delivery(res_dir, token, tab, did):
 
 
 def test_a_consume_never_takes_a_stripe_the_writer_will_not(tmp):
-    """A consume that finds no entry must not touch the delivery files.
-
-    The transition a folding parent is not needed to reach: a consume for a
-    target whose directory does not exist yet, arriving while a POST is
-    publishing into it. A stripe keyed on the name of a directory that is
-    not there is a stripe the writer will never take -- it creates the entry
-    first, and then keys on the entry -- so the two would be inside their
-    critical sections at once, on different locks, and the consume would take
-    the delivery the POST reported as stored. With the `_did` already in the
-    accepted-delivery record, the extension's retry is answered
-    `duplicate: True` and never re-publishes.
-
-    The interleaving is forced rather than raced: the reader's own `stat` of
-    the directory is made to report the entry absent, and the writer runs to
-    completion inside that call. That is the ordering the reader cannot
-    detect, so the only correct answer is not to write at all -- and the
-    injection marker is asserted, because a green that never fired the
-    injection would prove nothing.
-    """
+    # A consume for a target directory that does not exist yet, arriving
+    # while a POST publishes into it. A stripe keyed on a missing directory's
+    # name is one the writer never takes, so the consume would take a
+    # delivery the POST reported as stored, and the retry is answered
+    # `duplicate: True` and never re-publishes.
+    # The interleaving is forced: the reader's `stat` reports the entry
+    # absent and the writer runs to completion inside that call.
     routes = _load('stripe_transition_consume')
     res_dir, cmd_dir = _roots(tmp)
     token, did = 'transitiontok', '1700000000000_t'
@@ -80,7 +53,6 @@ def test_a_consume_never_takes_a_stripe_the_writer_will_not(tmp):
     published = []
 
     def absent_then_publish(path, *args, **kwargs):
-        """The reader's stat, before the writer that makes it true."""
         if os.fsdecode(path) == os.fsdecode(target) and not fired:
             fired['reader'] = True
             published.append(routes.accept_result(
@@ -98,28 +70,18 @@ def test_a_consume_never_takes_a_stripe_the_writer_will_not(tmp):
         os.stat = real_stat
     assert fired.get('reader'), 'the injection never fired'
     assert published == [(200, {'ok': True})], published
-    # The POST said it stored this, so the file has to still be there for
-    # the consumer that is entitled to it.
     assert delivery_file.exists(), 'a consume took a stored delivery'
     assert answer == (200, {'pending': True}), answer
-    # And the retry of that _did reads the delivery, because it is still
-    # there to read.
     retry = routes.fetch_result(
         res_dir, token, {'tab': ['tab'], 'delivery': [did]})
     assert retry[0] == 200 and retry[1].get('id') == 'one', retry
 
 
 def test_a_compat_consume_of_an_absent_delivery_takes_no_stripe(tmp):
-    """The same refusal on the path that finds its own owner by scanning.
-
-    A consume with no tab finds the owner by scanning the delivery
-    directories, and it can find nothing: the delivery has been evicted, or
-    the process that stored it ran elsewhere, and the slot still names it.
-    There is then no entry to stripe on, and the slot consume -- which
-    carries its own generation check and runs under the result lock -- is the
-    whole of the work left. This is the second read path, and the one whose
-    refusal branch is otherwise reachable from no fixture at all.
-    """
+    # A consume with no tab scans the delivery directories for the owner and
+    # can find none (evicted, or stored by another process). Then there is no
+    # entry to stripe on, and the slot consume, which has its own generation
+    # check and runs under the result lock, is all that is left.
     routes = _load('stripe_transition_absent_compat')
     store = routes.result_store
     res_dir, cmd_dir = _roots(tmp)
@@ -146,34 +108,20 @@ def test_a_compat_consume_of_an_absent_delivery_takes_no_stripe(tmp):
         store.delivery_lock_for = real_lock_for
     assert stored == (200, {'ok': True}), stored
     assert answer[0] == 200, answer
-    # A consume with no tab consumes the token's own slot -- that is what the
-    # caller asked for -- and the delivery copy it named is not there to be
-    # touched.
     assert not _slot(res_dir, token).exists(), 'the slot was not consumed'
     assert not delivery_file.exists()
-    # The scan found no owner, so the directory it hands the stripe is the
-    # token's own broadcast target -- also not there, also refused. This row
-    # is a record of what the selector answered, not a control on the branch
-    # that reads it: with the branch deleted the selector still answers
-    # None and the failure is the `with` on it, which is what the consume
-    # assertions above and the read fixture beside them catch. It does bite
-    # one mutation on its own -- an absent entry keyed by name instead of
-    # refused -- which is recorded here so nobody reads it as the pin for
-    # the branch.
+    # The scan found no owner, so the stripe is asked for the token's own
+    # broadcast target, also absent and so refused. This records the
+    # selector's answer; it is not a control on the branch that reads it. It
+    # does catch an absent entry being keyed by name instead of refused.
     assert stripes == [(token, 'refused')], stripes
 
 
 def test_the_post_creates_the_directory_before_it_asks_for_the_stripe(tmp):
-    """The ordering, recorded rather than inferred from a consequence.
-
-    `accept_result` has to create the target directory before it asks for
-    the stripe: there is no stripe for a directory that is not there, so a
-    POST that asked first would be refused one and the first delivery for a
-    target would have no mutual exclusion against the second. On a
-    case-sensitive parent the consequences of the wrong order are not
-    observable, so this records the order itself: the directory did not exist
-    before the POST, and it existed at the moment the key was taken.
-    """
+    # `accept_result` must create the directory before asking for the stripe:
+    # a POST that asked first would be refused one, leaving the first delivery
+    # with no mutual exclusion. On a case-sensitive parent the consequence is
+    # not observable, so this records the order itself.
     routes = _load('stripe_transition_post_ordering')
     store = routes.result_store
     res_dir, cmd_dir = _roots(tmp)
@@ -184,11 +132,8 @@ def test_the_post_creates_the_directory_before_it_asks_for_the_stripe(tmp):
     seen = []
 
     def recording_lock_for(target_dir):
-        # `is_dir()` is a stat, from inside the wrapper. That is the order
-        # this fixture exists to read, so it has to be asked here; a recorder
-        # that took a second filesystem reading for its own convenience would
-        # move the moment it is recording. Anything else recorded here has to
-        # be state the wrapper already has.
+        # Asked here, inside the wrapper, so the reading does not move the
+        # moment being recorded.
         existed = target_dir.is_dir()
         seen.append((os.fspath(target_dir), existed))
         return real_lock_for(target_dir)
@@ -209,16 +154,9 @@ def test_the_post_creates_the_directory_before_it_asks_for_the_stripe(tmp):
 
 
 def test_the_post_hands_the_stripe_a_directory_not_a_name(tmp):
-    """What it hands the selector is the directory, on any filesystem.
-
-    The stripe is keyed on the directory, so the argument has to be the
-    directory and not a name a route derived from it. This is the call shape,
-    and a case-sensitive host is the only place it can be seen: the pair
-    that is one entry under two spellings only exists there, and that half
-    is pinned against a real case-folding parent in
-    `test_case_fold_parent`, and against a symlinked second name in
-    `test_delivery_stripes`.
-    """
+    # The argument must be the directory, not a name derived from it. The
+    # two-spellings half is pinned in `test_case_fold_parent` and, for a
+    # symlinked second name, in `test_delivery_stripes`.
     routes = _load('stripe_transition_call_shape')
     store = routes.result_store
     res_dir, cmd_dir = _roots(tmp)
@@ -248,13 +186,8 @@ def test_the_post_hands_the_stripe_a_directory_not_a_name(tmp):
 
 
 def _stat_failure_routes(routes, tmp, errno, exc):
-    """Drive a stat failure that is not absence through all three routes.
-
-    The three routes owe three different answers to the same event, so they
-    are driven together: a POST has work to refuse, and a read has none. The
-    failing stat is injected at `os.stat`, which is the boundary the program
-    asks its question at, and the injection is asserted to have fired.
-    """
+    # A POST has work to refuse and a read has none, so the routes answer
+    # the same event differently.
     res_dir, cmd_dir = _roots(tmp)
     # The accepted-delivery record is process-wide, so each case needs its own
     # delivery id or the second case's setup POST reads as a duplicate.
@@ -268,10 +201,9 @@ def _stat_failure_routes(routes, tmp, errno, exc):
     fired = []
 
     def failing_stat(path, *args, **kwargs):
-        # Every delivery target is one level under the deliveries root, so
-        # that is what the injection has to answer for: the POST's own new
-        # target, the read's, and the broadcast directory the compat path
-        # falls back to.
+        # Every delivery target is one level under the deliveries root: the
+        # POST's new target, the read's, and the compat path's broadcast
+        # directory.
         if os.fsdecode(path).split(os.sep)[-2:-1] == ['deliveries']:
             fired.append(os.fsdecode(path))
             raise exc(errno, 'injected: the parent will not answer')
@@ -296,17 +228,9 @@ def _stat_failure_routes(routes, tmp, errno, exc):
 
 
 def test_a_stat_failure_is_answered_not_raised_on_every_route(tmp):
-    """A stat that fails for any reason is a 500, a pending and a pending.
-
-    `except OSError: return None` in the key function cannot tell a stat that
-    failed from a stat that found nothing, and the three routes must live
-    with that: a POST has just created the directory, so for it the same
-    answer means a storage failure and a 500, and a read has nothing to do
-    either way, so `pending` is the honest one. Pinned for three error
-    numbers, because a permission error, a path component that is not a
-    directory and a symlink loop are all reachable and none of them is
-    absence.
-    """
+    # `except OSError: return None` in the key function cannot tell a failed
+    # stat from one that found nothing. A POST has just created the directory,
+    # so that answer means a 500; a read has nothing to do, so `pending`.
     cases = [(errno.EACCES, PermissionError),
              (errno.ENOTDIR, NotADirectoryError),
              (errno.ELOOP, OSError)]
@@ -320,18 +244,14 @@ def test_a_stat_failure_is_answered_not_raised_on_every_route(tmp):
             number, posted)
         assert read == (200, {'pending': True}), (number, read)
         assert kept[0] == 200, (number, kept)
-        # The read was asked to consume and did not, so the delivery is
-        # still there -- the failure refused the work rather than half
-        # doing it.
+        # The failure refused the consume rather than half doing it.
         assert delivery_file.exists(), number
         assert not _slot(res_dir, f'statfail{number}tok', 'tab').exists() or (
             kept[0] == 200), number
 
 
-# A stat that fails for any reason other than absence, inside the real
-# bridge process: every delivery target is one level under the deliveries
-# root, so that is what the patch refuses. Injected at `os.stat`, which is
-# the boundary the key function asks its question at.
+# Fails a stat for any reason other than absence inside the real bridge
+# process; every delivery target is one level under the deliveries root.
 _STAT_FAILURE_PATCH = """
 import os
 
@@ -353,18 +273,11 @@ os.stat = _failing_stat
 
 
 def test_a_no_tab_read_under_a_stat_failure_answers_pending(tmp):
-    """The read with no tab, which has to look for the file to be told.
-
-    A `delivery=` read that names no tab asks whether the file is there
-    before it scans, and `Path.exists()` re-raises a stat that failed for a
-    reason other than absence -- a permission error among the three this
-    repository can raise on purpose. The scan's own probe has the same shape.
-    Both are answered as "not there", which is what a read can say without
-    one: the delivery is still there, and the next read that can stat will
-    find it. An exception here would leave `do_GET` and the client with a
-    closed connection -- measured against the real handler on EACCES, with
-    ENOTDIR and ELOOP already absorbed by `Path.exists()`'s own list.
-    """
+    # A `delivery=` read with no tab probes the file before it scans, and
+    # `Path.exists()` re-raises a stat failure that is not absence (EACCES;
+    # ENOTDIR and ELOOP are already absorbed). Both probes must answer "not
+    # there": an exception would leave `do_GET` and the client with a closed
+    # connection.
     routes = _load('stripe_stat_failure_no_tab')
     res_dir, cmd_dir = _roots(tmp)
     token, did = 'notabstatok', '1700000000000_n'
@@ -387,8 +300,7 @@ def test_a_no_tab_read_under_a_stat_failure_answers_pending(tmp):
 
     os.stat = failing_stat
     try:
-        # The first probe is the direct one; the rest come from the scan the
-        # no-tab read falls into once the direct probe says "not there".
+        # First the direct probe, then the scan it falls into.
         first = routes.fetch_result(res_dir, token, {'delivery': [did]})
         second = routes.fetch_result(
             res_dir, token, {'delivery': [did], 'consume': ['1']})

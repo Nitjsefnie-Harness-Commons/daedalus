@@ -278,18 +278,9 @@ snapshot();
 
 
 def observe_worker_runtime(source_details, background_path=None, plan=None):
-    """Run sources to observe global bindings and handler publication.
-
-    The Node vm is not a security boundary; host functions expose their realm
-    intrinsics to deliberately hostile source. This guard catches honest
-    classic-worker split drift, not a worker author trying to forge evidence.
-
-    The observation runs on the shared gate: `plan` declares the bridge
-    traffic this background makes, and the gate's record is checked with
-    `assert_gate_clean`, so a request the loaded background invents is refused
-    and recorded. A stub background (the default for the binding controls)
-    makes no request and needs no plan.
-    """
+    # Node's vm is not a security boundary: this catches honest split drift,
+    # not a hostile worker forging evidence. `plan` declares the bridge traffic
+    # the background makes; a stub background needs none.
     node = shutil.which('node')
     assert node, 'node is required to observe worker declarations'
     if background_path is None:
@@ -313,16 +304,14 @@ def observe_worker_runtime(source_details, background_path=None, plan=None):
     assert result.returncode == 0, (
         result.returncode, result.stdout, result.stderr)
     outcome = json.loads(result.stdout)
-    # A stubbed launcher that returns a bare payload is not a real observation;
-    # treat its absent gate block as an empty (clean) one so the argv-length
-    # probe below is not coupled to the gate's output shape.
+    # A stubbed launcher's bare payload has no gate block; treat it as clean so
+    # the argv-length probe is not coupled to the gate's output shape.
     gate = outcome.get('gate') or {
         'contractFaults': [], 'records': [], 'refused': [],
         'badOrigins': [], 'streamAnswered': [],
     }
-    # The effective plan is the caller's, or the harness default (zero): a
-    # caller observing the shipped background that omits its plan mismatches
-    # its boot stream fetch against zero and fails here — fail-closed.
+    # Default plan is zero, so the shipped background without a plan fails
+    # here on its boot stream fetch.
     effective = plan or {'planned': [], 'planned_stream': []}
     assert_gate_clean(
         contract_faults=gate['contractFaults'],

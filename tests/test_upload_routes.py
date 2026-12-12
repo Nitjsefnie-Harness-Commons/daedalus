@@ -1,7 +1,5 @@
 #!/usr/bin/env python3
-"""The /upload and /screenshot routes as plain functions, each pinned to the
-upload root passed by the caller rather than configured storage.
-"""
+"""The /upload and /screenshot routes as plain functions."""
 import base64
 import contextlib
 import io
@@ -50,15 +48,8 @@ def test_store_upload_writes_a_timestamped_screenshot(tmp):
 
 
 def test_store_upload_logs_and_answers_the_token_free_path(tmp):
-    """The answer's path and its log line stop at the token directory.
-
-    The answer's `path` is what the extension forwards into the result
-    envelope it posts, so a token-led path there was a second copy of the
-    credential in every stored screenshot result, and the log line printed
-    it on every upload. Relative to the token directory, both agree with
-    the GET /upload?path= selector and with the client sanitizers' no-op
-    case.
-    """
+    # The path is forwarded into stored results and the log: a token-led path
+    # would copy the credential into both.
     routes = _load('fixture_upload_routes_store_log')
     output = io.StringIO()
     body = {'token': 'tok-verify', 'id': 'shot', 'filename': 'a.txt',
@@ -73,7 +64,7 @@ def test_store_upload_logs_and_answers_the_token_free_path(tmp):
 
 
 def test_store_upload_refuses_a_non_string_format(tmp):
-    """`[] in SCREENSHOT_TYPES` raises rather than answering False."""
+    # `[] in SCREENSHOT_TYPES` raises rather than answering False.
     routes = _load('fixture_upload_routes_badformat')
     body = {'token': 'tok', 'id': 'id1', 'format': [],
             'data': base64.b64encode(b'x').decode('ascii')}
@@ -111,12 +102,8 @@ def test_store_upload_refuses_an_unsafe_component(tmp):
 
 
 def test_delete_upload_logs_the_token_free_relative_path(tmp):
-    """Each delete arm names its target inside the token directory only.
-
-    The whole-namespace arm has no relative path left to name, so it uses
-    the `[STREAM] CONNECT` convention: the credential's 8-character
-    prefix, without an ellipsis.
-    """
+    # The whole-namespace arm logs the credential's 8-character prefix, no
+    # ellipsis, as `[STREAM] CONNECT` does.
     routes = _load('fixture_upload_routes_delete_log')
     _place_upload(tmp, 'tok-verify', 'shot', 'a.txt')
     _place_upload(tmp, 'tok-verify', 'other', 'b.txt')
@@ -137,7 +124,6 @@ def test_delete_upload_logs_the_token_free_relative_path(tmp):
 
 
 def test_delete_upload_refuses_a_filename_without_an_id(tmp):
-    """A filename names a file inside an id, never the token namespace."""
     routes = _load('fixture_upload_routes_delete_filename')
     _place_upload(tmp, 'tok', 'id1', 'a.png')
     status, payload = routes.delete_upload(
@@ -213,14 +199,6 @@ def test_named_upload_serves_exactly_the_path_a_result_carried(tmp):
 
 
 def test_named_upload_serves_the_relative_selector_of_the_same_file(tmp):
-    """The upload answer's relative path names the same file token-led.
-
-    The relative `<id>/<file>` form is what POST /upload now answers and
-    the extension forwards, and what the token-led form resolves to once
-    the leading component is checked against the caller's own credential.
-    A relative selector to a stored non-screenshot is still refused: only
-    a screenshot type is answered here.
-    """
     routes = _load('fixture_upload_routes_named_rel')
     target = _place_upload(tmp, 'tok', 'id1', 'shot.png', b'IMG')
     _place_upload(tmp, 'tok', 'id1', 'notes.txt', b'text')
@@ -234,7 +212,6 @@ def test_named_upload_serves_the_relative_selector_of_the_same_file(tmp):
 
 
 def test_named_upload_refuses_a_one_component_selector(tmp):
-    """A selector with no separator has no id directory to resolve under."""
     routes = _load('fixture_upload_routes_named_one')
     _place_upload(tmp, 'tok', 'id1', 'shot.png')
     assert routes.named_upload(Path(tmp), 'tok', 'shot.png') == (
@@ -244,13 +221,8 @@ def test_named_upload_refuses_a_one_component_selector(tmp):
 
 
 def test_a_token_led_selector_deeper_than_three_components_still_resolves(tmp):
-    """Today's resolution of longer token-led selectors is preserved.
-
-    The legacy form checks the leading component against the token and
-    resolves whatever follows under the caller's namespace; the new
-    relative branch takes exactly two components, so the deep form cannot
-    become a refusal without shrinking the stored paths it already names.
-    """
+    # The relative branch takes exactly two components, so refusing the deep
+    # token-led form would orphan stored paths it already names.
     routes = _load('fixture_upload_routes_named_deep')
     nested = Path(tmp) / 'tok' / 'a' / 'b'
     nested.mkdir(parents=True)
@@ -262,7 +234,6 @@ def test_a_token_led_selector_deeper_than_three_components_still_resolves(tmp):
 
 
 def test_named_upload_refuses_another_tokens_path(tmp):
-    """The leading component must be the caller's own token."""
     routes = _load('fixture_upload_routes_named_other')
     _place_upload(tmp, 'other', 'id1', 'shot.png', b'IMG')
     status, payload = routes.named_upload(
@@ -287,16 +258,8 @@ def test_named_upload_refuses_a_non_screenshot_suffix(tmp):
 
 
 def test_an_uppercase_suffix_is_typed_the_same_by_each_route(tmp):
-    """Every suffix the routes accept is typed case-insensitively, by both
-    screenshot selections.
-
-    Both routes discover a file through a lowercased membership test, so
-    both must also lowercase the suffix before mapping it to a MIME type;
-    otherwise the same stored file serves as an image on the `path=`
-    selection and as a byte stream on the latest-by-id selection. The
-    sweep drives every accepted member in three spellings so a fix that
-    lowercases only one spelling or one member still fails.
-    """
+    # Both routes find files by a lowercased suffix test, so both must
+    # lowercase it before the MIME lookup.
     routes = _load('fixture_upload_routes_uppercase')
     mimes = {'png': 'image/png', 'jpeg': 'image/jpeg',
              'jpg': 'image/jpeg', 'webp': 'image/webp'}
@@ -341,7 +304,7 @@ def test_stored_uploads_orders_newest_id_first_and_names_within(tmp):
 
 
 def test_the_module_imports_without_daedalus_configuration(_tmp):
-    """A route module never imports config, so it needs no environment."""
+    # A route module never imports config, so it needs no environment.
     env = {k: v for k, v in os.environ.items()
            if not k.startswith('DAEDALUS_')}
     env['PYTHONPATH'] = str(_util.ROOT)

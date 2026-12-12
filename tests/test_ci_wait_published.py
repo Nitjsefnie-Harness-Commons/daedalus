@@ -1,18 +1,5 @@
 #!/usr/bin/env python3
-"""The published `gate freshness` verdict, which is a check-run and not a run.
-
-Publishing the verdict is that workflow's own run's job: the publisher writes
-a check run through the Checks API, and the rulesets read the check, not the
-run, so the run is the one nothing gates on. A verdict read from the runs
-alone can certify a head whose `gate freshness` CHECK-RUN is red: seven
-workflow runs concluding `success` beside a `gate freshness` check concluding
-FAILURE is the shape. Every control here drives the REAL `ci_wait.py` as a
-process against the fake `gh` in `_fake_gh.py`, so the query, the read and
-the verdict are the shipped ones and only the transport is a double. The
-suite-level controls sit beside the end-to-end ones because they are the same
-question on a smaller surface: the predicate and the read both waiters would
-otherwise have to grow their own.
-"""
+"""The published `gate freshness` verdict, a check-run and not a run."""
 import contextlib
 import io
 import subprocess
@@ -22,8 +9,6 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import _fake_gh  # noqa: E402
 import _util  # noqa: E402
-# Aliased to the names these suites have always called them by, so the
-# extraction is the only thing the call sites see.
 from _ci_wait_fixtures import (  # noqa: E402
     _ci_wait_clock as _Clock,
     _frozen_ci_wait_clock as _frozen_wait_clock)
@@ -37,13 +22,11 @@ SKILL = ROOT / '.claude' / 'skills' / 'changing-daedalus'
 SOURCE = SKILL / 'ci_wait.py'
 OTHER_REPO = 'example/other'
 PUBLISHED = 'gate freshness'
-# The check run the publisher POSTs: id 7 and the live verdict's URL.
 VERDICT_URL = 'https://github.com/o/r/runs/7'
 
 
 def _node(rid, name, conclusion: str | None = 'SUCCESS',
           status='COMPLETED'):
-    """One check-run node, as the commit's check suites report it."""
     return {'databaseId': rid, 'name': name, 'status': status,
             'conclusion': conclusion,
             'completedAt': '2026-09-20T10:10:00Z',
@@ -52,24 +35,19 @@ def _node(rid, name, conclusion: str | None = 'SUCCESS',
 
 def _check(name, conclusion: str | None = 'success', status='completed',
            rid=7):
-    """One check run already normalised, as a caller of `ci_state` gets it."""
     return {'id': rid, 'name': name, 'status': status,
             'conclusion': conclusion, 'html_url': VERDICT_URL,
             'completed_at': '2026-09-20T10:10:00Z'}
 
 
 def _verdict_suite(conclusion: str | None = 'SUCCESS'):
-    """The suite the Checks API creates for the verdict a publisher
-    writes. It is not a workflow run's suite: the publisher POSTs a
-    check run of its own, so the suite carries no `workflowRun` and the
-    run list never sees it. That is the whole defect - the run says
-    success and the gate is the check."""
+    # The publisher POSTs a check run of its own, so this suite has no
+    # `workflowRun` and the run list never sees it.
     return suite(7, conclusion=conclusion, workflow=None, check_runs=[
         _node(7, PUBLISHED, conclusion)])
 
 
 def _answers(suites, pulls=()):
-    """The two queries `ci_wait.py` makes on a head it must answer about."""
     return {
         RUNS_QUERY: runs_page(suites),
         'associatedPullRequests': {'data': {'repository': {'object': {
@@ -77,7 +55,6 @@ def _answers(suites, pulls=()):
 
 
 def _wait(tmp, argv, suites, limit=120):
-    """(the finished process, the fake) for one real `ci_wait.py` run."""
     fake = _fake_gh.FakeGh(tmp, _answers(suites))
     done = subprocess.run(
         [sys.executable, '-u', str(SOURCE), SHA, '--interval', '1',
@@ -88,36 +65,24 @@ def _wait(tmp, argv, suites, limit=120):
 
 
 def _green(*names):
-    """One completed green run per named workflow, each its own workflow."""
     return [suite(rid, name=name, workflow=rid * 11)
             for rid, name in enumerate(names, start=1)]
 
 
-# ---- the defect: a red published verdict on a head of green runs ----
-
 def test_a_red_published_verdict_fails_a_head_of_green_runs(tmp):
-    """The live shape, unchanged: the `gate freshness` run concludes
-    SUCCESS - publishing the verdict is that run's job and it did it -
-    and the check it published is FAILURE. Reading only runs would
-    certify this head. What is asserted is the correct contract:
-    exit 1, and the line naming the check, its conclusion and its URL,
-    so a reader can go and look."""
+    # The run concludes SUCCESS (publishing is its job); the check it
+    # published is FAILURE, so reading runs alone would certify the head.
     done, _ = _wait(tmp, [], _green('tests', PUBLISHED)
                     + [_verdict_suite(conclusion='FAILURE')])
     text = done.stdout
     assert done.returncode == 1, (done.returncode, text, done.stderr)
     assert f'{PUBLISHED}: failure' in text, text
     assert VERDICT_URL in text, text
-    # Not merely a nonzero exit: the head must not be certified, and the
-    # SUCCESS run must not be what the line names.
     assert 'acceptable' not in text, text
     assert 'failure' in text, text
 
 
 def test_a_green_published_verdict_certifies_the_same_head(tmp):
-    """The other half of the same fixture: identical runs, the check
-    concluded SUCCESS, and the head is certified. A control that only ever
-    refused would pass the control above."""
     done, _ = _wait(tmp, [], _green('tests', PUBLISHED)
                     + [_verdict_suite()])
     text = done.stdout
@@ -126,10 +91,8 @@ def test_a_green_published_verdict_certifies_the_same_head(tmp):
 
 
 def test_a_red_verdict_outranks_a_missing_required_run(tmp):
-    """The ordering, the whole reason the conclusion is judged before
-    the set: the `tests` run is absent, so the exit-4 refusal is
-    reachable, and a refusal for an absent gate must never swallow a
-    real failure. Exit 1, not exit 4."""
+    # The `tests` run is absent, so exit 4 is reachable; it must not
+    # swallow a real failure.
     done, _ = _wait(tmp, ['--grace', '1'], _green(PUBLISHED)
                     + [_verdict_suite(conclusion='FAILURE')])
     text = done.stdout
@@ -139,11 +102,8 @@ def test_a_red_verdict_outranks_a_missing_required_run(tmp):
 
 
 def test_a_job_check_is_not_a_published_verdict(tmp):
-    """The selection is by name, so the job checks a `pull_request` run's
-    suites carry are not the required check. A red job check beside a
-    green published verdict is the run's own business, and treating
-    every check run as a gate would refuse a head over a job failure
-    the matrix already reported."""
+    # The gate is selected by name: a red matrix job check beside a green
+    # published verdict is the run's own business.
     del tmp
     mod = _ci_wait()
     checks = [_check('tests (3.13, ubuntu-24.04)', 'failure'),
@@ -153,27 +113,16 @@ def test_a_job_check_is_not_a_published_verdict(tmp):
 
 
 def test_a_bare_verdict_call_still_demands_the_published_check(tmp):
-    """The shipped DEFAULT, which the rest of this family routes around.
-    Every other case here passes `checks` or opts out with
-    `required_checks=frozenset()`, so a default weakened to `frozenset()`
-    left this suite green - while `verdict(runs)` is exactly the call a
-    second reader would write, and the one that must NOT certify a head
-    whose publisher has written nothing. The two defaults disagree in
-    the safe direction, a property of the pair, so it is asserted here
-    with neither overridden."""
+    # Every other case passes `checks` or opts out with
+    # `required_checks=frozenset()`, so only this one holds the default.
     del tmp
     mod = _ci_wait()
     assert mod.verdict([_head_run('tests')]) == ('incomplete', [])
 
 
 def test_a_red_verdict_outranks_a_missing_run_at_the_predicate(tmp):
-    """The load-bearing order, without the subprocess in the way. The
-    subprocess control proves it end to end; this row asks `verdict`
-    alone, so the order cannot be right by accident in the wait loop's
-    plumbing. The `tests` run is ABSENT - the state that earns the exit-4
-    refusal - and the published check is RED, so the only answer that
-    judges the conclusion before the set is exit 1.
-    """
+    # The subprocess control proves the order end to end; this asks
+    # `verdict` alone, so plumbing in the wait loop cannot make it right.
     del tmp
     mod = _ci_wait()
     state, offenders = mod.verdict(
@@ -184,16 +133,10 @@ def test_a_red_verdict_outranks_a_missing_run_at_the_predicate(tmp):
 
 
 def test_the_offenders_are_the_runs_or_the_checks_never_both(tmp):
-    """The list a run failure returns carries no check, and that is only
-    the docstring's word until a control holds it. Both surfaces fail
-    here - a red `tests` run beside a red published check - because that
-    is the only state in which "never both" is a claim about anything.
-    The offenders are the run alone, so this catches a mutant that
-    APPENDS the published offenders to the run offenders before the
-    early return, which reads as harmless since the exit code is 1
-    either way. The placement this cannot catch is after that return,
-    and it needs no control: with a run red the return has answered, so
-    the line is unreachable and no fixture reaches it."""
+    # Both surfaces fail here so "never both" is a claim about something:
+    # it catches appending the published offenders before the early
+    # return. A placement after that return is unreachable, so no fixture
+    # can catch it.
     del tmp
     mod = _ci_wait()
     runs = [_head_run('tests', 'failure')]
@@ -203,16 +146,10 @@ def test_the_offenders_are_the_runs_or_the_checks_never_both(tmp):
     assert PUBLISHED not in [o['name'] for o in offenders], offenders
 
 
-# ---- an absent verdict: waited out, then refused ----
-
 def test_an_absent_published_verdict_is_waited_out_and_then_refused(tmp):
-    """A head whose publisher has not written its check yet is a wait,
-    not a pass and not a red: on a mergeable head the publisher's own
-    run is still going. The same grace that governs an absent workflow
-    governs it, and past the grace the refusal names the CHECK, not
-    only the run. The clock is the frozen one the other ci_wait suites
-    drive: what is asserted is what the wait DID, not a margin against
-    a real clock."""
+    # A head whose publisher has not written yet is a wait, under the same
+    # grace as an absent workflow. Asserts what the wait did on the frozen
+    # clock, not a margin against a real one.
     mod = _ci_wait()
     clock = _Clock()
     fake = _fake_gh.FakeGh(tmp, _answers(_green('tests')))
@@ -226,16 +163,13 @@ def test_an_absent_published_verdict_is_waited_out_and_then_refused(tmp):
     assert '30s grace' in text, text
     assert 'not certified' in text, text
     # Polls at 1000, 1007, ... and the refusal at the first observation
-    # 30s or more on. A margin would be a claim about this machine.
+    # 30s or more on.
     assert clock.now == 1035.0, clock.now
 
 
 def test_the_bound_report_names_both_kinds_of_absence(tmp):
-    """The exit-2 line, where BOTH gates are absent. The grace refusal
-    beside it is already driven with both missing; this one is not, and
-    it is the line a bound shorter than the grace prints instead - a
-    report naming only the first absence would read right there, lie
-    here."""
+    # The exit-2 line a bound shorter than the grace prints, with both
+    # gates absent.
     mod = _ci_wait()
     clock = _Clock()
     fake = _fake_gh.FakeGh(tmp, _answers(_green('CodeQL')))
@@ -245,17 +179,12 @@ def test_the_bound_report_names_both_kinds_of_absence(tmp):
         code = mod.wait(DEFAULT_REPO, SHA, 10, 30, out, grace=300)
     text = out.getvalue()
     assert code == 2, text
-    # No `on <sha>` clause - it already named the SHA - so the assertion
-    # is the two absences joined, the half a `missing[0]`-only report
-    # would drop.
     assert 'no tests run and no gate freshness check and' in text, text
 
 
 def test_the_conflict_refusal_names_the_check_it_publishes(tmp):
-    """The other exit-4 line, and the clause that says a conflicting pull
-    request dispatches neither the workflow nor the check it publishes.
-    Driven with both absent, so the line has both to name and a report
-    that dropped the check half is caught, not merely unexercised."""
+    # A conflicting pull request dispatches neither the workflow nor the
+    # check it publishes.
     mod = _ci_wait()
     clock = _Clock()
     fake = _fake_gh.FakeGh(tmp, _answers(
@@ -273,8 +202,6 @@ def test_the_conflict_refusal_names_the_check_it_publishes(tmp):
 
 
 def test_a_missing_run_and_a_missing_check_are_named_together(tmp):
-    """The refusal names BOTH kinds of absence, because either alone leaves
-    the reader unable to tell which gate is missing."""
     mod = _ci_wait()
     clock = _Clock()
     fake = _fake_gh.FakeGh(tmp, _answers(_green('CodeQL')))
@@ -287,14 +214,9 @@ def test_a_missing_run_and_a_missing_check_are_named_together(tmp):
     assert 'no tests run and no gate freshness check on' in text, text
 
 
-# ---- the direction rule, applied to the check ----
-
 def test_another_repository_requires_no_published_check(tmp):
-    """`gate freshness` is THIS repository's published gate, and on
-    another repository the name is a guess - exactly the position
-    `tests` is in, so the same asymmetry: a foreign repository with no
-    published check is not refused for it, and the tool's own gate is
-    named by `--required`."""
+    # On another repository the check name is a guess, like `tests`: that
+    # repository's own gate is named by `--required`.
     done, _ = _wait(tmp, ['--repo', OTHER_REPO, '--required', 'ci'],
                     _green('ci'))
     text = done.stdout
@@ -303,10 +225,6 @@ def test_another_repository_requires_no_published_check(tmp):
 
 
 def test_the_note_says_a_foreign_repository_checks_no_published_check(tmp):
-    """The refusal a foreign repository earns for its absent workflow
-    carries the note, and the note tells the caller the published check
-    is not among the defaults - so it must not claim otherwise, and no
-    check is named that this repository never required."""
     done, _ = _wait(tmp, ['--repo', OTHER_REPO, '--grace', '1'],
                     _green('ci'))
     text = done.stdout
@@ -316,10 +234,7 @@ def test_the_note_says_a_foreign_repository_checks_no_published_check(tmp):
 
 
 def test_this_repository_cannot_switch_the_published_check_off(tmp):
-    """The half of the asymmetry that protects the false green: on this
-    repository no argument removes the check from the required set, and
-    `--required` only ADDS. The fixture carries every run green and a
-    red check, and the refusal is still the check's."""
+    # `--required` only adds here, so the red check still refuses.
     done, _ = _wait(tmp, ['--required', 'ci'], _green('ci', 'tests')
                     + [_verdict_suite(conclusion='FAILURE')])
     text = done.stdout
@@ -328,16 +243,10 @@ def test_this_repository_cannot_switch_the_published_check_off(tmp):
 
 
 def test_either_spelling_of_this_repository_keeps_the_published_check(tmp):
-    """The direction rule's two halves must agree, and only the workflow
-    half is proven case-insensitive elsewhere. The discriminating row of
-    `test_every_spelling_of_this_repository_is_still_the_default` drives
-    a MISSING WORKFLOW, which `required_workflows` answers: a
-    `required_published` that compared `repo == DEFAULT_REPO` would
-    leave every control green while a caller spelling this repository
-    in either case stops reading the gate it exists to read, refusing
-    at exit 4 forever having never seen a red verdict. Both halves are
-    driven apart on purpose - lower case and upper case, the published
-    check RED in both, so only the published half can produce exit 1."""
+    # The case-insensitive match is proven elsewhere only for the workflow
+    # half (`test_every_spelling_of_this_repository_is_still_the_default`).
+    # The published check is RED in both spellings, so only the published
+    # half can produce exit 1.
     for spelling in (DEFAULT_REPO.lower(), DEFAULT_REPO.upper()):
         done, _ = _wait(tmp, ['--repo', spelling], _green('tests')
                         + [_verdict_suite(conclusion='FAILURE')])
@@ -347,11 +256,7 @@ def test_either_spelling_of_this_repository_keeps_the_published_check(tmp):
         assert f'{PUBLISHED}: failure' in text, (spelling, text)
 
 
-# ---- --once ----
-
 def test_once_prints_the_published_check_run(tmp):
-    """A trial call that cannot see the check runs cannot tell a head whose
-    publisher has not written yet from one that never will."""
     done, _ = _wait(tmp, ['--once'], _green('tests')
                     + [_verdict_suite(conclusion='FAILURE')])
     assert done.returncode == 0, (done.returncode, done.stdout, done.stderr)
@@ -359,27 +264,19 @@ def test_once_prints_the_published_check_run(tmp):
     assert 'state: unacceptable' in done.stderr, done.stderr
 
 
-# ---- the predicate, on its own ----
-
 def test_red_published_names_only_an_exact_match(tmp):
-    """The exact-name rule `missing_required` reads workflows by: a case
-    difference or a decorated spelling is a different check, and
-    treating it as the gate would refuse a head over a check that is
-    not this repository's."""
     del tmp
     mod = _ci_gate()
     assert [c['name'] for c in mod.red_published(
         [_check(PUBLISHED, 'failure')])] == [PUBLISHED]
     for name in ('Gate freshness', 'gate freshness ', 'gate-freshness'):
         assert mod.red_published([_check(name, 'failure')]) == [], name
-    # And a red check nobody required is not this tool's business.
     assert mod.red_published([_check('pylint', 'failure')]) == []
 
 
 def test_red_published_returns_whole_checks_for_the_offender_line(tmp):
-    """The offender loop prints a run's name, conclusion and URL, so the
-    answer is the check itself, not a name: a names-only control would
-    rebuild them here."""
+    # The offender line prints conclusion and URL, so whole checks, not
+    # names.
     del tmp
     mod = _ci_gate()
     offenders = mod.red_published([_check(PUBLISHED, 'failure')])
@@ -396,24 +293,17 @@ def test_missing_published_names_the_absent_check(tmp):
 
 
 def test_the_predicate_ignores_which_conclusions_are_acceptable(tmp):
-    """The set of acceptable conclusions is `ci_wait`'s and not a second
-    copy: `ci_gate.ACCEPTABLE` is the one definition and `ci_wait`'s
-    name is an alias of the same object, read here through identity.
-    Identity within the ONE loaded world, not across two loads: a suite
-    loading each module separately would compare two equally named
-    constants in two module objects, saying nothing about a copy."""
+    # Identity within the one loaded world: separately loaded modules
+    # would compare two equal constants and say nothing about a copy.
     del tmp
     mod = _ci_gate()
     wait = _ci_wait()
     assert wait.ACCEPTABLE is wait.ci_gate.ACCEPTABLE, (
         'ci_wait.ACCEPTABLE is a copy, so the two sets can drift')
-    # The THIRD name, and the one a spelling cannot hold: `gh_client`
-    # spells its own because a suite extracts that module WITHOUT its
-    # siblings and could not import `ci_gate` from the copy, so the two
-    # are held EQUAL here rather than by an import. Proven: dropping
-    # 'skipped' from the client's literal left all three of these suites
-    # green, because `_run_from_suites` and `_check_run` both read
-    # whatever set that module holds.
+    # `gh_client` spells its own set because a suite extracts that module
+    # without its siblings and cannot import `ci_gate`, so equality is
+    # held here instead. Dropping 'skipped' from its literal left the
+    # other suites green.
     assert wait.gh_client.ACCEPTABLE == wait.ci_gate.ACCEPTABLE, (
         'gh_client.ACCEPTABLE has drifted, so the run filter and the '
         'check filter are judged by two different sets')
@@ -425,12 +315,7 @@ def test_the_predicate_ignores_which_conclusions_are_acceptable(tmp):
     assert mod.red_published([_check(PUBLISHED, 'failure')]), 'nothing red'
 
 
-# ---- the read, on its own ----
-
 def test_ci_state_answers_both_questions_from_one_walk(tmp):
-    """One query, two answers. `ci_wait` must not read the runs and then
-    the checks over a second request, so the call count is the control:
-    a single page of suites, one `gh` call to read it."""
     client = _client()
     fake = _fake_gh.FakeGh(tmp, {RUNS_QUERY: runs_page([
         suite(1, name='tests', check_runs=[
@@ -441,9 +326,8 @@ def test_ci_state_answers_both_questions_from_one_walk(tmp):
     assert len(fake.calls()) == 1, [call['request'][:60]
                                     for call in fake.calls()]
     assert [run['id'] for run in runs] == [1], runs
-    # Normalised to the keys the run dicts already use, so one offender
-    # loop prints either, and lowercased, because the API spells them
-    # in caps and the printed conclusion is compared against ACCEPTABLE.
+    # Keys match the run dicts so one offender loop prints either, and
+    # values are lowercased because the API spells them in caps.
     assert [(c['name'], c['conclusion'], c['status'], c['html_url'])
             for c in checks] == [
                 ('tests (3.13, ubuntu-24.04)', 'success', 'completed',
@@ -453,22 +337,16 @@ def test_ci_state_answers_both_questions_from_one_walk(tmp):
 
 
 def test_an_unconcluded_check_is_a_wait_not_a_red_verdict(tmp):
-    """A check with no conclusion has not reached a verdict, and reading
-    it as a red one is a failure reported for a check still running.
-    The run limb has a status check for exactly this, and the check limb
-    must not read a conclusion with no status beside it:
-    `conclusion: None` fails the acceptable-set test, so the offender line
-    would print `gate freshness: None <url>` and the exit would be 1 - a
-    red verdict for a check the publisher had not finished writing. Not
-    reachable today, the publisher POSTing status and conclusion in one
-    call; the SHAPE, not this publisher, is what a reader must survive."""
+    # `conclusion: None` fails the acceptable-set test, so without the
+    # status guard an unfinished check would print as a red verdict. The
+    # shape is unreachable today (the publisher POSTs status and
+    # conclusion together), but a reader must survive it.
     mod = _ci_wait()
     running = [_check(PUBLISHED, None, status='in_progress')]
     assert mod.verdict([_head_run('tests')], running) == (
         'waiting', []), running
-    # The wait is scoped to the checks this caller REQUIRED: a job
-    # check of some other workflow still running is not this head's
-    # business, or every matrix would stall on its own cells.
+    # Only checks this caller required can stall the wait, or every
+    # matrix would stall on its own cells.
     other = [_check(PUBLISHED, 'success'),
              _check('pylint', None, status='in_progress')]
     assert mod.verdict([_head_run('tests')], other) == (
@@ -476,16 +354,10 @@ def test_an_unconcluded_check_is_a_wait_not_a_red_verdict(tmp):
 
 
 def test_a_red_verdict_is_not_swallowed_by_a_running_one_of_its_name(tmp):
-    """Two check runs of ONE name, one red and one still running. The
-    status guard in `verdict` sits before the red-check limb, which is
-    right when the unconcluded check is alone and wrong here: the
-    running one answers `waiting` and the red one beside it is never
-    read. A publisher that PATCHes rather than adding a second run is
-    why this is not reachable on this repository, and a reader that
-    cannot survive the shape reads a shape it should not depend on
-    being absent. The remedy is in the predicate, not `verdict`: an
-    unconcluded check cannot be red, so `red_published` asks both and
-    the guard stays where it is."""
+    # The status guard sits before the red-check limb, so a running check
+    # of the same name would answer `waiting` and hide the red one. Not
+    # reachable here (the publisher PATCHes rather than adding a run). The
+    # remedy is in `red_published`: an unconcluded check cannot be red.
     del tmp
     mod = _ci_wait()
     checks = [_check(PUBLISHED, 'failure'), _check(PUBLISHED, None,
@@ -496,14 +368,9 @@ def test_a_red_verdict_is_not_swallowed_by_a_running_one_of_its_name(tmp):
 
 
 def test_the_bound_report_names_the_check_that_is_still_running(tmp):
-    """The exit-2 line for the state the status guard introduced. An
-    unconcluded required check makes `verdict` answer `waiting`, which
-    never sets `missing` - so the bound expires on the branch that
-    names the runs still open, every one of which HAS concluded, and
-    the line reads `still open:` with nothing after it. That is
-    precisely the case `_timeout_report`'s docstring gives a separate
-    line for. Named from the same data the state reads, so line and
-    verdict cannot drift."""
+    # An unconcluded required check makes `verdict` answer `waiting`, which
+    # never sets `missing`, so the bound would print `still open:` with an
+    # empty list; `_timeout_report` has a separate line for this case.
     mod = _ci_wait()
     clock = _Clock()
     suites = _green('tests') + [suite(7, workflow=None, check_runs=[
@@ -515,15 +382,11 @@ def test_the_bound_report_names_the_check_that_is_still_running(tmp):
         code = mod.wait(DEFAULT_REPO, SHA, 10, 20, out, grace=300)
     text = out.getvalue()
     assert code == 2, text
-    # The prefix is right; what must not follow it is an EMPTY list.
     assert f'still open: {PUBLISHED} (in_progress)' in text, text
     assert not text.rstrip().endswith('still open:'), text
 
 
 def test_a_check_run_still_running_normalises_to_no_conclusion(tmp):
-    """`conclusion` is null until a check concludes, and a reader that
-    left the API's null in place would compare None against the
-    acceptable set by accident, not by decision."""
     client = _client()
     fake = _fake_gh.FakeGh(tmp, {RUNS_QUERY: runs_page([
         suite(1, name='tests', check_runs=[
@@ -535,9 +398,8 @@ def test_a_check_run_still_running_normalises_to_no_conclusion(tmp):
 
 
 def test_a_check_run_past_the_first_page_is_still_read(tmp):
-    """The published verdict is a suite of its own, so on a head whose
-    matrix is large it can sit on a later page than the runs. Reading
-    only the first page found every run and no gate."""
+    # The verdict is a suite of its own, so on a large matrix it can sit
+    # on a later page than the runs.
     client = _client()
     fake = _fake_gh.FakeGh(tmp, {RUNS_QUERY: [
         _page([suite(1, name='tests')], has_next=True, cursor='CURSOR-1'),
@@ -550,10 +412,8 @@ def test_a_check_run_past_the_first_page_is_still_read(tmp):
 
 
 def test_a_suite_carrying_no_check_runs_reads_as_none(tmp):
-    """A suite whose check-runs the query did not answer is no evidence
-    of an absent gate - the shape every suite has before the connection
-    exists, and reading it as an empty list would refuse every head the
-    moment one suite answers no nodes."""
+    # A suite whose check-runs the query did not answer is no evidence of
+    # an absent gate.
     client = _client()
     fake = _fake_gh.FakeGh(tmp, {RUNS_QUERY: runs_page(
         [suite(1, name='tests')])})
@@ -564,8 +424,6 @@ def test_a_suite_carrying_no_check_runs_reads_as_none(tmp):
 
 
 def test_workflow_runs_is_the_first_answer_and_not_a_second_query(tmp):
-    """A reader that asks only for the runs must not pay for the checks
-    it does not ask about: the same answer, off the one request."""
     client = _client()
     fake = _fake_gh.FakeGh(tmp, {RUNS_QUERY: runs_page(
         [suite(1, name='tests'), _verdict_suite()])})
@@ -577,14 +435,12 @@ def test_workflow_runs_is_the_first_answer_and_not_a_second_query(tmp):
 
 
 def _page(suites, has_next=False, cursor=None):
-    """One page of the commit's check suites, paging by cursor."""
     return {'data': {'repository': {'object': {'checkSuites': {
         'pageInfo': {'hasNextPage': has_next, 'endCursor': cursor},
         'nodes': list(suites)}}}}}
 
 
 def _head_run(name, conclusion: str | None = 'success'):
-    """One workflow run, as `verdict` reads it."""
     return {'id': 1, 'name': name, 'status': 'completed',
             'conclusion': conclusion,
             'html_url': 'https://github.com/o/r/actions/runs/1'}

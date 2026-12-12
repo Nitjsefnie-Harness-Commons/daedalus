@@ -1,14 +1,8 @@
-"""Which of the CI scripts select an import on how they were loaded.
-
-Not a suite itself — pytest only collects `test_*.py`. A module that
-branches on `__package__` has two spellings, and only a package import
-reaches the first. Every such module is therefore required to be
-reachable from a package import: promoted itself, or imported by a
-module that is. The requirement is derived from the tree rather than
-declared, so a promotion cannot be deleted without the derivation
-noticing — which is the whole point, since a hand-maintained list is a
-promise and this is a consequence.
-"""
+"""Which CI scripts select an import on how they were loaded; not a suite."""
+# A module that branches on `__package__` has two import spellings and only a
+# package import reaches the first, so every such module must be reachable from
+# a package import. The requirement is derived from the tree, so a promotion
+# cannot be deleted unnoticed.
 import ast
 from pathlib import Path
 
@@ -16,7 +10,6 @@ SCRIPTS = 'scripts'
 
 
 def _modules(root):
-    """Every dotted module name under `scripts/`, with its parsed tree."""
     for path in sorted((Path(root) / SCRIPTS).rglob('*.py')):
         relative = path.relative_to(root).as_posix()
         yield relative[:-3].replace('/', '.'), ast.parse(
@@ -24,7 +17,6 @@ def _modules(root):
 
 
 def _selectors(tree):
-    """The `if __package__:` arms of a tree, empty when it has none."""
     return [node for node in ast.walk(tree)
             if isinstance(node, ast.If)
             and isinstance(node.test, ast.Name)
@@ -32,13 +24,9 @@ def _selectors(tree):
 
 
 def _imports_both_arms(own, selector):
-    """Every name a module's two arms can import, package-relative ones
-    resolved against the module's own package.
-
-    `from .yamlanchor import ...` inside `scripts.ci.workflow_yaml` names
-    `scripts.ci.yamlanchor`, not `scripts.ci.workflow_yaml.yamlanchor`:
-    the leading dot means the package the module sits IN.
-    """
+    # Relative imports resolve against the module's own package:
+    # `from .yamlanchor import ...` in `scripts.ci.workflow_yaml` names
+    # `scripts.ci.yamlanchor`.
     names = set()
     for arm in (selector.body, selector.orelse):
         for node in ast.walk(ast.Module(body=arm, type_ignores=[])):
@@ -60,13 +48,11 @@ def _imports_both_arms(own, selector):
 
 
 def package_selectors(root):
-    """Every module under `scripts/` that branches on `__package__`."""
     return sorted(name for name, tree in _modules(root) if _selectors(tree))
 
 
 def package_edges(root):
-    """What each selector can import down its `__package__` arm, both
-    arms together, because both spellings are reachable somewhere."""
+    # Both arms together: both spellings are reachable somewhere.
     return {name: {target for selector in _selectors(tree)
                    for target in _imports_both_arms(name, selector)
                    if target.startswith(f'{SCRIPTS}.')}
@@ -74,7 +60,6 @@ def package_edges(root):
 
 
 def package_closure(promoted, edges):
-    """Every module a package import of `promoted` reaches, transitively."""
     reached, frontier = set(), sorted(promoted)
     while frontier:
         name = frontier.pop()

@@ -1,11 +1,5 @@
 #!/usr/bin/env python3
-"""Minimal MCP client for manual verification of daedalus MCP tools.
-
-Usage:
-  DAEDALUS_TOKEN=<bridge-token> python3 scripts/mcp_probe.py list
-  DAEDALUS_TOKEN=<bridge-token> python3 scripts/mcp_probe.py \
-    call <tool> [json-args]
-"""
+"""Minimal MCP client for manual verification of daedalus MCP tools."""
 import json, os, sys, uuid
 import httpx
 
@@ -17,9 +11,8 @@ if not TOKEN:
 
 def rpc(client, session_id, method, params=None):
     payload = {'jsonrpc': '2.0', 'method': method}
-    # A notification carries no id. With one, the transport reads it as a
-    # request and answers -32601 Method not found, so the handshake would be
-    # initialize followed by a malformed request.
+    # A notification must carry no id: with one the transport answers -32601
+    # Method not found.
     if not method.startswith('notifications/'):
         payload['id'] = str(uuid.uuid4())
     if params is not None:
@@ -34,9 +27,8 @@ def rpc(client, session_id, method, params=None):
     r = client.post(URL, json=payload, headers=headers)
     r.raise_for_status()
     sid = r.headers.get('Mcp-Session-Id', session_id)
-    # A notification has no id to answer, so the transport acknowledges it
-    # with 202 and nothing else. Reading that nothing as JSON is a traceback
-    # before the first tool is listed.
+    # A notification is acknowledged with 202 and no body; parsing it as JSON
+    # would raise.
     if r.status_code == 202 or not r.content.strip():
         return None, sid
     ct = r.headers.get('content-type', '')
@@ -48,7 +40,6 @@ def rpc(client, session_id, method, params=None):
 
 
 def answer(client, session_id, method, params=None):
-    """rpc() for a request, whose answer must carry a body."""
     data, sid = rpc(client, session_id, method, params)
     if data is None:
         sys.exit(f'{method}: the server answered with no body')

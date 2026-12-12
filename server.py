@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Daedalus debug server — SSE command bridge + tab registry."""
+"""Daedalus debug server: SSE command bridge and tab registry."""
 import socket, sys
 import threading, time
 from http.server import HTTPServer
@@ -29,28 +29,16 @@ from daedalus_bridge import http_transport
 from daedalus_bridge.http_transport import RequestMixin
 from daedalus_bridge import path_safety
 
-# The bridge logs ids and page-supplied text it did not choose, to a console
-# whose encoding it did not choose either: under a C locale a result id
-# carrying an accent would kill the handler thread mid-request and the client
-# would see the connection close. So it is called here, where a reader can
-# see the bridge depends on it.
+# Under a C locale a logged result id with an accent would kill the handler
+# thread mid-request.
 configure_stdio()
-
-# ─── Health / observability ───
-
 
 _server_start_ts = time.time()
 
 
 class _WorkerCount:
-    """Live request workers, and the cap on how many may exist at once.
-
-    The count and the lock guarding it are one object because every mutation
-    has to hold that lock, and a module-level pair invites a call site that
-    takes one without the other. Two operations, so the pairing an admitted
-    worker owes a release is checkable by reading them rather than by finding
-    every place that touches a counter.
-    """
+    """Live request workers and the cap on them; count and lock are one object
+    so no call site takes one without the other."""
 
     def __init__(self, cap):
         self._cap = cap
@@ -58,7 +46,7 @@ class _WorkerCount:
         self._live = 0
 
     def admit(self):
-        """True when a slot was taken, and then the caller owes a release."""
+        # True means a slot was taken and the caller owes a release.
         with self._lock:
             if self._live >= self._cap:
                 return False
@@ -73,11 +61,9 @@ class _WorkerCount:
 _workers = _WorkerCount(MAX_REQUEST_WORKERS)
 
 
-# Windows reads SO_REUSEADDR as consent to share a live listener's port, so
-# a second bridge on a different data root could bind this one's port and
-# the data-root lock would not cover it. The platform is read once here so
-# the decision is one patchable name (tests/test_exclusive_bind.py drives
-# both arms of it).
+# Windows reads SO_REUSEADDR as consent to share a live listener's port, so a
+# second bridge on another data root could bind it past the data-root lock.
+# One patchable name; tests/test_exclusive_bind.py drives both arms.
 WIN32 = sys.platform == 'win32'
 
 
@@ -85,16 +71,10 @@ class ThreadingHTTPServer(ThreadingMixIn, HTTPServer):
     daemon_threads = True
 
     def process_request(self, request, client_address):
-        """Admit a connection only while the bridge is under its worker cap.
-
-        The count is kept here rather than around the handler because this
-        runs in the accept loop, before a thread exists: past the cap the
-        connection is closed instead of being given one, which is the whole
-        point — a thread spawned and then refused has already cost what the
-        cap exists to bound. The refusal is a close rather than a 503, since
-        writing one would put a blocking send in the accept loop, and a peer
-        that is over the cap is the last one to hand the listener to.
-        """
+        # Runs in the accept loop before a thread exists, since a
+        # spawned-then-refused thread already costs what the cap bounds.
+        # Refusal is a close, not a 503: writing one would block the accept
+        # loop.
         if not _workers.admit():
             print(f'[HTTP] REFUSED at worker cap {MAX_REQUEST_WORKERS}',
                   flush=True)
@@ -102,9 +82,8 @@ class ThreadingHTTPServer(ThreadingMixIn, HTTPServer):
         try:
             return super().process_request(request, client_address)
         except BaseException:
-            # Spawning the worker failed, so nothing will run the release
-            # below. Exhaustion is exactly what the cap guards against, and
-            # a leaked count here would make the cap tighten permanently.
+            # Nothing will run the release below, and a leaked count would
+            # tighten the cap permanently.
             _workers.release()
             raise
 
@@ -115,23 +94,11 @@ class ThreadingHTTPServer(ThreadingMixIn, HTTPServer):
             _workers.release()
 
     def server_bind(self):
-        """Bind and record the address without a reverse-DNS lookup.
-
-        HTTPServer.server_bind resolves the bound host through
-        socket.getfqdn, i.e. a name-service round trip, after the socket is
-        already listening and before the caller regains control. Where that
-        lookup is slow or answered by nothing — a host with no reverse zone
-        for loopback, a resolver behind a firewall — startup stops here, so
-        the Listening line, which is the only readiness signal the bridge
-        emits, arrives minutes late or not at all while the port is in fact
-        open. This repository's handler never reads server_name — the
-        standard library's CGIHTTPRequestHandler does, so the claim is about
-        Daedalus, not about the attribute — so record the literal bind host
-        and keep startup free of the network. The lookup is the only
-        deliberate difference: the port is assigned exactly as the standard
-        library assigns it, so an address the stdlib method binds is not
-        rejected here.
-        """
+        # HTTPServer.server_bind calls socket.getfqdn after the socket listens;
+        # where reverse lookup is slow the Listening
+        # line, the only readiness signal, arrives minutes late. This handler
+        # never reads server_name, so record the bind host.
+        # The port is assigned as the stdlib assigns it.
         if WIN32:
             self.allow_reuse_address = False
             self.socket.setsockopt(
@@ -143,9 +110,8 @@ class ThreadingHTTPServer(ThreadingMixIn, HTTPServer):
 
 
 class Handler(RequestMixin):
-    # socketserver applies this to the connection, so it bounds the request
-    # line, the headers and the body alike. It is per socket operation: a
-    # transfer that keeps making progress renews it and is never cut short.
+    # Per socket operation, covering request line, headers and body: a transfer
+    # that keeps progressing is never cut short.
     timeout = REQUEST_TIMEOUT
 
     def do_GET(self):
@@ -226,25 +192,19 @@ class Handler(RequestMixin):
         targets = stream_route.resolve_targets(CMD_DIR, token, tab)
         if targets is None:
             return self._json(400, {'error': 'invalid path component'})
-        # Kill old stream for the same tab, register this one. Every stream is
-        # registered, tabless ones included: one that is not is a worker and a
-        # command consumer that /health cannot see.
+        # Registers this stream and kills the old one for the same tab. Tabless
+        # streams register too, or /health cannot see them.
         stream_id, killed_event = stream_service.register(token, tab)
-        # From registration on, every exit must unregister — a header flush
-        # to a peer that was already gone raises before the stream loop is
-        # ever entered, and the registration would leak.
+        # A header flush to a departed peer raises before the stream loop, so
+        # every exit must unregister.
         try:
             self.send_response(200)
             self.send_header('Content-Type', 'text/event-stream')
             self.send_header('Cache-Control', 'no-cache')
-            # MUST be 'close', not 'keep-alive'. send_header reads this
-            # value: 'keep-alive' sets close_connection=False, so when the
-            # stream loop below ends the handler returns and the socket is
-            # held open for a next request that never comes. The client
-            # then sees silence, not EOF — its reconnect waits out a
-            # watchdog instead of firing immediately (measured: ~25s
-            # direct, and several times that through a proxy). A stream
-            # response is the connection's last, so say so.
+            # MUST be 'close': send_header reads it, and 'keep-alive' leaves
+            # the socket open after the stream ends, so the
+            # client sees silence not EOF and its reconnect waits out a
+            # watchdog (measured ~25s direct, several times that via a proxy).
             self.send_header('Connection', 'close')
             self.send_header('X-Accel-Buffering', 'no')
             self.end_headers()
@@ -272,21 +232,18 @@ class Handler(RequestMixin):
         content_type = self.headers.get('Content-Type', '')
         parsed = self._request_target()
         if parsed is None:
-            # The 400 is written; its body was never read, and an unread
-            # body turns the close into an RST that discards the answer.
+            # An unread body turns the close into an RST that discards the
+            # written 400.
             return self._drain_refused_body(clen)
         if (parsed.path == '/segment'
                 and ('octet-stream' in content_type
                      or 'application/json' not in content_type)):
-            # Everything this route authorizes on rides in the query string
-            # and headers, so the answer never depends on a byte of the body.
-            # Deciding first keeps a refusal cheap: the body of a request that
-            # is going to be rejected is never read.
+            # Authorization rides in the query and headers, so a refusal is
+            # decided before the body is read.
             params = self._parse_query(parsed.query)
             if params is None:
-                # A refusal is written; the body is drained rather than
-                # read, because closing on unread bytes sends RST and the
-                # answer would be discarded with them.
+                # Drained, not read: closing on unread bytes sends RST and
+                # discards the answer.
                 return self._drain_refused_body(clen)
             sig = self._segment_capability(params)
             if sig is None:
@@ -366,19 +323,14 @@ class Handler(RequestMixin):
             return None
         parsed = self._request_target()
         if parsed is None:
-            # The 400 is written; its body was never read.
             return self._drain_refused_body(clen)
         if parsed.path == '/command':
             return self._handle_put_command(clen)
         self._json(404, {'error': 'not found'})
-        # A refused PUT never reads its body, and closing a socket that
-        # still holds unread data sends RST — which discards the answer
-        # written a moment ago, so the caller sees a connection reset
-        # instead of the 404. Same mechanism as the oversize-body drain.
+        # Closing on the unread body would send RST and discard the 404.
         return self._drain_refused_body(clen)
 
     def _handle_put_command(self, clen):
-        """PUT /command — write a command for delivery via SSE."""
         authenticated = self._authenticate_before_body(clen)
         if authenticated is None:
             return self._drain_refused_body(clen)
@@ -396,18 +348,16 @@ class Handler(RequestMixin):
             return self._json(400, {'error': 'invalid path component'})
         if not cmd_id or (not code and not cmd_type):
             return self._json(400, {'error': 'missing id or code/type'})
-        # token and tab are ROUTING and never reach the client, which is
-        # why a browser target travels as `tabId` -- the field the rest of
-        # the command set already uses. A target sent as `tab` would be
-        # stripped here, and the command would silently hit the active tab.
+        # token and tab are routing and never reach the client, so a browser
+        # target must travel as `tabId`; as `tab` it is stripped and the active
+        # tab is hit.
         cmd = {k: v for k, v in body.items() if k not in ('token', 'tab')}
         try:
             did, duplicate = command_queue.enqueue(
                 CMD_DIR, token, tab, cmd, command_ttl=CMD_TTL)
         except UnicodeEncodeError:
-            # A lone surrogate in a body value fails the queue-file encode;
-            # that is an unencodable body, not a bad path component. Must
-            # precede except ValueError, which it subclasses.
+            # A lone surrogate fails the queue-file encode. Must precede except
+            # ValueError, its base class.
             return self._json(400, {'error': 'command is not encodable'})
         except ValueError:
             return self._json(400, {'error': 'invalid path component'})
@@ -417,10 +367,9 @@ class Handler(RequestMixin):
         print(
             f'[PUT-CMD] {target} id={log_safe(cmd_id)} did={did}',
             flush=True)
-        # The very dict _publish wrote under this `did`, so a caller that
-        # must answer what it sent holds the bytes without reading the
-        # queue back; a coalesced answer names the live file, whose name
-        # IS that `did`.
+        # The dict _publish wrote under this `did`, so the caller need not read
+        # the queue back; a coalesced answer names the live file, whose name is
+        # that `did`.
         answer = {'ok': True, 'target': target, 'did': did,
                   'command': {**cmd, '_did': did}}
         if duplicate:
@@ -428,8 +377,6 @@ class Handler(RequestMixin):
         return self._json(200, answer)
 
     def _handle_health(self):
-        """GET /health — bridge liveness for detecting a silently-dead stream.
-        """
         now = time.time()
         live_streams, stream_tabs = stream_service.snapshot()
         tokens, tabs = tab_registry.counts()
@@ -481,12 +428,9 @@ if __name__ == '__main__':
     httpd = ThreadingHTTPServer(('127.0.0.1', PORT), Handler)
     bridge_port = httpd.server_address[1]
     mcp_bootstrap.start(bridge_port)
-    # ASCII only, deliberately: this line is the bridge's sole readiness
-    # signal, and a console whose code page cannot encode a decorative
-    # character raises rather than degrading, so the announcement would be
-    # lost and every caller waiting on it would time out against a bridge
-    # whose port is already open. cp437, still a Windows console default,
-    # has no em dash.
+    # ASCII only: this is the sole readiness signal, and a console code page
+    # that cannot encode a character (cp437 has no em dash) raises, so callers
+    # would time out.
     print(f'[Daedalus] Listening on 127.0.0.1:{bridge_port} - '
           f'base={log_safe(BASE)}', flush=True)
     httpd.serve_forever()

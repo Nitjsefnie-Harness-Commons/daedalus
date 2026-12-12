@@ -1,11 +1,6 @@
 #!/usr/bin/env python3
-"""scripts/gen_gitignore.py, which decides what this repository publishes.
-
-The ignore file denies by default and names back exactly what ships, so the
-generator's postcondition — every tracked path is still named — is the whole
-guard. These tests drive it against repositories where Git fails, times out,
-answers something it cannot parse, or holds a path a byte cannot decode.
-"""
+"""scripts/gen_gitignore.py: the deny-by-default ignore file, guarded by its
+postcondition."""
 import contextlib
 import io
 import os
@@ -19,7 +14,6 @@ from _repo import ROOT  # noqa: E402
 
 
 def test_gitignore_postcondition_detects_an_ignored_tracked_file(tmp):
-    """The generator's final check must inspect paths already in the index."""
     repo = Path(tmp) / 'repo'
     repo.mkdir()
     subprocess.run(['git', '-C', str(repo), 'init', '-q'], check=True)
@@ -51,7 +45,6 @@ def test_gitignore_postcondition_detects_an_ignored_tracked_file(tmp):
 
 
 def test_gitignore_postcondition_rejects_a_fatal_check_error(tmp):
-    """A failed Git check cannot report that every tracked file is named."""
     repo = Path(tmp) / 'repo'
     repo.mkdir()
     subprocess.run(['git', '-C', str(repo), 'init', '-q'], check=True)
@@ -85,7 +78,6 @@ def test_gitignore_postcondition_rejects_a_fatal_check_error(tmp):
 
 
 def test_gitignore_rejects_match_status_without_matched_paths(tmp):
-    """Git match status without paths is an inconsistent failed guard."""
     repo = Path(tmp) / 'repo'
     repo.mkdir()
     subprocess.run(['git', '-C', str(repo), 'init', '-q'], check=True)
@@ -118,7 +110,6 @@ def test_gitignore_rejects_match_status_without_matched_paths(tmp):
 
 
 def _gitignore_exception_result(tmp, exception_type, failing_command):
-    """Run the generator with one Git command raising an injected exception."""
     repo = Path(tmp) / f'{exception_type.__name__}-{failing_command}'
     repo.mkdir()
     subprocess.run(['git', '-C', str(repo), 'init', '-q'], check=True)
@@ -168,7 +159,6 @@ def test_gitignore_reports_launch_failures_from_both_git_calls(tmp):
 
 
 def _gitignore_invalid_output_result(tmp, failing_command):
-    """Run one Git boundary against a child that writes invalid UTF-8."""
     repo = Path(tmp) / f'invalid-output-{failing_command}'
     repo.mkdir()
     subprocess.run(['git', '-C', str(repo), 'init', '-q'], check=True)
@@ -183,13 +173,9 @@ def _gitignore_invalid_output_result(tmp, failing_command):
     real_run = generator.subprocess.run
 
     def emit_invalid_bytes(args, **kwargs):
-        # Raise the decode failure rather than trying to provoke one from a
-        # real child. subprocess decodes with the locale, and the byte that
-        # is undecodable as UTF-8 is an ordinary character under the Windows
-        # code page — so the previous spelling of this injection simulated
-        # nothing there and the generator succeeded. What the generator
-        # contracts is that a decode failure at either Git boundary becomes
-        # an operator-shaped result, and that is exactly what this asks it.
+        # Raised directly: subprocess decodes with the locale, and a byte
+        # undecodable as UTF-8 is an ordinary character under the Windows
+        # code page, so a real child would not fail there.
         if failing_command in args:
             raise UnicodeDecodeError(
                 'utf-8', b'\xff', 0, 1, 'invalid start byte')
@@ -210,7 +196,6 @@ def _gitignore_invalid_output_result(tmp, failing_command):
 
 
 def test_gitignore_bounds_both_git_calls(tmp):
-    """Both local Git operations receive an explicit finite timeout."""
     repo = Path(tmp) / 'repo'
     repo.mkdir()
     subprocess.run(['git', '-C', str(repo), 'init', '-q'], check=True)
@@ -241,14 +226,8 @@ def test_gitignore_bounds_both_git_calls(tmp):
 
 
 def test_gitignore_names_a_tracked_path_containing_a_space(tmp):
-    """A space in a tracked filename must survive enumeration as ONE path.
-
-    `git ls-files` without `-z` separates paths on whitespace, so
-    'has space.txt' became two tokens; the generator then named and
-    postcondition-checked the FRAGMENTS and reported success while the real
-    file stayed ignored — a fail-open postcondition on the most ordinary
-    filename shape there is.
-    """
+    # `git ls-files` without `-z` splits on whitespace; the postcondition then
+    # checked fragments and passed while the real file stayed ignored.
     repo = Path(tmp) / 'repo'
     repo.mkdir()
     subprocess.run(['git', '-C', str(repo), 'init', '-q'], check=True)
@@ -273,16 +252,9 @@ def test_gitignore_names_a_tracked_path_containing_a_space(tmp):
 
 
 def test_gitignore_survives_an_undecodable_byte_in_the_repo_path(tmp):
-    """A repository path carrying a raw byte must not crash the generator.
-
-    argv arrives via surrogateescape, so a byte 0xff in the path becomes
-    U+DCFF in the value the diagnostics print. Under
-    PYTHONIOENCODING=utf-8:strict the success line and the failure lines
-    must both print without raising UnicodeEncodeError, the success line
-    included, since it follows the write of a correct .gitignore. Run as a
-    subprocess because the strict encoding has to be in force before the
-    interpreter starts.
-    """
+    # argv arrives via surrogateescape, so byte 0xff prints as U+DCFF; under
+    # strict encoding no diagnostic may raise UnicodeEncodeError. A subprocess,
+    # because the encoding must be set before the interpreter starts.
     _util.require_undecodable_names(tmp)
     repo = os.fsencode(tmp) + b'/\xffrepo'
     os.mkdir(repo)
@@ -309,15 +281,9 @@ def test_gitignore_survives_an_undecodable_byte_in_the_repo_path(tmp):
 
 
 def test_gitignore_log_safe_never_raises_and_stays_useful(tmp):
-    """The generator's copy of the log safeguard must not itself raise.
-
-    str(value) and the encode step run inside the fallback, so a
-    conversion-limited huge int, an exception object with a failing __str__,
-    or a str subclass with a raising encode or a non-string decode cannot
-    turn the diagnostic into the failure. The standalone script runs without
-    the repository root on its import path, so it keeps a behavior-identical
-    copy; this test holds that copy to the shared contract.
-    """
+    # The standalone script runs without the repository root on its import
+    # path, so it keeps a copy of _log_safe; this holds the copy to the shared
+    # table.
     del tmp
     generator = _util.load(
         ROOT / 'scripts' / 'gen_gitignore.py', 'gen_gitignore_log_safe')
@@ -325,35 +291,22 @@ def test_gitignore_log_safe_never_raises_and_stays_useful(tmp):
     for value, expected in _util.log_safe_cases():
         assert generator._log_safe(value) == expected, (
             f'_log_safe({type(value).__name__}) disagrees')
-    # Ordinary values pass through in full, ASCII and non-ASCII alike.
     assert generator._log_safe('plain ascii') == 'plain ascii'
     assert generator._log_safe('héllo — 世界') == 'héllo — 世界'
 
 
 def test_the_shared_log_safe_contract_table_is_complete(tmp):
-    """The table all three consumers iterate must not be silently short.
-
-    Every consumer loops over it and asserts each row, so a table truncated
-    to one row leaves all of them green while they verify almost nothing —
-    a re-export that returns a slice is exactly the mistake a simplifier
-    makes, and nothing else in the tree would notice.
-
-    The universe is derived from the property the table's own docstring
-    states, not from a count: it carries three classes of value — pass
-    through in full, backslash-escaped, and the fixed fallback — so every
-    row must fall in one of them and none of them may be empty. The shapes
-    that reach the fallback are then named outright, because that class is
-    the reason the table exists and a row dropped from it is the one loss a
-    class count cannot see.
-    """
+    # Every consumer loops over the table, so a truncated one leaves all of
+    # them green. Checked by class (through, escaped, fallback), not by count;
+    # the fallback rows are named because a row dropped there is invisible to a
+    # count.
     del tmp
     fallback = '<unprintable value>'
     buckets = {'through': [], 'escaped': [], 'fallback': []}
     for value, expected in _util.log_safe_cases():
         name = type(value).__name__
-        # The expected rendering says which class the row is in, and reading
-        # it costs no `str(value)` — calling that is what the table exists to
-        # make survivable, so a control must not do it either.
+        # Classify by the expected text: calling str(value) is what the table
+        # makes survivable.
         if expected == fallback:
             key = 'fallback'
         elif '\\' in expected:
@@ -368,8 +321,6 @@ def test_the_shared_log_safe_contract_table_is_complete(tmp):
 
 
 def test_gitignore_generator_reports_usage_with_no_arguments(tmp):
-    """A call with no repo argument tells the caller what the script needs;
-    it does not reach `max()` on an empty generator and raise ValueError."""
     del tmp
     result = subprocess.run(
         [sys.executable, str(ROOT / 'scripts' / 'gen_gitignore.py')],
@@ -381,18 +332,8 @@ def test_gitignore_generator_reports_usage_with_no_arguments(tmp):
 
 
 def test_gitignore_help_flag_prints_usage_and_exits_zero(tmp):
-    """`--help` and `-h` are flags, not repository paths.
-
-    The script takes the repository as its first positional argument, so a
-    flag must be recognised before it reaches `git -C`, which would report a
-    failure naming a subcommand nobody meant to run. A reader who typed a
-    flag gets the usage line and exit 0.
-
-    Both spellings are driven as real invocations rather than a call into
-    a helper, and both assert the output carries no `FAIL` and no `git
-    ls-files`. That second half matters: git's own failure is usage-shaped,
-    so an assertion on "says usage" alone would pass against it.
-    """
+    # git's own failure is usage-shaped, so "says usage" alone would pass
+    # against it.
     del tmp
     for flag in ('--help', '-h'):
         result = subprocess.run(
@@ -407,12 +348,8 @@ def test_gitignore_help_flag_prints_usage_and_exits_zero(tmp):
         assert 'git ls-files' not in said, (flag, said)
 
 
-# The block layout, written out here rather than read back from the
-# generator. A literal is the only expectation the subject cannot produce by
-# accident, and the HEAD preamble above it is a frozen constant rather than
-# something this control recomputes. TWO files share the root block on
-# purpose: with one file per block a derivation that stopped sorting still
-# renders every block in the right order and this literal cannot see it.
+# A literal, not read back from the generator. Two files share the root block
+# so a derivation that stopped sorting would show.
 _LITERAL_TAIL = (
     '\n'
     '\n'
@@ -427,18 +364,11 @@ _LITERAL_TAIL = (
 
 
 def test_the_derivation_renders_the_literal_block_layout(tmp):
-    """The derivation's own output, pinned to a line the test wrote out.
-
-    Everything else here compares the generator against itself, so this is
-    the one assertion that can fail when the derivation is wrong rather than
-    when the two copies of it disagree.
-    """
+    # Everything else compares the generator against itself; this alone fails
+    # when the derivation is wrong.
     del tmp
     generator = _util.load(
         ROOT / 'scripts' / 'gen_gitignore.py', 'gen_gitignore_literal')
-    # Unsorted, two files in the root block and one in a nested directory:
-    # the literal carries the order WITHIN a block, the block header and
-    # the directory re-open.
     text = generator.derive(['b.py', 'd/e.py', 'a.py'])
     assert text.endswith(_LITERAL_TAIL), repr(text[-160:])
     assert generator.derive(['a.py', 'b.py']) == generator.derive(
@@ -446,21 +376,10 @@ def test_the_derivation_renders_the_literal_block_layout(tmp):
 
 
 def test_the_derivation_always_carries_the_deny_rule(tmp):
-    """The rendering must deny by default, and that is pinned as a literal.
-
-    Both `main` and the committed-file control build the file from the
-    same `HEAD` constant this function returns, so a constant that lost
-    its `*` makes the committed file and the derivation agree on a file
-    that denies NOTHING — and deny-by-default is the whole backing the
-    control's strictness rests on. The generator's own check-ignore
-    postcondition cannot see it: it rejects paths that ARE ignored, and
-    with nothing denied nothing is ignored, so it answers `ok`.
-
-    That is a route to "off" the trivially-wrong-artifact probe does not
-    cover, because the artifact is wrong in both directions at once. So
-    the rule is pinned here as a literal in a test that shares no state
-    with the text it checks.
-    """
+    # `main` and the committed-file control share the HEAD constant, so one
+    # that lost its `*` would agree everywhere on a file denying nothing; the
+    # check-ignore postcondition cannot see it either (nothing ignored, so
+    # `ok`).
     del tmp
     generator = _util.load(
         ROOT / 'scripts' / 'gen_gitignore.py', 'gen_gitignore_deny')
@@ -468,14 +387,11 @@ def test_the_derivation_always_carries_the_deny_rule(tmp):
         rendered = generator.derive(tracked)
         assert '\n*\n' in rendered, repr(rendered[-40:])
         assert rendered.count('\n*\n') == 1, repr(rendered[-40:])
-    # Narrower than it looks: the only-one-rule half is the count above.
-    # This checks the rule is not the very first line, which is what keeps
-    # a rendered file that opens with a bare `*` from passing.
+    # A file opening with a bare `*` must not pass.
     assert generator.derive(['a.py']).split('\n')[0] != '*'
 
 
 def test_the_derivation_launches_nothing_and_ignores_its_input_order(tmp):
-    """The derivation consumes the list it is handed, and nothing else."""
     generator = _util.load(
         ROOT / 'scripts' / 'gen_gitignore.py', 'gen_gitignore_pure')
     launched = []
@@ -498,13 +414,6 @@ def test_the_derivation_launches_nothing_and_ignores_its_input_order(tmp):
 
 
 def test_main_writes_exactly_what_the_shared_derivation_returns(tmp):
-    """`main` must ship the shared derivation's text, not a second copy.
-
-    Two callers need the file this generator writes, and a second copy
-    of the rendering is one nobody keeps correct. Swapping `derive` for a
-    stub is what makes the hand-off observable: the stub names one path,
-    and the file `main` leaves behind has to be that stub's text.
-    """
     repo = Path(tmp) / 'repo'
     repo.mkdir()
     subprocess.run(['git', '-C', str(repo), 'init', '-q'], check=True)
@@ -516,10 +425,8 @@ def test_main_writes_exactly_what_the_shared_derivation_returns(tmp):
         ROOT / 'scripts' / 'gen_gitignore.py', 'gen_gitignore_shared')
     real_derive = getattr(generator, 'derive')
     handed = []
-    # The stub's text has to name the tracked path, or main's own
-    # postcondition refuses the run and the file it leaves behind is
-    # reported as a failure rather than read. The second line is the marker:
-    # nothing the real rendering produces names a path that is not tracked.
+    # Must name the tracked path or main's postcondition refuses the run; the
+    # second allow line is a marker the real rendering never produces.
     stub_text = '*\n!/tracked.txt\n!/stub-marker.txt\n'
 
     def named_only(paths):

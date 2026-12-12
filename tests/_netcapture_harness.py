@@ -1,24 +1,6 @@
-"""Shared Node-VM harness for the extension/worker/netcapture.js suite.
-
-Not a suite itself — pytest only collects `test_*.py`.
-
-The chrome surface is the shared stub plus the debugger deltas this module
-owns, and the retained `eventTarget` is the shared helper, so
-`chrome.debugger.onEvent.listeners[0]` is the module's own handler. The
-retained `chrome.tabs.onRemoved` carries BOTH the registry's and this
-module's listeners, and every dispatch here iterates the whole array: a
-harness that picked one listener would not be driving the registration the
-shipped worker performs.
-
-A scenario is a list of `steps`, replayed in order, and each step is one
-input the worker observes: a command (through the real `dispatchCommand`),
-a CDP event, a tab closing, or Chrome detaching us. The harness answers
-with every posted `postResult` payload, every recorded `chrome.*` call,
-the worker's own `_netCaptures` / `_cdpClaims` state — the second read as
-the tabs whose claim is a kept session — and the strict
-fetch gate's own verdict. The suites supply the steps and assert all of
-it; this module decides nothing about what a handler should do.
-"""
+"""Shared Node-VM harness for the extension/worker/netcapture.js suite."""
+# `chrome.tabs.onRemoved` carries both the registry's and this module's
+# listeners, so every dispatch iterates the whole array.
 import json
 import os
 import sys
@@ -261,12 +243,9 @@ run().then((result) => {
 
 
 def steps_plan(steps, *, plan, posts=None):
-    """The gate declaration a step list implies.
-
-    Derived from the steps, not from what the worker did: every command in
-    this module's three handlers posts exactly one answer, the boot syncs
-    once, and a tab closing also drives the registry's own unregister.
-    """
+    # Derived from the steps, not from what the worker did: each command posts
+    # exactly one answer, and a tab closing also drives the registry's
+    # unregister.
     commands = sum(1 for step in steps if 'command' in step)
     return dict(plan,
                 steps=steps,
@@ -278,24 +257,15 @@ def steps_plan(steps, *, plan, posts=None):
 
 
 def extension_root():
-    """The extension tree a run loads, and how a mutation proof redirects it.
-
-    `DAEDALUS_NETCAPTURE_EXTENSION` names another tree holding the real
-    worker, so a mutated COPY of extension/worker/netcapture.js can be
-    exercised without the checkout's own file being edited. Read per run,
-    not at import: a module-level snapshot cannot be right for a value
-    chosen per call.
-    """
+    # DAEDALUS_NETCAPTURE_EXTENSION points a mutation proof at a mutated copy
+    # of the worker; read per run, not at import.
     return Path(os.environ.get('DAEDALUS_NETCAPTURE_EXTENSION')
                 or EXTENSION_ROOT)
 
 
 def run_capture(steps, *, root=None, **plan):
-    """Run the worker VM over `steps`; return the full observable outcome.
-
-    The strict fetch gate's verdict is asserted here, on every run, so a
-    bridge request the scenario never declared cannot pass unnoticed.
-    """
+    # The gate's verdict is asserted on every run, so an undeclared bridge
+    # request cannot pass unnoticed.
     node = require_node()
     background = Path(root or extension_root()) / 'background.js'
     payload = steps_plan(steps, plan=plan)
@@ -313,17 +283,13 @@ def run_capture(steps, *, root=None, **plan):
 
 
 def apis(outcome, *names):
-    """Ordered [api, args] pairs for the named chrome surfaces."""
     return [[call['api'], call['args']] for call in outcome['calls']
             if call['api'] in names]
 
 
 def posted(outcome):
-    """Every posted postResult payload, in order."""
     return [json.dumps(entry, sort_keys=True) for entry in outcome['posted']]
 
-
-# ─── the shapes a scenario is written in ───
 
 ATTACH = 'debugger.attach'
 DETACH = 'debugger.detach'
@@ -331,12 +297,9 @@ SEND = 'debugger.sendCommand'
 QUERY = 'tabs.query'
 ENABLE = 'Network.enable'
 BODY = 'Network.getResponseBody'
-# The message a limit refusal raises, pinned whole: it names both ends of
-# the bound, so a reworded or truncated one fails on the equality.
+# Pinned whole, so a reworded or truncated refusal fails on the equality.
 BOUND = 'maxRequests must be an integer from 1 to 20000'
-# The clock the fallback timestamp arm reads. It is world state, not a value
-# a handler is handed, so nothing here or in the suite asserts how long
-# anything took.
+# The clock the fallback timestamp arm reads: world state, not a handler input.
 FROZEN = 1750000000123
 
 _ids = iter(range(1, 100000))
@@ -372,7 +335,6 @@ def read(tab=5, **fields):
 
 
 def keep(tab=5):
-    """A kept CDP session, opened the way the worker opens one."""
     return {'command': cmd('cdp', tabId=tab, method='Runtime.enable',
                            keep_session=True)}
 
@@ -384,14 +346,9 @@ def event(tab, method, **params):
 
 def request(tab, request_id, url, method, headers, post=None, frame=None,
             **params):
-    """One Network.requestWillBeSent event.
-
-    `method` and `headers` have no default on purpose: a fixture that
-    supplies the value the assertion reads back cannot tell a module that
-    reads the field from one that hardcodes it, so every call site names
-    its own. `frame` is left out of the event when None, which is what
-    the frameId default arm needs.
-    """
+    # `method` and `headers` have no default on purpose: a shared default could
+    # not tell a module that reads the field from one that hardcodes it.
+    # `frame` is left out of the event when None.
     sent = {'url': url, 'method': method, 'headers': headers}
     if post is not None:
         sent['postData'] = post
@@ -420,17 +377,12 @@ def errors(outcome):
 
 
 def channels(outcome):
-    """The channel each answer was filed under, in post order.
-
-    postResult's fourth argument is the tabId a result is filed under. The
-    `world` field beside it is a separate extra, passed only for eval
-    results, so a module that never passes it posts the default.
-    """
+    # postResult's fourth argument is the tabId; `world` is a separate extra
+    # passed only for eval results.
     return [post['tabId'] for post in outcome['posted']]
 
 
 def worlds(outcome):
-    """The world each answer was posted under, in post order."""
     return [post['world'] for post in outcome['posted']]
 
 
@@ -439,17 +391,14 @@ def entries(outcome, index=-1):
 
 
 def ids(outcome, index=-1):
-    """The requestId of each entry, in buffer order."""
     return [entry['requestId'] for entry in entries(outcome, index)]
 
 
 def sent_bodies(outcome):
-    """The requestId of every response body this run asked for, in order."""
     return [call['args'][2]['requestId'] for call in outcome['calls']
             if call['api'] == SEND and call['args'][1] == BODY]
 
 
 def buffered(steps, tab=5, **plan):
-    """The entries one capture holds once `steps` has run."""
     plan.setdefault('frozenNow', FROZEN)
     return entries(run_capture(steps + [read(tab)], **plan))

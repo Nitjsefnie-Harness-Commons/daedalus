@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Suite for daedalus_cli — the eval-family subcommands on the wire."""
+"""Suite for daedalus_cli: the eval-family subcommands on the wire."""
 import json
 import subprocess
 import sys
@@ -11,10 +11,9 @@ import _util  # noqa: E402
 from _cli_helpers import BRIDGE_ENV, CLI, TOK, cli_env, run_cli  # noqa: E402
 from _queueread import queued_command  # noqa: E402
 
-# The CLI picks its decorative markers from what the console can encode, so a
-# test that pinned the arrow would pass here and fail on a Windows code page
-# for a CLI that was behaving correctly. What is contracted is that a marker
-# immediately precedes the id, not which glyph carries it.
+# The CLI picks markers by what the console can encode, so pinning one glyph
+# would fail on a Windows code page. Only "a marker precedes the id" is
+# contracted.
 OUT_MARKS = ('\u2192', '->')
 IN_MARKS = ('\u2190', '<-')
 
@@ -34,7 +33,7 @@ def test_exec_no_result_enqueues_broadcast(tmp):
 
 
 def test_exec_full_round_trip(tmp):
-    """exec without --no-result waits; we play the extension over HTTP."""
+    # The test plays the extension over HTTP.
     with _util.bridge(tmp, env=BRIDGE_ENV) as (base, docroot):
         env = cli_env(DAEDALUS_URL=base, DAEDALUS_TOKEN=TOK,
                       DAEDALUS_ID='tab9')
@@ -48,7 +47,6 @@ def test_exec_full_round_trip(tmp):
             queued = queued_command(qdir, 'the enqueued command file')
             assert queued['id'] == 'job7' and (
                 queued['code'] == 'document.title')
-            # The extension's answer, posted the way the extension posts it.
             status, _ = _util.post_json(base + '/result', {
                 'token': TOK, 'tabId': 'tab9', 'id': 'job7',
                 'result': 'Hello Title', 'error': None, 'ts': 1,
@@ -61,7 +59,6 @@ def test_exec_full_round_trip(tmp):
         assert any(f'{m} job7' in out for m in IN_MARKS), out
         assert '@channel=page:cdp' in out, out
         assert 'Hello Title' in out, out
-        # The CLI consumed its own result.
         assert not (Path(docroot) / 'results' / f'{TOK}_tab9.json').exists()
 
 
@@ -92,14 +89,8 @@ def test_navigate_constructs_location_href(tmp):
 
 
 def test_reload_dispatches_to_the_tab_and_to_every_tab(tmp):
-    """`reload` reached its handler and died there, in every invocation.
-
-    The handler reads `args.broadcast` the way `put` and `exec` do, but the
-    subparser declared no arguments at all, so the attribute never existed and
-    the command raised AttributeError before building a request. Nothing
-    caught it because no test dispatched `reload`: the eval-style commands are
-    tested one at a time, and this was the one nobody wrote.
-    """
+    # The handler reads `args.broadcast`; the subparser must declare it, or
+    # the command raises AttributeError.
     with _util.bridge(tmp, env=BRIDGE_ENV) as (base, docroot):
         env = cli_env(DAEDALUS_URL=base, DAEDALUS_TOKEN=TOK,
                       DAEDALUS_ID='tab-7')
@@ -113,8 +104,7 @@ def test_reload_dispatches_to_the_tab_and_to_every_tab(tmp):
         assert data['id'] == '_reload', data
         assert data['code'] == 'location.reload()', data
 
-        # -b is what the handler was written for: no tab, so the command goes
-        # to the token's broadcast queue instead of the per-tab one.
+        # -b sends to the token's broadcast queue instead of the per-tab one.
         r = run_cli(['reload', '-b'], env)
         assert r.returncode == 0, (r.returncode, r.stdout, r.stderr)
         broadcast = sorted((Path(docroot) / 'commands' / TOK).glob('*.json'))
@@ -122,7 +112,7 @@ def test_reload_dispatches_to_the_tab_and_to_every_tab(tmp):
         data = json.loads(broadcast[0].read_text(encoding='utf-8'))
         assert data['id'] == '_reload', data
         assert data['code'] == 'location.reload()', data
-        # Still one: -b replaces the per-tab target rather than adding to it.
+        # -b replaces the per-tab target rather than adding to it.
         targeted = sorted(
             (Path(docroot) / 'commands' / f'{TOK}_tab-7').glob('*.json'))
         assert len(targeted) == 1, targeted
@@ -137,7 +127,6 @@ def test_result_subcommand_fetch_and_consume(tmp):
         r = run_cli(['result', '--raw'], env)
         assert r.returncode == 0, (r.returncode, r.stderr)
         assert '"a": 1' in r.stdout, r.stdout
-        # Not consumed by the plain read.
         assert (Path(docroot) / 'results' / f'{TOK}.json').exists()
         r = run_cli(['result', '-c', '--raw'], env)
         assert r.returncode == 0 and '"a": 1' in r.stdout, (
@@ -148,8 +137,6 @@ def test_result_subcommand_fetch_and_consume(tmp):
 
 
 def test_result_encodes_delimiter_and_unicode_tab_id(tmp):
-    """The result query addresses the exact tab rather than
-    splitting its id."""
     tab_id = 'tab&branch#café'
     with _util.bridge(tmp, env=BRIDGE_ENV) as (base, docroot):
         status, body = _util.post_json(base + '/result', {
@@ -176,7 +163,6 @@ def test_tabs_against_real_bridge(tmp):
         r = run_cli(['tabs'], cli_env(DAEDALUS_URL=base, DAEDALUS_TOKEN=TOK))
         assert r.returncode == 0, (r.returncode, r.stderr)
         assert 'https://example.com/a' in r.stdout, r.stdout
-        # A well-shaped token other than the configured secret is refused.
         r = run_cli(['tabs'], cli_env(DAEDALUS_URL=base,
                                       DAEDALUS_TOKEN='tokghost'))
         assert r.returncode != 0, (r.returncode, r.stderr)
@@ -184,8 +170,6 @@ def test_tabs_against_real_bridge(tmp):
 
 
 def test_tabs_encodes_every_accepted_custom_token(tmp):
-    """Ampersand, fragment, and Unicode tokens survive the CLI
-    query boundary."""
     tokens = ('alpha&beta', 'alpha#beta', 'tökén')
     for index, custom_token in enumerate(tokens):
         case = Path(tmp) / f'token-{index}'
@@ -213,9 +197,7 @@ def test_token_one_off_override_wins(tmp):
         _util.post_json(base + '/sync-tabs', {'token': TOK, 'tabs': [
             {'tabId': '11', 'url': 'https://example.com/override',
              'title': 'O'}]})
-        # DAEDALUS_TOKEN_OVERRIDE shadows DAEDALUS_TOKEN: the request must go
-        # out with TOK even
-        # though DAEDALUS_TOKEN names a token with no tabs.
+        # The request must go out with TOK although DAEDALUS_TOKEN has no tabs.
         r = run_cli(['tabs'], cli_env(DAEDALUS_URL=base,
                                       DAEDALUS_TOKEN='tokghost',
                                       DAEDALUS_TOKEN_OVERRIDE=TOK))

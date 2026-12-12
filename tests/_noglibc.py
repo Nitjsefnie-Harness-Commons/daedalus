@@ -1,20 +1,10 @@
-"""A child process that cannot find libc, for the malloc-tuning branch.
-
-Not a suite itself — pytest only collects `test_*.py`.
-
-The bridge tunes glibc's malloc arenas at import and reports the failure
-when it cannot. Reaching that report on a glibc host needs the failure
-manufactured, and both the suite that pins the import and the one that pins
-the startup line need the same manufacture, spelled the same way.
-"""
+"""A child process that cannot find libc, for the malloc-tuning branch."""
 from pathlib import Path
 
 
 def no_glibc_pythonpath(tmp):
-    """A PYTHONPATH directory whose sitecustomize hides libc from ctypes."""
-    # `find_library('c')` is what the tuning setup resolves, so a name no
-    # loader can open drives the unavailable branch deterministically,
-    # without touching any other library the child may load.
+    # `find_library('c')` is what the tuning setup resolves; a name no loader
+    # can open drives the unavailable branch without touching other libraries.
     directory = Path(tmp) / 'noglibc'
     directory.mkdir(parents=True, exist_ok=True)
     (directory / 'sitecustomize.py').write_text(

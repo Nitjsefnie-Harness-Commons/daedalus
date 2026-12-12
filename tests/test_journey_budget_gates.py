@@ -30,28 +30,20 @@ from _journey_contract import (  # noqa: E402
 )
 
 
-# One RECORDED toolchain: the three strings a baseline is stamped with, so
-# these tests compare a count against an identity rather than against
-# whatever the runner happens to be today.
+# A fixed recorded toolchain, so tests never depend on the runner's own.
 RECORDED = {'python': '3.15.1 (main, Oct 21 2026, 14:53:25) [GCC 13.3.0]',
             'valgrind_version': 'valgrind-3.22.0',
             'runner_image': 'ubuntu24 20261023.334.3'}
 
 
-# ─── a recorded gate that moved is not a regression ──────────────────────────
-
-
 def test_a_toolchain_change_is_not_a_regression_and_says_the_words(tmp):
-    """A changed toolchain reports an unmeasured run, not a regression."""
     policy = _journey_contract.policy()
     artifact = Path(tmp) / 'journey-budget.json'
     artifact.write_bytes(policy.render(recorded_document()))
     measurements = measurements_file(
         Path(tmp) / 'counts.json', None,
         toolchain=dict(RECORDED, valgrind_version='valgrind-3.25.0'))
-    # stdout, not stderr: this is a report, not a refusal. The two are
-    # separated deliberately — a reader must be able to tell an outcome
-    # that succeeded from one that failed without reading an exit code.
+    # stdout, not stderr: a report is not a refusal.
     spoken = io.StringIO()
     with contextlib.redirect_stdout(spoken):
         code = policy.main(['check', '--artifact', str(artifact),
@@ -62,8 +54,7 @@ def test_a_toolchain_change_is_not_a_regression_and_says_the_words(tmp):
     assert 'no count was compared' in said, said
     assert (RECORDED['valgrind_version'] in said
             and 'valgrind-3.25.0' in said), said
-    # The table the summary carries: the journey's own recorded and
-    # measured numbers, neither compared against the other.
+    # The table shows each journey's recorded and measured numbers, uncompared.
     report_module = _util.load(ROOT / 'scripts' / 'ci' / 'journey_report.py',
                                'journey_report_contract')
     summary = report_module.toolchain_lines(
@@ -78,7 +69,6 @@ def test_a_toolchain_change_is_not_a_regression_and_says_the_words(tmp):
 
 
 def test_an_identical_toolchain_still_refuses_a_count_over_budget(tmp):
-    """The outcome is the toolchain's, and it does not swallow the gate."""
     policy = _journey_contract.policy()
     artifact = Path(tmp) / 'journey-budget.json'
     artifact.write_bytes(policy.render(recorded_document()))
@@ -93,14 +83,7 @@ def test_an_identical_toolchain_still_refuses_a_count_over_budget(tmp):
 
 
 def test_a_gate_nothing_was_recorded_for_says_so_in_the_summary(tmp):
-    """The never-recorded refusal reaches the surface a reader actually has.
-
-    It exits 1 with its remedy on stderr, and stderr is collapsed by default
-    — so the step summary is the only place the run left anything. It has to
-    name WHICH gate was never recorded, say that no count was compared, and
-    carry the remedy; a summary that says none of those reads as a run that
-    found nothing wrong.
-    """
+    # stderr is collapsed, so the summary must name the unrecorded gate.
     policy = _journey_contract.policy()
     document = recorded_document()
     document.pop('toolchain')
@@ -119,22 +102,14 @@ def test_a_gate_nothing_was_recorded_for_says_so_in_the_summary(tmp):
     assert 'the journey budget records no toolchain yet.' in said, said
     assert 'No count was compared.' in said, said
     assert policy.TOOLCHAIN_REMEDY in said, said
-    # The table of what WOULD have been compared, so a reader can see that
-    # the run had counts and declined to compare them rather than having
-    # none to begin with.
+    # Shows the run had counts and declined to compare them.
     assert 'What would have been compared:' in said, said
     assert journeys().NAMES[0] in said, said
 
 
 def test_a_gate_that_moved_says_so_in_the_summary_of_a_plain_check(tmp):
-    """The moved-gate outcome succeeds, so its words have one home.
-
-    The exit status is 0 because the tree did not regress, which leaves the
-    summary as the whole of the account: the changed field's two values, the
-    statement that no count was compared, and the re-baseline remedy. The
-    tighten half of the same outcome already says it tightened nothing, so
-    a plain check must not claim it — it is not tightening.
-    """
+    # Exit 0, so the summary is the whole account; a plain check is not a
+    # tighten and must not say it tightened nothing.
     policy = _journey_contract.policy()
     artifact = Path(tmp) / 'journey-budget.json'
     artifact.write_bytes(policy.render(recorded_document()))
@@ -155,10 +130,8 @@ def test_a_gate_that_moved_says_so_in_the_summary_of_a_plain_check(tmp):
         'a run that compared no count wrote the artefact anyway')
     assert '**toolchain changed, re-baseline.**' in said, said
     assert 'No count was compared.' in said, said
-    # Plain cells rather than code spans: the two values go through the
-    # reason's escape so a field name or a toolchain identity carrying a pipe
-    # cannot spend the row, and a code span is the one context where a
-    # renderer does not consume the doubled backslash the escape relies on.
+    # Plain cells, not code spans: a renderer does not consume the doubled
+    # backslash of the pipe escape inside a code span.
     assert (f'| valgrind_version | {RECORDED["valgrind_version"]} | '
             f'valgrind-3.25.0 |' in said), (
         'the summary must carry BOTH values of the field that moved, or a '
@@ -166,9 +139,6 @@ def test_a_gate_that_moved_says_so_in_the_summary_of_a_plain_check(tmp):
     assert policy.TOOLCHAIN_REMEDY in said, said
     assert 'nothing was tightened' not in said, (
         f'a check that was not a tighten reported one: {said}')
-
-
-# ─── which way a recorded number may move ──────────────────────────────────
 
 
 def test_tightening_never_raises_and_never_adds_a_journey(tmp):
@@ -197,31 +167,16 @@ def test_tightening_drops_a_journey_the_set_no_longer_has(tmp):
 
 
 def test_a_tighten_writes_nothing_for_a_journey_it_measured_nothing(tmp):
-    """A journey this run measured nothing keeps the count it was recorded
-    with, rather than being written down as something it did not cost.
-
-    `tightened` walks the RECORDED journeys, so a journey the counter
-    refused is a name in the mapping with no count beside it, and it has to
-    be skipped: the neighbours are followed down while it stays where it was
-    recorded. A comparison that treated the missing measurement as a value
-    would land a budget of zero beside a saving, which is the exact
-    measurement the next run cannot reproduce.
-
-    WHICH journey is the unmeasured one, and what the neighbours are followed
-    down TO, are chosen here and read out of the tree's own recorded map. A
-    control that indexed a journey set by position and spelled the recorded
-    count beside its assertion would name two things the journey set may
-    change, and go stale whenever the set grows.
-    """
+    # Counts come from the tree's own recorded map, so growing the journey set
+    # cannot stale this test.
     policy = _journey_contract.policy()
     names = journeys().NAMES
     artifact = Path(tmp) / 'journey-budget.json'
     recorded = recorded_document(journeys=policy.load(ARTIFACT)['journeys'])
     unmeasured, measured = names[0], names[1:]
     kept = recorded['journeys'][unmeasured]
-    # A quarter off, because a tighten follows a journey down only past its
-    # own tolerance, and the fixture's is ten percent: a drop of one count is
-    # the journey's own spread, not a saving to record.
+    # A quarter off: a tighten follows only a drop past the fixture's ten
+    # percent.
     followed = {name: recorded['journeys'][name] * 3 // 4 for name in measured}
     assert kept not in followed.values(), (
         f'the count {unmeasured} keeps is one a measured journey is followed '
@@ -231,10 +186,8 @@ def test_a_tighten_writes_nothing_for_a_journey_it_measured_nothing(tmp):
     measurements = Path(tmp) / 'counts.json'
     measurements.write_text(json.dumps(measured_report(followed)),
                             encoding='utf-8')
-    # The PROPERTY is about `tightened`, and it is driven there: the command
-    # does not reach it on this measurement, because a budget the next check
-    # refuses is not one the tighten may write. Reading the property off the
-    # command would document a path nothing takes.
+    # Driven through `tightened` directly: the command refuses this
+    # measurement before reaching it.
     assert policy.tightened(followed, recorded, names) == dict(
         followed, **{unmeasured: kept}), (
         f'{unmeasured} was measured by nothing and must keep the count it '
@@ -257,15 +210,8 @@ def test_a_tighten_writes_nothing_for_a_journey_it_measured_nothing(tmp):
 
 
 def test_a_tighten_that_lowered_nothing_says_so_and_writes_nothing(tmp):
-    """The no-op tighten is a reported outcome, not a silent empty diff.
-
-    A run where no journey measured below what it was recorded with has
-    nothing to follow down, and it must say exactly that: CI commits whatever
-    a tighten wrote, so a step that printed nothing and wrote nothing leaves
-    a maintainer deciding whether the job ran at all — and a step that
-    printed the tightening line would commit a rewritten artefact for a
-    mapping identical to the one committed.
-    """
+    # CI commits whatever a tighten wrote, so a no-op must say so and write
+    # nothing.
     policy = _journey_contract.policy()
     names = journeys().NAMES
     artifact = Path(tmp) / 'journey-budget.json'
@@ -287,9 +233,6 @@ def test_a_tighten_that_lowered_nothing_says_so_and_writes_nothing(tmp):
         f'a run that lowered nothing reported a tightening: {said}')
     assert artifact.read_bytes() == before, (
         'a tighten that lowered nothing still rewrote the artefact')
-
-
-# ─── what a refusal says ───────────────────────────────────────────────────
 
 
 def test_a_count_over_budget_is_a_violation_carrying_its_remedy(tmp):
@@ -328,12 +271,8 @@ def test_an_unrecorded_journey_is_reported_and_never_a_violation(tmp):
 
 
 def test_rounds_that_disagree_are_a_refusal_naming_both(tmp):
-    """A measurement whose rounds disagree about what a journey rendered.
-
-    This case is pinned on the gate that owns it: through `violations`,
-    `main` cannot reach it, because the sha gate refuses first. The remedy
-    it prints is the one a reader is sent to.
-    """
+    # `main` cannot reach this through `violations`: the sha gate refuses
+    # first.
     policy = _journey_contract.policy()
     names = journeys().NAMES
     first, second = 'a' * 64, 'b' * 64
@@ -352,8 +291,7 @@ def test_rounds_that_disagree_are_a_refusal_naming_both(tmp):
     said = spoken.getvalue()
     assert f'  {names[0]}: recorded' in said, said
     assert first in said and second in said, said
-    # Both sides are round-lists here, which is the shape a caller holding a
-    # measurement's own map has; the recorded artefact holds one string and
+    # Both sides are round-lists; the recorded artefact's single string
     # compares the same way.
     found_diff = policy.sha_diff(agreed, differs)
     assert list(found_diff) == [names[0]], found_diff
@@ -420,14 +358,12 @@ def test_a_shape_failure_refuses_a_tighten_as_firmly_as_a_check(tmp):
                                 '--measurements', str(measurements)] + extra)
         assert code == 1, extra
         assert policy.SHAPE_REMEDY in spoken.getvalue(), spoken.getvalue()
-    # A tighten that ran off a failed measurement would write a number no
-    # journey produced, so the artefact is untouched.
+    # A failed measurement must not be tightened from.
     assert json.loads(artifact.read_text(encoding='utf-8'))['journeys'] == {
         name: 1000 for name in names}
 
 
 def _decoder_says(source):
-    """The decoder's own error is the command's promised refusal."""
     try:
         json.loads(source.read_bytes().decode('utf-8'))
     except (json.JSONDecodeError, UnicodeDecodeError) as error:
@@ -436,7 +372,6 @@ def _decoder_says(source):
 
 
 def test_an_input_the_run_cannot_read_is_refused_in_its_own_words(tmp):
-    """Unreadable inputs report their cause and leave budgets alone."""
     policy = _journey_contract.policy()
     absent = Path(tmp) / 'no-such-budget.json'
     spoken = io.StringIO()
@@ -445,10 +380,7 @@ def test_an_input_the_run_cannot_read_is_refused_in_its_own_words(tmp):
     assert code == 1, 'a budget that is not there is not a pass'
     said = spoken.getvalue()
     assert 'cannot read the journey budget' in said, said
-    # The message names the file it could not read. Its NAME and not its
-    # path: a checkout's absolute path is spelled with a separator this
-    # repository does not write down, so asserting one here would make the
-    # control a test of the runner's filesystem rather than of the refusal.
+    # Name, not path: absolute paths use a runner-specific separator.
     assert absent.name in said, said
     assert 'Traceback' not in said, said
 
@@ -469,9 +401,6 @@ def test_an_input_the_run_cannot_read_is_refused_in_its_own_words(tmp):
         'a run that could not read its measurement wrote the artefact anyway')
 
 
-# ─── the shape a recorded sha is taken over ──────────────────────────────────
-
-
 def test_a_rendered_journey_carries_no_per_run_field(tmp):
     journeys = _journey_contract.journeys()
     rendering = journeys.rendering_of('command-round-trip')
@@ -486,8 +415,6 @@ def test_a_rendered_journey_carries_no_per_run_field(tmp):
 
 
 def test_a_recorded_exclusion_survives_a_render_and_reload(tmp):
-    """The block is written, read back and compared against itself, so a
-    recorded set of threads cannot drift from what render() emits."""
     policy = _journey_contract.policy()
     document = budget_document()
     document['excluded_threads'] = {
@@ -499,13 +426,11 @@ def test_a_recorded_exclusion_survives_a_render_and_reload(tmp):
     target.write_bytes(rendered)
     assert policy.render(policy.load(target)) == rendered
     assert b'"excluded_threads"' in rendered
-    # Absent stays absent, so an artefact recorded before the field existed
-    # is still its own canonical rendering.
+    # Absent stays absent, so an older artefact is still canonical.
     assert b'"excluded_threads"' not in policy.render(budget_document())
 
 
 def test_a_journey_that_renders_differently_is_not_compared(tmp):
-    """Changed and missing shas must report without comparing counts."""
     policy = _journey_contract.policy()
     names = journeys().NAMES
     artifact = Path(tmp) / 'journey-budget.json'
@@ -520,8 +445,7 @@ def test_a_journey_that_renders_differently_is_not_compared(tmp):
                 'check', '--artifact', str(artifact),
                 '--measurements', str(_report_file(
                     tmp, {}, dict(recorded_maps(), shas=report_maps)))])
-        # A CHANGED recorded value is a REPORT, on stdout, exit 0: the tree
-        # did not regress, and the summary says no count was compared.
+        # A changed value is a report on stdout with exit 0, not a refusal.
         assert code == 0, (report_maps, out.getvalue(), err.getvalue())
         said = out.getvalue()
         assert 'journey shas changed' in said, said
@@ -530,8 +454,6 @@ def test_a_journey_that_renders_differently_is_not_compared(tmp):
 
 
 def test_nothing_recorded_is_a_refusal_rather_than_a_pass(tmp):
-    """A gate whose value was never recorded has nothing to differ from, and
-    falling through would compare a count against a question never asked."""
     policy = _journey_contract.policy()
     names = journeys().NAMES
     for field, subject in _journey_contract.never_recorded_gates():

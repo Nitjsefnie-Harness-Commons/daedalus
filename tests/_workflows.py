@@ -1,18 +1,5 @@
-"""Reading a workflow's `on:` block without a YAML parser.
-
-PyYAML's BaseLoader is a test oracle; production has no YAML dependency.
-This reader handles trigger declarations and their path filters. Unsupported
-syntax raises: a plausible partial result could make a policy test pass.
-
-Keys must be unquoted lowercase letters, digits, `_`, or `-`. Plain paths
-must have a provable string type across YAML versions; quote ambiguous
-booleans, nulls, numbers, and timestamps. Quoted paths admit neither a
-backslash nor an embedded surrounding quote.
-
-Tags, anchors, aliases, block scalars, continuations, flow mappings, tabs,
-duplicates, and non-empty inline triggers are outside this grammar. Empty
-trigger values (`{}`, `null`, and `~`) remain event declarations.
-"""
+"""Reads a workflow's `on:` block without a YAML parser; unsupported syntax
+raises, never a partial result."""
 import re
 
 _PLAIN_KEY = re.compile(r'[a-z0-9_-]+')
@@ -40,13 +27,8 @@ _NOT_PROVABLY_STRING_SCALARS = (
 
 
 def _indent(line):
-    """The indent width of `line`, refusing indentation holding a tab.
-
-    YAML forbids a tab in indentation, so there is no width to give one.
-    Measuring with spaces alone counted a tab as no indent at all, which
-    dragged an event's option indent down to zero and hid every filter
-    below it — read by both policy tests as "declares no filters".
-    """
+    # A tab in indentation has no width; counting it as zero hid every filter
+    # below it.
     width = len(line) - len(line.lstrip(' \t'))
     if '\t' in line[:width]:
         raise AssertionError(f'tab in the indentation of {line!r}')
@@ -54,7 +36,6 @@ def _indent(line):
 
 
 def _mapping_key(stripped, filename='workflow'):
-    """Return a positively understood plain mapping key and its value."""
     if '\t' in stripped:
         raise AssertionError(
             f'{filename}: tab in mapping entry: {stripped!r}')
@@ -104,7 +85,6 @@ def _mapping_key(stripped, filename='workflow'):
 
 
 def _entry(line, filename='workflow'):
-    """Return (indent, key, value) for one mapping line, or None."""
     indent = _indent(line)
     entry = _mapping_key(line, filename)
     if entry is None:
@@ -113,12 +93,7 @@ def _entry(line, filename='workflow'):
 
 
 def _option_indent(lines, filename='workflow'):
-    """The indent of an event's OWN options, or None when it has none.
-
-    Only a key at that indent is one of the event's options. A deeper
-    `paths-ignore:` belongs to something nested, and reading it as the
-    event's would report an asymmetry this workflow does not have.
-    """
+    # A deeper `paths-ignore:` belongs to something nested, not to the event.
     entries = [entry for entry in
                (_entry(line, filename) for line in lines)
                if entry is not None]
@@ -137,7 +112,6 @@ def _option_indent(lines, filename='workflow'):
 
 
 def _event_option_keys(lines, filename='workflow'):
-    """The keys an event declares at its own option indent."""
     option_indent = _option_indent(lines, filename)
     return [entry[1] for entry in
             (_entry(line, filename) for line in lines)
@@ -145,14 +119,8 @@ def _event_option_keys(lines, filename='workflow'):
 
 
 def _uncommented(value):
-    """`value` up to the unquoted ` #` that starts a YAML comment.
-
-    A trailing comment belongs to nobody: keeping it made `- LICENSE  # not
-    code` a different path from `- LICENSE`, so two filters YAML calls
-    identical compared unequal. A `#` inside quotes, or one not preceded by
-    whitespace, is part of the value and survives. A quote opens only at the
-    first non-space character of a scalar, including one after a flow comma.
-    """
+    # A quote opens only at a scalar's first non-space character, also after a
+    # flow comma.
     quote = ''
     scalar_start = True
     flow_depth = 0
@@ -185,7 +153,6 @@ def _uncommented(value):
 
 
 def _scalar(value, filename='workflow', unsupported=None):
-    """One path value, past its trailing comment and its quotes."""
     value = _uncommented(value).strip()
     failure = unsupported or (
         f'{filename}: unsupported scalar value: {value!r}')
@@ -213,13 +180,11 @@ def _scalar(value, filename='workflow', unsupported=None):
 
 
 def _flow_item_has_mapping_syntax(item):
-    """Whether an unquoted flow item contains mapping delimiters."""
     return (item[-1] in "'\"[]{}:" or any(char in item for char in '[]{}')
             or ': ' in item)
 
 
 def _flow_sequence(value, key, filename='workflow'):
-    """Parse the bounded flow-sequence subset used by these workflows."""
     value = _uncommented(value).strip()
     unsupported = f'{filename}: {key} has an unsupported value: {value!r}'
     if not (value.startswith('[') and value.endswith(']')):
@@ -267,8 +232,7 @@ def _flow_sequence(value, key, filename='workflow'):
             raise AssertionError(unsupported)
         if any(char in item for char in "'\""):
             raise AssertionError(unsupported)
-        # `[{a: b}, c]` and `[a: b]` are mappings, not scalars — YAML makes
-        # a colon-plus-space a key even without the braces.
+        # `[a: b]` is a mapping in YAML even without braces.
         if _flow_item_has_mapping_syntax(item):
             raise AssertionError(unsupported)
         result.append(_scalar(item, filename, unsupported))
@@ -276,7 +240,6 @@ def _flow_sequence(value, key, filename='workflow'):
 
 
 def _workflow_path_filters(lines, filename='workflow'):
-    """Return normalized `paths` and `paths-ignore` entries for an event."""
     filters = {}
     option_indent = _option_indent(lines, filename)
 
@@ -288,17 +251,14 @@ def _workflow_path_filters(lines, filename='workflow'):
             continue
         indent, key, value = current
         if key in filters:
-            # Silent last-wins describes a document the workflow does not
-            # contain, which is why a second `on:` block and a second
-            # trigger key are both refused too.
+            # Silent last-wins would describe a document the workflow does not
+            # contain.
             raise AssertionError(
                 f'{filename}: duplicate event option {key!r}')
         value = value.strip()
         if value.startswith('#'):
-            # An explanation on the key's own line is not the key's value;
-            # the block sequence under it is. `_mapping_key` reads a
-            # trigger key the same way, and this file's own style puts such
-            # explanations exactly there.
+            # A comment on the key's own line is not its value; the block
+            # sequence below is.
             value = ''
         if value:
             filters[key] = _flow_sequence(value, key, filename)
@@ -334,11 +294,8 @@ def _workflow_path_filters(lines, filename='workflow'):
 
 
 def _workflow_triggers(workflow, filename='workflow'):
-    """The `on:` mapping as {trigger name: its indented lines}.
-
-    Text rather than a YAML parse: the suites are stdlib only, and the shape
-    asked about here is one nesting level deep.
-    """
+    """The `on:` mapping as {trigger name: its indented lines}; stdlib only, no
+    YAML parse."""
     if workflow.startswith('\ufeff'):
         workflow = workflow[1:]
     lines = workflow.splitlines()
@@ -356,8 +313,7 @@ def _workflow_triggers(workflow, filename='workflow'):
             raise AssertionError(
                 f'{filename}: inline on: block is not understood: {line!r}')
         on_index = index
-        # No `break`: the scan continues so a second top-level `on:` is seen
-        # and refused above. Stopping here would make that check unreachable.
+        # No `break`: a second top-level `on:` must still be seen and refused.
 
     assert on_index is not None, (
         f'{filename}: no understood top-level on: block')
@@ -369,21 +325,16 @@ def _workflow_triggers(workflow, filename='workflow'):
         indent = _indent(line)
         if not indent:
             break
-        # A `-` item at the trigger indent is a block sequence belonging to
-        # the trigger above it — `schedule:` with its crons at indent 2 is
-        # idiomatic YAML — not a key of its own. Read as a key it becomes a
-        # trigger named `- cron`, and a second cron a duplicate of that.
+        # A `-` item at the trigger indent (`schedule:` crons) belongs to the
+        # trigger above, not a key.
         if indent == 2 and not stripped.startswith('-'):
-            # `_mapping_key` rather than a bare `endswith(':')`: a trigger
-            # written `workflow_dispatch: {}` or with a trailing comment is
-            # still that trigger, and a reader that missed it would report
-            # the one it was looking for as absent.
+            # Not a bare `endswith(':')`: `workflow_dispatch: {}` or a trailing
+            # comment is still that trigger.
             entry = _mapping_key(line, filename)
             if entry is not None:
                 name, rest = entry
-                # Options written on the key's own line are options this
-                # reader never collects: `push: {branches: [main]}` would
-                # read as a push trigger declaring no filters at all.
+                # Inline options are never collected: `push: {branches:
+                # [main]}` would read as no filters.
                 if rest not in ('', '{}', 'null', '~') and not (
                         rest.startswith('#')):
                     raise AssertionError(
@@ -402,5 +353,4 @@ def _workflow_triggers(workflow, filename='workflow'):
 
 
 def _trigger_names(workflow):
-    """Trigger keys of an `on:` block in the accepted key grammar."""
     return set(_workflow_triggers(workflow))

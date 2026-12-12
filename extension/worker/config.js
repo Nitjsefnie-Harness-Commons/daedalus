@@ -4,29 +4,16 @@
 
 let config = { token: '', serverUrl: DEFAULT_SERVER };
 
-// ─── Config ───
-
-// Boot's loadConfig and a restart's heartbeat alarm can both reach loadConfig
-// while the first is still parked on its storage read (config.token is ''), so
-// the generation is memoized: a second caller joins the first one's result
-// instead of starting a second generation that races it to auto-generate a
-// token. The memo lives for the worker's lifetime: chrome.storage.onChanged
-// below updates config in place, so a token CHANGED to a new value needs no
-// re-read, and a worker restart re-imports this module with fresh state. A
-// token CLEARED to '' is the case that makes never clearing on success
-// deliberate rather than incidental — the options page writes whatever its
-// trimmed field holds and renders the empty one as "Not configured", so a
-// cleared token is an operator saying "not configured" and must stay cleared.
-// A fresh generation would re-read the empty token and auto-generate a new
-// browser-control credential behind that operator.
+// Memoized so boot and the heartbeat alarm cannot race to auto-generate two tokens. The
+// memo is never cleared on success: onChanged updates config in place, and a token
+// CLEARED to '' means "not configured" and must not be regenerated into a new
+// browser-control credential behind the operator.
 let _configPromise = null;
 
 function loadConfig() {
   if (!_configPromise) {
     _configPromise = _loadConfigOnce();
-    // A rejected generation must not wedge the worker for its lifetime: drop
-    // the memo so a later caller retries, while the callers already waiting
-    // on THIS promise all observe the same rejection.
+    // Drop the memo on rejection so a later caller retries.
     _configPromise.catch(() => { _configPromise = null; });
   }
   return _configPromise;
@@ -42,17 +29,12 @@ async function _loadConfigOnce() {
     console.warn('[Daedalus] No server URL configured — open the extension '
       + 'options and set the bridge URL. Nothing will connect until then.');
   }
-  // Before any stream can deliver a command, so a restarted worker knows what
-  // the one before it already spent.
+  // Before any stream delivers a command, so a restarted worker knows what was already spent.
   await _loadSeenDids();
-  // Auto-generate token on first run
   if (!config.token) {
     config.token = crypto.randomUUID();
     await chrome.storage.local.set({ 'daedalus-token': config.token });
-    // The value stays out of the log: it is a reusable browser-control
-    // credential, and this line put it into DevTools output, screen
-    // recordings and diagnostic bundles on every first run. The options
-    // page is where an operator reads it back.
+    // The token is a reusable browser-control credential: keep it out of the log.
     console.log('[Daedalus] Generated a token; read it in the extension '
       + 'options page.');
   }
@@ -61,9 +43,8 @@ async function _loadConfigOnce() {
 
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area !== 'local') return;
-  // Only reconnect when the token or server URL actually changed. Every other
-  // storage write (GM.setValue, hotfix stores, dashboard prefs) used to tear
-  // down and rebuild the SSE stream, dropping any in-flight command.
+  // Reconnect only for these two keys: other writes (GM.setValue, hotfixes) would
+  // drop in-flight commands.
   let reconnect = false;
   if (changes['daedalus-token']) {
     config.token = changes['daedalus-token'].newValue || '';
@@ -78,8 +59,6 @@ chrome.storage.onChanged.addListener((changes, area) => {
     if (config.token) startStream();
   }
 });
-
-// ─── HTTP helpers ───
 
 function _executionContext(cmd) {
   const execution = {
@@ -111,9 +90,7 @@ async function postResult(execution, result, error, tabId, extra = {}) {
     payload._timing = { ...execution.timing };
     _stamp(payload._timing, 'sw_post');
   }
-  // Retry on transient network failure: the command already ran, so losing the
-  // result POST would make the caller time out on work that actually
-  // succeeded.
+  // The command already ran, so retry transient failures rather than make the caller time out.
   const body = JSON.stringify(payload);
   let lastStatus = 0;
   for (let attempt = 0; attempt < 3; attempt++) {
@@ -125,18 +102,14 @@ async function postResult(execution, result, error, tabId, extra = {}) {
         body,
       });
     } catch (e) {
-      // A last network error names itself below; an earlier one stays silent
-      // and only spends its retry.
+      // Only the last network error is logged.
       lastStatus = 0;
       if (attempt === 2) console.error('[Daedalus] Result POST failed:', e);
     }
     if (resp) {
       if (resp.ok) return;
       lastStatus = resp.status;
-      // A 413 is the one client error the worker can fix: the refused body is
-      // its own doing, so a small terminal error result goes out in its place.
-      // Any other 4xx is a credential, routing or shape problem no retry can
-      // fix, so it is named once and given up.
+      // Other 4xx are credential, routing or shape problems no retry fixes.
       if (resp.status === 413) {
         await _postResultTooLarge(execution, payload, body);
         return;
@@ -152,20 +125,15 @@ async function postResult(execution, result, error, tabId, extra = {}) {
     }
     await new Promise(r => setTimeout(r, 300 * (attempt + 1)));
   }
-  // Exhausting the 5xx retries is the same give-up the 4xx returns were, and
-  // it names itself the same way. A last network error already logged itself
-  // in the catch above, which is why lastStatus was reset there.
+  // lastStatus is 0 after a network error, which already logged itself.
   if (lastStatus) {
     console.error('[Daedalus] Result POST for command ' + execution.id
       + ' gave up after 3 attempts: HTTP ' + lastStatus);
   }
 }
 
-// The one 4xx the worker can fix: the oversized body is the worker's own
-// doing, so the caller gets a small terminal error result naming the refusal
-// instead of timing out on a result that was refused unread. One POST, never
-// retried and never recursive: whatever becomes of the substitute, it is
-// logged and done.
+// The oversized body is the worker's own doing, so the caller gets a small terminal error
+// instead of timing out. One POST, never retried or recursive.
 async function _postResultTooLarge(execution, refused, body) {
   const substitute = {
     ...refused,
@@ -191,10 +159,8 @@ async function _postResultTooLarge(execution, refused, body) {
   }
 }
 
-// A bridge is usable only with BOTH a token and a URL. The token is generated
-// on install so it is always set; the URL is not, and every listener below
-// fires on ordinary browsing. Checking only the token means an unconfigured
-// install issues a relative request per tab event, forever.
+// The token is always generated; the URL is not. Checking only the token would make an
+// unconfigured install issue a relative request per tab event.
 function configured() {
   return Boolean(config.token && config.serverUrl);
 }

@@ -1,11 +1,5 @@
 #!/usr/bin/env python3
-"""Nothing about this machine may reach the published tree.
-
-The two release scanners read every tracked file looking for a host, an
-absolute path or a URL that belongs to one deployment, and these tests pin
-both what they catch and what they are handed: an enumeration that came back
-empty is a broken scan, not a clean one.
-"""
+"""Nothing about this machine may reach the published tree."""
 import os
 import re
 import subprocess
@@ -17,7 +11,6 @@ from _repo import ROOT, iter_tree_files  # noqa: E402
 
 
 def test_release_scanners_reject_empty_git_enumeration(tmp):
-    """Both scanners reject a successful empty tracked-file enumeration."""
     global ROOT
     release = Path(tmp) / 'empty-release'
     release.mkdir()
@@ -83,7 +76,6 @@ def test_release_scanner_enumeration_matches_tracked_files(tmp):
 
 
 def test_the_root_holds_no_python_module_but_the_entry_points(tmp):
-    """Only the process entry point stays at the repository root."""
     del tmp
     root_modules = sorted(
         path.relative_to(ROOT).as_posix()
@@ -94,24 +86,13 @@ def test_the_root_holds_no_python_module_but_the_entry_points(tmp):
 
 
 def test_no_deployment_strings_in_tree(tmp):
-    """No shipped file may name a host or an absolute path off this machine.
-
-    This asserts a PROPERTY rather than a list of forbidden strings. A list
-    has to quote the strings it guards, and a test that quotes them publishes
-    them, reconstructible by anyone who reads it. A rule that can only be
-    written by quoting the secret is the wrong rule.
-    """
-    # Hosts a public release may legitimately contact or document.
+    # A property, not a list of forbidden strings: a list would publish them.
     allowed_hosts = {'127.0.0.1', 'localhost', 'github.com'}
-    # The reserved names (RFC 2606/6761) are allowed as a family rather than
-    # one at a time: the harnesses in these suites name a dozen of them, and
-    # listing each would make this a list of fixtures instead of a policy.
-    # `.invalid` is deliberately NOT among them — the test below proves these
-    # scanners still catch something by planting a host under it.
+    # Reserved names (RFC 2606/6761) are allowed as a family. `.invalid` is
+    # excluded: the test below plants a host under it to prove the scanners
+    # still catch something.
     reserved = re.compile(r'(?:^|\.)(?:example\.(?:com|org|net)|test)$')
-    # Absolute paths that describe one machine's layout rather than a standard
-    # location. /srv and /tmp are generic; a home directory or a webroot is
-    # not.
+    # /srv and /tmp are generic; a home directory or a webroot is not.
     private_roots = re.compile(
         r'(?<![\w.])/(?:var/www|root|home/[a-z])[\w./-]*')
     url_host = re.compile(r'https?://([a-zA-Z0-9._-]+(?::\d+)?)')
@@ -136,13 +117,7 @@ def test_no_deployment_strings_in_tree(tmp):
 
 
 def test_no_hardcoded_deployment_urls(tmp):
-    # A public tree may reference documentation hosts only. Anything else in an
-    # https:// URL is either a deployment endpoint or a call home, and neither
-    # ships.
-    #
-    # Font hosts get no allowance: one would let the dashboard fetch a webfont
-    # from Google on every load without this test objecting. The stylesheet
-    # uses a local font stack, so a re-introduced @import fails this test.
+    # Font hosts get no allowance: a re-introduced webfont @import must fail.
     allowed_exact = {'github.com'}
     violations = []
     for path in iter_tree_files(ROOT):
@@ -161,7 +136,6 @@ def test_no_hardcoded_deployment_urls(tmp):
 
 
 def test_release_scanners_ignore_caches_and_scan_published_files(tmp):
-    """Both scanners reject tracked violations and ignore untracked caches."""
     global ROOT
     release = Path(tmp) / 'release'
     release.mkdir()

@@ -1,21 +1,8 @@
-"""The seam `test_segment_lock_stripes.py` injects into the bridge child.
-
-A `sitecustomize.py` the test writes into a directory on the child's
-`PYTHONPATH` wraps the segment lock so the controls can see holds rather
-than infer them. It lives here as a module rather than as a string inside
-the suite so its comments are real comments — the conciseness pass can cut
-them, and they are linted like everything else instead of hiding in a
-literal.
-
-The comments-only commit that cut prose here is established by tokenising
-this constant's own source and comparing the two versions without their
-comments, NOT by the docstring-stripped AST: this body is one STRING
-constant, and `ast.dump` reads a constant as a single opaque value.
-
-The constant is the file's body, injected verbatim, and it keeps the
-child's own import line — the child resolves `daedalus_bridge` from its
-working directory, not from this suite.
-"""
+"""The `sitecustomize.py` body `test_segment_lock_stripes.py` injects into the
+bridge child."""
+# Injected verbatim: the child resolves `daedalus_bridge` from its working
+# directory, hence its own import line. It stays a string constant, so edits
+# to comments inside it are invisible to the AST-based comment-only check.
 SITE_CUSTOMIZE = r'''
 import os
 import pathlib

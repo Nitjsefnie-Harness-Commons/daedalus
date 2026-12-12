@@ -20,13 +20,9 @@ def register(mcp, bridge):
         ...
 
     def _flatten_eval(body: dict | None) -> dict | None:
-        """Use `value` to avoid the MCP client's `result.result` nesting.
-
-        Parse JSON strings for structured display; preserve other strings and
-        the server's exact `world` marker. Overloaded on the argument so a
-        caller holding a dict is not told it may get `None` back: the `None`
-        is the argument's own, passed through.
-        """
+        """Rename `result` to `value`, avoiding the MCP client's
+        `result.result` nesting. Overloaded so a dict caller is not typed to
+        get `None` back."""
         if isinstance(body, dict):
             body = public_result(body)
         if isinstance(body, dict) and 'result' in body:
@@ -41,13 +37,8 @@ def register(mcp, bridge):
 
     async def _send_eval(cmd_id: str, code: str, tab_id: str, wait: bool,
                          timeout: float) -> dict:
-        """Send an eval, answering its result when waited and the command the
-        bridge enqueued when not.
-
-        The no-wait branch does not validate `timeout`, poll or flatten a
-        result: there is none to read, and the command is what a caller that
-        has to answer it needs.
-        """
+        """Send an eval; answer its result, or with wait=False the command
+        the bridge enqueued (no timeout check, polling or flattening)."""
         if not cmd_id:
             raise ValueError('cmd_id is required')
         if not code:

@@ -1,16 +1,6 @@
 #!/usr/bin/env python3
-"""The chrome the debugger-attachment controls run against.
-
-Chrome allows one debugger per tab, so a second `attach` while one is live is
-refused with `Another debugger is already attached` and that refusal reaches
-the caller as a failed command. This double refuses a second attach per tab
-exactly as Chrome does, and it holds a tab as attached until its detach
-PROMISE settles rather than until the call is made. That second half is what
-makes the detach/attach window observable at all.
-
-A rejecting `chrome.debugger.detach` is modelled too, because a detach whose
-rejection escapes ends the extension's service worker.
-"""
+"""A chrome double that refuses a second debugger attach per tab and holds a
+tab until its detach promise settles."""
 import json
 import shutil
 import sys
@@ -23,8 +13,7 @@ from _worker_sources import (  # noqa: E402
     RESPONSE_STUB, event_target_stub, import_scripts_stub)
 
 
-# Chrome's own words, so a control that reads the failure reads what the
-# browser says rather than a spelling only this suite would produce.
+# Chrome's own wording for the refused second attach.
 REFUSAL = 'Another debugger is already attached'
 
 _ATTACHMENT_HARNESS = (
@@ -283,13 +272,6 @@ async function settle(times) {
 
 
 def run_attachment_case(case):
-    """Run one attachment case and read what the browser was asked to do.
-
-    Nothing about the property is decided here: this builds a chrome that
-    refuses a second attach per tab the way Chrome does, dispatches the
-    commands the case names, and reports the attach/detach calls in the
-    order they happened beside what each command was answered with.
-    """
     node = shutil.which('node')
     assert node, 'node is required to execute the debugger attachment harness'
     result = run_node_program(
@@ -310,9 +292,5 @@ def _by_id(outcome):
 
 
 def _ran(outcome, command_id):
-    """The CDP method a command's own answer carries.
-
-    The fake answers `sendCommand` with the method it was given, so a
-    command's result says which command ran rather than merely that one did.
-    """
+    # The fake answers `sendCommand` with the method it was given.
     return _by_id(outcome)[command_id]['result']['result']['value']

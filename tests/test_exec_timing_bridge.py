@@ -1,17 +1,5 @@
 #!/usr/bin/env python3
-"""Bridge-side exec timing stamps: `_timing` rides an eval command only while
-`DAEDALUS_DEBUG_TIMING=1`, and only the bridge writes it: a client's own
-`_timing` in a PUT body or a legacy drop is dropped. With the flag on, a
-posted result's `_timing` is kept and stamped (the extension's echo cannot be
-told from a forged one). Any other flag value reads no clock, drops a
-`_timing` a queue file or result still carries, and leaves the bytes of every
-command, frame, result and PUT answer (a coalesced retry's included) without
-`_timing` untouched.
-
-The in-process probes run in a child so the flag, read once at import, is
-whatever the arm sets; `exec_timing._clock` is counted there, which is what
-"no stamp is taken" means.
-"""
+"""Bridge-side exec timing stamps, gated by `DAEDALUS_DEBUG_TIMING=1`."""
 import json
 import os
 import subprocess
@@ -22,6 +10,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import _util  # noqa: E402
 from _bridge import BRIDGE_ENV, TOK, put_command  # noqa: E402
 
+# Runs in a child: the flag is read once at import. `exec_timing._clock` calls
+# are counted.
 _PROBE = r'''
 import io
 import json
@@ -134,7 +124,6 @@ def test_b_flag_on_stamps_each_stage_of_an_eval_only(tmp):
     assert stored == {'srv_enqueue_us': 1000000, 'srv_write_us': 2000001,
                       'srv_result_us': 3000002}, stored
     _assert_typed_untimed(out)
-    # A client's own `_timing` is replaced by the bridge's at every stage.
     for name in ('client', 'populated', 'blank_type'):
         stages = [json.loads(out[name][stage].split('data: ')[-1])
                   for stage in ('file', 'frame', 'slot')]

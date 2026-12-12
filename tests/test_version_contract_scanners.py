@@ -1,8 +1,5 @@
 #!/usr/bin/env python3
-"""The version checker's decoy-region scanner contracts.
-
-HTML text-mode cases live in test_version_contract_template_scanners.py.
-"""
+"""The version checker's decoy-region scanner contracts."""
 import re
 import sys
 from pathlib import Path
@@ -36,13 +33,6 @@ from _version_contract_scanners import (  # noqa: E402
 
 
 def test_javascript_regions_classify_adversarial_cases(tmp):
-    """Every JavaScript case keeps its decoy filtered and its executable
-    binding counted.
-
-    A regex literal is its own region kind — a version pattern inside one is
-    a pattern, not a site — but it still has to end where JavaScript ends
-    it, and a template substitution is scanned as the code it is.
-    """
     del tmp
     for label, source, filtered, kind, code in _JS_CASES:
         context = (label, source)
@@ -69,7 +59,6 @@ def test_a_substitution_spans_to_its_own_closing_brace(tmp):
 
 
 def test_json_regions_honour_escaped_quotes(tmp):
-    """An escaped quote is content in a JSON string, not its end."""
     del tmp
     source = '{"a": "x \\"y\\" z", "version": "1.2.3"}'
     assert _region_texts('extension/manifest.json', source) == [
@@ -83,7 +72,6 @@ def test_json_regions_honour_escaped_quotes(tmp):
 
 
 def test_python_regions_filter_comments_and_strings(tmp):
-    """Python decoys are filtered by token, not by quote hunting."""
     del tmp
     source = ("# __version__ = '9.9.9'\n"
               '_s = \'\'\'__version__ = "8.8.8"\'\'\'\n'
@@ -99,8 +87,8 @@ def test_python_regions_filter_comments_and_strings(tmp):
 
 
 def test_python_regions_align_across_a_form_feed(tmp):
-    """The row map splits where the tokenizer reads rows — on the newline —
-    so a form feed inside a line cannot shift the regions after it."""
+    # The row map splits on newline like the tokenizer, so a form feed cannot
+    # shift later regions.
     del tmp
     source = 'x = 1\x0c2\ny = "decoy"\nz = "1.2.3"\n'
     regions = _checker().regions_for('daedalus_cli/__init__.py', source)
@@ -110,9 +98,6 @@ def test_python_regions_align_across_a_form_feed(tmp):
 
 
 def test_a_python_source_that_cannot_be_tokenized_is_refused(tmp):
-    """The Python scanner refuses what it cannot tokenize instead of handing
-    back no regions and reading the text inside a malformed string as the
-    binding it never was."""
     del tmp
     for label, source in _MALFORMED:
         message = _refused(
@@ -122,12 +107,8 @@ def test_a_python_source_that_cannot_be_tokenized_is_refused(tmp):
 
 
 def _malformed_tree(tmp, label, fragment):
-    """Copy the versioned tree and break its Python site beyond tokenizing.
-
-    The copy sits in a directory whose last component is `tree`, which is
-    what the coverage path mapping requires of a child that keeps the
-    collector.
-    """
+    # The last path component must be `tree`: the coverage path mapping
+    # requires it.
     copy_root = Path(tmp) / label / 'tree'
     _copy_versioned_tree(copy_root)
     _append_to(copy_root, 'daedalus_cli/__init__.py', '\n' + fragment + '\n')
@@ -144,7 +125,6 @@ def test_check_refuses_a_source_it_cannot_tokenize(tmp):
 
 
 def test_print_refuses_a_source_it_cannot_tokenize(tmp):
-    """--print hands out nothing for a tree it cannot read."""
     for label, fragment in _MALFORMED:
         copy_root = _malformed_tree(tmp, label, fragment)
         r = _run_checker(copy_root, '--print')
@@ -154,8 +134,6 @@ def test_print_refuses_a_source_it_cannot_tokenize(tmp):
 
 
 def test_set_refuses_a_source_it_cannot_tokenize_and_writes_nothing(tmp):
-    """--set is a rewrite mode: a tree it cannot read is refused before a
-    single site is rewritten."""
     for label, fragment in _MALFORMED:
         copy_root = Path(tmp) / label / 'tree'
         checker = _copy_versioned_tree(copy_root)
@@ -173,8 +151,6 @@ def test_set_refuses_a_source_it_cannot_tokenize_and_writes_nothing(tmp):
 
 
 def test_html_regions_classify_adversarial_cases(tmp):
-    """Every HTML case leaves the real site counted and its own markup in
-    the regions it belongs to."""
     del tmp
     for label, markup, expected in _HTML_CASES:
         source = markup + '<div ' + _SITE + '</div>'
@@ -217,7 +193,6 @@ def test_html_template_comment_tags_do_not_change_depth(tmp):
 
 
 def test_midline_html_close_marker_stays_javascript(tmp):
-    """A mid-line `-->` is an operator sequence, not an HTML comment."""
     del tmp
     decoy = "<span class='sl-v'>9.9.9</span>"
     code = '0; const text'
@@ -236,7 +211,6 @@ def test_midline_html_close_marker_stays_javascript(tmp):
 
 
 def test_html_close_marker_mode_is_off_for_javascript_files(tmp):
-    """A `.js` file keeps the scanner's pre-HTML comment grammar."""
     del tmp
     source = '--> const live = ' + _SPACED_DUP + ';\n'
     assert _surviving(_checker(), _JS, source, _SPACED_DUP) == 1
@@ -263,7 +237,6 @@ def test_html_close_comments_begin_at_every_javascript_line_start(tmp):
 
 
 def test_script_data_state_limbs_reach_the_first_end_tag(tmp):
-    """Each state-machine limb leaves the first end tag as the closer."""
     del tmp
     regions = _checker()
     for label, source in _SCRIPT_END_CASES:
@@ -315,7 +288,6 @@ def test_check_counts_a_duplicate_after_a_regex_literal(tmp):
 
 
 def _add_json_decoy(copy_root):
-    """Spell an escaped quote into the copied manifest's description."""
     manifest = copy_root / 'extension' / 'manifest.json'
     text = manifest.read_text(encoding='utf-8')
     new_text, count = re.subn(
@@ -326,8 +298,6 @@ def _add_json_decoy(copy_root):
 
 
 def test_set_rewrites_every_site_beside_decoys(tmp):
-    """--set still finds the one real site in a tree full of decoys, and the
-    tree it leaves behind passes."""
     copy_root = Path(tmp) / 'tree'
     checker = _copy_versioned_tree(copy_root)
     page = copy_root / 'extension' / 'page.js'

@@ -3,8 +3,6 @@
 /* global cdpClaimAttachment, _releaseCdpObjects */
 /* global _cdpError, _cdpSettle, postResult, _stamp, _copyStamps */
 
-// ─── Eval: route to content script ───
-
 const _evalRelays = new Map();
 const _EVAL_RELAY_MAX = 1000;
 const _EVAL_RELAY_TTL_MS = 300000;
@@ -43,17 +41,13 @@ function _takeEvalRelay(relayId, tabId) {
   return pending.execution;
 }
 
-// Evaluate through the debugger's Runtime domain. The V8 inspector compiles
-// source without calling the page's `eval` / `Function` bindings, and REPL
-// mode supplies top-level await. That says how the source ran, not whether its
-// value is trustworthy: page code and page promise machinery can still choose
-// it.
+// The V8 inspector compiles without the page's `eval` / `Function` bindings, and REPL mode
+// supplies top-level await. That does not make the value trustworthy: page code and promise
+// machinery can still choose it.
 // Returns true after CDP dispatch, false only before submitted source runs.
 async function _evalViaCdp(cmd, chromeTabId) {
   const timing = cmd._execution.timing;
   _stamp(timing, 'sw_cdp_attach');
-  // Joining a capture's or a kept session's attachment is the claim's job;
-  // this call gives back only the share it took, so neither is ended here.
   const claim = cdpClaimAttachment(chromeTabId);
   try {
     await claim.ready;
@@ -65,12 +59,9 @@ async function _evalViaCdp(cmd, chromeTabId) {
     let expression = cmd.code;
     try {
       if (/\breturn\b/.test(cmd.code)) {
-        // REPL mode supplies top-level `await`, but `return` still needs a
-        // function around it — and only when the source is a body rather
-        // than an expression that merely contains the word. This parser
-        // heuristic is not a security boundary: submitted text can escape
-        // the probe wrapper.
-        // Without a successful probe, assume a body.
+        // `return` needs a function wrapper only when the source is a body, not an
+        // expression containing the word. Not a security boundary: submitted text can escape
+        // the probe wrapper. Without a successful probe, assume a body.
         const stripped = cmd.code.replace(/[\s;]+$/, '');
         let isExpr = false;
         let probe;
@@ -92,12 +83,11 @@ async function _evalViaCdp(cmd, chromeTabId) {
         }
       }
     } catch (_) {
-      // A code value that is not a string can fail the shape checks above.
-      // Nothing has been dispatched yet, so falling back repeats no work.
+      // A non-string code value can fail the checks above; nothing is dispatched yet.
       return false;
     }
-    // Dispatching may start the submitted source, so every outcome from here
-    // on is terminal. Returning false could execute its side effects twice.
+    // Dispatch may start the source, so every outcome from here is terminal: returning false
+    // could run its side effects twice.
     let val;
     let err;
     try {
@@ -130,9 +120,8 @@ async function _evalViaCdp(cmd, chromeTabId) {
 function _canUseMainWorldEval(timed) {
   let ok = true;
   try {
-    // Constant source only: this probes page CSP before submitted source runs.
-    // The page owns `Function` and can influence the answer, which may change
-    // the selected channel but conveys no value-integrity property.
+    // Constant source probes page CSP before submitted source runs. The page owns `Function`
+    // and can influence the answer, which may change the channel but implies no value integrity.
     new Function('return undefined');
   } catch (_) {
     ok = false;
@@ -146,19 +135,13 @@ function _canUseMainWorldEval(timed) {
   return answer;
 }
 
-// `executeScript` has no abort, so a MAIN-world injection whose submitted
-// promise never settles would hold the worker — and, on hotfix replay, every
-// later fix — open forever. The guard is worker-side on purpose: a
-// page-owned `setTimeout` could veto the very bound meant to contain it.
-// Racing bounds the wait and does NOT cancel the page promise: the abandoned
-// page-side work runs until the page's own machinery settles it. The
-// refusal names no channel; `what` is the caller's, so a caller routing at
-// run time names the one that actually ran. The number equals
-// `_CDP_PROMISE_TIMEOUT_MS` in worker/cdp.js so one caller sees the same
-// limit whichever channel the probe selects; the two are pinned
-// independently (tests/test_eval_relay.py, tests/test_starvation_bounds.py)
-// and nothing ties them together. The CDP bound is a serviced-time sampler
-// where this is a plain wall clock: a shared number, not a shared mechanism.
+// `executeScript` has no abort, so a never-settling MAIN-world promise would hold the worker
+// (and, on hotfix replay, every later fix) forever. The guard is worker-side because a
+// page-owned `setTimeout` could veto it. The race bounds the wait but does NOT cancel the
+// page promise. `what` names the channel that actually ran. The number equals
+// `_CDP_PROMISE_TIMEOUT_MS` in worker/cdp.js, but the two are pinned independently
+// (tests/test_eval_relay.py, tests/test_starvation_bounds.py) and nothing ties them; the CDP
+// bound is a serviced-time sampler, this a plain wall clock.
 const _MAIN_WORLD_EVAL_TIMEOUT_MS = 10000;
 
 function _raceMainWorldEval(work, what) {
@@ -222,7 +205,6 @@ function _executeMainWorldEval(code, timed) {
 }
 
 async function handleEval(cmd) {
-  // Find which chrome tab to target
   let chromeTabId = cmd.chromeTab;
   if (!chromeTabId) {
     const [active] = await chrome.tabs.query(
@@ -234,14 +216,10 @@ async function handleEval(cmd) {
   chromeTabId = typeof chromeTabId === 'number'
     ? chromeTabId : parseInt(chromeTabId);
 
-  // Prefer banner-free MAIN-world injection. A constant, source-free probe
-  // checks whether page CSP permits dynamic compilation; the page can
-  // influence that diagnostic choice, but no submitted source has run at this
-  // point. The probe is inside the same bound as the injection for the
-  // reason the per-fix replay's is: a worker waiting on a routing decision
-  // serves no later command. A probe that fails or does not answer within
-  // the bound leaves the MAIN-world path unavailable, which is the outcome
-  // a `false` probe already has, so the CDP fallback is taken.
+  // Prefer banner-free MAIN-world injection. The constant probe checks whether page CSP
+  // permits dynamic compilation; no submitted source has run yet. It is inside the same
+  // bound as the injection because a worker waiting on a routing decision serves no later
+  // command. A failed or unanswered probe counts as `false`, so CDP is the fallback.
   const timing = cmd._execution.timing;
   let useMainWorld = false;
   _stamp(timing, 'sw_probe_call');
@@ -305,10 +283,8 @@ async function handleEval(cmd) {
       await failMainWorld('no result envelope');
       return;
     }
-    // `typeof null === 'object'`, so this test is only safe because the
-    // guard above already returned on null and undefined. Keep them
-    // together: separating them makes every non-envelope result look like an
-    // envelope with undefined fields.
+    // `typeof null === 'object'`: safe only because the guard above already returned on
+    // null and undefined.
     const isEnvelope = typeof res === 'object';
     const val = isEnvelope ? res.r : res;
     const err = isEnvelope ? res.e || null : null;
@@ -320,10 +296,9 @@ async function handleEval(cmd) {
     return;
   }
 
-  // The source-free probe could not establish a usable injection path, most
-  // commonly because of page CSP. CDP is the fallback and shows Chrome's
-  // debugger banner when it attaches. Once CDP dispatches, its result is
-  // terminal; only a pre-dispatch attach/shape failure reaches the page relay.
+  // The probe found no usable injection path, most commonly page CSP. CDP shows Chrome's
+  // debugger banner. Once CDP dispatches its result is terminal; only a pre-dispatch
+  // attach or shape failure reaches the page relay.
   if (await _evalViaCdp(cmd, chromeTabId)) return;
 
   const relayId = _registerEvalRelay(cmd._execution, String(chromeTabId));

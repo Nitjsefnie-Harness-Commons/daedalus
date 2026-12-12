@@ -119,7 +119,6 @@ def test_documentation_paths_classify_to_the_reduced_matrix(tmp):
 
 
 def test_every_unusable_path_list_runs_the_full_matrix(tmp):
-    """Empty, capped, unreadable and raising path reads run everything."""
     del tmp
     mod = _classifier()
     assert mod.documentation_only(()) is False
@@ -166,7 +165,6 @@ def test_a_pull_request_reads_its_file_list(tmp):
 
 
 def test_the_shared_event_default_names_a_requestable_pull_request(tmp):
-    """The default number is a real one: it reaches the request URL."""
     del tmp
     mod = _classifier()
     calls, run = _recording_run('README.md\n')
@@ -231,7 +229,6 @@ def test_event_from_environment_maps_the_documented_variables(tmp):
 
 
 def test_documentation_patterns_match_the_workflow_path_filters(tmp):
-    """The set version.yml ignores is the set we classify."""
     del tmp
     mod = _classifier()
     name = 'version.yml'
@@ -278,9 +275,6 @@ def test_changes_job_exposes_every_classifier_output(tmp):
 
 
 def test_output_jobs_reference_existing_step_ids(tmp):
-    """
-    Every job that declares `outputs:` has each one read from a real step.
-    """
     del tmp
     workflow = _tests_yml()
     output_jobs = _job_names_with_outputs(workflow)
@@ -417,7 +411,6 @@ def test_serial_runs_the_classifiers_matrix(tmp):
 
 
 def test_main_records_the_fallback_outputs_and_returns_zero(tmp):
-    """main never returns nonzero, even on the fallback branch."""
     mod = _classifier()
     out = Path(tmp) / 'github_output'
     saved = dict(os.environ)

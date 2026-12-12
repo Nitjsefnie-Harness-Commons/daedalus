@@ -1,30 +1,5 @@
-"""The dashboard shell harness for `dashboard/app.js`.
-
-`app.js` is the dashboard's entry point and nothing ran it. The shared
-`DOM` in `_dashnode` is sized for one section mounted into a fresh
-container; the entry point reaches for surface that scaffold does not
-have -- document-wide selectors, a class set, an `IntersectionObserver`,
-a parked clock and a live stream.
-
-`SHELL` supplies that surface and `build_harness` reuses `_dashnode`'s
-process boundary, so a suite writes a scenario and reads the report it
-printed:
-
-    report = _dashshell.run_scenario(scenario, modules=('app.js',))
-
-`SHELL` is `_dashdom.DOM` followed by the transport, driver and report
-half below. The two halves share one module scope in the child, so this
-half reads `PARKED`, `OBSERVERS`, `STORAGE` and `CLICKS` from the DOM
-half. The split is the size-ratchet's remedy: a file over the
-700-line test ceiling is relocated, never given an entry.
-
-Nothing here decides how the dashboard should behave; it only makes a
-behaviour assertable. A surface that is not modelled fails by name
-instead of answering, because `app.js` behaves completely differently
-between "nothing matched" and "the scaffold did not understand".
-
-A scenario shares the shell's scope, so it wraps itself in an IIFE.
-"""
+"""The dashboard shell harness for `dashboard/app.js`; a scenario shares its
+scope, so it wraps itself in an IIFE."""
 import json
 from pathlib import Path, PurePosixPath
 
@@ -38,9 +13,8 @@ __all__ = ['SHELL', 'UNPLANNED_STATUS', 'build_harness',
            'dashboard_module', 'run_scenario']
 
 
-# The status a request the scenario never planned is answered with. The
-# double records the refusal and keeps serving, because a throwing double
-# is swallowed by sse.js's catch and reads as an ordinary stream error.
+# A throwing double is swallowed by sse.js's catch and reads as a stream error,
+# so an unplanned request is recorded and answered with this status.
 UNPLANNED_STATUS = 599
 
 
@@ -343,7 +317,6 @@ SHELL = _DOM + _TRANSPORT
 
 
 def dashboard_module(name: str) -> Path:
-    """The path `build_harness` passes to the child for a dashboard module."""
     parts = PurePosixPath(name)
     if parts.is_absolute() or '..' in parts.parts or not parts.parts:
         raise ValueError(f'dashboard module name escapes dashboard: {name}')
@@ -352,21 +325,11 @@ def dashboard_module(name: str) -> Path:
 
 def build_harness(scenario: str, *, modules: tuple[str, ...] = ('app.js',),
                   shell: str | None = None) -> DashboardNodeHarness:
-    """Wrap one scenario in the shell and the shipped process boundary.
-
-    The bounded-step count is derived from the assembled source, so a
-    scenario cannot disagree with the bound it declares. A scenario
-    still writes every awaited step out as `await bounded(...)`, because
-    a named bound says what was being waited for.
-
-    `shell` is the assembled prelude, and it is a parameter because the
-    section suites drive the same boundary over a DIFFERENT one: they add
-    the gaps a section needs and use the section transport, where the shell
-    uses its own. Passing it here is what lets one builder serve both
-    rather than each keeping a copy that differs only in the prelude it
-    assembles -- a difference invisible in the Python and load-bearing in
-    the child.
-    """
+    # `shell` is a parameter because the section suites drive this boundary
+    # over a
+    # different prelude. Bounded steps are counted from the source so a
+    # scenario
+    # cannot disagree with its bound.
     prelude = SHELL if shell is None else shell
     source = 'const MODULES = ' + json.dumps(list(modules)) + ';\n'
     source += 'const UNPLANNED_STATUS = ' + str(UNPLANNED_STATUS) + ';\n'
@@ -379,7 +342,6 @@ def build_harness(scenario: str, *, modules: tuple[str, ...] = ('app.js',),
 
 def run_scenario(scenario: str, *, modules: tuple[str, ...] = ('app.js',),
                  shell: str | None = None) -> dict:
-    """Run one scenario through the shell and return the report it printed."""
     result = run_dashboard_node(
         build_harness(scenario, modules=modules, shell=shell))
     return json.loads(result.stdout)

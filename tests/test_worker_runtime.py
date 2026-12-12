@@ -165,7 +165,6 @@ handleCookies = function replacement() {};
 
 
 def test_runtime_observer_reports_unicode_binding_collisions(tmp):
-    """Runtime probing keeps valid Unicode binding names observable."""
     root = Path(tmp)
     background = root / 'background.js'
     background.write_text('const backgroundMarker = true;\n',
@@ -195,7 +194,6 @@ def test_runtime_observer_reports_unicode_binding_collisions(tmp):
 
 
 def test_runtime_observer_skips_non_binding_property_names(tmp):
-    """Only valid binding identifiers enter the binding inventory."""
     root = Path(tmp)
     background = root / 'background.js'
     background.write_text('const backgroundMarker = true;\n',
@@ -244,7 +242,6 @@ def test_node_harness_decodes_utf8_independent_of_locale(tmp):
 
 
 def test_runtime_observer_tracks_probeable_global_properties(tmp):
-    """A global property write can overwrite another classic-script binding."""
     root = Path(tmp)
     background = root / 'background.js'
     background.write_text('const backgroundMarker = true;\n',
@@ -260,7 +257,6 @@ def test_runtime_observer_tracks_probeable_global_properties(tmp):
 
 
 def test_runtime_observer_reads_binding_getter_once(tmp):
-    """Descriptor discovery does not add a second getter invocation."""
     root = Path(tmp)
     background = root / 'background.js'
     background.write_text('const backgroundMarker = true;\n',
@@ -286,7 +282,6 @@ Object.defineProperty(globalThis, 'sharedName', {
 
 
 def test_runtime_observer_skips_missing_probe_property(tmp):
-    """A candidate absent from the context remains unavailable."""
     root = Path(tmp)
     background = root / 'background.js'
     background.write_text('const backgroundMarker = true;\n',
@@ -304,7 +299,6 @@ def test_runtime_observer_skips_missing_probe_property(tmp):
 
 
 def test_runtime_observer_rejects_prototype_proxy_owner(tmp):
-    """A prototype Proxy cannot fabricate a module-owned binding."""
     root = Path(tmp)
     background = root / 'background.js'
     background.write_text('const backgroundMarker = true;\n',
@@ -335,7 +329,6 @@ Object.setPrototypeOf(this, prototype);
 
 
 def test_runtime_observer_owns_uninitialised_lexical_binding(tmp):
-    """An uninitialised top-level let remains visible to the inventory."""
     root = Path(tmp)
     background = root / 'background.js'
     background.write_text('const backgroundMarker = true;\n',
@@ -354,7 +347,6 @@ def test_runtime_observer_owns_uninitialised_lexical_binding(tmp):
 
 
 def test_runtime_observer_owns_lexical_and_property_collision(tmp):
-    """A lexical binding and same-named global property have two owners."""
     root = Path(tmp)
     background = root / 'background.js'
     background.write_text('const backgroundMarker = true;\n',
@@ -377,7 +369,6 @@ def test_runtime_observer_owns_lexical_and_property_collision(tmp):
 
 
 def test_runtime_observer_uses_this_with_hostile_global_this(tmp):
-    """Context discovery does not ask a replaced globalThis accessor."""
     root = Path(tmp)
     background = root / 'background.js'
     background.write_text('const backgroundMarker = true;\n',
@@ -407,7 +398,6 @@ var contextualOwner = 1;
 
 
 def test_runtime_observer_surfaces_every_binding_read_failure(tmp):
-    """Thrown values cannot suppress or launder the harness diagnostic."""
     cases = (
         ("new RangeError('range failed')", None),
         ("'string failed'", None),
@@ -426,7 +416,6 @@ def test_runtime_observer_surfaces_every_binding_read_failure(tmp):
 
 
 def test_payload_keeps_harness_source_on_the_second_line(tmp):
-    """A serialized payload does not shift program stack locations."""
     node = shutil.which('node')
     assert node, 'node is required to check harness source locations'
     result = _noderun.run_node_program(
@@ -438,7 +427,6 @@ def test_payload_keeps_harness_source_on_the_second_line(tmp):
 
 
 def test_worker_harness_programs_use_cleaned_temporary_files(tmp):
-    """Every Node harness keeps its program out of argv and cleans its file."""
     root = Path(tmp)
     log_path = root / 'node-programs.jsonl'
     probe = f"""
@@ -487,7 +475,6 @@ else if (scenario === 'worker-bindings') {{
 
 
 def test_failing_worker_harness_cleans_its_temporary_file(tmp):
-    """A Node failure cannot leak the file that carried its program."""
     marker = Path(tmp) / 'failed-program-path.txt'
     program = _boundary.HARNESS
     _boundary.HARNESS = f"""
@@ -511,16 +498,14 @@ throw new Error('forced harness failure');
 
 
 def test_worker_harness_command_line_is_module_count_independent(tmp):
-    """Serialized module records never make Node's argv grow."""
     counts = (1, 4, 7, 10)
     measurements = {'HARNESS': {}, 'OBSERVER': {}}
     active = {'label': None, 'count': None}
     real_popen = _noderun.subprocess.Popen
 
     class MeasuredChild:
-        """A child that answers without running: it writes the one answer
-        the gate reads and reports success, so the measurement is of the
-        command line the launcher built rather than of a real node run."""
+        """Answers without running node: only the launcher's argv is
+        measured."""
 
         pid = 0
 
@@ -569,7 +554,6 @@ def test_worker_harness_command_line_is_module_count_independent(tmp):
 
 
 def test_tracked_tree_preflight_names_untracked_imported_module(tmp):
-    """An imported worker omitted from Git fails the tracked preflight."""
     root = Path(tmp)
     source_root = root / 'source'
     worker_root = source_root / 'extension' / 'worker'
@@ -608,7 +592,6 @@ def test_tracked_tree_preflight_names_untracked_imported_module(tmp):
 
 
 def test_imported_worker_modules_are_tracked(tmp):
-    """Every module loaded by importScripts is present in Git's file set."""
     del tmp
     _assert_imported_modules_are_tracked(_tracked_paths())
 

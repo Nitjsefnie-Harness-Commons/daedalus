@@ -1,9 +1,4 @@
-"""A bounded post-kill drain for the child processes the suites start.
-
-A drain after ``kill()`` returns when the pipes close, not when the process
-dies: a grandchild that inherited them keeps them open, so an unbounded
-drain blocks forever.
-"""
+"""A bounded post-kill drain for the child processes the suites start."""
 
 import subprocess
 import sys
@@ -12,14 +7,11 @@ DRAIN_TIMEOUT_S = 10.0
 
 
 def kill_and_drain(process, drain_timeout=DRAIN_TIMEOUT_S):
-    """Kill, drain under ``drain_timeout``, never raise.
-
-    Returns ``(drain_timed_out, stdout, stderr)``. A drain past the bound is
-    reported on stderr rather than raised, so a ``finally`` block keeps the
-    failure that reached it. ``stdout``/``stderr`` come back in the pipe mode
-    the process was opened with, except that a timed-out drain hands back
-    bytes -- or None for a pipe with nothing unread.
-    """
+    # communicate() returns when the pipes close, not when the process dies: a
+    # grandchild holding them open would block an unbounded drain forever.
+    # A timed-out drain returns bytes (or None) whatever the pipe mode, and is
+    # reported on stderr, not raised, so a `finally` keeps its original
+    # failure.
     process.kill()
     try:
         out, err = process.communicate(timeout=drain_timeout)

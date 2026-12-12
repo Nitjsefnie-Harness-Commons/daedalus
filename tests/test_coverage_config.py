@@ -33,12 +33,8 @@ _SKILL_WATCHERS = ('ci_watch.py', 'pr_comment_watch.py', 'watch_all.py')
 
 
 def _omitted(relative):
-    """Does this repository's omit list drop `relative`?
-
-    Resolved the way coverage resolves it: `run:omit` through
-    `prep_patterns` into a GlobMatcher, matched against the absolute path
-    coverage hands the matcher.
-    """
+    # Resolved as coverage does: `run:omit` via `prep_patterns`, matched
+    # against the absolute path.
     config = Coverage(config_file=str(_RCFILE)).config
     configured = config.get_option('run:omit')
     assert isinstance(configured, list), configured
@@ -154,7 +150,6 @@ def test_wrapped_forbidden_row_cannot_satisfy_negative_control(tmp):
 
 
 def test_github_runner_checkout_roots_are_path_aliases(tmp):
-    """Per-OS artifacts must resolve back to this checkout when combined."""
     tmp = Path(tmp)
     artifacts = tmp / 'artifacts'
     artifacts.mkdir()
@@ -174,13 +169,9 @@ def test_github_runner_checkout_roots_are_path_aliases(tmp):
 
 
 def test_contributor_skill_sources_are_omitted_from_measurement(tmp):
-    """The floors ask for tests of product and shipped CI lines.
-
-    The skill drives `gh` against GitHub rather than exercising anything this
-    repository distributes, so measuring it makes the floor track the tools
-    instead of the product. Tracked and untracked alike: the directory is the
-    boundary, not the fact that a checkout carries the file.
-    """
+    # The skill drives `gh`, not anything this repository distributes, so
+    # measuring it makes the floor track the tools. The directory is the
+    # boundary, tracked file or not.
     del tmp
     measured = {name for name in _SKILL_MODULES + _SKILL_WATCHERS
                 if not _omitted(_SKILL_DIR / name)}
@@ -189,7 +180,6 @@ def test_contributor_skill_sources_are_omitted_from_measurement(tmp):
 
 
 def test_skill_omission_does_not_spill_outside_the_skills_directory(tmp):
-    """A directory omission is one directory, not the whole `.claude` tree."""
     del tmp
     for sibling in (Path('.claude') / 'other' / 'tool.py',
                     Path('.claude') / 'tool.py',

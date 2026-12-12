@@ -1,10 +1,5 @@
 #!/usr/bin/env python3
-"""Coming up, saying so, and serving the dashboard that reads it.
-
-A bridge that cannot start has to say why on its own stdout, because that is
-all a fixture or an operator has to go on; one that starts answers /health,
-and serves the dashboard from the repository without letting a path leave it.
-"""
+"""Bridge startup, /health, and dashboard serving."""
 import json
 import os
 import re
@@ -63,7 +58,6 @@ class _WaitableLines(list):
 
 
 def test_child_exit_during_startup_reports_exit_code(tmp):
-    """A child that dies before announcing reports its process exit code."""
     del tmp
     proc = subprocess.Popen(
         [sys.executable, '-c', 'import sys; sys.exit(23)'],
@@ -79,7 +73,6 @@ def test_child_exit_during_startup_reports_exit_code(tmp):
 
 
 def test_drain_lines_records_pump_thread_on_child(tmp):
-    """The renderer can find the real pump that fills its observation list."""
     del tmp
     proc = types.SimpleNamespace(stdout=('wired pump marker\n',))
     drained = _util.drain_lines(proc)
@@ -91,7 +84,6 @@ def test_drain_lines_records_pump_thread_on_child(tmp):
 
 
 def test_exited_child_drain_join_is_bounded_and_reported(tmp):
-    """A stuck exited-child drain is bounded and marked incomplete."""
     del tmp
     assert hasattr(_util, 'DRAIN_JOIN_TIMEOUT'), (
         'fixture has no named drain join timeout')
@@ -103,7 +95,6 @@ def test_exited_child_drain_join_is_bounded_and_reported(tmp):
 
 
 def test_exited_child_observations_wait_for_drain(tmp):
-    """A line completed by the exited-child join reaches the snapshot."""
     del tmp
     drained = []
     marker = 'delayed drain marker\n'
@@ -121,7 +112,6 @@ def _data_root_lock():
 
 
 def test_first_acquire_claims_a_fresh_data_root(tmp):
-    """The first claim on a data root holds a lockfile of its own name."""
     mod = _data_root_lock()
     handle = mod.acquire(Path(tmp))
     try:
@@ -131,7 +121,6 @@ def test_first_acquire_claims_a_fresh_data_root(tmp):
 
 
 def test_a_second_acquire_on_a_held_data_root_is_refused(tmp):
-    """Two claims on one data root cannot both hold it."""
     mod = _data_root_lock()
     first = mod.acquire(Path(tmp))
     try:
@@ -148,7 +137,6 @@ def test_a_second_acquire_on_a_held_data_root_is_refused(tmp):
 
 
 def test_releasing_the_data_root_makes_it_acquirable_again(tmp):
-    """Release closes the held handle; the root is acquirable again."""
     mod = _data_root_lock()
     handle = mod.acquire(Path(tmp))
     mod.release(handle)
@@ -164,11 +152,9 @@ def test_releasing_the_data_root_makes_it_acquirable_again(tmp):
 def test_first_bridge_start_gets_cold_allowance_then_marks_warm(tmp):
     """The first successful bridge start consumes the cold allowance.
 
-    The allowance is read off what the fixture PASSES to the wait, through a
-    stand-in that records it and refuses. Pinning it by patching the
-    allowance to a fraction of a second and requiring the real start to miss
-    it made the assertion depend on the bridge being slow, so it stopped
-    holding on the first host where startup got fast enough.
+    Read off what the fixture passes to the wait, through a recording stand-in;
+    a tiny allowance that the real start must miss depends on the bridge being
+    slow.
     """
     assert hasattr(_util, '_bridge_started'), 'fixture has no start state'
     saved_started = _util._bridge_started
@@ -176,7 +162,6 @@ def test_first_bridge_start_gets_cold_allowance_then_marks_warm(tmp):
     spent = []
 
     def refusing_await(proc, drained, timeout=None):
-        """Record the allowance the fixture chose, and refuse to wait."""
         del proc, drained
         spent.append(timeout)
         raise RuntimeError('the stand-in refused to wait')
@@ -205,8 +190,8 @@ def test_first_bridge_start_gets_cold_allowance_then_marks_warm(tmp):
             with _util.bridge(tmp):
                 pass
         except RuntimeError:
-            # The stand-in is still installed, so entering the fixture can
-            # only fail; the warm allowance it recorded is the assertion.
+            # The stand-in is installed, so entry fails; the recorded allowance
+            # is the assertion.
             pass
         assert spent[-1] == _util.WARM_START_TIMEOUT, spent
         _util.await_listening_line = real_await
@@ -223,11 +208,8 @@ def test_first_bridge_start_gets_cold_allowance_then_marks_warm(tmp):
 def test_readiness_get_is_served_only_after_the_mcp_settle(tmp):
     """The readiness probe is issued only after the front end has settled.
 
-    A probe served while the front-end import and the mcp-server loop are
-    both mid-flight can land on a fresh callgrind thread id nobody
-    recycles — the condition behind the journey-count high mode. The order
-    is the property, so both events are recorded on the harness's own thread;
-    nothing is timed.
+    A probe served mid-import can land on a fresh callgrind thread id nobody
+    recycles. The order is the property, so nothing is timed.
     """
     events = []
     real_get = _util.get
@@ -257,7 +239,6 @@ def test_readiness_get_is_served_only_after_the_mcp_settle(tmp):
 
 
 def test_live_child_observations_never_wait_for_drain(tmp):
-    """A live child's pump cannot delay rendering its observations."""
     del tmp
     thread = _DrainThreadDouble(fail_on_join=True)
     proc = _observation_child(None, thread)
@@ -268,7 +249,6 @@ def test_live_child_observations_never_wait_for_drain(tmp):
 
 
 def test_live_child_startup_timeout_reports_observations(tmp):
-    """A live child timeout reports its state, wait, and captured output."""
     del tmp
     program = ('import threading; '
                'print("recognisable startup line", flush=True); '
@@ -299,7 +279,6 @@ def test_live_child_startup_timeout_reports_observations(tmp):
 
 
 def test_server_uses_the_shared_log_safe_function(tmp):
-    """The bridge entry point must use the contract-tested shared renderer."""
     with _daedalus_env.isolated({
             'DAEDALUS_DIR': str(tmp), 'DAEDALUS_PORT': '0'}):
         mod = _util.load(
@@ -309,7 +288,6 @@ def test_server_uses_the_shared_log_safe_function(tmp):
 
 
 def test_log_safe_import_has_no_daedalus_environment_reads(tmp):
-    """The shared renderer must not inspect bridge configuration."""
     del tmp
     env = {
         key: value for key, value in os.environ.items()
@@ -349,7 +327,6 @@ assert callable(log_safe.log_safe)
 
 
 def test_bridge_configuration_is_resolvable_as_a_unit(tmp):
-    """Configuration imports with documented paths, defaults, and guards."""
     root = Path(tmp) / 'config-root'
     root.mkdir()
     names = [
@@ -436,9 +413,8 @@ def test_health_payload(tmp):
     with _util.bridge(tmp) as (base, _docroot):
         status, body = _util.get_json(base + '/health')
         assert status == 200, status
-        # The key set is exactly the payload AGENTS.md's /health entry
-        # documents, so a new field is one change with that edit and an
-        # undocumented key fails here before it ships.
+        # The key set must match the payload AGENTS.md's /health entry
+        # documents.
         assert set(body) == {
             'ok', 'uptime_s', 'active_streams', 'stream_tabs', 'registry',
             'last_delivery_s_ago', 'cmd_ttl_s', 'stream_max_age_s', 'mcp',
@@ -454,14 +430,11 @@ def test_health_payload(tmp):
 
 
 def test_startup_survives_an_undecodable_byte_in_the_data_root(tmp):
-    """The startup log line prints the configured data root.
+    """The startup log line must print a data root with an undecodable byte.
 
-    A root whose name carries an undecodable byte arrives through
-    surrogateescape; where sys.stdout.errors is strict
-    (PYTHONIOENCODING=utf-8:strict forces it here, because this box's
-    C.UTF-8 stdio would mask it), printing it naively raises
-    UnicodeEncodeError and the server would exit 1 before ever serving a
-    request.
+    The name arrives through surrogateescape; strict stdout (forced via
+    PYTHONIOENCODING because C.UTF-8 stdio would mask it) would otherwise raise
+    UnicodeEncodeError and exit 1.
     """
     _util.require_undecodable_names(tmp)
     bad_root = os.fsencode(tmp) + b'/\xffdocroot'
@@ -474,12 +447,9 @@ def test_startup_survives_an_undecodable_byte_in_the_data_root(tmp):
 
 
 def test_startup_reports_malloc_tuning_it_could_not_apply(tmp):
-    """The diagnostic still reaches an operator, from the entry point.
-
-    The transport holds the message instead of printing it at import, so
-    the only thing that proves the report survived is a real child: it goes
-    out before the readiness line, where a reader watching startup sees it.
-    """
+    """The message is held rather than printed at import, so only a real child
+    proves it
+    goes out before the readiness line."""
     output = []
     env = {'PYTHONPATH': _noglibc.no_glibc_pythonpath(tmp)}
     with _util.bridge(tmp, env=env, output=output) as (base, _docroot):
@@ -494,12 +464,8 @@ def test_startup_reports_malloc_tuning_it_could_not_apply(tmp):
 
 
 def test_an_explicit_port_collision_surfaces_verbatim(tmp):
-    """A caller that forces an occupied port still gets the original error.
-
-    Port 0 removed the window for the fixture's own draws, but an explicit
-    DAEDALUS_PORT is still honored, and its bind failure must arrive as
-    itself — not retried into a fresh port or flattened into a timeout.
-    """
+    """An explicit occupied DAEDALUS_PORT fails with its own bind error, not a
+    retry or timeout."""
     squatter = socket.socket()
     squatter.bind(('127.0.0.1', 0))
     squatter.listen(1)
@@ -516,13 +482,8 @@ def test_an_explicit_port_collision_surfaces_verbatim(tmp):
 
 
 def test_a_lost_draw_no_longer_kills_the_bridge_fixture(tmp):
-    """A drawn port taken by another process must not fail the bridge child.
-
-    Handing the child a number the fixture had already released lets a squatter
-    bind it first, and the child then fails with EADDRINUSE under an innocent
-    test's name. The fixture asks the kernel for port 0, so there is no number
-    to lose.
-    """
+    """The fixture asks the kernel for port 0, so a squatter on a drawn number
+    cannot fail the child."""
     squatter = socket.socket()
     squatter.bind(('127.0.0.1', 0))
     squatter.listen(1)
@@ -539,7 +500,6 @@ def test_a_lost_draw_no_longer_kills_the_bridge_fixture(tmp):
 
 
 def _refusal_child(docroot, port):
-    """Run one second-bridge child to completion against a held root."""
     child_env = {name: value for name, value in os.environ.items()
                  if not name.startswith('DAEDALUS_')}
     child_env.update({
@@ -557,12 +517,8 @@ def _refusal_child(docroot, port):
 
 
 def _assert_data_root_refusal(child):
-    """The contract every refusing child is held to.
-
-    Nonzero exit, the ownership message, no readiness line, and never an
-    operating-system bind refusal: the root is answered for before the
-    port is touched.
-    """
+    # The root is refused before the port is touched, so no OS bind error may
+    # appear.
     output = child.stdout + child.stderr
     assert child.returncode != 0, output
     assert 'data root already in use' in output, output
@@ -571,29 +527,21 @@ def _assert_data_root_refusal(child):
 
 
 def test_a_second_bridge_on_an_in_use_data_root_refuses(tmp):
-    """A bridge refuses to start on a root another bridge already owns.
-
-    The second process is spawned directly rather than through the
-    readiness fixture, which raises on exactly this early exit.
-    """
+    """The second process is spawned directly: the readiness fixture raises on
+    this early exit."""
     with _util.bridge(tmp) as (base, docroot):
         for port in ('0', base.rsplit(':', 1)[1]):
             _assert_data_root_refusal(_refusal_child(docroot, port))
-        # Spelled out, not LOCK_NAME: a rename would let bridges of different
-        # vintages exclude one another on different files.
+        # Spelled out, not LOCK_NAME: a rename would let different vintages
+        # lock different files.
         assert (docroot / 'bridge.lock').is_file(), sorted(os.listdir(docroot))
 
 
 def test_shared_log_safe_never_raises_and_stays_useful(tmp):
-    """The log-line safeguard must not itself be able to raise.
-
-    str(value) must run inside the fallback too: a conversion-limited huge
-    int raises ValueError under the default int-to-string limit, an exception
-    object whose __str__ fails propagates its own error, and a str subclass
-    can hand .encode() to code that raises or .decode() to one returning a
-    non-string — the same failure class the helper exists to close, one
-    layer inside it.
-    """
+    """str(value) must run inside the fallback too: a huge int raises
+    ValueError, a
+    failing __str__ propagates, and a str subclass can make .encode() raise or
+    .decode() return a non-string."""
     del tmp
     mod = _util.load(_util.ROOT / 'daedalus_bridge' / 'log_safe.py',
                      'shared_log_safe_contract')
@@ -601,7 +549,6 @@ def test_shared_log_safe_never_raises_and_stays_useful(tmp):
     for value, expected in _util.log_safe_cases():
         assert mod.log_safe(value) == expected, (
             f'log_safe({type(value).__name__}) disagrees')
-    # Ordinary values pass through in full, ASCII and non-ASCII alike.
     assert mod.log_safe('plain ascii') == 'plain ascii'
     assert mod.log_safe('héllo — 世界') == 'héllo — 世界'
 
@@ -623,12 +570,10 @@ def test_dashboard_static_serving(tmp):
 
 
 def test_dashboard_responses_refuse_cross_origin_framing(tmp):
-    """The token-bearing control surface must not be embeddable.
-
-    /dashboard drives the browser and carries the bridge token, so a page
-    that can frame it can overlay its controls. Every dashboard response must
-    send both frame-ancestors and X-Frame-Options.
-    """
+    """/dashboard carries the bridge token, so a page that frames it can
+    overlay its
+    controls; every response must send both frame-ancestors and
+    X-Frame-Options."""
     with _util.bridge(tmp) as (base, _docroot):
         for path in ('/dashboard', '/dashboard/app.js'):
             request = urllib.request.Request(base + path)
@@ -649,8 +594,7 @@ def test_dashboard_refuses_traversal(tmp):
             status, raw = _util.get(base + path)
             assert status == 400, (path, status)
             assert raw != server_py and b'BaseHTTPRequestHandler' not in raw
-        # Percent-encoded dots never decode to a traversal either: refused or
-        # simply absent, but never served.
+        # Percent-encoded dots: refused or absent, never served.
         status, raw = _util.get(base + '/dashboard/%2e%2e/server.py')
         assert status in (400, 404), status
         assert raw != server_py and b'BaseHTTPRequestHandler' not in raw

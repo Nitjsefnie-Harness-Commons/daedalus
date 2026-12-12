@@ -1,34 +1,5 @@
 #!/usr/bin/env python3
-"""The rate-limit-aware `gh` client the pull-request waiter reads through.
-
-Every surface a wait watches is read through one `gh api graphql` query
-per poll, so an idle pull request costs one request per poll rather than
-one per surface. The query and its variables travel as one JSON payload
-on stdin, which is what keeps a GraphQL `null` variable a `null` instead
-of the empty string `-f` would send, and `-i` asks for the response
-headers, which is where the rate-limit reset lives.
-
-Whether an answer is a rate-limit refusal is `gh_rate_limit`'s question
-and its rule, stated once there; this module asks it and obeys it. An
-answer with no evidence is an ordinary failure and is never a pause - a
-permission refusal must not be answered by sleeping. `Watcher` is the
-long-running half: on a refusal it says once where it is waiting, sleeps
-until the reset the API reported - bounded so a hostile or absent header
-cannot hang or hot-loop a watcher - and resumes. The parent-death
-guarantee is the pipe's, below; the in-flight gh child ends with the
-process, under `_INFLIGHT_LOCK`, so EOF cannot orphan it.
-
-`paginate` is the GraphQL spelling of `--paginate`: one `gh` invocation
-per page, following every `endCursor`, so nothing is missed. `checkRuns`
-nests inside the paginated `checkSuites`, which `paginate` pages at the
-OUTER level only, so over `PAGE_SIZE` per suite is truncated silently;
-one per job here. This file is AT the 500 ceiling. SEAM: transport, then
-the CI read, then process lifetime; a split is measured twice by the
-tree harness, so not now.
-
-`DAEDALUS_GH` overrides the executable, which is how the suites put a fake
-`gh` in front of a watcher where a bare `gh` name does not resolve.
-"""
+"""The rate-limit-aware `gh` GraphQL client; at the 500-line ceiling."""
 
 import importlib
 import json
@@ -51,9 +22,8 @@ from gh_rate_limit import refusal_text  # noqa: E402
 
 GH_TIMEOUT = 120
 PAGE_SIZE = 100
-# The floor stops a reset already in the past from becoming a hot loop; the
-# ceiling bounds ONE pause's total wait - past it the next refusal is a new
-# pause with its own line. An absent reset is a plain minute.
+# The floor stops a reset already past from becoming a hot loop; the ceiling
+# bounds one pause, and the next refusal starts a new one.
 MIN_BACKOFF = 2
 MAX_BACKOFF = 6 * 3600
 DEFAULT_BACKOFF = 60
@@ -61,10 +31,12 @@ SLEEP_SLICE = 1.0
 STAMP = '%Y-%m-%dT%H:%M:%SZ'
 # The pipe's own name, not the bridge's: a process may run both children.
 PARENT_WATCH_ENV = 'DAEDALUS_WATCH_PARENT_FD'
-# What `ci_gate.ACCEPTABLE` judges published CHECK runs by; a suite
-# extracts this module without its siblings.
+# Duplicates `ci_gate.ACCEPTABLE`: a suite extracts this module alone.
 ACCEPTABLE = frozenset({'success', 'neutral', 'skipped'})
 
+# `checkRuns` nests inside the paginated `checkSuites`, which `paginate` pages
+# at the outer level only: over PAGE_SIZE checks per suite is truncated
+# silently.
 RUNS_QUERY = f'''query WatchRuns(
     $owner: String!, $name: String!, $sha: GitObjectID!, $after: String) {{
   repository(owner: $owner, name: $name) {{
@@ -96,13 +68,8 @@ class QueryError(RuntimeError):
 
 
 class WaitExpired(RuntimeError):
-    """The bound a Watcher was given passed while it was still waiting.
-
-    A wait needs a liveness escape: without one, a refusal that outlives
-    the bound sleeps to it, retries and spins on the API refusing it. The
-    `rate_limited` flag says the bound was reached on the wake from a
-    pause, not between two polls.
-    """
+    # `rate_limited`: the bound was reached on the wake from a pause, not
+    # between two polls.
 
     def __init__(self, message, rate_limited=False):
         super().__init__(message)
@@ -110,20 +77,20 @@ class WaitExpired(RuntimeError):
 
 
 def _executable():
-    """The `gh` to run: the fake in the suites, the real one elsewhere."""
+    # DAEDALUS_GH puts a fake `gh` in front of a watcher in the suites, where
+    # a bare `gh` does not resolve.
     return os.environ.get('DAEDALUS_GH') or 'gh'
 
 
-# The one `gh` in flight, and the lock its lifetime shares: the spawn
-# registers under it, and the EOF ending holds it across kill, reap and
-# exit. The reap bound keeps a child the kill cannot free from hanging it.
+# The one `gh` in flight. The spawn registers under the lock; the EOF exit
+# holds it across kill, reap and exit. REAP_LIMIT keeps an unkillable child
+# from hanging that exit.
 _INFLIGHT_LOCK = threading.Lock()
 _INFLIGHT = None
 REAP_LIMIT = 5
 
 
 def _end_inflight():
-    """Kill and reap the in-flight gh child, bounded so this cannot hang."""
     global _INFLIGHT
     child, _INFLIGHT = _INFLIGHT, None
     if child is None:
@@ -136,10 +103,8 @@ def _end_inflight():
 
 
 def _parse(text):
-    """(status, headers, body) from a `-i` response, line by line: a
-    byte-pair split at the first blank line would cut inside a re-
-    translated ending and put the header lines in the body.
-    """
+    # Line by line: a byte-pair split at the first blank line would cut
+    # inside a re-translated ending and put header lines in the body.
     lines = text.split('\n')
     headers = {}
     status = 0
@@ -159,13 +124,11 @@ def _parse(text):
 
 
 def _call(query, variables):
-    """One `gh api graphql`, payload on stdin, headers asked for.
-
-    What the run leaves behind is returned whole - the evidence can be on
-    either stream. The answer is read as bytes and decoded here: a
-    text-mode read translates line endings a second time on a Windows
-    relay, ending the header block early.
-    """
+    # Payload on stdin keeps a GraphQL null a null (`-f` would send ''); `-i`
+    # returns the headers, where the rate-limit reset lives. Both streams are
+    # returned whole, as the evidence can be on either. Read as bytes: a
+    # text-mode read translates line endings a second time on a Windows
+    # relay and ends the header block early.
     global _INFLIGHT
     payload = json.dumps({'query': query,
                           'variables': variables or {}}).encode('utf-8')
@@ -194,7 +157,6 @@ def _call(query, variables):
 
 
 def graphql(query, variables=None):
-    """One page of a GraphQL query, fresh, no-cache, headers included."""
     code, answered, complained = _call(query, variables)
     if not answered.strip():
         # No transport response, so the complaint is the only carrier; one
@@ -231,17 +193,14 @@ def graphql(query, variables=None):
 
 
 def nodes(page, path):
-    """The nodes of the connection at `path`, empty when absent."""
     return at(page, path).get('nodes') or []
 
 
 def page_info(page, path):
-    """The pageInfo of the connection at `path`, empty when absent."""
     return at(page, path).get('pageInfo') or {}
 
 
 def at(page, path):
-    """The object at `path` in one page, empty when any step is absent."""
     node = page
     for key in path:
         node = (node or {}).get(key)
@@ -249,12 +208,7 @@ def at(page, path):
 
 
 def paginate(query, variables, connections):
-    """Every page a set of connections names, one `gh` call per page.
-
-    `connections` is a sequence of (path, cursor variable) pairs; the loop
-    ends when none reports another page, so a list is as complete here as
-    under `--paginate`.
-    """
+    # `connections`: (path, cursor variable) pairs; ends when none has more.
     variables = dict(variables or {})
     pages = []
     while True:
@@ -271,23 +225,17 @@ def paginate(query, variables, connections):
 
 
 def _suite_run(suite):
-    """The workflow run a check suite belongs to, or None without one."""
     return (suite or {}).get('workflowRun')
 
 
 def _run_status(states):
-    """`completed` only when every suite of the run is."""
     if all(state == 'COMPLETED' for state in states):
         return 'completed'
     return next(state.lower() for state in states if state != 'COMPLETED')
 
 
 def _run_from_suites(suites):
-    """One workflow run, from the check suites it created.
-
-    A run has no status of its own in the schema - the state lives on the
-    suites - so it is read off them, completed only when every suite is.
-    """
+    # A run has no status of its own in the schema; it is read off its suites.
     runs = [run for run in (_suite_run(suite) for suite in suites) if run]
     # `runs` is never empty: `ci_state`, this function's only caller,
     # groups a suite only where it had one.
@@ -311,11 +259,8 @@ def _run_from_suites(suites):
 
 
 def _check_run(node):
-    """One check run, in the key names a workflow run already uses.
-
-    Lowercased because the API spells the enum in caps and both callers
-    compare against `ACCEPTABLE`.
-    """
+    # Lowercased: the API spells the enum in caps and both callers compare
+    # against `ACCEPTABLE`.
     conclusion = node.get('conclusion')
     return {
         'id': node.get('databaseId'),
@@ -328,13 +273,9 @@ def _check_run(node):
 
 
 def ci_state(owner, name, sha):
-    """(workflow runs, check runs) GitHub reports against one SHA.
-
-    Through the commit's check suites rather than the check-runs list, for
-    the reason `ci_wait.py` documents; a run with no suite yet reads as no
-    runs at all, a wait, never a pass. The check runs are read off EVERY
-    suite: dropping those with no workflow run hides a red gate.
-    """
+    # Read through check suites; a run with no suite yet reads as no runs,
+    # a wait, never a pass. Check runs come from EVERY suite: dropping those
+    # with no workflow run hides a red gate.
     pages = paginate(
         RUNS_QUERY,
         {'owner': owner, 'name': name, 'sha': sha, 'after': None},
@@ -353,15 +294,12 @@ def ci_state(owner, name, sha):
 
 
 def workflow_runs(owner, name, sha):
-    """Every run against one SHA: the first of `ci_state`'s two answers."""
     return ci_state(owner, name, sha)[0]
 
 
 def _exit_at_eof(descriptor):
-    """Exit at end of file - the parent's death - taking the in-flight
-    gh child along: the lock is held across kill, reap and exit, so no
-    child is ever between spawn and registration here.
-    """
+    # The lock is held across kill, reap and exit, so no child is ever
+    # between spawn and registration here.
     try:
         while os.read(descriptor, 1):
             pass
@@ -372,16 +310,11 @@ def _exit_at_eof(descriptor):
 
 
 def spawn_watched(argv, env=None, **popen):
-    """Start a child that exits when this process disappears.
-
-    One pipe per child: the child holds the read end, this process the
-    only write end, and this process dying closes the last copy, which the
-    child reads as end of file - no parent-id check, which is historical
-    on Windows. The handle travels as a number in the environment, a
-    `pass_fds` descriptor on POSIX and the inherited HANDLE's value on
-    Windows, wrapped back by `msvcrt`. Returns the child and the write
-    end to hold until it is done with.
-    """
+    # One pipe per child: the child holds the read end and this process the
+    # only write end, so this process dying reads as end of file there (a
+    # parent-id check is historical on Windows). The handle travels as a number
+    # in the environment: a `pass_fds` descriptor on POSIX, the inherited
+    # HANDLE's value on Windows. Returns the child and the write end to hold.
     read_fd, write_fd = os.pipe()
     child_env = dict(os.environ if env is None else env)
     if os.name == 'nt':
@@ -415,12 +348,8 @@ def spawn_watched(argv, env=None, **popen):
 
 
 def watch_parent():
-    """Exit this process when the one that started it disappears.
-
-    A watcher asleep for a poll interval cannot notice anything, so this
-    is not a tick: a daemon thread sits on the pipe and ends the process
-    at end of file. Started by hand there is no pipe and no thread.
-    """
+    # A watcher asleep for a poll interval cannot notice anything, so a daemon
+    # thread sits on the pipe. Started by hand there is no pipe and no thread.
     raw = os.environ.get(PARENT_WATCH_ENV)
     if raw is None:
         return
@@ -439,12 +368,8 @@ def watch_parent():
 
 
 class Watcher:
-    """The pause a long-running watcher applies to a rate-limit refusal.
-
-    A refusal is a known wait, not a failure: the poll resumes when the
-    reset passes rather than at the next tick, and the wait is bounded,
-    so neither a hostile header nor an absurd reset can hang it.
-    """
+    # A refusal is a known wait: resume at the reset, bounded so a hostile
+    # header or an absurd reset cannot hang the watcher.
 
     def __init__(self, label, out=None, deadline=None):
         self.label = label
@@ -452,13 +377,8 @@ class Watcher:
         self.deadline = deadline
 
     def poll(self, call):
-        """Run one poll, pausing and resuming across a refusal.
-
-        A bound is a liveness escape, not only a cap on the sleep: once it
-        has passed, the pause ends the wait instead of buying one more
-        request. The `WaitExpired` then carries whether a pause was the
-        step that reached it; later polls are ordinary polls.
-        """
+        # The deadline is a liveness escape: once passed, the wait ends
+        # instead of buying one more request.
         paused = False
         while True:
             if (self.deadline is not None
@@ -471,14 +391,12 @@ class Watcher:
                 paused = True
 
     def sleep(self, seconds):
-        """Sleep the whole wait in slices, so it stays a sequence of steps."""
         left = max(0.0, float(seconds))
         while left > 0:
             time.sleep(min(SLEEP_SLICE, left))
             left -= SLEEP_SLICE
 
     def _wait_seconds(self, refusal, now=None):
-        """How long to wait for this refusal, clamped into a sane bound."""
         moment = time.time() if now is None else now
         if refusal.resume_at is None:
             delay = DEFAULT_BACKOFF

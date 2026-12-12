@@ -1,10 +1,7 @@
 #!/usr/bin/env python3
-"""The classifier callers preserve unsupported-pattern refusals.
-
-These controls keep a caller from converting a matcher refusal into a safe
-looking answer. Each table combines a supported pattern with an unsupported
-one, including both orders so a nonmatching path reaches the refusal.
-"""
+"""Callers of the classifier must not turn a matcher refusal into a
+safe-looking answer; each table pairs a supported pattern with an
+unsupported one in both orders."""
 import contextlib
 import io
 import os

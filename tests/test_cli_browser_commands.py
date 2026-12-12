@@ -1,23 +1,6 @@
 #!/usr/bin/env python3
 """Every branch of do_cdp, do_close_tab, do_fetch_timings and
-do_ext_self_reload in commands_browser.py.
-
-`do_cdp` and `do_close_tab` build their own `/command` body, so each of
-their tests asserts the exact body that reached the wire. The other two go
-through `ext_cmd`, so their single recorded call — id, wire type, fields
-and the timeout the handler chose — is what is asserted.
-
-`do_fetch_timings` is driven here rather than through the private
-`run_cli` copy in tests/test_fetch_timings_count.py: that file rebinds
-`commands_browser.ext_cmd` directly and records nothing but a tuple, so a
-handler that sent an undeclared field, or waited for the wrong delivery,
-would pass it. The shared harness plans the request instead.
-
-A note on markers: the glyphs below are SPELLED OUT rather than read from
-`daedalus_cli.output`, because an expected value taken from the module
-under test pins nothing about it. `_rendered` folds the ASCII fallback a
-console that cannot encode a glyph gets onto the pinned spelling.
-"""
+do_ext_self_reload."""
 import sys
 from pathlib import Path
 
@@ -33,17 +16,15 @@ from daedalus_cli import commands_browser  # noqa: E402
 run_cli = _cli_dispatch.run_cli
 run_cli_exit = _cli_dispatch.run_cli_exit
 
+# Spelled out, not read from daedalus_cli.output: an expected value taken from
+# the module under test pins nothing.
 IN = '←'
 TOK = 'clitok'
 
 
+# Folds only the two spellings `output._output_markers` documents, so any other
+# marker fails the comparisons.
 def _rendered(out):
-    """`out` with a fallback marker spelling folded onto the pinned glyph.
-
-    Only the two spellings `output._output_markers` documents are folded,
-    so a third one — or a changed fancy glyph — reaches the assertions
-    untouched and every whole-string comparison here fails.
-    """
     return out.replace('<-', IN)
 
 
@@ -51,8 +32,6 @@ def _envelope(**over):
     base = {'id': 'x', 'result': {}, 'error': None, 'ts': 1}
     return dict(base, **over)
 
-
-# ── do_cdp ───────────────────────────────────────────────────────────
 
 def test_do_cdp_sends_empty_params_and_neither_option_when_none_given(tmp):
     del tmp
@@ -133,7 +112,6 @@ def test_do_cdp_prints_the_whole_envelope_as_json_when_raw(tmp):
 
 
 def test_do_cdp_exits_when_no_result_arrives(tmp):
-    """The timeout exit names the fixed thirty this handler waits for."""
     del tmp
     body = {'id': '_cdp', 'type': 'cdp', 'method': 'Page.enable', 'params': {},
             'token': TOK, 'tab': 'extension'}
@@ -143,9 +121,6 @@ def test_do_cdp_exits_when_no_result_arrives(tmp):
 
     assert code == 'Timeout (30s)', code
     assert out == '', repr(out)
-
-
-# ── do_close_tab ─────────────────────────────────────────────────────
 
 
 def test_do_close_tab_sends_several_ids_as_a_list(tmp):
@@ -190,12 +165,8 @@ def test_do_close_tab_sends_several_ids_as_a_list(tmp):
 
 
 def test_do_close_tab_says_so_when_no_tab_was_affected(tmp):
-    """An empty result is a sentence, not silence.
-
-    The arm is reachable whenever the extension matched nothing, and a
-    handler that printed neither list and said nothing would leave an
-    operator unable to tell it from a crash.
-    """
+    # Reachable whenever the extension matched nothing; silence would look like
+    # a crash.
     del tmp
     body = {'id': '_close_tab', 'type': 'close-tab', 'token': TOK,
             'tab': 'extension', 'tabId': 101}
@@ -209,7 +180,6 @@ def test_do_close_tab_says_so_when_no_tab_was_affected(tmp):
 
 
 def test_do_close_tab_exits_when_no_result_arrives(tmp):
-    """The timeout exit, with nothing rendered before it."""
     del tmp
     body = {'id': '_close_tab', 'type': 'close-tab', 'token': TOK,
             'tab': 'extension', 'tabId': 101}
@@ -222,7 +192,6 @@ def test_do_close_tab_exits_when_no_result_arrives(tmp):
 
 
 def test_do_close_tab_exits_with_the_error_the_extension_reported(tmp):
-    """A refused whole command is an exit, not an empty result sentence."""
     del tmp
     body = {'id': '_close_tab', 'type': 'close-tab', 'token': TOK,
             'tab': 'extension', 'tabId': 101}
@@ -237,8 +206,6 @@ def test_do_close_tab_exits_with_the_error_the_extension_reported(tmp):
     assert out == '', repr(out)
 
 
-# ── do_fetch_timings ─────────────────────────────────────────────────
-
 FIRST = {'method': 'GET', 'status': 200, 'bodySize': 1048576,
          'ms_bodyDecode': 1, 'ms_fetch': 11, 'ms_encode': 2, 'ms_total': 14,
          'url': 'https://cdn.example.com/first.ts'}
@@ -248,12 +215,9 @@ SECOND = {'method': 'POST', 'status': 206, 'bodySize': 2097152,
 ABORTED = {'method': 'GET', 'error': 'net::ERR_ABORTED', 'ms_total': 5,
            'url': 'https://cdn.example.com/bad.ts'}
 
-# The column header the handler prints: six-wide method and status, a
-# ten-wide size, three eight-wide timers, and the url after two spaces.
 COLUMNS = 'method status       size   decode    fetch   encode    total  url'
-# 49 spaces: the three that pad the six-wide `ERR` cell, a separator, the
-# empty ten-wide size, three separators and three empty eight-wide cells,
-# a separator, and the seven that pad the eight-wide total.
+# 49 spaces: the `ERR` cell's padding, the empty size and timer cells, and the
+# total's padding.
 ERR_GAP = ' ' * 49
 
 
@@ -263,12 +227,8 @@ def _timings(*entries, count=None, native=False):
 
 
 def test_do_fetch_timings_asks_without_a_reset_and_renders_the_table(tmp):
-    """The bare arm: no `reset` field, the table, and the statistics.
-
-    The size column is mebibytes to two decimals, and a 1 MiB body reads
-    `1.00M` — the divisor is 1024 twice, not 1000, and the column is ten
-    wide including the `M`.
-    """
+    # Size is MiB to two decimals: divisor 1024 twice, not 1000; ten wide
+    # including the `M`.
     del tmp
     recorded, out = run_cli(
         ['fetch-timings'], [_timings(FIRST, SECOND)],
@@ -290,7 +250,6 @@ def test_do_fetch_timings_asks_without_a_reset_and_renders_the_table(tmp):
 
 
 def test_do_fetch_timings_carries_the_reset_flag_only_when_it_was_given(tmp):
-    """`--reset` adds `reset`, and the bare arm above shows it is absent."""
     del tmp
     recorded, out = run_cli(
         ['fetch-timings', '--reset'], [_timings(FIRST)],
@@ -310,11 +269,7 @@ def test_do_fetch_timings_carries_the_reset_flag_only_when_it_was_given(tmp):
 
 
 def test_do_fetch_timings_prints_the_buffer_as_json_when_raw(tmp):
-    """`--raw` returns after the JSON: no table, no statistics.
-
-    The `hasNativeToBase64` flag is part of that first line and is pinned
-    true here, so the two spellings of the header are held apart.
-    """
+    # native=True here so the header's two spellings are held apart.
     del tmp
     _recorded, out = run_cli(
         ['fetch-timings', '--raw'],
@@ -339,11 +294,7 @@ def test_do_fetch_timings_prints_the_buffer_as_json_when_raw(tmp):
 
 
 def test_do_fetch_timings_says_so_when_the_buffer_is_empty(tmp):
-    """No entries is the word `(empty)` and an early return.
-
-    Without the return the statistics block would follow, and computing a
-    median over nothing is the crash this arm exists to avoid.
-    """
+    # The early return matters: a median over an empty buffer would crash.
     del tmp
     _recorded, out = run_cli(
         ['fetch-timings'], [_timings()],
@@ -380,12 +331,6 @@ def test_do_fetch_timings_renders_a_failed_entry_in_its_own_columns(tmp):
 
 
 def test_do_fetch_timings_counts_the_whole_buffer_not_the_tail_it_shows(tmp):
-    """`-n 1` prints one row and still summarises every entry.
-
-    The summary is taken from the whole buffer, not from the slice that
-    was displayed, so the number an operator reads describes the buffer
-    rather than the window they happened to ask for.
-    """
     del tmp
     _recorded, out = run_cli(
         ['fetch-timings', '-n', '1'], [_timings(FIRST, SECOND)],
@@ -400,8 +345,6 @@ def test_do_fetch_timings_counts_the_whole_buffer_not_the_tail_it_shows(tmp):
         '\n2 successful: total median=27ms mean=27ms '
         'fetch median=22ms encode median=3ms\n'), repr(out)
 
-
-# ── do_ext_self_reload ───────────────────────────────────────────────
 
 def test_do_ext_self_reload_reports_the_version_it_reloaded_from(tmp):
     del tmp

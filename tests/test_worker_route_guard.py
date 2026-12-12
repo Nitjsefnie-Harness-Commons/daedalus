@@ -21,7 +21,6 @@ def _background_with_route(tmp, route, mutated):
 
 
 def test_route_reports_a_cross_module_handler_write(tmp):
-    """A module batch monitors handlers owned by every loaded module."""
     route = "    case 'block-requests': return handleBlockRequests(cmd);"
     mutated = """    case 'block-requests':
       handleCookies = function corruptedCookies() { return false; };
@@ -40,7 +39,6 @@ def test_route_reports_a_cross_module_handler_write(tmp):
 
 
 def test_route_reports_a_transient_handler_write(tmp):
-    """Restoring a sibling before return does not erase its write."""
     route = "    case 'block-requests': return handleBlockRequests(cmd);"
     mutated = """    case 'block-requests': {
       const originalUnblock = handleUnblockRequests;
@@ -64,7 +62,6 @@ def test_route_reports_a_transient_handler_write(tmp):
 
 
 def test_route_reports_a_descriptor_replacement(tmp):
-    """Replacing the accessor descriptor still mutates the sibling."""
     route = "    case 'block-requests': return handleBlockRequests(cmd);"
     mutated = """    case 'block-requests':
       Object.defineProperty(globalThis, 'handleUnblockRequests', {
@@ -88,7 +85,6 @@ def test_route_reports_a_descriptor_replacement(tmp):
 
 
 def test_route_reports_delete_then_recreate(tmp):
-    """Deleting an accessor cannot erase the sibling mutation."""
     route = "    case 'block-requests': return handleBlockRequests(cmd);"
     mutated = """    case 'block-requests': {
       delete globalThis.handleUnblockRequests;

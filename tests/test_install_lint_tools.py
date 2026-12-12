@@ -1,14 +1,6 @@
 #!/usr/bin/env python3
-"""The lint-tool installer has to work on hosts this one is not.
-
-The defects this suite exists to catch are Windows-only: a checksum key
-CPython never returns there, an archive branch no host could take, a wheel
-member placed where no PATH entry reached. So the platform functions are
-stubbed and a real archive of each shape is built in memory — this suite
-fails anywhere, which is the only way a Windows leg is covered before one
-runs. `tests/test_ci_lint_tools.py` is the other half: it holds the jobs to
-the tool set this installer declares.
-"""
+"""The lint-tool installer, driven through stubbed platforms and in-memory
+archives so Windows shapes are covered anywhere."""
 import contextlib
 import hashlib
 import io
@@ -28,13 +20,11 @@ import _util  # noqa: E402
 
 ROOT = _util.ROOT
 INSTALLER_SOURCE = ROOT / 'scripts' / 'ci' / 'install_lint_tools.py'
-# What CPython reports on a windows-latest x64 runner. POSIX spells the
-# same machine `x86_64`, and the table carries no such key: the first defect.
+# What CPython reports on a windows-latest x64 runner; POSIX says `x86_64`.
 WINDOWS_HOST = ('Windows', 'AMD64')
 WINDOWS_X64 = WINDOWS_HOST
-# (host pair, the asset the release names for it, whether it is a zip).
-# Platform suffixes are independent expectations; the version follows
-# the installer so a pin bump leaves platform coverage intact.
+# (host pair, the release asset for it, whether it is a zip). The version
+# follows the installer; the platform suffixes are independent expectations.
 _BUILD = f'actionlint_{_util.load(INSTALLER_SOURCE).ACTIONLINT_VERSION}_'
 PINNED = (
     (('Linux', 'x86_64'), _BUILD + 'linux_amd64.tar.gz', False),
@@ -44,10 +34,8 @@ PINNED = (
 )
 EXECUTABLE = b'#!/not/really/an/executable\n'
 _ACTIONLINT = 'actionlint'
-# The binary the release ships, and the one every fixture names. The
-# EXTENSION is added by the platform, never written here.
+# The extension is added per platform, never written here.
 ACTIONLINT_BINARY = 'actionlint'
-# A real wheel's name, so a version refusal can tell it from another.
 _SHELLCHECK_PINS = [line.split(';')[0].strip().rstrip('\\').strip()
                     for line in
                     (ROOT / 'requirements-test.txt').read_text(
@@ -62,13 +50,9 @@ SCRIPTS = f'shellcheck_py-{SHELLCHECK_VERSION}.data/scripts'
 
 
 def assert_same_file(resolved, written, what):
-    """Not a string comparison. `which` on nt builds its answer from
-        PATHEXT, whose extensions are upper case, so it returns
-        `actionlint.EXE` for a file written `actionlint.exe`. Whether those
-        are one entry is a property of the PARENT, so it is asked of the
-        parent through `tests/_case_fold.py` rather than decided by string
-        comparison or by branching on `os.name` — the guess that produced
-        three of the last four Windows rounds."""
+    # `which` on nt builds its answer from upper-case PATHEXT, so it returns
+    # `actionlint.EXE` for `actionlint.exe`. Whether those are one entry
+    # depends on the parent directory, so ask it via `_case_fold`.
     assert resolved, f'{what} did not resolve at all'
     assert Path(resolved).parent == written.parent, (
         f'{what} resolved to {resolved!r}, which is not even in the tool '
@@ -87,12 +71,8 @@ def assert_same_file(resolved, written, what):
 
 
 def _pinned_to(installer, payload):
-    """Pin the table entry for THIS host's key to this payload's digest.
-
-        Asked for, not spelled: `_asset_name` lowercases the machine, so a
-        fixture spelling the raw pair patches an entry the installer never
-        reads, and the pin check then refuses the synthetic payload
-        against the REAL digest — the check right and the fixture wrong."""
+    # `_asset_name` lowercases the machine, so the key is asked for: a raw
+    # pair would patch an entry the installer never reads.
     _asset, key = installer._asset_name()
     return mock.patch.dict(
         installer.ACTIONLINT_SHA256,
@@ -100,71 +80,51 @@ def _pinned_to(installer, payload):
 
 
 def _is_windows(host):
-    """Whether a `(system, machine)` pair names a Windows host.
-
-    The same predicate the installer branches on, read the same way, so a
-    fixture and the code it drives cannot disagree about which platform
-    this is.
-    """
     return host[0] == 'Windows'
 
 
 def _host(installer):
-    """The `(system, machine)` pair this host reports to the installer."""
     return (installer.platform.system(), installer.platform.machine())
 
 
 def _shellcheck_tool(installer):
-    """The other tool the installer declares, read out of its own set.
-
-    Not spelled, so a change to `TOOLS` cannot leave a fixture calling
-    something the installer no longer installs.
-    """
+    # Read from `TOOLS`, not spelled, so a change there cannot strand a
+    # fixture.
     other = [tool for tool in installer.TOOLS if tool != ACTIONLINT_BINARY]
     assert len(other) == 1, installer.TOOLS
     return other[0]
 
 
 def _key_for(installer, host):
-    """The checksum key the installer builds for `host`, by asking it.
-
-        Never the raw pair: `_asset_name` lowercases the machine."""
+    # Never the raw pair: `_asset_name` lowercases the machine.
     with _on(*host):
         _asset, key = installer._asset_name()
     return key
 
 
 def actionlint_binary(host):
-    """The name the installer gives the actionlint executable on `host`.
-
-        One place, so a second spelling cannot drift from the installer's."""
     return (f'{ACTIONLINT_BINARY}.exe' if _is_windows(host)
             else ACTIONLINT_BINARY)
 
 
 def wheel_member(host, tool):
-    """The member name the wheel for `host` carries `tool` under.
-
-        A fact about the WHEEL, which the installer reads off it rather
-        than computing; read from the platform once, here."""
+    # The installer reads this name off the wheel rather than computing it.
     return f'{tool}.exe' if _is_windows(host) else tool
 
 
 def _installer():
-    """The installer module, loaded by path so its `__main__` never runs."""
+    # Loaded by path so its `__main__` never runs.
     return _util.load(INSTALLER_SOURCE, 'lint_installer_platform')
 
 
 @contextlib.contextmanager
 def _on(system, machine):
-    """The platform pair the installer reads, as that host reports it."""
     with mock.patch('platform.system', return_value=system), \
             mock.patch('platform.machine', return_value=machine):
         yield
 
 
 def _zip(member, payload):
-    """A real zip archive carrying one member, as the release builds one."""
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, 'w') as archive:
         archive.writestr(member, payload)
@@ -172,7 +132,6 @@ def _zip(member, payload):
 
 
 def _tarball(member, payload):
-    """A real gzipped tarball carrying one member."""
     buffer = io.BytesIO()
     with tarfile.open(fileobj=buffer, mode='w:gz') as archive:
         entry = tarfile.TarInfo(member)
@@ -183,19 +142,14 @@ def _tarball(member, payload):
 
 
 def _release_asset(binary, zipped):
-    """The bytes the release serves for a platform's `binary`."""
     if zipped:
         return _zip(binary, EXECUTABLE)
     return _tarball(binary, EXECUTABLE)
 
 
 def test_every_pinned_key_names_the_asset_and_the_archive_it_carries(tmp):
-    """Each row of the table is a key a host reports and an asset it serves.
-
-    Read as a table rather than as four spellings: a key nothing reports
-    is a row nothing can fail over, and an asset name whose suffix and
-    archive kind disagree is the shape the second defect took.
-    """
+    """Each pin-table row is a key a host reports and an asset whose suffix
+    matches its archive kind."""
     del tmp
     installer = _installer()
     assert set(installer.ACTIONLINT_SHA256) == {
@@ -229,12 +183,9 @@ def test_a_windows_release_asset_unpacks_from_its_zip(tmp):
 
 
 def test_an_archive_without_the_binary_is_refused_not_silently_empty(tmp):
-    """Both arms name the member they looked for when it is not there."""
     tmp = Path(tmp)
     installer = _installer()
-    # A member that is NOT the binary on either platform, or the archive
-    # carries what was asked for and there is nothing to refuse. Spelled
-    # deliberately, because this case is about a name that is wrong.
+    # Spelled out: the member must not be the binary on either platform.
     for host, zipped in ((WINDOWS_X64, True), (('Linux', 'x86_64'), False)):
         member = 'something-else'
         destination = tmp / f'tools-{_host_slug(host)}'
@@ -253,11 +204,8 @@ def test_an_archive_without_the_binary_is_refused_not_silently_empty(tmp):
 
 
 def test_every_name_this_file_uses_is_the_one_the_installer_uses(tmp):
-    """This file's names against the installer's, for every pinned host.
-
-        A hand-spelled name outliving the code that stopped spelling it is
-        the condition. One helper each; this pins the helpers against
-        `_extract` and `_asset_name` themselves."""
+    """This file's name helpers agree with `_extract` and `_asset_name` on
+    every pinned host."""
     tmp = Path(tmp)
     installer = _installer()
     for host, asset, zipped in PINNED:
@@ -280,15 +228,11 @@ def test_every_name_this_file_uses_is_the_one_the_installer_uses(tmp):
 
 
 def _host_slug(host):
-    """A directory name for one host, carrying BOTH halves of its pair."""
     return '-'.join(part.lower() for part in host)
 
 
 def test_the_installer_on_a_forced_windows_host_produces_windows_names(tmp):
-    """The Windows arm, run HERE, with the platform seams forced at once.
-
-        Five red Windows runs found five real defects while 101 local
-        suites read green, and every one was knowable by forcing the host."""
+    """The Windows arm runs here with the platform seams forced."""
     tmp = Path(tmp)
     installer = _installer()
     with _forced_windows():
@@ -307,21 +251,15 @@ def test_the_installer_on_a_forced_windows_host_produces_windows_names(tmp):
             _release_asset(actionlint_binary(host), True), destination)
         assert written.name == actionlint_binary(host) == 'actionlint.exe', (
             written.name)
-        # The RESOLVER is deliberately absent: it is unreachable here
-        # (see `_forced_windows`), so every property that depends on it is
-        # a property of the RUNNER rather than of the installer.
+        # No resolver check: it is unreachable here (see `_forced_windows`).
 
 
 @contextlib.contextmanager
 def _forced_windows():
-    """Force the platform seams the INSTALLER reads, to a Windows one.
-
-        `os.name` is NOT patched: `shutil` binds its `nt` module at IMPORT
-        time from it, so no later patch supplies one, and patching it makes
-        `pathlib` refuse to build a `WindowsPath` here. The win32 branch of
-        `shutil.which` is therefore unreachable without a Windows
-        interpreter, so the resolver is left to the runner. Production code
-        carries no test-only seam for this."""
+    # `os.name` is not patched: `shutil` binds its `nt` module at import, and
+    # patching it makes `pathlib` refuse to build a `WindowsPath` here. So the
+    # win32 branch of `shutil.which` is unreachable without a Windows
+    # interpreter.
     with mock.patch.object(sys, 'platform', 'win32'), \
             mock.patch('platform.system', return_value='Windows'), \
             mock.patch('platform.machine', return_value='AMD64'):
@@ -330,7 +268,6 @@ def _forced_windows():
 
 def test_a_platform_the_table_does_not_pin_refuses_rather_than_installing(
         tmp):
-    """An unpinned platform is a refusal naming the remedy, not a download."""
     del tmp
     installer = _installer()
     with _on('Linux', 'aarch64'):
@@ -346,8 +283,7 @@ def test_a_platform_the_table_does_not_pin_refuses_rather_than_installing(
 
 
 def test_the_whole_step_runs_on_a_host_this_machine_is_not(tmp):
-    """The end to end step, on a Windows host, with both archive defects
-        live at once."""
+    """The end-to-end step on a stubbed Windows host."""
     tmp = Path(tmp)
     installer = _installer()
     tools = tmp / 'tools'
@@ -369,9 +305,7 @@ def test_the_whole_step_runs_on_a_host_this_machine_is_not(tmp):
                                      EXECUTABLE)]), \
             mock.patch.object(installer, 'shutil', mock.Mock(
                 which=lambda tool: str(tools / f'{tool}.exe'))):
-        # The stub answers from inside the tool directory, the only place
-        # `_record` accepts. A stub from anywhere else is refused: the check
-        # working, not the test being wrong.
+        # `_record` accepts only a path inside the tool directory.
         assert installer.main() == 0
     installed = tools / actionlint_binary(WINDOWS_X64)
     assert installed.read_bytes() == EXECUTABLE
@@ -382,13 +316,9 @@ def test_the_whole_step_runs_on_a_host_this_machine_is_not(tmp):
 
 
 def _wheel(directory, members, name=None, scheme=None):
-    """A real wheel carrying `members`, the way the release's wheels do.
-
-        Built rather than stubbed, because the code under test OPENS the
-        wheel: a fake that only satisfied the call would leave the whole
-        extraction path untested.
-        A member is `(name-in-the-scripts-scheme, bytes)`; a trailing
-        slash asks for the directory entry the manylinux wheel carries."""
+    # A real wheel, since the code under test opens it. A member is
+    # `(name-in-the-scripts-scheme, bytes)`; a trailing slash makes the
+    # directory entry the manylinux wheel carries.
     wheel = Path(directory) / (name or DEFAULT_WHEEL)
     with zipfile.ZipFile(wheel, 'w') as archive:
         for member, payload in members:
@@ -397,12 +327,8 @@ def _wheel(directory, members, name=None, scheme=None):
 
 
 def _downloaded(members, name=None, scheme=None):
-    """Stub `pip download`, handing back a real wheel in its staging dir.
-
-        pip owns the network and the platform choice and neither is under
-        test; what is under test is what the installer does with the wheel
-        it was given. The command is asserted, so losing `--only-binary`
-        or `--no-deps` is visible."""
+    # Stubs `pip download` with a real wheel; the command is asserted so
+    # losing `--only-binary` or `--no-deps` shows.
     def run(command, **kwargs):
         assert kwargs.get('check') is True, 'a pip failure must fail the step'
         assert '--only-binary=:all:' in command, (
@@ -416,18 +342,14 @@ def _downloaded(members, name=None, scheme=None):
 
 
 def _installing(installer, members, name=None, scheme=None):
-    """The wheel pip brings, and nothing else stubbed."""
     return mock.patch.object(
         installer.subprocess, 'run',
         side_effect=_downloaded(members, name, scheme))
 
 
 def test_the_shellcheck_version_is_written_down_exactly_once(tmp):
-    """The version in the requirements file is not written here too.
-
-        Two copies of a pin will drift. The REQUIREMENT form is checked,
-        not the bare version: prose about which version a job used to
-        resolve is evidence a reader wants."""
+    """The installer reads the pin from requirements-test.txt and does not
+    spell it too."""
     del tmp
     installer = _installer()
     version = installer.shellcheck_pin()
@@ -441,7 +363,6 @@ def test_the_shellcheck_version_is_written_down_exactly_once(tmp):
 
 
 def test_a_requirements_file_that_names_no_single_version_is_refused(tmp):
-    """No pin, or two pins, is a refusal naming the file to fix."""
     tmp = Path(tmp)
     installer = _installer()
     for label, body in {
@@ -466,12 +387,8 @@ def test_a_requirements_file_that_names_no_single_version_is_refused(tmp):
 
 
 def test_the_member_name_comes_from_the_wheel_not_from_a_platform_branch(tmp):
-    """`shellcheck` here, `shellcheck.exe` there, and the wheel decides.
-
-        The branch this replaces is what broke: pip's `--target` put a
-        scripts-scheme member somewhere no PATH entry reached on
-        windows-latest. Nothing here computes the name from the platform, so
-        there is no second answer to keep correct."""
+    """The wheel's own member name decides `shellcheck` versus
+    `shellcheck.exe`."""
     tmp = Path(tmp)
     installer = _installer()
     tool = _shellcheck_tool(installer)
@@ -487,12 +404,8 @@ def test_the_member_name_comes_from_the_wheel_not_from_a_platform_branch(tmp):
 
 
 def test_the_real_pin_table_refuses_the_fixture_payload(tmp):
-    """The shipped table refuses this fixture's own payload, every key.
-
-        The seam is a SEAM: read the wrong way it would make the
-        installer accept an asset no pin names, which is the defect this
-        change exists to close. Pinned from the other side, so a lenient
-        `_verify` goes red here."""
+    """The shipped table refuses this fixture's payload for every key, so a
+    lenient `_verify` fails."""
     del tmp
     installer = _installer()
     host = _host(installer)
@@ -516,11 +429,6 @@ def test_the_real_pin_table_refuses_the_fixture_payload(tmp):
 
 def test_the_binary_the_installer_names_on_this_host_is_one_which_can_find(
         tmp):
-    """The binary the installer names on this host is one `which` finds.
-
-        A fixture stubbing the platform to say Linux on a Windows process
-        passes `shellcheck` and then fails on `actionlint`. Stated as a
-        property, not a platform, so it holds wherever the suite runs."""
     tmp = Path(tmp)
     installer = _installer()
     host = (installer.platform.system(), installer.platform.machine())
@@ -540,11 +448,8 @@ def test_the_binary_the_installer_names_on_this_host_is_one_which_can_find(
 
 def test_the_tool_directory_reaches_this_process_and_not_only_github_path(
         tmp):
-    """The tool directory reaches this process AND the steps after.
-
-        `$GITHUB_PATH` reaches only LATER steps, so an in-process check
-        depends on the installer also prepending to this process's own
-        PATH. Both halves are pinned, so neither drops silently."""
+    # `$GITHUB_PATH` reaches only later steps, so the installer must also
+    # prepend to this process's PATH.
     tmp = Path(tmp)
     installer = _installer()
     later = tmp / 'path.txt'
@@ -552,8 +457,7 @@ def test_the_tool_directory_reaches_this_process_and_not_only_github_path(
                                       'PATH': '/usr/bin:/bin'}), \
             mock.patch.object(installer, 'TOOL_DIR', tmp / 'tools'):
         installer._publish()
-        # Read inside the block: `patch.dict` restores PATH on the way out,
-        # and the claim is about the moment the step published.
+        # `patch.dict` restores PATH on exit, so read it inside the block.
         on_path = os.environ['PATH'].split(os.pathsep)
     assert str(tmp / 'tools') in on_path, (
         'the tool directory is not on this process PATH, so an in-process '
@@ -566,12 +470,8 @@ def test_the_tool_directory_reaches_this_process_and_not_only_github_path(
 
 
 def test_a_wheel_that_carries_the_wrong_binary_is_refused(tmp):
-    """Each of the four supply-chain shapes, refused in the file's register.
-
-        No member, more than one, a name that is not the declared tool, a
-        version that is not the pin. The directory entry the manylinux
-        wheel really carries must NOT count as a second member: that error
-        would make every Linux leg refuse a correct wheel."""
+    """A wheel with no member, two, a wrong name or a wrong version is
+    refused."""
     tmp = Path(tmp)
     installer = _installer()
     cases = {
@@ -585,16 +485,14 @@ def test_a_wheel_that_carries_the_wrong_binary_is_refused(tmp):
     }
     for label, (members, expected) in cases.items():
         tools = tmp / label.replace(' ', '-')
-        # A member that is not under the scripts scheme at all is the
-        # first shape; one that is under it but is not the tool is the
-        # last, and the two are different refusals.
+        # No member under the scripts scheme at all, as against a wrongly
+        # named one, is a different refusal.
         scheme = (SCRIPTS.replace('scripts', 'purelib')
                   if label == 'no scripts member' else None)
         with _installing(installer, members, scheme=scheme), \
                 mock.patch.object(installer, 'TOOL_DIR', tools):
             if expected is None:
-                # The one case that must SUCCEED: the directory entry is
-                # not a second binary.
+                # The manylinux wheel's directory entry is not a second binary.
                 installer.install_shellcheck()
                 assert (tools / 'shellcheck').is_file()
                 continue
@@ -606,8 +504,7 @@ def test_a_wheel_that_carries_the_wrong_binary_is_refused(tmp):
                 raise AssertionError(
                     f'a wheel with {label} was installed rather than '
                     'refused')
-    # The version refusal goes through `install_shellcheck`, which is
-    # where the check lives; the placer is handed a wheel already agreed.
+    # The version check lives in `install_shellcheck`.
     with _installing(installer, [('shellcheck', b'x')],
                      name='shellcheck_py-0.9.0-py3-none-any.whl'), \
             mock.patch.object(installer, 'TOOL_DIR', tmp / 'wrong-version'):
@@ -620,22 +517,15 @@ def test_a_wheel_that_carries_the_wrong_binary_is_refused(tmp):
 
 
 def test_shellcheck_resolves_from_the_installer_not_from_the_image(tmp):
-    """The whole point, on a PATH that has neither binary on it.
-
-        The ubuntu-latest image carries a shellcheck at a version no pin
-        names, and "does it resolve" cannot tell that from an install. This
-        runs the real entry point and then looks at WHERE the binary it
-        found lives."""
+    # The ubuntu-latest image carries an unpinned shellcheck, so check where
+    # the resolved binary lives, not only that it resolves.
     tmp = Path(tmp)
     installer = _installer()
     tools = tmp / 'tools'
     later = tmp / 'path.txt'
     recorded = tmp / 'env.txt'
-    # The host's OWN pair, not a claim about another one: stubbing the
-    # platform to say Linux on a Windows process makes the installer name
-    # the binary the POSIX way and a `which` following Windows' rule miss
-    # it. Restubbing the real values keeps the map keyed as `_asset_name`
-    # builds it, without pretending this is somewhere it is not.
+    # The host's own pair: stubbing Linux on a Windows process makes the
+    # installer name the binary the POSIX way and `which` misses it.
     host = _host(installer)
     tool = _shellcheck_tool(installer)
     member = wheel_member(host, tool)
@@ -654,9 +544,6 @@ def test_shellcheck_resolves_from_the_installer_not_from_the_image(tmp):
         assert landed.is_file(), sorted(p.name for p in tools.iterdir())
         resolved = installer.shutil.which(tool)
         assert_same_file(resolved, landed, tool)
-        # And the OTHER tool, whose name the installer derives from the
-        # platform: a run that got this far and failed on actionlint means
-        # the fixture was wrong, not the install.
         binary = installer.shutil.which(ACTIONLINT_BINARY)
         assert_same_file(binary, tools / actionlint_binary(host),
                          ACTIONLINT_BINARY)

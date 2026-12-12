@@ -1,4 +1,4 @@
-// §02 EVAL — run JS in a target tab, see results. History in localStorage.
+// §02 EVAL — run JS in a target tab.
 
 import { h, field, clear, fmtTime, truncate, errMsg, toast, pretty, formatEvalWorld, bindTabSelector } from './_util.js';
 import { api, runCommand, getToken } from '../api.js';
@@ -18,9 +18,7 @@ export function mount(container, bus) {
     ),
     h('div', { class: 'toolbar', style: { marginTop: '10px' } },
       h('button', { class: 'primary', data: { role: 'run' } }, 'RUN ⏎'),
-      // "Broadcast" does not fan out: a command that names no tab is run
-      // once by the extension, in the active tab of the current browser
-      // window. The label says where the code will run, not "all tabs".
+      // No tab named does not fan out: the extension runs it once, in the active tab of the current window.
       h('button', {
         class: 'ghost sm', data: { role: 'active-tab' },
         title: 'send the code with no tab named: the extension runs it once, in the active tab of the current browser window',
@@ -64,8 +62,7 @@ export function mount(container, bus) {
   activeTabBtn.addEventListener('click', () => run({ activeTab: true }));
   clearHBtn.addEventListener('click', () => { history = []; saveHistory(); renderHistory(); });
 
-  // The 12s poll stays: this selector is the one an operator types into, and
-  // it is the only one that must not be wrong between events.
+  // Polls too: operators type into this selector, so it must not go stale between events.
   bindTabSelector(sel, {
     getToken, api, bus, emptyLabel: '(no tabs)', interval: 12000,
     errorLabel: (e) => `(err: ${errMsg(e)})`,
@@ -74,12 +71,8 @@ export function mount(container, bus) {
   async function run({ activeTab = false } = {}) {
     const code = (codeEl.value || '').trim();
     if (!code) { toast('code is empty', 'warn'); return; }
-    // The selector's empty value is every "nothing to choose" state — tabs
-    // still loading, none registered, an error, or the chosen tab gone and
-    // reset by the controller — and the bridge reads an empty tab as "no
-    // tab named", which the extension runs in whatever tab is active. RUN
-    // after the target closed would run the code on an unintended tab, so
-    // only the button that says so sends a command with no tab.
+    // An empty selector value covers loading, no tabs, error and a closed target, and an empty tab runs in
+    // whatever tab is active, so only the explicit active-tab button may send one.
     if (!activeTab && !sel.value) {
       metaEl.textContent = 'no target tab selected — choose one, or use "run in active tab"';
       return;
@@ -98,9 +91,7 @@ export function mount(container, bus) {
       resultEl.className = 'pane flash';
       resultEl.textContent = pretty(envelope && envelope.result !== undefined ? envelope.result : envelope);
       const world = envelope && envelope.world;
-      // envelope.tabId and envelope.world are remote result data: text nodes
-      // only, never innerHTML. `world` identifies the execution channel; it is
-      // not a value-integrity signal.
+      // envelope.tabId and envelope.world are remote data: text nodes only, never innerHTML.
       clear(metaEl);
       metaEl.append(
         'tab=',

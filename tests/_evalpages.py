@@ -1,12 +1,4 @@
-"""Pages and probes the real-browser eval tests serve.
-
-Not a suite itself — pytest only collects `test_*.py`.
-
-Each of these is a page whose own rules are the point: one that replaces
-every evaluator it can reach, one whose CSP forbids dynamic compilation, one
-that poisons the timing API the relay reads. They live apart from the fixture
-that serves them because they are content, not machinery.
-"""
+"""Pages and probes the real-browser eval tests serve."""
 
 
 CDP_RESPONSE_DEADLINE_MS = 10000

@@ -1,35 +1,21 @@
 /* exported cdpClaimAttachment, cdpForgetAttachment */
 
-// ─── Debugger attachment ───
-//
-// Chrome allows one debugger per tab, and a second `attach` while one is
-// live is refused with `Another debugger is already attached` — a refusal
-// that reaches the caller as a failed command. Four features want the
-// attachment, so two dispatched in the same turn both attached and one of
-// the two came back an error. Nothing was misrouted; a call simply failed.
-//
-// The record and `ready` are written before this returns, and that
-// synchronous stretch is the whole of the fix: the second caller in the same
-// turn finds the first caller's `ready` instead of racing a second attach,
-// and a refused attach fails every joiner with the one error rather than
-// each retrying.
+// Chrome allows one debugger per tab; a second `attach` is refused with `Another
+// debugger is already attached`. The claim record and `ready` are written
+// synchronously, so a same-turn second caller joins the first's `ready`, and a refused
+// attach fails every joiner with the one error.
 const _cdpClaims = new Map();
 
-// A detach issued but not yet settled. A tab stays held until the PROMISE
-// settles, not until the call is made, so a claim arriving in that window
-// must chain behind the detach rather than be refused by it.
+// A tab stays held until the detach PROMISE settles, so a claim in that window chains
+// behind it rather than being refused.
 const _cdpDetaching = new Map();
 
 function cdpClaimAttachment(tabId, { keep } = {}) {
   const held = _cdpClaims.get(tabId);
   if (held) {
     held.refs += 1;
-    // Unreachable at every shipped call site, and kept on purpose: no
-    // claimant releases a kept claim today (cdp.js never releases one it
-    // asked to keep), so `refs` cannot reach 0 on a
-    // kept entry and the `keep` arm in `_cdpRelease` never fires. A caller
-    // that did release its kept share would find the record standing, which
-    // is the right answer, and this is what makes it so.
+    // Unreachable at every shipped call site, kept on purpose: cdp.js never releases a kept
+    // claim, so the `keep` arm in `_cdpRelease` never fires.
     if (keep) held.keep = true;
     return _cdpClaimHandle(held);
   }
@@ -37,10 +23,8 @@ function cdpClaimAttachment(tabId, { keep } = {}) {
     tabId, refs: 1, keep: keep === true, ready: null, live: false,
   };
   entry.ready = _cdpAttach(tabId);
-  // Registered before the caller can await, so `live` is true by the time
-  // any release runs. A refused attach drops the record, so the next command
-  // is free to try again rather than inherit a rejected promise; the joiners
-  // holding this same `ready` still get the one failure.
+  // Registered before the caller can await, so `live` is set before any release. A refused
+  // attach drops the record so the next command can retry.
   entry.ready.then(
     () => { entry.live = true; },
     () => {
@@ -50,14 +34,9 @@ function cdpClaimAttachment(tabId, { keep } = {}) {
   return _cdpClaimHandle(entry);
 }
 
-// Two joiners share one entry and each owns one share of it, so the count is
-// per-HANDLE: on the entry, the first joiner's release would speak for the
-// second one's.
-//
-// This guard is defence in depth. The ENTRY guard in `_cdpRelease` is what
-// carries the property — removing this one alone is green across every suite —
-// because the first release already took the entry out of the map. This one
-// is for a caller that releases twice, which no shipped call site does.
+// Each joiner owns one share, counted per HANDLE. This guard is defence in depth against a
+// double release (no shipped call site does one); the entry guard in `_cdpRelease` carries
+// the property.
 function _cdpClaimHandle(entry) {
   let released = false;
   return {
@@ -78,33 +57,22 @@ function _cdpAttach(tabId) {
   return settling.then(attach, attach);
 }
 
-// Returns the detach it issued, or null when the attachment is not this
-// release's to give back.
 function _cdpRelease(entry) {
   entry.refs -= 1;
   if (entry.refs > 0 || entry.keep) return null;
-  // The entry identity guards the ATTACHMENT as well as the map slot. A
-  // release arriving after `cdpForgetAttachment` dropped this entry and a
-  // NEWER claim re-attached the tab must not detach that newer attachment:
-  // the stale release owns nothing that is still installed.
+  // A stale release, after `cdpForgetAttachment` dropped this entry and a newer claim
+  // re-attached, must not detach the newer attachment.
   if (_cdpClaims.get(entry.tabId) !== entry) return null;
   _cdpClaims.delete(entry.tabId);
-  // Defence in depth, BEHIND the identity check above, and this guard is
-  // not what answers a refused attach: the rejection handler on `ready`
-  // drops the record, so a release for that entry is already gone by the
-  // line above. What remains here is an attach whose promise has not
-  // settled yet — nothing is installed to give back, and detaching an
-  // unattached tab is a refusal that lands on whatever runs next.
+  // Attach not yet settled: nothing is installed, and detaching an unattached tab is a
+  // refusal that lands on whatever runs next.
   if (!entry.live) return null;
   let settle;
-  // Recorded BEFORE the call, not after: a claim that arrives while `detach`
-  // is on the stack is already inside the window, and it has to find this.
+  // Recorded before the call: a claim arriving while `detach` is on the stack must find it.
   const settling = new Promise((resolve) => { settle = resolve; });
   _cdpDetaching.set(entry.tabId, settling);
-  // Recorded rather than swallowed: a caught refusal that leaves no trace is
-  // a refused detach and a successful one wearing the same face. Settling
-  // is unconditional on purpose — a joining claim chains onto this promise,
-  // and one that never settles is worse than the refusal it hid.
+  // Refusals are logged, not swallowed. Settling is unconditional: a joining claim chains
+  // onto this promise and must never hang.
   try {
     chrome.debugger.detach({ tabId: entry.tabId })
       .then(settle, (error) => { _cdpRefused(entry.tabId, error); settle(); });
@@ -120,16 +88,11 @@ function _cdpRelease(entry) {
   return settling;
 }
 
-// `detach` is false where Chrome has already detached us — asking again is a
-// refusal, and it is what the DevTools banner reports.
-//
-// Dropping `_cdpDetaching` here is an OPEN QUESTION, not a decision: a claim
-// arriving afterwards attaches into a window Chrome may still be holding,
-// which needs `chrome.debugger.onDetach` to fire while one of OUR detaches is
-// in flight. Its documented reasons — `canceled_by_user`, `target_closed`,
-// `replaced_with_chrome_devtools` — name none of them, so the window is
-// unreachable on the documented reasons, unguarded in the code, and one line
-// from guarded. Settling the Chrome behaviour settles it.
+// `detach` is false where Chrome has already detached us; asking again is a refusal.
+// Open question: dropping `_cdpDetaching` here lets a later claim attach into a window
+// Chrome may still hold. That needs `chrome.debugger.onDetach` to fire during one of our
+// detaches, which its documented reasons (`canceled_by_user`, `target_closed`,
+// `replaced_with_chrome_devtools`) do not cover.
 function cdpForgetAttachment(tabId, { detach } = {}) {
   const held = _cdpClaims.get(tabId);
   _cdpClaims.delete(tabId);
@@ -143,9 +106,7 @@ function cdpForgetAttachment(tabId, { detach } = {}) {
   }
 }
 
-// The one place a refused detach becomes visible, reached from both sites
-// above. The message is Chrome's, not a caller's, so it carries no bridge
-// data to redact.
+// The message is Chrome's, so it carries no bridge data to redact.
 function _cdpRefused(tabId, error) {
   console.warn('[Daedalus] debugger detach refused on tab ' + tabId + ': '
                + ((error && error.message) || String(error)));

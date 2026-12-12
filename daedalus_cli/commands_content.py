@@ -10,7 +10,6 @@ from .transport import api, token, wait_for_result
 
 
 def do_inject_css(args):
-    """Inject CSS into a tab via extension."""
     if args.file:
         with open(args.file, encoding='utf-8') as f:
             css = f.read()
@@ -27,7 +26,6 @@ def do_inject_css(args):
 
 
 def do_remove_css(args):
-    """Remove injected CSS from a tab via extension."""
     if args.file:
         with open(args.file, encoding='utf-8') as f:
             css = f.read()
@@ -44,7 +42,6 @@ def do_remove_css(args):
 
 
 def do_block_requests(args):
-    """Block page requests matching a URL pattern via extension."""
     cmd = {'id': '_block', 'type': 'block-requests', 'token': token(),
            'tab': 'extension',
            'pattern': args.pattern}
@@ -63,10 +60,8 @@ def do_block_requests(args):
 
 
 def _positive_rule_id(value):
-    """A block rule's id, which is always a positive integer.
-
-    Zero reached the extension as a present-but-invalid id, where it read as
-    absent and widened into removing every rule.
+    """Zero would reach the extension as a present-but-invalid id, read as
+    absent and widen into removing every rule.
     """
     try:
         number = int(value)
@@ -80,7 +75,6 @@ def _positive_rule_id(value):
 
 
 def do_unblock_requests(args):
-    """Remove block rules via extension."""
     cmd: dict = {'id': '_unblock', 'type': 'unblock-requests',
                  'token': token(), 'tab': 'extension'}
     if args.rule_id is not None:
@@ -96,7 +90,6 @@ def do_unblock_requests(args):
 
 
 def do_list_block_rules(args):
-    """List active block rules via extension."""
     cmd = {'id': '_list_rules', 'type': 'list-block-rules', 'token': token(),
            'tab': 'extension'}
     sent = api('PUT', '/command', cmd)
@@ -118,7 +111,6 @@ def do_list_block_rules(args):
 
 
 def do_net_capture(args):
-    """Start network capture on a Chrome tab via CDP."""
     fields = {}
     if args.chrome_tab is not None:
         fields['tabId'] = args.chrome_tab
@@ -133,7 +125,6 @@ def do_net_capture(args):
 
 
 def do_net_capture_stop(args):
-    """Stop network capture and dump results."""
     fields = {}
     if args.chrome_tab is not None:
         fields['tabId'] = args.chrome_tab
@@ -158,7 +149,6 @@ def do_net_capture_stop(args):
 
 
 def do_net_capture_get(args):
-    """Get current network capture buffer."""
     fields = {}
     if args.chrome_tab is not None:
         fields['tabId'] = args.chrome_tab
@@ -181,7 +171,6 @@ def do_net_capture_get(args):
 
 
 def do_store_hotfix(args):
-    """Store a hotfix in the extension."""
     if args.file is not None:
         if not os.path.isfile(args.file):
             sys.exit(f'File not found: {args.file}')
@@ -190,23 +179,21 @@ def do_store_hotfix(args):
     else:
         code = args.code
     fields: dict = {'fixId': args.fix_id, 'code': code}
-    # Only an asked-for flag travels. The extension keeps a re-stored fix's
-    # existing flag when the field is absent, and argparse's store_true is
-    # never absent: sending it as False demoted every permanent hotfix that
-    # was updated without restating --permanent.
+    # Only an asked-for flag travels: the extension keeps a re-stored fix's
+    # flag when the field is absent, and store_true is never absent, so
+    # sending False would demote a permanent hotfix updated without
+    # --permanent.
     if args.permanent:
         fields['permanent'] = True
-    # A scope is carried the same way, and an empty one would be refused
-    # there. The parser already refuses a scope and a clear together, so one
-    # of these two runs.
+    # Scope likewise; an empty one would be refused. The parser refuses a
+    # scope and a clear together.
     if args.clear_scope:
         fields['clearScope'] = True
     elif args.match is not None:
         fields['match'] = args.match
     result = ext_cmd('_store_hf', 'store-hotfix', **fields)
     perm = ' [PERM]' if result.get('permanent') else ''
-    # A clear and a plain store print the same line otherwise, and the scope
-    # the fix ended up with is what the operator came to change.
+    # Shown so a clear and a plain store do not print the same line.
     scope = result.get('match')
     scope = ' [unscoped]' if scope is None else f' [{scope}]'
     print(f'Stored hotfix "{result.get("stored", "?")}"{perm}{scope} '
@@ -214,7 +201,6 @@ def do_store_hotfix(args):
 
 
 def do_clear_hotfix(args):
-    """Clear a specific hotfix from the extension."""
     result = ext_cmd('_clear_hf', 'clear-hotfix', fixId=args.fix_id)
     found = result.get('found', False)
     print(f'Cleared hotfix "{result.get("cleared", "?")}" '
@@ -222,7 +208,6 @@ def do_clear_hotfix(args):
 
 
 def do_clear_hotfixes(args):
-    """Clear all hotfixes from the extension."""
     result = ext_cmd('_clear_all_hf', 'clear-all-hotfixes',
                      includePermanent=args.include_permanent)
     if args.include_permanent:
@@ -234,7 +219,6 @@ def do_clear_hotfixes(args):
 
 
 def do_list_hotfixes(args):
-    """List all stored hotfixes."""
     result = ext_cmd('_list_hf', 'list-hotfixes')
     fixes = result.get('fixes', [])
     if not fixes:
@@ -246,8 +230,7 @@ def do_list_hotfixes(args):
                            time.localtime(hf.get('ts', 0) / 1000))
         code_preview = hf['code'][:80].replace('\n', '\\n')
         marker = '[PERM]' if hf.get('permanent') else '      '
-        # A fix stored without a scope runs wherever it was asked for, so
-        # the column says so rather than leaving a cell that reads as one.
+        # No scope means it runs wherever it was asked for.
         scope = hf.get('match') or '(none)'
         print(f'  {marker} {hf["id"]}  {scope}  {ts}  {code_preview}')
     print(f'{len(fixes)} hotfix(es)')
@@ -260,12 +243,9 @@ _FALSE_SPELLINGS = ('false', '0', 'no', 'n', 'off')
 
 
 def _boolean_argument(value):
-    """One of the documented spellings, or an argument error.
-
-    Anything outside the true list used to read as false, so a misspelling
-    sent the opposite of what was asked and the command reported success --
-    `set-permanent <id> ture` quietly made a permanent hotfix version-gated.
-    Refusing here means argparse rejects it before any mutation is sent.
+    """An unknown spelling is refused, not read as false: `set-permanent <id>
+    ture` would otherwise make a permanent hotfix version-gated and report
+    success. argparse rejects it before any mutation is sent.
     """
     lowered = value.lower()
     if lowered in _TRUE_SPELLINGS:
@@ -278,7 +258,6 @@ def _boolean_argument(value):
 
 
 def do_set_permanent(args):
-    """Toggle the permanent flag on an existing hotfix."""
     val = args.permanent
     result = ext_cmd('_set_perm', 'set-permanent', fixId=args.fix_id,
                      permanent=val)
@@ -289,7 +268,6 @@ def do_set_permanent(args):
 
 
 def do_allow_segment_origin(args):
-    """Allow a page origin to mint segment-job capabilities."""
     result = ext_cmd(
         '_allow_seg_origin', 'allow-segment-origin', origin=args.origin)
     origin = result['origin']
@@ -302,7 +280,6 @@ def do_allow_segment_origin(args):
 
 
 def do_revoke_segment_origin(args):
-    """Remove a page origin from the segment-job allowlist."""
     result = ext_cmd(
         '_revoke_seg_origin', 'revoke-segment-origin', origin=args.origin)
     origin = result['origin']
@@ -312,7 +289,6 @@ def do_revoke_segment_origin(args):
 
 
 def do_list_segment_origins(args):
-    """List the origins allowed to mint segment-job capabilities."""
     result = ext_cmd('_list_seg_origins', 'list-segment-origins')
     origins = result.get('origins', [])
     if not origins:

@@ -1,14 +1,6 @@
 #!/usr/bin/env python3
 """The auto-tighten and the re-baseline: which way a recorded count may move,
-and what a command may leave on disk.
-
-Its own module because `test_journey_budget.py` is at the 700-line ceiling
-and holds the SCHEMA and the gates; these two are about the writing, and
-both are questions that file's existing tests do not ask. Nothing here
-asserts a number the next run will refuse, and nothing asserts a wall-clock
-margin: a count is a number this repository must not write down, so every
-control drives a measurement handed to the module.
-"""
+and what a command may leave on disk."""
 import contextlib
 import io
 import json
@@ -33,7 +25,6 @@ from _journey_contract import (  # noqa: E402
 
 
 def _mixed_report(names):
-    """One measurement: a journey over its budget, one below, one level."""
     measured = {name: 1000 for name in names}
     measured[names[0]] = 1200
     measured[names[1]] = 800
@@ -46,9 +37,6 @@ def _mixed_report(names):
 
 
 def test_a_tighten_that_meets_a_rise_writes_nothing(tmp):
-    """A lower budget over a regression still in the tree is the rise
-    committing itself, so a run with a rise writes nothing.
-    """
     policy = _journey_contract.policy()
     names = journeys().NAMES
     artifact = Path(tmp) / 'journey-budget.json'
@@ -68,7 +56,6 @@ def test_a_tighten_that_meets_a_rise_writes_nothing(tmp):
 
 
 def test_a_committed_tighten_says_how_many_journeys_it_lowered(tmp):
-    """The one line a maintainer reads after an auto-commit says a number."""
     policy = _journey_contract.policy()
     names = journeys().NAMES
     artifact = Path(tmp) / 'journey-budget.json'
@@ -104,12 +91,9 @@ def test_a_committed_tighten_says_how_many_journeys_it_lowered(tmp):
 
 
 def test_a_re_baseline_writes_what_the_next_run_accepts(tmp):
-    """The command a rise is answered with, and the artefact the run
-    after it must read.
-    """
     policy = _journey_contract.policy()
-    # A tolerance the fixture does not default to, so a command that
-    # hardcoded the default would pass with it and re-loosen the budget.
+    # Not the fixture's default tolerance, so a command that hardcoded the
+    # default fails.
     document = recorded_document(tolerance_pct=2.5)
     artifact = Path(tmp) / 'journey-budget.json'
     artifact.write_bytes(policy.render(document))
@@ -126,9 +110,7 @@ def test_a_re_baseline_writes_what_the_next_run_accepts(tmp):
     assert written['toolchain'] == report['toolchain'], written['toolchain']
     assert written['shas'] == {name: seen[0] for name, seen
                                in report['shas'].items()}, written['shas']
-    # The signatures are what the MEASUREMENT classified by, from its own
-    # toolchain -- never this process's, and never "the next run's": a
-    # run on another interpreter still records what it classified by.
+    # Signatures come from the measurement's own toolchain, not this process's.
     threads = _journey_contract.threads()
     assert written['thread_signatures'] == threads.signatures_for(
         report['toolchain']['python']), written['thread_signatures']
@@ -139,7 +121,6 @@ def test_a_re_baseline_writes_what_the_next_run_accepts(tmp):
 
 
 def _tighten_step():
-    """The journey-budget job's tightening step, decoded from the workflow."""
     source = (ROOT / '.github' / 'workflows' / 'tests.yml').read_text(
         encoding='utf-8')
     job = complete_job_mapping(source, 'journey-budget')
@@ -153,21 +134,15 @@ def _tighten_step():
 
 
 def _guard_step_names(guard):
-    """The step ids a guard reads, off the guard rather than beside it."""
     return re.findall(r'steps\.([A-Za-z_][\w-]*)\.', guard)
 
 
 def test_the_tighten_guard_refuses_each_of_its_limbs_in_turn(tmp):
-    """Every conjunct limb of the guard stops the run on its own."""
     del tmp
     _, tighten = _tighten_step()
     guard = tighten['if']
-    # The context is built from the step ids the guard itself names, so this
-    # control and the one below read one source of truth rather than one
-    # inventing a second copy of the id. WHICH step that is must be pinned
-    # too, and `test_the_tighten_guard_reads_the_step_that_failed_on_a_rise`
-    # does that: a context derived from the guard is only as honest as the
-    # guard, and deriving it is not a reason to stop checking it.
+    # Step ids come from the guard itself; which step that is gets pinned by
+    # `test_the_tighten_guard_reads_the_step_that_failed_on_a_rise`.
     steps = {name: {'conclusion': 'success'}
              for name in _guard_step_names(guard)}
     green = {'github': {'event_name': 'push', 'ref': 'refs/heads/main'},
@@ -178,9 +153,7 @@ def test_the_tighten_guard_refuses_each_of_its_limbs_in_turn(tmp):
         'the tighten guard does not run on a green push to main, so the '
         f'feature never fires and no run will ever tighten the budget: '
         f'{guard}')
-    # One flipped context per conjunct limb. Each names the single thing that
-    # must stop this run: the job was cancelled, the check found a rise, the
-    # event was not a push, or the branch was not main.
+    # One flipped context per conjunct limb, in the order of the labels below.
     flipped = [{**green, 'status': {
         'success': False, 'failure': False, 'cancelled': True}}]
     failed = {name: {'conclusion': 'failure'} for name in steps}
@@ -199,7 +172,6 @@ def test_the_tighten_guard_refuses_each_of_its_limbs_in_turn(tmp):
 
 
 def test_the_tighten_guard_reads_the_step_that_failed_on_a_rise(tmp):
-    """WHICH step the guard names, not merely that what it names exists."""
     del tmp
     job, tighten = _tighten_step()
     declared = {step['id']: step for step in job['steps'] if step.get('id')}
@@ -222,7 +194,6 @@ def test_the_tighten_guard_reads_the_step_that_failed_on_a_rise(tmp):
 
 
 def test_every_step_the_job_reads_is_a_step_the_job_declares(tmp):
-    """The same cross-check over the WHOLE job, not the tighten guard alone."""
     del tmp
     job, _ = _tighten_step()
     declared = {step['id'] for step in job['steps'] if step.get('id')}
@@ -242,7 +213,6 @@ def test_every_step_the_job_reads_is_a_step_the_job_declares(tmp):
 
 
 def test_a_journey_recorded_at_null_still_renders_a_row(tmp):
-    """The schema admits a null recorded count, and a command must not die."""
     policy = _journey_contract.policy()
     names = journeys().NAMES
     document = recorded_document()
@@ -275,7 +245,6 @@ def test_a_journey_recorded_at_null_still_renders_a_row(tmp):
 
 
 def test_a_recorded_gate_that_moved_tightens_nothing_and_succeeds(tmp):
-    """A gate that moved is not a regression, so the tighten path agrees."""
     policy = _journey_contract.policy()
     names = journeys().NAMES
     artifact = Path(tmp) / 'journey-budget.json'
@@ -310,20 +279,17 @@ def test_a_recorded_gate_that_moved_tightens_nothing_and_succeeds(tmp):
 
 
 def _rebaseline():
-    """The command a rise is answered with, loaded by its own path."""
     return _util.load(ROOT / 'scripts' / 'ci' / 'journey_rebaseline.py',
                       'journey_rebaseline_contract')
 
 
 def _written_artifact(tmp, document):
-    """The recorded budget as bytes, for what a refusal leaves on disk."""
     artifact = Path(tmp) / 'journey-budget.json'
     artifact.write_bytes(_journey_contract.policy().render(document))
     return artifact
 
 
 def _parse_refusal(source):
-    """What the decoder itself says about this file, read the same way."""
     try:
         json.loads(source.read_bytes().decode('utf-8'))
     except (json.JSONDecodeError, UnicodeDecodeError) as error:
@@ -332,8 +298,6 @@ def _parse_refusal(source):
 
 
 def test_a_rebaseline_missing_its_measurement_file_says_which_path(tmp):
-    """A measurement file that is not there is the commonest refusal: the
-    job points at the upload, and the refusal names the looked-at path."""
     rebaseline = _rebaseline()
     artifact = _written_artifact(tmp, recorded_document())
     before = artifact.read_bytes()
@@ -350,7 +314,6 @@ def test_a_rebaseline_missing_its_measurement_file_says_which_path(tmp):
 
 def test_a_measurement_file_the_decoder_rejects_is_refused_in_its_words(
         tmp):
-    """The parser's own refusal reaches the reader, verbatim."""
     rebaseline = _rebaseline()
     artifact = _written_artifact(tmp, recorded_document())
     before = artifact.read_bytes()
@@ -369,8 +332,6 @@ def test_a_measurement_file_the_decoder_rejects_is_refused_in_its_words(
 
 
 def test_a_shape_failure_is_refused_with_the_remedy_it_promises(tmp):
-    """Rounds that disagree is a refusal, and the remedy rides with it
-    whenever the caller supplied one."""
     rebaseline = _rebaseline()
     gate = _journey_contract.policy()
     artifact = _written_artifact(tmp, recorded_document())
@@ -397,7 +358,6 @@ def test_a_shape_failure_is_refused_with_the_remedy_it_promises(tmp):
 
 
 def _rebaseline_over(report, tmp):
-    """Drive the real rebaseline and report what it did to the artefact."""
     policy = _journey_contract.policy()
     artifact = Path(tmp) / 'journey-budget.json'
     artifact.write_bytes(policy.render(recorded_document()))
@@ -412,7 +372,6 @@ def _rebaseline_over(report, tmp):
 
 
 def _assert_refused(report, tmp, what):
-    """A measurement this incomplete must leave the artefact untouched."""
     code, wrote, said = _rebaseline_over(report, tmp)
     assert not wrote, (
         f'{what} was recorded anyway, so the committed budget now describes '
@@ -423,9 +382,8 @@ def _assert_refused(report, tmp, what):
 
 
 def test_a_measurement_with_no_toolchain_is_not_recorded(tmp):
-    """Every field then reads as a match against whatever the next run
-    measures.
-    """
+    # Without a toolchain every field would read as a match against the next
+    # run.
     for missing, what in (
             ('toolchain', 'a measurement with no toolchain identity'),
             ('count', 'a journey with no count')):
@@ -439,9 +397,8 @@ def test_a_measurement_with_no_toolchain_is_not_recorded(tmp):
 
 
 def test_a_measurement_missing_a_journeys_threads_is_not_recorded(tmp):
-    """A journey whose excluded threads go unrecorded records nothing:
-    without the map the count looks comparable to every other run.
-    """
+    # Without the excluded-threads map the count would look comparable to every
+    # other run.
     report = _journey_contract.fixture_report()
     report['excluded_threads'].pop(journeys().NAMES[0])
     _assert_refused(report, tmp,

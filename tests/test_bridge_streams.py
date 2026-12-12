@@ -56,7 +56,6 @@ def test_put_command_per_tab_goes_to_tab_queue(tmp):
 
 
 def test_put_command_derived_queue_name_byte_boundary(tmp):
-    """Derived command queue names honor the component byte ceiling."""
     token = '123e4567-e89b-12d3-a456-426614174000'
     with _util.bridge(
         tmp, env={'DAEDALUS_TOKEN_OVERRIDE': '',
@@ -69,8 +68,8 @@ def test_put_command_derived_queue_name_byte_boundary(tmp):
         assert status == 200, (status, body)
         assert len(queue_files(docroot, f'{token}_{boundary_tab}')) == 1
 
-        # The derived legacy file is the combined name plus '.json', so the
-        # last accepted tab ends the combined name at 235, the refused at 236.
+        # The derived legacy file adds '.json': the longest accepted combined
+        # name is 235, 236 is refused.
         for tab in ('t' * 199, 't' * 240):
             status, body = put_command(
                 base, {'token': token, 'tab': tab,
@@ -91,8 +90,8 @@ def test_put_command_fifo_order(tmp):
             assert status == 200, status
         files = queue_files(docroot, TOK)
         assert len(files) == 3, files
-        # Lexical filename order is enqueue order (ms + counter stem), and the
-        # delivery ids sort the same way.
+        # Filename order is enqueue order (ms + counter stem); delivery ids
+        # sort alike.
         ids = [json.loads(f.read_text(encoding='utf-8'))['id'] for f in files]
         assert ids == ['c0', 'c1', 'c2'], ids
         dids = [json.loads(f.read_text(encoding='utf-8'))['_did']
@@ -107,7 +106,6 @@ def test_put_command_validation(tmp):
         status, _ = put_command(
             base, {'token': TOK, 'id': 'x'})  # no code/type
         assert status == 400, status
-        # A type alone is a valid (extension) command.
         status, _ = put_command(
             base, {'token': TOK, 'id': 'x', 'type': 'screenshot'})
         assert status == 200, status
@@ -115,14 +113,12 @@ def test_put_command_validation(tmp):
             status, _ = put_command(
                 base, {'token': bad, 'id': 'x', 'code': '1'})
             assert status == 400, (bad, status)
-        # The rejected tokens created no queue directories.
         names = [p.name for p in (Path(docroot) / 'commands').iterdir()]
         assert names == [TOK], names
 
 
 def test_unencodable_command_body_names_the_body_not_the_path(tmp):
-    """A surrogate in a queued command's body is an encoding failure, not a
-    path one; the refused enqueue leaves no artifact, hidden temp included."""
+    """The refused enqueue leaves no artifact, hidden temp included."""
     with _util.bridge(tmp, env=BRIDGE_ENV) as (base, docroot):
         status, raw = put_command(
             base, {'token': TOK, 'id': 'enc', 'code': '\ud800'})
@@ -136,7 +132,6 @@ def test_unencodable_command_body_names_the_body_not_the_path(tmp):
 
 
 def test_command_enqueue_and_dashboard_read_errors_are_answered(tmp):
-    """Pre-response command and dashboard failures return storage errors."""
     fault_dir = Path(tmp) / 'boundary-read-write-faults'
     fault_dir.mkdir()
     (fault_dir / 'sitecustomize.py').write_text(
@@ -181,17 +176,14 @@ def test_command_enqueue_and_dashboard_read_errors_are_answered(tmp):
             status, body)
 
 
-# How far outside the TTL window each arm stamps; a handshake stall must
-# exceed it to flip either verdict's sign.
+# Distance outside the TTL window each arm stamps; a handshake stall must
+# exceed it to flip a verdict.
 _STAMP_LEASH = 3600
 
 
 def _sweep(command_root, served):
-    """Run one sweep in the bridge child and return the root it left.
-
-    The list is the sweep's own record, written after it ran, so a trigger
-    answered early cannot stand in for one that finished.
-    """
+    # Returns the sweep's own record, written after it ran, so an early answer
+    # cannot pass.
     done = command_root / _GC_DONE
     if done.exists():
         atomic_file.unlink_retrying(done)
@@ -206,22 +198,17 @@ def _sweep(command_root, served):
 
 
 def _root_names(command_root):
-    """Every entry in the command root but the fixture's sweep markers."""
     return sorted(p.name for p in command_root.iterdir()
                   if not p.name.startswith(_GC_PREFIX))
 
 
 def _stamp(queues, when):
-    """Put every queued command's own mtime at `when`, the value the
-    collector compares to its own clock against the TTL.
-    """
     for queue in queues:
         for command_file in queue.iterdir():
             os.utime(command_file, (when, when))
 
 
 def test_expired_command_namespaces_are_collected_without_a_consumer(tmp):
-    """The command TTL applies even when no SSE stream ever drains a queue."""
     served = []
     env = {**BRIDGE_ENV, 'DAEDALUS_CMD_TTL': '1',
            'PYTHONPATH': _on_demand_command_gc(
@@ -246,9 +233,8 @@ def test_expired_command_namespaces_are_collected_without_a_consumer(tmp):
         now = time.time()
         _stamp(queues, now + _STAMP_LEASH)
         kept = _sweep(command_root, served)
-        # The root beside the record says which route a failure took: four
-        # namespaces still there is the record read early, none of them is
-        # the sweep having reaped work inside the TTL.
+        # Four namespaces left means the record was read early; none left means
+        # the sweep reaped work inside the TTL.
         assert kept == sorted(q.name for q in queues), (
             kept, _root_names(command_root), ''.join(served))
 
@@ -260,9 +246,8 @@ def test_expired_command_namespaces_are_collected_without_a_consumer(tmp):
 
 
 def test_collector_sweep_survives_a_transient_sharing_violation(tmp):
-    """The controlled sweep completes while both sides are refused."""
-    # A count of 2 clears the retry budget with attempts still in hand, while
-    # an unfixed read or replace raises on attempt one and reaches no second.
+    # A count of 2 clears the retry budget with attempts in hand, while an
+    # unfixed read or replace raises on attempt one.
     refusals = 2
     sweeps = 2
     fault_dir = Path(tmp) / 'refusing-command-gc'
@@ -282,15 +267,13 @@ def test_collector_sweep_survives_a_transient_sharing_violation(tmp):
         os.utime(expired, (now - 15, now - 15))
         with _refuse_marker_operations(command_root, refusals) as parent_log:
             # More than one, so a later sweep finds a record and the parent's
-            # unlink of it runs at all.
+            # unlink of it runs.
             for _ in range(sweeps):
                 _sweep(command_root, served)
         assert fresh.exists(), 'configured TTL expired a fresh command'
         assert not expired.exists(), expired
-    # A wrong set means a routing lost its refusal or one fired where the
-    # handshake does not: non-emptiness per side would read either as a pass.
-    # The counts carry what the set cannot -- a set is filled by the first
-    # sweep alone, so a sweep that stopped being refused would not show.
+    # Non-emptiness per side would pass a wrong set; the counts catch what the
+    # set cannot, since the first sweep fills it.
     observed, counts = _refusal_report(
         parent_log, command_root / _GC_REFUSED_CHILD)
     assert observed == _routed_marker_operations(), sorted(observed)
@@ -382,7 +365,6 @@ def test_a_lost_command_ends_the_read_instead_of_riding_keepalives(tmp):
 
 
 def test_stream_drops_a_non_object_queue_entry(tmp):
-    """A JSON value without command fields cannot terminate queue draining."""
     with _util.bridge(tmp, env=BRIDGE_ENV) as (base, docroot):
         qdir = Path(docroot) / 'commands' / TOK
         qdir.mkdir()
@@ -399,8 +381,7 @@ def test_stream_drops_a_non_object_queue_entry(tmp):
 
 
 def test_stream_survives_a_surrogate_id_in_a_queued_command(tmp):
-    """A queued command whose id holds a lone surrogate must not kill the
-    stream: the frame escapes it, and the log line carries it."""
+    """A lone surrogate in a queued id must not kill the stream."""
     for legacy in (False, True):
         _surrogate_command(Path(tmp, 'legacy' if legacy else 'queue'), legacy)
 
@@ -434,15 +415,15 @@ def _surrogate_command(tmp, legacy):
 
 
 def test_stream_survives_an_undecodable_byte_in_a_dropped_name(tmp):
-    """A raw-dropped NAME with an undecodable byte must not kill the stream.
+    """A raw-dropped name with an undecodable byte must not kill the stream.
 
-    iterdir() decodes raw bytes with surrogateescape, and the strict stdout
-    this suite forces must still carry the name.
+    iterdir() decodes raw bytes with surrogateescape; the forced strict stdout
+    must still carry the name.
     """
     _util.require_undecodable_names(tmp)
     strict = {**BRIDGE_ENV, 'PYTHONIOENCODING': 'utf-8:strict'}
-    # The bridge's log rides every failure here; its DELIVERED lines are
-    # the only direct evidence of whether the drain saw the file.
+    # The bridge's DELIVERED log lines are the only direct evidence the drain
+    # saw the file.
     served = []
     with _util.bridge(tmp, env=strict, output=served) as (base, docroot):
         conn, response = stream_response(base, TOK, tab='extension')
@@ -450,13 +431,11 @@ def test_stream_survives_an_undecodable_byte_in_a_dropped_name(tmp):
         try:
             assert response.status == 200, response.status
             commands = os.fsencode(Path(docroot) / 'commands')
-            # A legacy raw-write file whose own name carries the raw byte.
             with open(commands + b'/' + os.fsencode(TOK) + b'_\xfftab.json',
                       'wb') as handle:
                 handle.write(b'{"id":"legacybad","code":"1"}')
             first = frame('the legacy dropped file')
             assert first.get('id') == 'legacybad', first
-            # A queue directory whose name carries the raw byte.
             bad_dir = commands + b'/' + os.fsencode(TOK) + b'_\xffdir'
             os.mkdir(bad_dir)
             with open(bad_dir + b'/0000000000001_000001.json', 'wb') as handle:
@@ -487,8 +466,8 @@ def test_stream_survives_an_undecodable_byte_in_an_expired_queue_entry(tmp):
         stale = os.fsencode(qdir) + b'/\xffexpired.json'
         with open(stale, 'wb') as handle:
             handle.write(b'{"id":"stale"}')
-        os.utime(stale, (0, 0))  # far past CMD_TTL; the GC's first pass is
-        # 30s after bridge start, so the stream's first drain sees this file.
+        # past CMD_TTL; the GC's first pass is 30s after start
+        os.utime(stale, (0, 0))
         conn, response = stream_response(base, TOK, tab='extension')
         read = framer(response, served)
         try:
@@ -510,7 +489,6 @@ def test_stream_survives_an_undecodable_byte_in_an_expired_queue_entry(tmp):
 
 
 def test_queue_publication_never_deletes_an_in_progress_write(tmp):
-    """A queue scan must not unlink the pathname from under its writer."""
     served = []
     with _util.bridge(tmp, output=served, env=BRIDGE_ENV) as (base, docroot):
         queue = Path(docroot) / 'commands' / TOK
@@ -550,11 +528,8 @@ def test_queue_publication_never_deletes_an_in_progress_write(tmp):
 
 
 def test_a_stream_timeout_carries_the_bridges_own_log(tmp):
-    """The diagnostic has to fire, or it reads as absent evidence.
-
-    A capture that is wired but silent looks the same from a failure report,
-    so this drives a real timeout and reads what comes out.
-    """
+    """Drives a real timeout: a wired but silent capture looks like absent
+    evidence."""
     served = []
     with _util.bridge(tmp, output=served, env=BRIDGE_ENV) as (base, _docroot):
         conn, response = stream_response(base, TOK, tab='extension')
@@ -571,14 +546,12 @@ def test_a_stream_timeout_carries_the_bridges_own_log(tmp):
     assert message, 'the read returned instead of timing out'
     assert 'a command nobody ever sent' in message, message
     assert 'no data frame arrived within 1 seconds' in message, message
-    # The fixture cannot return before the port announcement is in `served`,
-    # whatever else the bridge has logged.
+    # The fixture returns only after the port announcement is in `served`.
     assert 'the bridge said: ' in message, message
     assert '[Daedalus] Listening on 127.0.0.1:' in message, message
 
 
 def test_a_replaced_stream_reports_its_own_end(tmp):
-    """The closure diagnosis survives the cleanup that runs after it."""
     with _util.bridge(tmp, env=BRIDGE_ENV) as (base, _docroot):
         first_conn, first = stream_response(base, TOK, tab='samet')
         second_conn, second = stream_response(base, TOK, tab='samet')
@@ -630,8 +603,8 @@ def _delivery_clock(tmp, legacy):
 
 
 def test_health_counts_a_stream_that_named_no_tab(tmp):
-    """A stream with no tab selector is still a stream, and two dashboard
-    windows sharing one tab name are still two streams."""
+    """A tabless stream counts, and two streams sharing one tab name count
+    twice."""
     with _util.bridge(tmp, env=BRIDGE_ENV) as (base, _docroot):
         status, health = _util.get_json(base + '/health')
         assert status == 200 and health['active_streams'] == 0, health

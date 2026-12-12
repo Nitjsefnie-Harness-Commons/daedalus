@@ -1,10 +1,6 @@
 #!/usr/bin/env python3
-"""Suite for daedalus_cli — what a retried command id admits.
-
-Same fixture style as the other tests/test_cli_*.py suites: the CLI is always
-run as a subprocess, the way a shell would run it, against
-a real bridge() no extension is draining.
-"""
+"""What a retried command id admits, against a real bridge no extension
+drains."""
 import json
 import subprocess
 import sys
@@ -15,23 +11,14 @@ import _drain  # noqa: E402
 import _util  # noqa: E402
 from _cli_helpers import CLI, cli_env, run_cli  # noqa: E402
 
-# The result header's marker is whichever glyph the console can encode, so
-# what is pinned is that a marker immediately precedes the id (see
-# tests/test_cli_output.py).
+# The marker is whichever glyph the console can encode, so only that a marker
+# precedes the id is pinned (see tests/test_cli_output.py).
 IN_MARKS = ('←', '<-')
 TOK = 'clitok'
 BRIDGE_ENV = {'DAEDALUS_TOKEN': TOK, 'DAEDALUS_TOKEN_OVERRIDE': ''}
 
 
 def test_a_retried_exec_announces_and_reuses_the_live_delivery(tmp):
-    """A timed-out retry reuses the queued delivery instead of queueing
-    a second execution.
-
-    Both invocations time out against a bridge no extension is draining:
-    the second PUT must answer with the first delivery's id and carry the
-    duplicate notice, and a result filed for that delivery completes a
-    later retry waiting on it.
-    """
     with _util.bridge(tmp, env=BRIDGE_ENV) as (base, docroot):
         env = cli_env(DAEDALUS_URL=base, DAEDALUS_TOKEN=TOK)
         argv = ['exec', 'same-id', 'document.title', '-t', '1']
@@ -76,7 +63,6 @@ def test_a_retried_exec_announces_and_reuses_the_live_delivery(tmp):
 
 
 def test_a_no_wait_retry_names_what_it_did_not_wait_on(tmp):
-    """A --no-result retry announces the coalescing without a wait claim."""
     with _util.bridge(tmp, env=BRIDGE_ENV) as (base, docroot):
         env = cli_env(DAEDALUS_URL=base, DAEDALUS_TOKEN=TOK)
         argv = ['exec', 'same-id', 'document.title', '--no-result']

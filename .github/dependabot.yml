@@ -2,7 +2,7 @@
 # point — a tag is a moving pointer and a SHA is not. The cost is that
 # nothing updates them, so this asks Dependabot for a pull request when a
 # new release appears; it rewrites the SHA and the trailing version comment
-# together, which makes a refresh a reviewed change rather than a silent one.
+# together.
 #
 # `include: scope` makes each subject Conventional Commits, and the scope
 # is Dependabot's classification of the dependency, not a constant: `deps`,
@@ -10,8 +10,8 @@
 # actions arrive as `ci(deps): ...`, requirements-test.txt as
 # `build(deps): ...` and requirements-dev.txt as `build(deps-dev): ...`.
 #
-# Wednesday and off the hour, for the same reason the workflow crons are:
-# every schedule on GitHub fires at :00 on Monday, and jobs queue there.
+# Wednesday and off the hour: every GitHub schedule fires at :00 on Monday
+# and jobs queue there.
 version: 2
 updates:
   - package-ecosystem: github-actions
@@ -27,17 +27,13 @@ updates:
       include: scope
     # `github/codeql-action/init` and `github/codeql-action/analyze` are two
     # dependencies to Dependabot and one component to CodeQL, which refuses to
-    # run when the two `uses:` lines name different versions. Ungrouped, the
-    # bump arrived as two pull requests that could each only be red, and
-    # merging either one left main red until the other landed. The group makes
-    # the pair one proposal.
+    # run when the two `uses:` lines name different versions. Ungrouped, each
+    # half could only be red alone.
     #
-    # EACH GROUP IS MIRRORED BENEATH IT, because a group with no
-    # `applies-to` covers VERSION UPDATES ONLY, and security updates are
+    # Each group is mirrored beneath it: a group with no `applies-to` covers
+    # version updates only, and security updates are
     # enabled on this repository. The two reach Dependabot by different paths,
-    # so the mirror is a group of its own rather than a second pattern in the
-    # first: a security update without one arrives ungrouped and reproduces
-    # exactly the split the group above exists to prevent.
+    # so security updates need a group of their own.
     groups:
       codeql-action:
         patterns:
@@ -46,8 +42,8 @@ updates:
         applies-to: security-updates
         patterns:
           - "github/codeql-action*"
-      # `actions/cache/restore` and `actions/cache/save` are one action to the
-      # workflow's pin — one commit per family, and a run that names two — and
+      # `actions/cache/restore` and `actions/cache/save` are one pin in
+      # the workflows and
       # two dependencies to Dependabot. Ungrouped, a version bump arrives as
       # two pull requests that each leave the family pin red.
       cache:
@@ -68,8 +64,7 @@ updates:
         patterns:
           - "Nitjsefnie-Actions/test-ratchet*"
       # Everything else, in one pull request. Dependabot files a dependency
-      # under the FIRST group whose patterns match, so this stays last and
-      # each family above keeps its own pull request.
+      # under the FIRST matching group, so this stays last.
       github-actions:
         patterns:
           - "*"
@@ -82,24 +77,16 @@ updates:
   # third-party code that runs in production, and the tool pins in
   # requirements-dev.txt, requirements-test.txt, requirements-release.txt,
   # requirements-zizmor.txt and requirements-pip-audit.txt. Every one of them
-  # lives at the repository root, so this one entry covers all six — which is
-  # why the CI tools are pinned in manifests rather than inside the workflows
-  # that install them: a version in a `run:` block is a version this entry
-  # cannot see.
+  # lives at the repository root, so this one entry covers all six; CI tools
+  # are pinned in manifests because a version in a `run:` block is one this
+  # entry cannot see.
   #
-  # audit.yml answers "is what we froze still safe" on a daily cron; this
-  # answers "is there something newer", which is the half a scanner cannot do.
-  # Neither replaces the other, and both are needed because the pins exist to
-  # stop a tool release turning CI red on an unchanged commit — a pin nobody
-  # ever moves is how a dependency quietly ages out of support.
+  # audit.yml asks whether the pins are still safe; this asks whether
+  # something is newer.
   - package-ecosystem: pip
     directory: /
-    # Every Python dependency here is pinned exactly, so what arrives is one
-    # pull request per package that moved, carrying the version CI is about
-    # to test. The setting is belt-and-braces for a bound added later: it
-    # moves a range only when the current one cannot accept the new version,
-    # rather than rewriting a deliberate bound because something newer
-    # shipped.
+    # Every pin is exact; this only matters for a bound added later, which it
+    # moves only when the current one cannot accept the new version.
     versioning-strategy: increase-if-necessary
     schedule:
       interval: weekly

@@ -1,16 +1,4 @@
-"""Static proof that CLI handlers read only parser-declared attributes.
-DECLARED covers stored action destinations and parser defaults; GUARANTEED adds
-required and non-suppressed values. A required mutually exclusive group
-guarantees a destination only when every member stores that same non-SUPPRESS
-destination. Direct reads require GUARANTEED; guarded reads require DECLARED.
-A store to an attribute of the namespace parameter is admitted; a rebind of
-the name or a non-attribute store is refused; an augmented attribute target
-is read-checked; a del is refused; a store never satisfies a read.
-A frame read is refused in every statement of every daedalus_cli module
-the walk reaches, and every member of the interpreter's frame set, not
-only the ones this file names. A read in a helper a handler calls is in
-that domain; one in a module the walk does not reach is not. Aliases follow
-prefixes; headers use outer scope. Other parameters escape."""
+"""Static proof that CLI handlers read only parser-declared attributes."""
 import argparse
 import ast
 import importlib
@@ -58,9 +46,9 @@ def _scope_binds(function, name):
         elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef,
                                ast.ClassDef)):
             binds = binds or node.name == name
-            continue                        # the body is another scope
+            continue
         elif isinstance(node, ast.Lambda):
-            continue                        # so is a lambda's
+            continue
         elif isinstance(node, (ast.ListComp, ast.SetComp, ast.DictComp,
                                ast.GeneratorExp)):
             values = ((node.key, node.value) if isinstance(node, ast.DictComp)
@@ -124,13 +112,9 @@ def _origin(node, function, handler_globals):
 
 
 def _frame_escapes(node, scope, handler_globals, key, label, found):
-    """Report every frame read under a node, wherever the node sits.
-
-    Applied in two places, one per walk, each pinned: removing either
-    copy reds four controls apiece — what holds the two copies to one
-    rule. ``scope`` is the innermost callable enclosing the node, or the
-    module, and is what a name resolves against.
-    """
+    # Applied in two places, one per walk; removing either copy reds four
+    # controls apiece. `scope` is the innermost enclosing callable, or the
+    # module, and is what a name resolves against.
     context = (scope, handler_globals, _scope_binds,
                _comprehension_shadows)
     selection = resolver.frame_read(node, key, *context)
@@ -241,16 +225,13 @@ CLI_PACKAGE = _util.ROOT / 'daedalus_cli'
 
 
 def _package_roots(tree):
-    """Yield the one walk root a package module has: the module itself."""
     yield '', tree
 
 
 def audited_namespace_key():
-    """The name the audited namespace is stored under, read off the
-    handlers: the handler walk derives it from each handler's own AST,
-    this reads it from the dispatch table, and a disagreement is raised
-    in the whole-tree test.
-    """
+    # The handler walk derives the name from each handler's own AST; a
+    # disagreement with this dispatch-table read is raised in the
+    # whole-tree test.
     from daedalus_cli.cli import DISPATCH
     names = {next(iter(inspect.signature(handler).parameters))
              for handler in DISPATCH.values()}
@@ -258,13 +239,9 @@ def audited_namespace_key():
 
 
 def package_frame_escapes(overrides=None, extra_globals=None):
-    """Refuse a frame read anywhere in the CLI package, helper included.
-
-    The domain is the package, so a read in a helper a handler calls is
-    refused even when the handler names no frame. Names ``overrides`` adds
-    stay unproven — what the rule refuses; ``extra_globals`` adds a binding
-    altered source cannot hold.
-    """
+    # The domain is the package, so a read in a helper a handler calls is
+    # refused even when the handler names no frame. `extra_globals` adds a
+    # binding that altered source cannot hold.
     key = audited_namespace_key()
     escapes = []
     for path in sorted(CLI_PACKAGE.glob('*.py')):
@@ -512,7 +489,6 @@ def test_cli_audit_resolver_only_resolves_exact_module_vars(tmp):
 
 
 def test_cli_audit_refuses_a_frame_read_on_a_proven_receiver(tmp):
-    """A frame member read on a visible value is left alone, not refused."""
     scope = {'ROUTES': {'f_locals': 1}, **globals()}
     assert _audit_fake_handler("ROUTES['f_locals']", scope=scope) == []
     assert _audit_fake_handler('ROUTES.f_locals', scope=scope) == []
@@ -527,7 +503,6 @@ def test_cli_audit_refuses_a_frame_read_on_a_proven_receiver(tmp):
 
 
 def test_cli_audit_reads_the_namespace_key_from_the_handler(tmp):
-    """Judge a handler by its own parameter name, not a hard-coded args."""
     for parameter in ('args', 'namespace'):
         for key in (parameter, 'args'):
             body = f"holder = helper()\n_ = holder['{key}'].undeclared_probe"

@@ -1,11 +1,5 @@
 #!/usr/bin/env python3
-"""What the shipped extension may carry, read out of its own source.
-
-An extension is published to browsers, so what it must not contain is as
-load-bearing as what it does: no default server, no token in a log line, no
-capture limit spelled differently in two places, and no message type the
-content script sends that the background has no branch for.
-"""
+"""What the shipped extension must not carry, read out of its own source."""
 import json
 import re
 import sys
@@ -25,20 +19,11 @@ from _worker_sources import (  # noqa: E402
     worker_source_paths)
 
 
-# GM.info is metadata about the shim, not a capability it grants, so the
-# install-time warning has nothing to say about it.
+# GM.info is metadata, not a capability, so the warning need not name it.
 _GM_NON_CAPABILITIES = frozenset({'GM.info'})
 
 
 def test_the_security_warning_names_every_capability_the_shim_grants(tmp):
-    """The warning has to keep up with the surface it is warning about.
-
-    It described the consequence as cross-origin requests, while the same
-    page-facing relay also opened tabs, started downloads, raised
-    notifications, wrote the clipboard and shared extension-wide storage
-    between origins. Those were all in the API table and none of them in the
-    warning, which is the half a reader makes an install decision from.
-    """
     del tmp
     readme = (_util.ROOT / 'README.md').read_text(encoding='utf-8')
     _, _, after = readme.partition('## GM Bridge')
@@ -54,24 +39,13 @@ def test_the_security_warning_names_every_capability_the_shim_grants(tmp):
 
 
 def test_every_capture_limit_boundary_agrees_on_one_range(tmp):
-    """One documented maximum, enforced at each place the value can enter.
-
-    The buffer lives in the service worker and grows to hold headers and
-    response bodies, so its size is a memory budget. `cmd.maxRequests || 1000`
-    kept whatever arrived: -1 evicted the only event on arrival, leaving an
-    empty capture, and 1e9 buffered everything.
-
-    What is NOT enforced: a regex body is blanked rather than read, so a
-    declaration written inside one is not counted; where the previous-token
-    guess behind that body is wrong, the mask can still desynchronise.
-    """
+    # Not enforced: a regex body is blanked rather than read, so a declaration
+    # inside one is not counted, and a wrong previous-token guess can still
+    # desynchronise the mask.
     del tmp
     worker_sources = _worker_sources()
-    # The ceiling may live in any module of the CLI package, so the package is
-    # searched rather than one file named by hand. Every declaration found is
-    # kept: concatenating the package and taking the first match would let a
-    # stale copy answer for a module that had diverged, which is the one thing
-    # this test exists to catch.
+    # Keep every declaration: taking the first match of the concatenated
+    # package would let a stale copy answer for a diverged module.
     package = sorted((_util.ROOT / 'daedalus_cli').glob('*.py'))
     declared = [(path.name, int(m.group(1)))
                 for path in package
@@ -112,9 +86,7 @@ def test_every_capture_limit_boundary_agrees_on_one_range(tmp):
     values[f'daedalus_cli/{declared[0][0]}'] = declared[0][1]
     assert len(set(values.values())) == 1, values
 
-    # And the buffer is bounded by the validated value rather than by an
-    # inline default that accepts whatever it is handed. Comments are blanked
-    # first: the ones explaining this change quote the expression it replaced.
+    # Comments are blanked first: some quote the expression this forbids.
     code_sources = [
         (name, blank_js_comments(source))
         for name, source in worker_sources
@@ -135,17 +107,11 @@ def test_every_capture_limit_boundary_agrees_on_one_range(tmp):
 
 
 def test_every_registry_call_checks_its_http_status(tmp):
-    """A refusal is not a success, and fetch does not say so on its own.
-
-    fetch resolves normally for 401, 413 and 500, so `await fetch(...)` with
-    only a network-error catch reads every refusal as a completed
-    registration. All three registry routes went out that way, so the
-    server's tab registry could sit stale with nothing reported anywhere.
-    """
+    # fetch resolves normally for 401, 413 and 500, so only the helper's
+    # status check tells a refusal from a registration.
     del tmp
     worker_sources = _worker_sources()
 
-    # No registry route may be fetched outside the one helper.
     direct = []
     for route in ('/register', '/unregister', '/sync-tabs'):
         for name, source in worker_sources:
@@ -165,7 +131,6 @@ def test_every_registry_call_checks_its_http_status(tmp):
         ]
         assert len(calls) == 1, f'{route}: {calls}'
 
-    # And the helper is what actually looks at the status.
     helper_sources = [
         (name, source)
         for name, source in worker_sources
@@ -185,17 +150,8 @@ def test_every_registry_call_checks_its_http_status(tmp):
 
 
 def test_the_extension_never_logs_the_bridge_token(tmp):
-    """The token is a reusable browser-control credential, not a diagnostic.
-
-    First-run bootstrap printed the whole generated token, which put it into
-    extension DevTools output, screen recordings and any diagnostic bundle
-    collected from them — all places a credential outlives the moment it was
-    useful in. A truncated prefix is not what this pins: the version banner
-    logs eight characters to say which bridge is configured, and that stays.
-    This whole-source policy refuses potential reads in console arguments
-    however the statement wraps across lines; it does not evaluate control
-    flow or the values of argument expressions.
-    """
+    # A prefix of up to eight characters is allowed (the version banner).
+    # Control flow and argument values are not evaluated.
     del tmp
     offenders = []
     paths = [
@@ -209,10 +165,8 @@ def test_the_extension_never_logs_the_bridge_token(tmp):
         if not path.is_file():
             continue
         source = path.read_bytes().decode('utf-8')
-        # Comment, string and template state is lexical, so the mask is
-        # whole-file, and the sink scan and its argument policy run over the
-        # whole masked source: a console call and the reads in its arguments
-        # match however the statement wraps across lines.
+        # Masking and scanning are whole-file so a wrapped console call still
+        # matches with its arguments.
         masked = token_mask(source)
         lines = masked.lines(source)
         for number, (line, _, unresolved) in enumerate(lines, 1):
@@ -451,13 +405,11 @@ def test_token_log_offender_anchors_and_eof_bounds(tmp):
 
     assert offenders('const ready = true;\nconsole.log(\nconfig.token);') == [
         (2, 'console.log(')]
-    # A read may end at the last character of an unclosed call (issue 889).
     assert offenders('console.log(config.token') == [
         (1, 'console.log(config.token')]
     assert offenders('console.log(config.token;') == [
         (1, 'console.log(config.token;')]
     assert not offenders('console.log(config.toke')
-    # A tail ending in a closer keeps the shorter bound (issue 889).
     assert offenders("console.log(config['token']") == [
         (1, "console.log(config['token']")]
     assert offenders("console.log(config['tabId']") == [
@@ -466,12 +418,10 @@ def test_token_log_offender_anchors_and_eof_bounds(tmp):
 
 def test_extension_ships_no_default_server(tmp):
     src = (ROOT / 'extension' / 'background.js').read_text(encoding='utf-8')
-    # The constant exists and is empty: an unconfigured install must not dial
-    # anything.
+    # An unconfigured install must not dial anything.
     m = re.search(r"const\s+DEFAULT_SERVER\s*=\s*'([^']*)'", src)
     assert m, 'DEFAULT_SERVER constant not found in background.js'
     assert m.group(1) == '', f'DEFAULT_SERVER ships a URL: {m.group(1)!r}'
-    # No hardcoded bridge URL anywhere else in the service worker either.
     hardcoded = [
         name
         for name, source in _worker_sources()
@@ -497,13 +447,12 @@ def test_extension_startstream_stays_idle_without_url(tmp):
     body = rest[:nxt] if nxt != -1 else rest
     guard = 'if (!config.serverUrl) return;'
     assert guard in body, 'startStream() lost its no-server-URL guard'
-    # The guard must come before the first fetch the stream would make.
     assert body.index(guard) < body.index('fetch('), \
         'startStream() fetches before refusing an empty server URL'
 
 
 def _relay_sent_types(content):
-    """Runtime `type` value for each inline content-script send, or None."""
+    """Runtime `type` of each inline content-script send, or None."""
     mask = js_mask(content)
     sent_types = []
     for match in re.finditer(r'chrome\.runtime\.sendMessage\s*\(', mask):
@@ -521,8 +470,7 @@ def _relay_sent_types(content):
         obj_start = start + mask[start:end].index('{')
         runtime_type = None
         for key, value, _ in js_object_entries(mask, content, obj_start):
-            # A spread after the last explicit type can replace it, so the
-            # runtime value is no longer statically readable.
+            # A spread after the last explicit type can replace it.
             if key is None:
                 runtime_type = None
             elif key == 'type':
@@ -533,7 +481,7 @@ def _relay_sent_types(content):
 
 
 def _relay_handled_types(background):
-    """Unmasked single-quoted msg.type comparisons inside the listener."""
+    """Unmasked msg.type comparisons inside the listener."""
     mask = js_mask(background)
     listener_start = mask.index('chrome.runtime.onMessage.addListener')
     listener_end = js_bracket_end(mask, mask.index('(', listener_start))
@@ -541,19 +489,14 @@ def _relay_handled_types(background):
     handled = set()
     for match in re.finditer(r"msg\.type\s*===\s*'([^'\\]+)'", listener):
         start = listener_start + match.start()
-        # Comments and strings are blank at the identifier's position. The
-        # raw source supplies the literal value only after this code check.
+        # The mask is blank where msg.type sits in a comment or string.
         if mask[start:start + len('msg.type')] == 'msg.type':
             handled.add(match.group(1))
     return handled
 
 
 def _relay_coverage_violations(content, listener, listener_module):
-    """Return relay message types that the background listener cannot
-    answer."""
-    # One result per call makes an unreadable type fail closed. Object entries
-    # are processed in source order, so a duplicate later `type` is the value
-    # JavaScript sends at runtime.
+    # One result per call makes an unreadable type fail closed.
     extracted = _relay_sent_types(content)
     sent_types = [item for item in extracted if item is not None]
     send_count = len(extracted)
@@ -567,8 +510,6 @@ def _relay_coverage_violations(content, listener, listener_module):
         return [
             'found no chrome.runtime.sendMessage types in content.js — '
             'the relay shape changed and this guard is stale']
-    # Only unmasked branches inside the onMessage listener count: comparisons
-    # in comments, strings, helpers, or code after the listener are excluded.
     handled = _relay_handled_types(listener)
     missing = sorted(sent - handled)
     if missing:
@@ -583,24 +524,10 @@ def _relay_coverage_violations(content, listener, listener_module):
 
 
 def test_every_content_script_message_type_has_a_background_branch(tmp):
-    """Every type content.js sends must have a branch in the background.
-
-    `content.js` relays page-context calls to the service worker with
-    `chrome.runtime.sendMessage({ type: ... })`. If the `onMessage` listener
-    has no branch for a type, the callback fires with
-    `undefined` and the page-side promise resolves to `undefined` with no
-    error logged anywhere. The `GM.cookie.list()` relay shipped exactly like
-    that — documented in the README, wired in content.js, and dead from the
-    day it was written because no `cookies` branch ever existed. (The
-    page-facing surface has since been removed; this guard keeps any future
-    relay from regressing the same way.) Duplicate object keys are evaluated
-    in source order, so the last `type` is checked. Unreadable send shapes
-    fail closed, and only unmasked comparisons inside the listener count as
-    handlers. What is NOT enforced: a regex body is blanked rather than
-    read, so a comparison written inside one is not seen; where the
-    previous-token guess behind that body is wrong, the mask can still
-    desynchronise.
-    """
+    # A type with no onMessage branch resolves the page-side promise to
+    # undefined with no error logged. Not enforced: a comparison inside a regex
+    # body is blanked and not seen, and a wrong previous-token guess can still
+    # desynchronise the mask.
     del tmp
     content = (ROOT / 'extension' / 'content.js').read_text(encoding='utf-8')
     listeners = [
@@ -651,7 +578,7 @@ def _shipped_manifest():
 
 
 def test_the_manifest_declares_the_lowest_chrome_the_code_needs(tmp):
-    """Sub-minute heartbeat alarms need Chrome 120, so the manifest says so."""
+    # Sub-minute heartbeat alarms need Chrome 120.
     del tmp
     floor = _shipped_manifest().get('minimum_chrome_version')
     assert isinstance(floor, str) and floor, floor
@@ -669,7 +596,6 @@ def test_the_manifest_declares_the_lowest_chrome_the_code_needs(tmp):
 
 
 def test_the_manifest_does_not_grant_activeTab_beside_all_urls(tmp):
-    """<all_urls> already grants what activeTab could, so it is not held."""
     del tmp
     manifest = _shipped_manifest()
     permissions = manifest.get('permissions', [])

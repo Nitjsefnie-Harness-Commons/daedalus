@@ -1,17 +1,5 @@
 #!/usr/bin/env python3
-"""The two `/result` routes as functions returning `(status, payload)`.
-
-`daedalus_bridge/result_routes.py` owns the POST body that stores a result
-and the GET body that peeks at or consumes one. Both take the result
-directory as a parameter and call `daedalus_bridge.result_store` for the
-locks and slot primitives.
-
-`DAEDALUS_DIR` and `DAEDALUS_PORT` are set here so the result directory
-most of these tests pass in is the one configuration names; the root
-parameter's controls pass a different one. Each test uses
-its own token and delivery ids, because the accepted-delivery
-record is process-wide.
-"""
+"""The two `/result` routes as functions returning `(status, payload)`."""
 import atexit
 import contextlib
 import io
@@ -32,11 +20,12 @@ _OWNED = _teardown.OwnedTemporaryDirectory('resultroutes_base_',
 atexit.register(_OWNED.cleanup)
 _BASE = _OWNED.name
 RES_DIR = Path(_BASE) / 'results'
-# Above any delivery count stored here, so eviction never fires; the cap
-# has its own controls.
+# Above any delivery count stored here, so eviction never fires.
 DELIVERY_CAP = 8
 
 
+# Each test uses its own token and delivery ids: the accepted-delivery record
+# is process-wide.
 def suite_scope():
     return _daedalus_env.isolated({'DAEDALUS_DIR': _BASE,
                                    'DAEDALUS_PORT': '0'})
@@ -62,20 +51,14 @@ def _read(path):
 
 
 def _configured_tree():
-    """Every path under the configured results root, relative to it."""
     RES_DIR.mkdir(parents=True, exist_ok=True)
     return sorted(str(path.relative_to(RES_DIR))
                   for path in RES_DIR.rglob('*'))
 
 
 def test_a_slot_refusal_redacts_the_credential(tmp):
-    """The slot's containment refusal is a [PATH-REFUSAL] line like any other.
-
-    The per-site threading is what makes the invariant true, so this pin
-    drives the real print machinery with whatever secret the route threads
-    to its slot resolution: dropping the secret shows the credential on
-    the line again.
-    """
+    # Drives the real print machinery with whatever secret the route threads
+    # to its slot resolution; dropping the secret shows the credential again.
     routes = _load('fixture_result_routes_fetch_redact')
     safety = routes.path_safety
     real_under = safety.under
@@ -118,14 +101,8 @@ def test_accept_writes_both_slots_and_the_delivery_file(tmp):
 
 
 def test_accept_stores_the_result_without_the_credential(tmp):
-    """The stored body is not a copy of the control credential.
-
-    The body arrives carrying `token` because that is how the caller
-    authenticated, and storing it verbatim would make every slot and delivery
-    file under results/ a copy of the credential. PUT /command and POST /result
-    both strip `token` from what they store; the dashboard event does not carry
-    it.
-    """
+    # The body arrives carrying `token`; storing it verbatim would make every
+    # file under results/ a copy of the credential.
     routes = _load('fixture_result_routes_cred')
     token, did = 'credtok', 'cred-1'
     status, payload = routes.accept_result(
@@ -267,13 +244,8 @@ def test_fetch_refuses_an_unsafe_tab(_tmp):
 
 
 def test_the_module_needs_no_configuration_of_its_own(_tmp):
-    """Neither the route module nor anything it imports reads `config`.
-
-    `daedalus_bridge.config` still exits without `DAEDALUS_DIR`, which is
-    what proves the environment is stripped. The route module then imports
-    for real, so nothing on its graph — `result_store` included — binds
-    configuration.
-    """
+    # The config import must fail first, proving the environment is stripped;
+    # then the route module must import, so nothing on its graph binds config.
     env = {k: v for k, v in os.environ.items()
            if not k.startswith('DAEDALUS_')}
     env['PYTHONPATH'] = str(_util.ROOT)
@@ -289,13 +261,8 @@ def test_the_module_needs_no_configuration_of_its_own(_tmp):
 
 
 def test_the_results_root_governs_where_a_delivery_lands(tmp):
-    """Every file this POST writes lands under the root it was handed.
-
-    All three: the delivery file, the tab slot and the broadcast slot.
-    The negative half lists the whole configured tree rather than the
-    three names this request would build, because a wrongly resolved
-    call leaks under whatever name it chooses.
-    """
+    # The negative half lists the whole configured tree: a wrongly resolved
+    # call leaks under whatever name it chooses.
     routes = _load('fixture_result_routes_root')
     before = _configured_tree()
     root = Path(tmp) / 'other-results'
@@ -315,12 +282,8 @@ def test_the_results_root_governs_where_a_delivery_lands(tmp):
 
 
 def test_the_results_root_governs_a_slot_read_and_its_cleanup(tmp):
-    """A slot read and its cross-copy cleanup stay inside the passed root.
-
-    Both roots hold a broadcast slot for this token, so a read resolved
-    from configuration answers with the other tree's value and a consume
-    resolved from configuration deletes the other tree's copy.
-    """
+    # Both roots hold a slot for this token, so a read or consume resolved
+    # from configuration would hit the other tree's copy.
     routes = _load('fixture_result_routes_slotroot')
     root = Path(tmp) / 'slot-results'
     root.mkdir(parents=True)
@@ -359,7 +322,6 @@ def test_the_results_root_governs_the_delivery_read(tmp):
 
 
 def test_the_passed_delivery_cap_is_the_one_enforced(tmp):
-    """The cap comes from the argument, not from the configured 1024."""
     routes = _load('fixture_result_routes_cap')
     root = Path(tmp) / 'cap-results'
     root.mkdir(parents=True)
@@ -384,13 +346,6 @@ def test_the_passed_delivery_cap_is_the_one_enforced(tmp):
 
 
 def test_a_compat_consume_removes_the_delivery_copy_in_the_passed_root(tmp):
-    """A `consume=1` read with no `delivery` finds the slot's own delivery
-    copy through the root it was handed, and removes it there.
-
-    Resolving that lookup from configuration looks for the copy in the
-    configured tree, does not find it, and leaves the copy under the passed
-    root behind for eviction.
-    """
     routes = _load('fixture_result_routes_compatroot')
     root = Path(tmp) / 'compat-results'
     assert root != RES_DIR, 'the fixture made the roots equal'

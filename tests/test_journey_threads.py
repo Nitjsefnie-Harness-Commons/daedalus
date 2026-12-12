@@ -1,58 +1,36 @@
 #!/usr/bin/env python3
-"""Contracts for WHICH THREAD a journey's count reads, and for the
-refusals that happen when a profile is not the shape the gate reads.
-A mis-sorted profile summed as a whole tree is the one failure here
-that produces a plausible number. The other half — that a journey puts
-its own work on the thread this file reads as the main one — is
-`test_journey_placement.py`.
-
-The controls here build their profiles; `test_journey_real_profile.py`
-holds the ones that are real, and the split is deliberate: a profile whose
-`fn=` lines are the constants under test passes by construction, so this
-file pins the rules and that one pins the reading of a profile a real run
-produced.
-"""
+"""Contracts for which thread a journey's count reads, and for refusing a
+profile of the wrong shape."""
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import _journey_contract  # noqa: E402
 
-# The front end's signature has no literal HERE, deliberately: its owner is
-# the installed extension, and `front_end_symbol()` derives the init symbol
-# from the file that extension actually is. A literal in the tree is a
-# second copy of a contract with an owner, and a rename moves both copies
-# in one commit and leaves the suite agreeing with itself. The deciding
-# measurements: the module docstring, the profile fixture.
+# No literal of the front end's init symbol: `front_end_symbol()` derives it
+# from the
+# installed extension, since a second copy would move with a rename and still
+# agree.
 FRONT_END_EXTENSION = 'pydantic_core._pydantic_core'
-# What a thread that imports ANY module carries, and what the front end's
-# import has to be told apart from. A signature of these would call every
-# request thread that imported anything the front end's import, and the
-# journeys that exclude it would drop the journey's own work.
+# What any importing thread carries; the front end's import must be told apart
+# from it,
+# or journeys that exclude the import would drop their own request threads.
 GENERIC_IMPORT_SYMBOLS = ('_PyImport_RunModInitFunc', 'import_find_and_load')
 
-# The two command lines a counter measures: the harness child it launched,
-# and the bridge that child started. Every row a control here builds is one
-# or the other, because the PROCESS is what the classifier reads first.
+# The harness child a counter launched and the bridge that child started; the
+# classifier reads the process first.
 HARNESS = 'python3 tests/_journeys.py --journey mcp-exec --root .'
 BRIDGE = 'python3 server.py'
 
 
 def row(thread, ir, cmd=BRIDGE, names=(), pid=1):
-    """One thread as `journey_threads.read` hands one back."""
     return {'pid': pid, 'thread': thread, 'ir': ir, 'cmd': cmd,
             'names': frozenset(names)}
 
 
 def front_end_symbol():
-    """The CPython init symbol of the INSTALLED front-end extension.
-
-    Deriving it from the file the module resolves to is what makes this an
-    oracle rather than a second copy of the constant: a renamed or rebuilt
-    extension moves the expectation with it. An extension that is not
-    installed is a REFUSAL naming it. There is no fallback to a literal,
-    because a literal is exactly the thing this exists not to be.
-    """
+    # An extension that is not installed is a refusal naming it, with no
+    # literal fallback.
     import importlib.util
     try:
         spec = importlib.util.find_spec(FRONT_END_EXTENSION)
@@ -70,12 +48,8 @@ def front_end_symbol():
 
 
 def test_the_reader_collects_the_names_a_thread_declared(tmp):
-    """`fn=(id) name` names a symbol; `fn=(id)` only repeats one.
-
-    An unnamed repeat carries the id of a name declared earlier in the
-    same file, and inventing a name for it would put a symbol in the set
-    that no call ever named.
-    """
+    # `fn=(id)` alone repeats a name declared earlier in the file; inventing
+    # one would add a symbol no call named.
     classifier = _journey_contract.threads()
     directory = Path(tmp)
     (directory / 'cg.1-01').write_text(
@@ -96,12 +70,8 @@ def test_the_reader_collects_the_names_a_thread_declared(tmp):
 
 
 def test_the_reader_collects_a_symbol_callgrind_declared_as_a_callee(tmp):
-    """`cfn=(id) name` names the same symbol, and the reader takes it.
-
-    Which of the two callgrind picks is a cost-attribution detail, not a
-    property of the thread; the module docstring records the two runs where
-    the same symbol moved between them.
-    """
+    # Whether callgrind writes `fn=` or `cfn=` for a symbol is cost
+    # attribution, not a property of the thread.
     classifier = _journey_contract.threads()
     directory = Path(tmp)
     expected = front_end_symbol()
@@ -118,13 +88,9 @@ def test_the_reader_collects_a_symbol_callgrind_declared_as_a_callee(tmp):
 
 
 def test_a_clone_of_the_front_ends_init_symbol_still_matches(tmp):
-    """Callgrind suffixes a CLONE of a symbol, and a clone is the symbol.
-
-    Two threads in one profile run the same C function and callgrind writes
-    one of them as `PyInit__pydantic_core'2`. The clone is written out
-    rather than substituted into a signature read from the module, so the
-    folding cannot be deleted with this still passing.
-    """
+    # Two threads running one C function make callgrind write one as
+    # `PyInit__pydantic_core'2`;
+    # the clone is spelled out so deleting the folding fails this test.
     classifier = _journey_contract.threads()
     directory = Path(tmp)
     expected = front_end_symbol()
@@ -143,20 +109,11 @@ def test_a_clone_of_the_front_ends_init_symbol_still_matches(tmp):
 
 def test_a_thread_in_the_journeys_own_process_is_main_or_request_at_any_size(
         tmp):
-    """A role that must not move when the work grows.
-
-    A per-connection request thread measured 3,548,079 instructions, which
-    is 2.82x under the floor a band read holds the serve thread to. Grow that
-    thread past it and a band-ordered classifier calls it background — a
-    role `command-round-trip` and `dashboard-fanout` exclude — so the
-    journey's own work silently leaves the count.
-
-    The role here comes from the PROCESS the thread ran in, so no size moves
-    it: thread 1 is the main one whatever it executed, and every other
-    thread of the harness process is the journey's own work at any size.
-    The main thread's totals are the ones that matter, because a large one
-    on it is still the main thread's work.
-    """
+    # A request thread measured 3,548,079 instructions, 2.82x under the
+    # serve-thread floor
+    # of a band read; a band-ordered classifier would call it background once
+    # it grew past.
+    # The role comes from the process, so no size moves it.
     del tmp
     classifier = _journey_contract.threads()
     for total in (999, 3_548_079, 1_311_350_558, 3_800_000_000):
@@ -173,14 +130,6 @@ def test_a_thread_in_the_journeys_own_process_is_main_or_request_at_any_size(
 
 
 def test_a_thread_outside_the_journeys_process_is_background(tmp):
-    """The bridge's own threads, and the one signature that splits them.
-
-    Every thread of another process is background by construction, so the
-    exclusion list can reach background work and can never reach the
-    journey's. The one signature left decides which background thread is the
-    front end's one-off bootstrap; a thread no signature claims is the
-    bridge serving, which is what the rest of them are.
-    """
     del tmp
     classifier = _journey_contract.threads()
     expected = front_end_symbol()
@@ -196,13 +145,10 @@ def test_a_thread_outside_the_journeys_process_is_background(tmp):
 
 def test_a_request_thread_that_imports_one_module_is_still_a_request_thread(
         tmp):
-    """A request thread that imports anything at all is the thread the
-    journeys that exclude the import silently drop, with a plausible number
-    and nothing said, so the signature names the front end rather than
-    imports, and the PROCESS is read before the signature at all: a thread of
-    the journey's own process that imported the front end is still the
-    journey's.
-    """
+    # The signature names the front end, not imports: otherwise a request
+    # thread that imported
+    # anything would be silently dropped. The process is read before the
+    # signature.
     del tmp
     classifier = _journey_contract.threads()
     rows = [row(1, 400_000_000, HARNESS),
@@ -212,18 +158,10 @@ def test_a_request_thread_that_imports_one_module_is_still_a_request_thread(
     kept, excluded, failure = classifier.total_for(rows, 'mcp-exec')
     assert failure is None, failure
     assert excluded == (classifier.IMPORT,), excluded
-    # The journey's own MCP client — 3.8 billion instructions of it — is
-    # inside the count, and the bridge's front end is the one thing out.
     assert kept == 400_000_000 + 3_800_000_000 + 5_000, kept
 
 
 def test_an_extension_that_is_not_installed_is_a_refusal_naming_it(tmp):
-    """The oracle's failure path, driven — a claim until something drives it.
-
-    An absent extension is a refusal with no fallback to a literal, and both
-    ways it can fail are driven: an extension that cannot be imported and
-    one that resolves to no file may produce no symbol.
-    """
     del tmp
     import importlib.util
 
@@ -231,10 +169,10 @@ def test_an_extension_that_is_not_installed_is_a_refusal_naming_it(tmp):
         raise ImportError(f'No module named {_name!r}')
 
     def fileless(_name):
-        # A namespace portion, which is what `find_spec` really answers for
-        # one. A stand-in carrying only a falsy `.origin` failed on the
-        # other conjunct, which left the `is not None` half of the guard
-        # undriven and the limb that has to refuse a bare None with it.
+        # What `find_spec` really answers for a namespace portion; a stand-in
+        # with only a
+        # falsy `.origin` would leave the `is not None` half of the guard
+        # undriven.
         return None
 
     for planted, why in ((unimportable, 'cannot be imported'),
@@ -253,15 +191,9 @@ def test_an_extension_that_is_not_installed_is_a_refusal_naming_it(tmp):
 
 def test_the_installed_extensions_init_symbol_is_the_one_that_was_measured(
         tmp):
-    """The oracle AND the measurement, which are two different claims.
-
-    The oracle above says the constant is spelled the way the installed
-    file says. This says the constant is spelled the way a callgrind
-    profile says, which is the claim the oracle cannot make: a
-    `PyInit_<leaf>` that no module exports and one that no thread executes
-    fail the same way from the reader's side and differently from the
-    build's.
-    """
+    # The oracle checks the spelling against the installed file; this checks it
+    # against what a
+    # callgrind profile recorded, which the oracle cannot.
     del tmp
     classifier = _journey_contract.threads()
     measured = (front_end_symbol(),)
@@ -273,15 +205,10 @@ def test_the_installed_extensions_init_symbol_is_the_one_that_was_measured(
 
 
 def test_a_refusal_names_a_role_that_has_no_symbol_of_its_own(tmp):
-    """`main` is read from a thread's position and never from a symbol.
-
-    The refusal names the symbol it was looking for, and for two of the four
-    roles there is no symbol: `main` is the main thread wherever it is, and
-    `request` is what the journey's own process leaves over. The artefact's
-    validator refuses both in a recorded exclusion list, so the sentence that
-    would describe a missing one is reached here by planting the table entry
-    directly — which is what keeps the non-indexing case honest.
-    """
+    # `main` and `request` have no symbol, and the artefact's validator refuses
+    # both in an
+    # exclusion list, so the refusal wording is reached by planting the table
+    # entry directly.
     del tmp
     threads = _journey_contract.threads()
     planted = {**threads.EXCLUDED, 'planted-journey': (threads.MAIN,)}
@@ -294,12 +221,8 @@ def test_a_refusal_names_a_role_that_has_no_symbol_of_its_own(tmp):
 
 
 def test_a_thread_below_the_floor_is_a_refusal_naming_it(tmp):
-    """The floor is a shape check, and it stays.
-
-    `REQUEST_FROM` decides no role; it says a thread this small never entered
-    the interpreter, so a profile carrying one is not the shape this gate
-    reads. A refusal is the answer, and it names the thread and its count.
-    """
+    # `REQUEST_FROM` decides no role: a thread this small never entered the
+    # interpreter.
     del tmp
     classifier = _journey_contract.threads()
     rows = [row(1, 430_000_000, HARNESS), row(4, 400)]
@@ -309,19 +232,11 @@ def test_a_thread_below_the_floor_is_a_refusal_naming_it(tmp):
 
 
 def test_a_thread_the_profile_does_not_have_is_a_refusal(tmp):
-    """A missing background thread is a failure, never a silent whole-tree sum.
-
-    The failure this guards: a profile the classifier could not read, summed
-    as though every thread in it counted, and reported as a number nobody can
-    read back. A journey that excludes a role no thread carries is refused
-    here. A missing role is a missing process, not a missing symbol, so this
-    check carries the weight: a gate that silently widened its count to cover
-    one would sum a whole tree.
-    """
+    # A missing role is a missing process; widening the count to cover it would
+    # sum a whole tree.
     del tmp
     threads = _journey_contract.threads()
-    # A profile that is the harness alone: no bridge, so neither background
-    # role is in it.
+    # Harness alone: no bridge, so neither background role is present.
     rows = [row(1, 430_000_000, HARNESS)]
     kept, excluded, failure = threads.total_for(rows, 'dashboard-fanout')
     assert failure is not None and 'excludes' in failure, failure
@@ -329,14 +244,13 @@ def test_a_thread_the_profile_does_not_have_is_a_refusal(tmp):
     assert excluded == (threads.IMPORT, threads.SERVE), excluded
     assert front_end_symbol() in failure, failure
     assert threads.SERVE in failure, failure
-    # The bridge's front end alone satisfies neither, because the rest of
-    # the bridge is what `uvicorn-serve` is.
+    # The front end alone satisfies neither: the rest of the bridge is
+    # `uvicorn-serve`.
     rows = [row(1, 430_000_000, HARNESS),
             row(4, 3_800_000_000, BRIDGE,
                 (front_end_symbol(),))]
     kept, excluded, failure = threads.total_for(rows, 'dashboard-fanout')
     assert kept is None and threads.SERVE in failure, failure
-    # One background thread of each and the journey counts.
     rows.append(row(5, 90_000_000))
     kept, excluded, failure = threads.total_for(rows, 'dashboard-fanout')
     assert failure is None, failure
@@ -344,12 +258,6 @@ def test_a_thread_the_profile_does_not_have_is_a_refusal(tmp):
 
 
 def test_several_threads_of_one_excluded_role_are_all_dropped(tmp):
-    """The classifier drops EVERY thread of an excluded role, so two
-    threads of one role are two threads of background and not a choice
-    between them. Pinned both ways: several threads of an excluded role
-    are all dropped, and several of a role nobody excludes are all
-    counted.
-    """
     del tmp
     threads = _journey_contract.threads()
     rows = [row(1, 430_000_000, HARNESS),
@@ -359,9 +267,7 @@ def test_several_threads_of_one_excluded_role_are_all_dropped(tmp):
     kept, excluded, failure = threads.total_for(rows, 'command-round-trip')
     assert failure is None, failure
     assert kept == 430_000_000 + 2_100_000_000, kept
-    # `mcp-exec` excludes the import and not the serve loop, so the two
-    # serve threads are BOTH counted beside it — several of a role nobody
-    # excludes are all kept, not one of them.
+    # `mcp-exec` does not exclude the serve loop, so both serve threads count.
     kept, excluded, failure = threads.total_for(rows, 'mcp-exec')
     assert failure is None, failure
     assert kept == 430_000_000 + 87_000_000 + 3_500_000 + 2_100_000_000, kept
@@ -369,7 +275,6 @@ def test_several_threads_of_one_excluded_role_are_all_dropped(tmp):
 
 
 def test_one_thread_in_a_role_nobody_excludes_just_counts(tmp):
-    """The plain case the exclusion rule has to leave untouched."""
     del tmp
     threads = _journey_contract.threads()
     rows = [row(1, 430_000_000, HARNESS),
@@ -383,13 +288,9 @@ def test_one_thread_in_a_role_nobody_excludes_just_counts(tmp):
 
 
 def test_a_profiles_threads_are_read_from_files_callgrind_writes(tmp):
-    """The reader is driven by files in callgrind's own format.
-
-    A slot is not a thread — callgrind reuses one when a thread exits — so
-    what comes back is a slot and a cost, and nothing here may read a slot
-    as one thread. The empty file is the one a process that cost nothing
-    writes, and it carries no summary to read.
-    """
+    # A slot is not a thread: callgrind reuses one when a thread exits. The
+    # empty file is
+    # what a process that cost nothing writes, with no summary.
     thread_classifier = _journey_contract.threads()
     directory = Path(tmp)
     (directory / 'cg.1').write_text('', encoding='utf-8')
@@ -414,15 +315,10 @@ def test_a_profiles_threads_are_read_from_files_callgrind_writes(tmp):
     assert [row['ir'] for row in rows] == [430000000, 3800000000], rows
     assert [row['cmd'] for row in rows] == [HARNESS, BRIDGE], rows
     assert rows[0]['names'] == frozenset({'a_symbol'}), rows[0]['names']
-    # `mcp-exec` excludes only the import, so a profile carrying no
-    # `uvicorn-serve` thread is a complete one for it — and the sum is the
-    # rest.
     kept, excluded, failure = thread_classifier.total_for(rows, 'mcp-exec')
     assert failure is None, failure
     assert kept == 430000000, kept
     assert excluded == ('front-end-import',), excluded
-    # `dashboard-fanout` needs a `uvicorn-serve` thread, and a profile
-    # without one is a refusal naming the role rather than a whole-tree sum.
     kept, excluded, failure = thread_classifier.total_for(
         rows, 'dashboard-fanout')
     assert kept is None and 'uvicorn-serve' in failure, failure
@@ -430,12 +326,8 @@ def test_a_profiles_threads_are_read_from_files_callgrind_writes(tmp):
 
 
 def test_a_profile_missing_any_of_its_header_lines_is_named(tmp):
-    """Three fields, one refusal, and the same for each.
-
-    `thread:` is the one that must not default: 1 is MAIN, and MAIN is
-    never excluded, so a defaulted thread is a thread the gate would KEEP
-    without ever having said so.
-    """
+    # `thread:` must not default: 1 is MAIN, which is never excluded, so a
+    # default would be kept unannounced.
     thread_classifier = _journey_contract.threads()
     directory = Path(tmp)
     header = 'pid: 1\ncmd:  python3 server.py\nthread: 2\n'
@@ -457,8 +349,6 @@ def test_a_profile_missing_any_of_its_header_lines_is_named(tmp):
 
 
 def test_a_profile_with_cost_lines_but_no_summary_is_named(tmp):
-    """A torn profile is a refusal naming the file, never a silent skip:
-    skipped, its instructions leave every total with nothing naming it."""
     classifier = _journey_contract.threads()
     directory = Path(tmp)
     (directory / 'cg.1-01').write_text(
@@ -470,17 +360,10 @@ def test_a_profile_with_cost_lines_but_no_summary_is_named(tmp):
 
 
 def test_every_journey_says_which_roles_it_stops_counting(tmp):
-    """`EXCLUDED` covers every name, and no entry excludes nothing.
-
-    Nothing else asserts the coverage: the artefact refuses an empty list and
-    `journey_rebaseline` refuses a measurement missing one, so a journey
-    added to `_journeys.NAMES` and forgotten here is discovered by a CI run
-    rather than by this suite. Every role is also checked to be one `role_of`
-    can return, because a name that is not a role excludes nothing while
-    looking like it excludes something. And no journey may exclude `main` or
-    `request`: both are the journey's own process, and an exclusion that
-    could reach either would drop the journey's own work.
-    """
+    # Nothing else asserts coverage: a journey added to `_journeys.NAMES` and
+    # forgotten here
+    # would otherwise surface only in CI. `main` and `request` are the
+    # journey's own process.
     del tmp
     threads = _journey_contract.threads()
     for name in _journey_contract.journeys().NAMES:
@@ -490,15 +373,10 @@ def test_every_journey_says_which_roles_it_stops_counting(tmp):
         assert set(roles) <= set(threads.ROLES), (name, roles)
         assert threads.REQUEST not in roles, name
         assert threads.MAIN not in roles, name
-    # The other half of the module docstring's rule, stated over the TABLE
-    # rather than over a journey: the two roles a journey's own process
-    # produces are reachable by no list at all, and `journey_artifact`
-    # refuses either by name.
     own_process = {threads.MAIN, threads.REQUEST}
     assert own_process.isdisjoint(
         {role for roles in threads.EXCLUDED.values() for role in roles}), \
         threads.EXCLUDED
-    # The serve role is the OTHER constant, and the table splits on it.
     keeps_serve = [roles for roles in threads.EXCLUDED.values()
                    if threads.SERVE not in roles]
     assert keeps_serve, threads.EXCLUDED
@@ -506,17 +384,10 @@ def test_every_journey_says_which_roles_it_stops_counting(tmp):
 
 
 def test_every_journey_drops_the_front_ends_bootstrap_import(tmp):
-    """The import is one thread of the BRIDGE, so no journey's own work is
-    behind it and every journey stops counting it.
-
-    Derived from `NAMES` through `excluded_for`, so a journey added to that
-    list and given an entry that keeps the import fails here. A hand-written
-    list of the seven would agree with itself for ever.
-
-    An absence assertion reads as green over an empty set, so the read is
-    driven both ways: a table dropping one journey's import must show up in
-    the same comprehension that must come back empty here.
-    """
+    # Derived from `NAMES`, not hand-listed. An absence assertion is green over
+    # an empty set,
+    # so the comprehension is also driven against a planted table that keeps
+    # the import.
     del tmp
     threads = _journey_contract.threads()
     names = _journey_contract.journeys().NAMES
@@ -532,13 +403,9 @@ def test_every_journey_drops_the_front_ends_bootstrap_import(tmp):
 
 
 def test_the_artefact_records_the_signatures_that_decide_a_role(tmp):
-    """The committed `thread_signatures` is the table the RECORDED
-    toolchain classifies by, by value.
-
-    The derivation is asked for the RECORDED python, not the running one:
-    on another matrix leg the two spellings differ and the comparison is
-    the check's toolchain-moved path, not this refusal.
-    """
+    # Derived for the recorded python, not the running one: on another matrix
+    # leg the
+    # spellings differ and that is the check's toolchain-moved path.
     del tmp
     threads = _journey_contract.threads()
     assert set(threads.SIGNATURES) == {threads.IMPORT}, threads.SIGNATURES
@@ -551,14 +418,9 @@ def test_the_artefact_records_the_signatures_that_decide_a_role(tmp):
 
 
 def test_the_artefact_is_the_table_it_was_recorded_under(tmp):
-    """The committed `excluded_threads` IS the live table, by NAME.
-
-    Both arms of every recorded-vs-measured comparison are built from
-    `excluded_for`, so those comparisons never set the committed map against
-    the table by name: putting `uvicorn-serve` back into `net-capture` would
-    change what the gate drops, and only a baseline literal that happens to
-    move would notice.
-    """
+    # Other recorded-vs-measured comparisons build both arms from
+    # `excluded_for`, so none sets
+    # the committed map against the table by name.
     del tmp
     threads = _journey_contract.threads()
     artifact = _journey_contract.artifact()
@@ -572,9 +434,8 @@ def test_the_artefact_is_the_table_it_was_recorded_under(tmp):
             f'{name} is recorded as {recorded.get(name)} and the table '
             f'excludes {applied}, so this artefact counts a different '
             'quantity from the table a run classified the profile under')
-    # The pool convention: a per-journey entry exists ONLY where the pooled
-    # spread exceeds tolerance_pct -- the default is a floor, never a
-    # ceiling to tighten under.
+    # A per-journey tolerance exists only where the pooled spread exceeds
+    # tolerance_pct, a floor.
     own = document.get('tolerances') or {}
     assert all(value > document['tolerance_pct']
                for value in own.values()), (

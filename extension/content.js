@@ -1,30 +1,16 @@
-// Daedalus Extension — content script (message relay)
-// Bridges page context (page.js) ↔ background service worker
+// Daedalus content script: relays page.js messages to the background worker.
 
-// ─── Relay: page context → background ───
-
-// Page-facing GM storage is served in the background service worker, not here.
-// The namespace, the per-origin byte cap, and the per-namespace write queue
-// must be one implementation in one realm: every top-level tab of an origin is
-// a separate content-script instance with a separate module scope, so a queue
-// kept here would not serialize a sibling tab — two tabs would each read the
-// store before the other's write committed. The four GM storage handlers are
-// forwarded to worker/gm_storage.js, which serves them from sender.origin and
-// answers here; this script only maps that answer back to the page.
+// GM storage is served in worker/gm_storage.js, not here: each tab is a separate
+// content-script instance, so a write queue kept here would not serialize sibling tabs.
 const GM_STORAGE_HANDLERS = new Set([
   'getValue', 'setValue', 'deleteValue', 'listValues',
 ]);
 
-// One entry per in-flight GM.xmlhttpRequest: the page's request id to
-// the id the service worker files its AbortController under. Deleted when
-// the request settles and when it is cancelled, so an abort arriving after
-// either finds nothing and does nothing.
+// In-flight GM.xmlhttpRequest: page request id -> the worker's AbortController id.
+// Deleted on settle or cancel, so a late abort is a no-op.
 const _fetchIds = {};
-// A per-frame prefix and a counter, from JS builtins rather than a host API:
-// the id only has to be unique among the fetches this frame has in flight.
-// It is not a capability — an abort can only name an id this frame's own map
-// still holds, so another frame's request is unreachable however guessable
-// the string is.
+// Unique only among this frame's in-flight fetches, and not a capability: an abort can
+// only name an id this frame's own map holds.
 const _fetchIdPrefix = Math.random().toString(36).slice(2);
 let _fetchSeq = 0;
 // Relay body slices by fetch id; a request no longer held refuses them.
@@ -51,9 +37,7 @@ window.addEventListener('message', (e) => {
   const reqId = msg.reqId;
 
   if (GM_STORAGE_HANDLERS.has(msg.handler)) {
-    // Served in the service worker, keyed on sender.origin, so nothing the
-    // page put in this message can redirect it to another origin's keys. This
-    // script forwards and maps the worker's answer back to the page.
+    // The worker keys on sender.origin, so the page cannot redirect it to another origin's keys.
     chrome.runtime.sendMessage({
       type: 'gm-storage',
       handler: msg.handler,
@@ -79,11 +63,7 @@ window.addEventListener('message', (e) => {
   }
 
   if (msg.handler === 'abortRequest') {
-    // The page names its own request id; the background knows the fetch by
-    // the id minted here, so the mapping is what makes cancellation reach the
-    // AbortController. A request that already settled has no mapping left,
-    // which is what makes a late or repeated abort a no-op rather than a
-    // message about a fetch nobody is running.
+    // The background knows the fetch by the id minted here, not the page's id.
     const fetchId = _fetchIds[msg.target];
     if (fetchId) {
       delete _fetchIds[msg.target];
@@ -129,10 +109,7 @@ window.addEventListener('message', (e) => {
         window.postMessage({ direction: 'daedalus-bg-to-page', reqId, handler: 'xmlhttpRequest',
           event: resp.timedOut ? 'timeout' : 'error', error: resp.error }, '*');
       } else {
-        // resp.finalUrl is where the body came from after any redirects;
-        // msg.url is only where the caller asked. Falling back to the request
-        // URL keeps a background that reports neither working, but it is only
-        // a fallback.
+        // finalUrl is the post-redirect URL; msg.url is only a fallback.
         window.postMessage({ direction: 'daedalus-bg-to-page', reqId, handler: 'xmlhttpRequest', event: 'load',
           status: resp.status, statusText: resp.statusText || '',
           data: resp.data, headers: resp.headers,
@@ -145,9 +122,7 @@ window.addEventListener('message', (e) => {
       window.postMessage({ direction: 'daedalus-bg-to-page', reqId, handler: 'openInTab' }, '*');
     });
   } else if (msg.handler === 'setClipboard') {
-    // Acknowledged only once the write has actually settled, so a page
-    // without user activation, where Chromium refuses the write, is never
-    // told the clipboard had been set.
+    // Acknowledge only after the write settles: Chromium refuses it without user activation.
     navigator.clipboard.writeText(msg.text).then(() => {
       window.postMessage({ direction: 'daedalus-bg-to-page', reqId, handler: 'setClipboard' }, '*');
     }, (e) => {
@@ -159,12 +134,8 @@ window.addEventListener('message', (e) => {
     window.postMessage({ direction: 'daedalus-bg-to-page', reqId, handler: 'notification' }, '*');
   } else if (msg.handler === 'download') {
     chrome.runtime.sendMessage({ type: 'download', url: msg.url, filename: msg.name }, (resp) => {
-      // Three ways this fails, each of which must be noticed. A
-      // sendMessage that never reaches the worker reports through
-      // chrome.runtime.lastError and passes NO response, so `resp` is
-      // undefined, `resp && resp.error` is false, and the page would get a
-      // load event for a download that never started. A response carrying no
-      // downloadId is the same failure arriving from the other side.
+      // A sendMessage that never reaches the worker sets lastError and passes no response,
+      // so `resp && resp.error` alone would report a load for a download that never started.
       const err = chrome.runtime.lastError && chrome.runtime.lastError.message;
       const failure = err || (resp && resp.error)
         || (!resp && 'no response from background (service worker dead?)')
@@ -190,9 +161,6 @@ window.addEventListener('message', (e) => {
   }
 });
 
-// ─── Relay: page eval results → background ───
-
-// Exec-timing stamps, added to a relay message that carries `timing`.
 function _stamped(timing, name) {
   return { ...timing, [name]: performance.timeOrigin + performance.now() };
 }
@@ -212,8 +180,6 @@ window.addEventListener('message', (e) => {
   });
 });
 
-// ─── Receive eval commands from background → forward to page context ───
-
 chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   if (msg.type === 'gm-slice') {
     sendResponse(_takeSlice(msg));
@@ -226,10 +192,8 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   }
 });
 
-// ─── Keep-alive: persistent port + periodic messages ───
-// Chrome force-disconnects ports after 5 minutes regardless of activity.
-// Sending messages on the port resets the timer. We reconnect proactively
-// at 4 minutes to stay ahead of the disconnect.
+// Chrome force-disconnects ports after 5 minutes; messages on the port reset the timer
+// and a reconnect at 4 minutes stays ahead of it.
 
 let keepAlivePort = null;
 let keepAliveInterval = null;
@@ -258,7 +222,6 @@ function connectKeepAlive() {
     let reconnectTimer;
     port.onDisconnect.addListener(() => {
       if (keepAlivePort !== port) return;
-      // Service worker died or port timed out — reconnect immediately
       keepAlivePort = null;
       if (keepAliveInterval === interval) {
         clearInterval(interval);
@@ -275,7 +238,6 @@ function connectKeepAlive() {
       }, 500);
       keepAliveReconnectTimer = retryTimer;
     });
-    // Proactive reconnect at 4 minutes to stay ahead of Chrome's 5-minute force-disconnect
     reconnectTimer = setTimeout(() => {
       if (keepAlivePort !== port || keepAliveReconnectTimer !== reconnectTimer) return;
       keepAliveReconnectTimer = null;
@@ -292,38 +254,22 @@ function connectKeepAlive() {
   }
 }
 
-// ─── Hotfix replay ───
-
-// The background replays: it can reach the page through MAIN-world injection
-// and, where page CSP forbids dynamic compilation, through CDP. This script
-// can do neither — posting the source into the page left the page's own
-// `eval` and a blob <script> as the only options, and a CSP that refuses both
-// refused every fix.
-//
-// The MAIN channel names this document in its `executeScript` target. The
-// CDP channel cannot: the protocol has no document identifier, so two
-// documents at one url in a tab — a prerender and the visible one — are
-// indistinguishable to it. So this document plants a token in its OWN DOM
-// and sends it with the request, and the CDP channel reads that token back
-// inside the evaluation that runs the fix. A page can read and rewrite the
-// token, and that is accepted. It is NOT that a page cannot reach another
-// document — a same-origin frame or opened window it holds, it can, and it
-// could plant a token in either. It is that the evaluation reads the tab's
-// top frame, and the asker holds no handle to a second top-frame document in
-// its own tab, so a hostile document can suppress its own fix and can never
-// make one run in a document it does not hold. worker/hotfixes.js states the
-// mechanism beside the check itself.
+// The background replays hotfixes (MAIN-world injection, or CDP where page CSP forbids
+// dynamic compilation); this script can do neither.
+// The CDP channel has no document identifier, so two documents at one url in a tab (a
+// prerender and the visible one) are indistinguishable. This document therefore plants a
+// token in its own DOM and the CDP evaluation reads it back. A page can read and rewrite
+// the token, and that is accepted: the evaluation reads the tab's top frame and the asker
+// holds no handle to a second top-frame document in its own tab, so a hostile document can
+// suppress its own fix but never make one run in a document it does not hold.
+// worker/hotfixes.js states the mechanism beside the check itself.
 (function replayHotfixes() {
-  // `crypto.randomUUID` is [SecureContext] and this script is declared on
-  // `<all_urls>`, so it is absent on a plain-http page. The fallback need
-  // only produce a value that DIFFERS per document, for the reason the
-  // argument above gives — the binding is directional, not secret.
+  // crypto.randomUUID is [SecureContext], so absent on plain-http pages; the fallback only
+  // has to differ per document, since the binding is directional, not secret.
   const docToken = typeof crypto.randomUUID === 'function'
     ? crypto.randomUUID()
     : Date.now().toString(36) + Math.random().toString(36).slice(2);
-  // documentElement is null this early on a document with no root yet, and
-  // an attribute cannot be set on nothing. Deferring loses nothing: the
-  // background answers the request when it is answered either way.
+  // documentElement can be null this early.
   if (!document.documentElement) {
     document.addEventListener('DOMContentLoaded', replayHotfixes,
                                { once: true });
@@ -332,16 +278,11 @@ function connectKeepAlive() {
   document.documentElement.setAttribute('data-daedalus-doc', docToken);
   chrome.runtime.sendMessage({ type: 'replayHotfixes', docToken },
                              () => {
-                               // The channel is held open until the replay
-                               // finishes, so this is the cleanup: the token
-                               // is a replay input, not something the page
-                               // is left holding.
+                               // The channel stays open until the replay finishes.
                                document.documentElement.removeAttribute(
                                  'data-daedalus-doc');
                              });
 })();
-
-// ─── Boot ───
 
 chrome.runtime.sendMessage({ type: 'register' });
 connectKeepAlive();

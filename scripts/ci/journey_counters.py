@@ -1,23 +1,5 @@
 #!/usr/bin/env python3
-"""How much work a journey costs, and which counters this runner allows.
-
-Separate from `journey_budget.py`, which owns the recorded counts and the
-policy over them, because counting is a different responsibility with a
-different failure mode: one module that both spawned valgrind and decided
-what a recorded number may be would be long enough to need splitting anyway,
-and this is the split that falls out of it.
-
-Every counter is attempted independently and reports itself available or
-unavailable rather than aborting the run. `facts()` settles which one this
-machine allows BY MEASUREMENT — `perf` on PATH is not `perf` permitted to
-count — so the choice of counter is never an assumption.
-
-There is deliberately NO CPU-time counter. `time.process_time` fails the
-property the ratchet exists for twice over: it cannot see the bridge, which
-is a child process, and process CPU time still varies with the runner's CPU
-model, so it is not a quantity load cannot perturb either. A count that moves
-when the machine changes is not a baseline.
-"""
+"""How much work a journey costs, and which counters this runner allows."""
 import json
 import os
 import re
@@ -27,9 +9,8 @@ import sys
 import tempfile
 from pathlib import Path
 
-# The thread module sits beside this one and is imported by its own
-# name, so a run from the repository root and a run from anywhere
-# else both resolve it.
+# Sibling modules are imported by name so a run from any directory resolves
+# them.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import journey_child_env  # noqa: E402  pylint: disable=wrong-import-position
 # pylint: disable-next=wrong-import-position
@@ -37,56 +18,38 @@ import journey_function_rows  # noqa: E402
 import journey_residual  # noqa: E402  pylint: disable=wrong-import-position
 import journey_threads  # noqa: E402  pylint: disable=wrong-import-position
 
-# The residual arithmetic and the refusal it produces, in the leaf that
-# owns them. Bound here under its own name so a suite that reached `_row`
-# through this module still reaches the same function.
+# Bound here so a suite that reached `_row` through this module still finds it.
 _row = journey_residual.row
 
 ROOT = Path(__file__).resolve().parents[2]
 JOURNEYS = ROOT / 'tests' / '_journeys.py'
 
-# One round, not three. These counts are deterministic — the same tree
-# executes the same instructions — so a paired statistic over a discarded
-# warm-up round buys nothing here. A run-to-run spread is still reported:
-# `--rounds 3` measures it, and the tolerance is derived from that spread
-# once, by hand.
+# Deterministic counts: a warm-up round buys nothing. `--rounds 3` measures the
+# run-to-run spread, from which the tolerance is derived once, by hand.
 ROUNDS_DEFAULT = 1
 
-# Preference order, and the order the probe reports in. `instructions:u`
-# first: an unqualified `instructions` event needs kernel-side access a
-# hosted runner does not grant, so the `:u` modifier is the requirement and
-# not a refinement. Callgrind's `Ir` is the fallback when perf is refused.
-# `syscalls` is recorded because a second signal is worth having and is not
-# worth gating: it is never what `counter` names.
+# Preference order. No CPU-time counter: `time.process_time` cannot see the
+# bridge (a child process) and still varies with the runner's CPU model.
+# `instructions:u` because an unqualified `instructions` event needs kernel
+# access a hosted runner does not grant; callgrind `Ir` is the fallback.
+# `syscalls` is a second signal, reported but never what `counter` names.
 COUNTERS = ('perf-instructions', 'valgrind-callgrind', 'syscalls')
 
-# The counters a recorded count may be denominated in. `syscalls` is absent
-# on purpose: it is reported, never gated.
 GATE_CANDIDATES = ('perf-instructions', 'valgrind-callgrind')
 
-# The journey the counters' floor is measured against: the same
-# interpreter and the same imports as a journey child, with no bridge and no
-# journey. It is RECORDED, never subtracted: the baseline a count is taken
-# net of is the whole `bridge-only` child below, and that child is itself a
-# child of the same interpreter running the same module, so it has already
-# paid this one in full.
+# Same interpreter and imports as a journey child, no bridge, no journey.
+# Recorded, never subtracted: `bridge-only` already paid it in full.
 STARTUP_NAME = 'startup-only'
 
-# The fixed background the count is measured against: the real bridge,
-# spawned as a journey spawns it, doing no journey's work. `STARTUP_NAME`
-# runs the HARNESS child but no bridge, so without this every count would
-# still carry the bridge child's own interpreter start, imports, startup,
-# MCP bootstrap and serve loop — on `screenshot` that is 99% of the number,
-# which is how a journey can get an order of magnitude more expensive on the
-# path it was added to watch and the gate stays green.
-#
-# It is not a journey: `tests/_journeys.py` keeps it out of its journey set
-# and out of the record it prints, so nothing gated walks it.
+# The real bridge spawned as a journey spawns it, doing no journey work. Counts
+# are taken net of it: otherwise bridge start-up is 99% of a `screenshot`
+# count, and a journey could get an order of magnitude dearer with the gate
+# green. Not a journey: `tests/_journeys.py` keeps it out of its journey set
+# and printed record.
 BRIDGE_NAME = 'bridge-only'
 
 _PARANOID = '/proc/sys/kernel/perf_event_paranoid'
-# perf's machine rendering under `-x,`, and the default rendering the probe
-# reads. Both are produced, so both are read.
+# perf's `-x,` rendering and its default rendering are both produced.
 _PERF_COUNT = re.compile(r'^(\d+),[^,]*,instructions')
 _PERF_COUNT_TEXT = re.compile(r'^\s*([\d,]+)\s+instructions')
 _STRACE_TOTAL = re.compile(r'^\s*\S+\s+\S+\s+\S+\s+(\d+)\s+\S+\s+total\s*$',
@@ -94,47 +57,26 @@ _STRACE_TOTAL = re.compile(r'^\s*\S+\s+\S+\s+\S+\s+(\d+)\s+\S+\s+total\s*$',
 
 MARKER = '##JOURNEY## '
 
-# What a recorded count depends on that no change to this repository
-# controls. A count is only comparable against a measurement taken on the
-# same three, so they are recorded beside the counts rather than assumed.
+# What a count depends on that no repository change controls; counts compare
+# only against a measurement on the same three.
 TOOLCHAIN_FIELDS = ('python', 'valgrind_version', 'runner_image')
 
 
 def journey_names():
-    """The journey set, read from the module that defines it.
-
-    Imported on demand and by path, so this script runs from a checkout that
-    has installed nothing and imports no part of the bridge.
-    """
+    # Imported by path so this runs from a checkout with nothing installed.
     sys.path.insert(0, str(JOURNEYS.parent))
     try:
-        # The pyright config excludes `tests/`, where this module lives, so
-        # pyright cannot resolve a name that `sys.path` above resolves at
-        # runtime. The suppression states that property of the config; an
-        # unresolvable import is `Any` to pyright either way.
+        # The pyright config excludes `tests/`, so it cannot resolve this.
         import _journeys  # pyright: ignore[reportMissingImports]
     finally:
         sys.path.pop(0)
     return tuple(_journeys.NAMES)
 
 
-# ─── the probe: what this runner actually allows ───────────────────────────
-
 def _run(argv):
-    """One child's status and streams, or the failure that stopped it.
-
-    No wall-clock bound, deliberately: a hang surfaces as the enclosing
-    suite's or the CI job's bound, which is a better failure than a margin
-    measured on a loaded runner. Every child here is one the harness itself
-    spawned, so nothing waits on a lock or the network behind it.
-
-    The environment is `journey_child_env.MEASURED_ENV` over the inherited
-    one, and it reaches every child the counter traces -- the interpreter
-    under valgrind or perf and, through it, the bridge that interpreter
-    starts. `journey_child_env` says what those two settings are for, and
-    carries the third: the compiled boundary helper a counted child zeroes
-    its counters at, whose path only the job that compiled it knows.
-    """
+    # No wall-clock bound: a hang surfaces as the suite's or CI job's bound,
+    # a better failure than a margin measured on a loaded runner.
+    # MEASURED_ENV reaches every traced child, the bridge included.
     environment = {**os.environ, **journey_child_env.MEASURED_ENV}
     try:
         done = subprocess.run(argv, capture_output=True, text=True,
@@ -153,12 +95,8 @@ def _paranoid():
 
 
 def _perf_instruction_count(stderr):
-    """The instruction count out of perf's own output, or None.
-
-    The count is never inferred from a returncode: perf exits 0 whether or
-    not it was permitted to count, which is the whole reason the probe runs
-    it rather than reading a setting and believing it.
-    """
+    # perf exits 0 whether or not it was permitted to count, so the count is
+    # read from its output, never inferred from the returncode.
     for line in stderr.splitlines():
         found = _PERF_COUNT.match(line.strip())
         if found:
@@ -171,13 +109,12 @@ def _perf_instruction_count(stderr):
 
 
 def _strace_call_total(text):
-    """`strace -c`'s own total, or None."""
     found = _STRACE_TOTAL.findall(text)
     return int(found[-1]) if found else None
 
 
 def facts():
-    """What this machine offers, measured rather than assumed."""
+    # Measured, not assumed: `perf` on PATH is not `perf` permitted to count.
     found = {
         'python': sys.version,
         'perf_event_paranoid': _paranoid(),
@@ -212,37 +149,23 @@ def facts():
 
 
 def _runner_image():
-    """The runner image as one readable string, or None off a runner.
-
-    GitHub sets `ImageOS` and `ImageVersion` in every step's environment.
-    Off a runner neither is set, and a recorded identity naming one
-    developer's machine is an identity no CI run could reproduce.
-    """
+    # GitHub sets `ImageOS` and `ImageVersion`; off a runner a recorded
+    # identity would name one developer's machine, which no CI run reproduces.
     named = [part for part in (os.environ.get('ImageOS'),
                                os.environ.get('ImageVersion')) if part]
     return ' '.join(named) or None
 
 
 def toolchain(found):
-    """The identity of the toolchain this run's counts were taken on.
-
-    Callgrind's `Ir` is deterministic only for a fixed binary: the counts
-    move when the runner image changes CPython's patch build, or libc, or
-    valgrind itself, with no change to this repository. That is why the
-    full interpreter line is recorded rather than `3.13` — the patch build
-    and the compiler are exactly what move.
-    """
+    # Callgrind's `Ir` moves with CPython's patch build, libc or valgrind, so
+    # the full interpreter line is recorded rather than `3.13`.
     return {'python': found['python'].splitlines()[0],
             'valgrind_version': found['valgrind_version'],
             'runner_image': _runner_image()}
 
 
 def _selected(found):
-    """The counter this runner's gate will use: the first usable candidate.
-
-    `None` when the probe found none, and the job still passes in that state
-    — the baseline is recorded against a counter, not against a hope.
-    """
+    # None when no candidate is usable; the job still passes in that state.
     for counter in GATE_CANDIDATES:
         if _usable(counter, found):
             return counter
@@ -260,19 +183,13 @@ def _usable(counter, found):
     return False
 
 
-# ─── one journey in a child ────────────────────────────────────────────────
-
 def child_argv(name, root):
     return [sys.executable, str(JOURNEYS), '--journey', name,
             '--root', str(root)]
 
 
 def journey_record(stdout):
-    """The record a journey child printed, or None.
-
-    The bridge's own output and whatever a dependency logs share this stream,
-    so the reader looks for the marker the journeys module prints behind.
-    """
+    # Bridge output and dependency logs share this stream, hence the marker.
     for line in stdout.splitlines():
         if line.startswith(MARKER):
             return json.loads(line[len(MARKER):])
@@ -280,12 +197,8 @@ def journey_record(stdout):
 
 
 def shapes(names, root, rounds):
-    """One sha per journey per round, from a plain run of each journey.
-
-    The rendering is the journey's whatever counter counted it, so the shape
-    is settled once, in the cheapest child there is, and a counter's own run
-    does not have to carry it.
-    """
+    # The rendering is the journey's whatever counter counted it, so it is
+    # settled once, in the cheapest child.
     shas = {name: [] for name in names}
     for name in names:
         for _round in range(rounds):
@@ -298,21 +211,15 @@ def shapes(names, root, rounds):
     return shas, None
 
 
-# ─── the counters ──────────────────────────────────────────────────────────
-
 def _callgrind(name, root, workdir):
-    # The one counter whose window is opened by a client request rather than
-    # by the toolchain; `journey_child_env` says why it cannot be taken
-    # without the helper.
+    # Its window is opened by a client request, so it needs the boundary
+    # helper.
     refusal = journey_child_env.boundary_refusal()
     if refusal is not None:
         return None, refusal
     prefix = f'callgrind.{name}'
-    # Every round writes into the same workdir under the same prefix, so the
-    # previous round's files are still there and would be summed into this
-    # one's total — a count that grows by a round each time it is taken.
-    # Clearing first is what makes `--rounds 3` three readings rather than
-    # one, two and three times the reading.
+    # Rounds share workdir and prefix; without clearing, earlier rounds' files
+    # would be summed into this round's total.
     for stale in Path(workdir).glob(prefix + '.*'):
         stale.unlink()
     argv = [shutil.which('valgrind'), '--tool=callgrind',
@@ -326,9 +233,7 @@ def _callgrind(name, root, workdir):
     return {'rows': rows, 'unread': unread}, None
 
 
-# How a counter's own measurement is read is the classifier's question, not
-# this module's, so `kept_for` lives there and is bound here under the name
-# the callers below and the suites that reach it through this module use.
+# Bound here for the suites that reach it through this module.
 kept_for = journey_threads.kept_for
 
 
@@ -340,9 +245,8 @@ def _perf(name, root, workdir):
     if code != 0:
         return None, {'returncode': code, 'stderr': err.strip()[-400:]}
     counted = _perf_instruction_count(err)
-    # A None with no reason would reach `_row` and raise `TypeError` on
-    # `None - None`, which is an abort rather than the unavailability this
-    # module promises every counter reports as.
+    # A None with no reason would reach `_row` and raise on `None - None`
+    # instead of reporting the counter unavailable.
     if counted is None:
         return None, {'returncode': code,
                       'stderr': 'perf printed no instruction count'}
@@ -367,8 +271,8 @@ def _syscalls(name, root, workdir):
     return total, None
 
 
-# `childed` is whether the counter counts a separate process at all. Only a
-# counter that does has a startup-only baseline worth subtracting.
+# `childed`: whether the counter counts a separate process; only then is a
+# startup-only baseline worth subtracting.
 COUNTERS_BY_NAME = {
     'perf-instructions': (_perf, True),
     'valgrind-callgrind': (_callgrind, True),
@@ -377,7 +281,6 @@ COUNTERS_BY_NAME = {
 
 
 def measure(root=ROOT, rounds=ROUNDS_DEFAULT, found=None):
-    """Measure every journey under every counter it can count here."""
     found = facts() if found is None else found
     names = journey_names()
     shas, failure = shapes(names, root, rounds)
@@ -398,8 +301,7 @@ def measure(root=ROOT, rounds=ROUNDS_DEFAULT, found=None):
                     'available': False,
                     'why': 'the probe did not find this counter usable here'}
                 continue
-            # The startup child excludes no role — it has no bridge and no
-            # background to drop — so it keeps its whole profile.
+            # No bridge to drop, so the startup child keeps its whole profile.
             startup, why = run(STARTUP_NAME, root, workdir)
             if why is None:
                 startup, why = kept_for(startup, STARTUP_NAME)
@@ -413,8 +315,8 @@ def measure(root=ROOT, rounds=ROUNDS_DEFAULT, found=None):
                     if why is not None:
                         break
             rows = {}
-            # Every round is retained as the pair the two row sets read,
-            # and only a run that will emit rows keeps them at all.
+            # Each round is kept as the pair both row sets read, but only
+            # when a run will emit rows.
             samples = {} if journey_function_rows.retaining() else None
             if why is None:
                 for name in names:
@@ -440,20 +342,14 @@ def measure(root=ROOT, rounds=ROUNDS_DEFAULT, found=None):
             if why is None:
                 verdicts = {}
                 for name in names:
-                    # A journey whose own work will not separate from the
-                    # background it shares refuses ITS OWN count and no
-                    # other: the six journeys beside it measured fine, and
-                    # refusing the whole counter over one of them discarded
-                    # every count in the run over the single case that is
-                    # already reported rather than hidden.
+                    # A journey that will not separate from the shared
+                    # background refuses its own count, not the whole counter.
                     verdict, row_why = _row(
                         name, rows[name],
                         baselines[name] if childed else 0)
                     if row_why is not None:
-                        # ABSENT from `verdicts`, rather than present and
-                        # null: `counts_of` reads every entry's `median`,
-                        # so a refused journey left in the mapping is a
-                        # reader reaching `.get` through `None`.
+                        # Absent from `verdicts`, not null: `counts_of` reads
+                        # every entry's `median`.
                         refusals[name] = row_why
                         continue
                     verdicts[name] = verdict
@@ -465,25 +361,20 @@ def measure(root=ROOT, rounds=ROUNDS_DEFAULT, found=None):
                 'available': True,
                 'gated': counter in GATE_CANDIDATES,
                 'startup_only': startup if childed else None,
-                # What was taken off, per journey for a counter that
-                # separates threads and as one number for one that does
-                # not, because the exclusion list the baseline is read
-                # through is the journey's own.
+                # Per journey, because the exclusion list the baseline is
+                # read through is the journey's own.
                 'bridge_only': baselines if childed else None,
                 'journeys': verdicts,
-                # What was refused, and why — per journey, so a check can
-                # tell a journey it cannot measure from one the counter
-                # never counted.
+                # Per journey, so a check can tell one it cannot measure from
+                # one the counter never counted.
                 'refused': refusals}
-            # Each row set reads the pairs above only while its own
-            # switch is on, so each key is ABSENT where its rows are not.
+            # Each key is absent where its row set's switch is off.
             journey_function_rows.wire(entry, bridge, samples)
             report['counters'][counter] = entry
     return report
 
 
 def counts_of(report, counter):
-    """The count a check compares: the median of what one journey cost."""
     entry = report['counters'].get(counter) or {}
     journeys = entry.get('journeys') or {}
     return {name: row.get('median') for name, row in journeys.items()}

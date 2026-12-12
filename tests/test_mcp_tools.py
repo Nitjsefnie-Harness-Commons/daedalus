@@ -1,9 +1,5 @@
 #!/usr/bin/env python3
-"""Per-registration bridge binding for every returned MCP tool.
-
-The refusal pass below walks the real `daedalus_mcp` tree; the one import
-closure limit it does not present is carried in `test_mcp_closure_limits.py`.
-"""
+"""Per-registration bridge binding for every returned MCP tool."""
 import asyncio
 import gc
 import inspect
@@ -193,14 +189,8 @@ def _release_composition(composition):
 
 
 def test_every_registered_tool_keeps_its_own_bridge(_tmp):
-    """No executed tool retains the peer bridge object at teardown.
-
-    All registered tools run once on the harness-selected paths, including
-    ``screenshot(include_image=True)``. The first bridge must have no weak
-    alias, and its observation weak reference must be cleared after
-    collection; cyclic finalization can resurrect the bridge after that, so
-    the assertion establishes only the clearing.
-    """
+    # Cyclic finalization can resurrect the bridge after collection, so only
+    # the clearing of the observation weak reference is asserted.
     first_composition = _load_composition('first')
     assert hasattr(first_composition, 'tool_module_inventory'), (
         'daedalus_mcp.server.tool_module_inventory missing')
@@ -248,14 +238,8 @@ def test_screenshot_default_returns_metadata_without_fetching_image(_tmp):
 
 
 def test_no_registered_tool_behavior_is_authored_in_composition(_tmp):
-    """No registered tool lexically reaches composition-authored behavior.
-
-    The check follows the callable's own and nested code, functions in
-    closure cells, direct function-valued defaults, ``__wrapped__`` links,
-    and module-level functions its code names in its own module globals;
-    functions in default containers, dynamically-found functions and
-    forged-origin code objects are outside the property.
-    """
+    # Outside the scan: functions in default containers, dynamically found
+    # functions and forged-origin code objects.
     composition = _load_composition('composition-origin')
     composition_path = (_util.ROOT / 'daedalus_mcp' / 'server.py').resolve()
     scanned = {
@@ -276,11 +260,6 @@ def test_no_registered_tool_behavior_is_authored_in_composition(_tmp):
 
 
 def test_every_registered_tool_command_is_pinned(_tmp):
-    """Each registered tool puts its pinned command on the probe bridge.
-
-    The table is keyed by registered tool name, so a tool registered without a
-    case fails here instead of shipping without an executable test.
-    """
     composition = _load_composition(_mcp_tool_commands.MARKER)
     registered = composition.mcp.registered
     commands = _mcp_tool_commands.TOOL_COMMANDS
@@ -380,12 +359,6 @@ def test_every_registered_tool_command_is_pinned(_tmp):
 
 
 def test_the_refusal_pass_refuses_an_unregistered_allowlist_entry(_tmp):
-    """An UNWITNESSED_GUARDS entry for an unregistered tool is refused.
-
-    Without that refusal an entry could outlive the tool it exempts, so a
-    renamed or removed tool's stale allowlist would stay in the table as
-    if it still covered a live guard.
-    """
     with mock.patch.dict(
             _mcp_guard_floor.UNWITNESSED_GUARDS,
             {'no_such_tool': {('m', 'f', 'c')}}):
@@ -402,11 +375,6 @@ def test_the_refusal_pass_refuses_an_unregistered_allowlist_entry(_tmp):
 
 
 def test_the_refusal_pass_refuses_a_second_witness_of_one_site(_tmp):
-    """Two refusal cases landing on one raise site are refused.
-
-    A case whose site another case already witnesses must not be deletable
-    without any test noticing.
-    """
     duplicated = _mcp_tool_commands.TOOL_REFUSALS['net_capture'] + [
         ({'max_requests': 99999}, ValueError,
          'max_requests must be an integer from 1 to 20000; got 99999')]
@@ -424,12 +392,8 @@ def test_the_refusal_pass_refuses_a_second_witness_of_one_site(_tmp):
 
 
 def test_the_parameter_floor_refuses_a_stranded_parameter(_tmp):
-    """unpinned_parameter_gaps detects, not merely passes a healthy table.
-
-    Called directly with synthetic tools, so the floor's detection limb is
-    banked even though every entry in TOOL_COMMANDS is clean and the
-    registration-driven pass therefore sees no gaps.
-    """
+    # Synthetic tools: every real TOOL_COMMANDS entry is clean, so only a
+    # direct call exercises the detection path.
     assert _mcp_tool_commands.unpinned_parameter_gaps(
         't', {'a', 'b'}, {'a'}) == ["no case witnesses 'b'"]
     with mock.patch.dict(
@@ -462,12 +426,8 @@ def test_result_reports_an_absent_result_without_a_value(_tmp):
 
 
 def test_a_send_that_does_not_wait_reports_its_command(_tmp):
-    """`wait=False` answers with the payload the bridge enqueued.
-
-    A caller that has to answer what it sent cannot read the queue for the
-    bytes, so the send itself names them: the id, the type and the fields,
-    with the delivery id a waited retry would match against.
-    """
+    # The send names the enqueued payload, including the delivery id a waited
+    # retry would match against, because a caller cannot read the queue.
     composition = _load_composition(_mcp_tool_commands.MARKER)
     marker = _mcp_tool_commands.MARKER
 
@@ -481,7 +441,6 @@ def test_a_send_that_does_not_wait_reports_its_command(_tmp):
 
 
 def test_a_typed_send_that_does_not_wait_reports_its_command(_tmp):
-    """The same contract on the typed path, which routes to the extension."""
     composition = _load_composition(_mcp_tool_commands.MARKER)
     marker = _mcp_tool_commands.MARKER
 
@@ -496,16 +455,11 @@ def test_a_typed_send_that_does_not_wait_reports_its_command(_tmp):
 
 
 def test_a_ping_that_does_not_wait_reports_its_command(_tmp):
-    """The eval answer shape, on `ping`'s own put-and-poll.
-
-    `exec` reaches its command through `_send_eval` and the typed tools
-    through `ext_cmd`, so a hand-reconstructed command on either is caught;
-    `ping` owns neither, so the shape is pinned here too.
-    """
+    # `ping` uses neither `_send_eval` nor `ext_cmd`, so its answer shape is
+    # pinned here.
     composition = _load_composition(_mcp_tool_commands.MARKER)
-    # The bridge answers with the QUEUE FILE's content: the submitted body
-    # without the routing `tab`, plus the bridge's own stamp, which a
-    # reconstruction cannot invent.
+    # The queue file's content: the submitted body without the routing `tab`,
+    # plus the bridge's own stamp.
     composition.bridge.put_bodies['/command'] = {
         'ok': True, 'did': 'stamp', 'command': {
             'id': '_ping', 'code': 'document.title', '_did': 'stamp',
@@ -522,13 +476,8 @@ def test_a_ping_that_does_not_wait_reports_its_command(_tmp):
 
 
 def test_a_waited_send_still_answers_its_result(_tmp):
-    """The load-bearing compatibility property, on the eval path.
-
-    A no-wait branch that leaked into the waited path would drop the poll
-    and answer the command instead of the result. `_send_eval` is real code
-    under this probe; the typed path is not — the typed waited return is
-    pinned in `tests/test_mcp_transport.py` against the real method.
-    """
+    # The typed waited return is pinned in tests/test_mcp_transport.py; only
+    # `_send_eval` is real code under this probe.
     composition = _load_composition(_mcp_tool_commands.MARKER)
     marker = _mcp_tool_commands.MARKER
 

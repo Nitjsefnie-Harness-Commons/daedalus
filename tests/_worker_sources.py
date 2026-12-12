@@ -11,7 +11,6 @@ _JS_IDENTIFIER = r'[A-Za-z_$][\w$]*'
 
 
 def directive_entries(source, directive):
-    """Names one `/* directive ... */` comment lists, in source order."""
     names = []
     pattern = re.compile(rf'/\*\s*{directive}\b([^*]*)\*/')
     for match in pattern.finditer(source):
@@ -57,13 +56,8 @@ def _worker_sources():
 
 
 def import_scripts_stub(context_name, trace_map_name=None):
-    """Build the classic-script loader and its honest-worker path trace.
-
-    Node's vm is not a security boundary: a host function installed in its
-    context exposes host-realm intrinsics, so deliberately hostile worker
-    source can forge the array this trace appends through. The trace proves
-    which modules an honest split asks to load, not resistance to its author.
-    """
+    # Node's vm is not a security boundary: hostile worker source can forge the
+    # trace array. It shows what an honest split loads, nothing more.
     trace_registration = ''
     if trace_map_name is not None:
         trace_registration = (
@@ -86,11 +80,8 @@ __CONTEXT__.importScripts = (...sourceNames) => {
         '__TRACE_REGISTRATION__', trace_registration)
 
 
-# The fetch-answer factory: a status range answered as ok, a null body, and
-# readers that hand back the caller's own data. Each factory here has one
-# copy because the cross-file duplicate check reads parsed Python, so a copy
-# inside a string literal is invisible to it and a second would drift
-# unremarked; a harness answering more than the factory keeps its own.
+# Each factory here has one copy: the cross-file duplicate check reads parsed
+# Python, so a copy inside a string literal is invisible to it and would drift.
 RESPONSE_STUB = r"""
 function response(status, data) {
   return {
@@ -103,9 +94,6 @@ function response(status, data) {
 }
 """
 
-# The text-node factory both dashboard documents build their tree with.
-# One copy because the two documents are separate strings with separate
-# call sites, and a second would drift unremarked.
 TEXT_NODE_STUB = r"""function textNode(value) {
   const node = new El('#text');
   node.text = String(value);
@@ -113,18 +101,16 @@ TEXT_NODE_STUB = r"""function textNode(value) {
 }
 """
 
-# One settled turn of the microtask queue, no wall-clock margin in it.
+# No wall-clock margin: one settled turn of the event loop.
 DELAY_STUB = r"""
 function delay() {
   return new Promise((resolve) => setImmediate(resolve));
 }
 """
 
-# Clock doubles for the exec-timing controls. Every worker `performance`
-# access, page `timeOrigin` read and worker `Date.now` call is counted, and
-# the fixed fractional values expose a rounded or Date.now-based stamp. A
-# timed run receives its command as an SSE frame, the way the stream does;
-# flag `1` adds the bridge's `_timing`, any flag but `0` is a JSON `_timing`.
+# Clock doubles for the exec-timing controls: the fixed fractional values
+# expose a rounded or Date.now-based stamp. Flag `1` adds the bridge's
+# `_timing`; any flag but `0` is a JSON `_timing`.
 CLOCK_DOUBLES = r"""
 const clockReads = { worker: 0, page: 0, date: 0 };
 const workerClock = { timeOrigin: 1700000000000.25, now: () => 0.5 };
@@ -159,7 +145,6 @@ function deliverFrame(context, command, flag) {
 }
 """
 
-# A structural clone, so a stored value cannot carry a later mutation on.
 COPY_STUB = r"""
 function copy(value) {
   return value === undefined
@@ -168,17 +153,10 @@ function copy(value) {
 }
 """
 
-# The stream answer factory. A declared `hang` is a connected body that
-# never yields and every other answer is the disabled error, so a harness
-# declaring no statuses sees what it would have written, and one declaring
-# `['hang']` gains the connected body, which is what such a plan asks for.
-#
-# Reaching it is not every splice's fate. Of the seven suites that splice it
-# in directly, the register-throttle, close-tab and mint harnesses call it
-# and the other four never do, so a change here moves those three and is
-# inert for the rest; the suites reached through a shared harness module --
-# the relay, CDP, overlap, boundary and netcapture ones -- do call it.
-# Measured by instrumenting the factory and counting, not by reading plans.
+# Of the seven suites splicing this in directly, only the register-throttle,
+# close-tab and mint harnesses call it; the relay, CDP, overlap, boundary and
+# netcapture suites reach it through a shared harness module and do call it.
+# Measured by instrumenting the factory.
 STREAM_RESPONSE = r"""
 function streamResponse(answer) {
   if (answer === 'hang') {
@@ -218,14 +196,9 @@ const context = vm.createContext({
 
 
 def chrome_stub(token, server, send_command):
-    """The chrome surface the CDP and starvation harnesses stand against.
-
-    The stub text closes over two free variables — `released` (an array the
-    caller owns) and `pendingResolve` (a `let` the caller owns) — because the
-    shared `Runtime.releaseObject` bookkeeping pushes to and reassigns them.
-    A caller must define both with exactly these names before the stub runs,
-    and its own `send_command` closes over the same two.
-    """
+    # The text closes over `released` (caller's array) and `pendingResolve`
+    # (caller's `let`), which `Runtime.releaseObject` bookkeeping mutates; the
+    # caller defines both under these names, and `send_command` shares them.
     template = r"""
 const chrome = {
   storage: {
@@ -288,20 +261,11 @@ const chrome = {
             .replace('__SEND_COMMAND__', send_command))
 
 
-# The page globals a harness must supply before it can run the shipped
-# content script or the shipped page script, because both use them at load:
-# `crypto`, which the content script mints its replay token with, and the
-# document, which both relay through.
-#
-# Every member below is one `content.js` or `page.js` actually reads, and
-# nothing more: a step nothing reads is inert data that reads as coverage.
-# `getAttribute` is deliberately NOT here — no shipped script reads it. The
-# only thing that does is the hotfix harness's own document double, which
-# models the guard reading the token back, and that harness keeps its own.
-#
-# The attribute store is real rather than a set of no-ops. A documentElement
-# that swallowed the write would let a control pass against a page that never
-# planted anything, which is the shape of a false green.
+# Page globals (`crypto`, the document) that both content.js and page.js use
+# at load. Only members those scripts read are here; `getAttribute` is absent
+# because only the hotfix harness's own document double reads it. The attribute
+# store is real: a documentElement that swallowed the write would let a control
+# pass against a page that planted nothing.
 CONTENT_SCRIPT_PAGE = r"""
 function contentScriptPage() {
   const attributes = new Map();
@@ -325,17 +289,10 @@ function contentScriptPage() {
 
 
 def event_target_stub():
-    """The event-target stand-in, which RETAINS every listener added to it.
-
-    `eventTarget()` and `eventTarget(retained)` yield
-    `{ addListener, listeners }`. `eventTarget(retained, true)` adds
-    `dispatch(...args)`, which calls every retained listener in order, over
-    a snapshot taken at the call, containing each listener's exception so
-    one that throws neither silences the rest nor fails the caller. It is
-    opt-in: a harness that never fires an event must not have a listener
-    run behind its back. A contained exception is not reported, so a
-    harness that needs to see one wraps its own listener.
-    """
+    # `dispatch` is opt-in (`eventTarget(retained, true)`) so a harness that
+    # never fires an event has no listener run behind its back. It calls a
+    # snapshot of the listeners and swallows their exceptions silently; a
+    # harness needing to see one wraps its own listener.
     return r"""
 function eventTarget(retained = [], dispatches = false) {
   const target = {
@@ -357,22 +314,12 @@ function eventTarget(retained = [], dispatches = false) {
 
 
 def resolve_target_stub():
-    """The injection-target resolver the MAIN-world and hotfix doubles share.
-
-    Chrome resolves an injection target to a document: a bare `tabId` lands
-    on whatever holds the tab at injection time, a `documentIds` target
-    lands on the document it names, and a document that is gone is refused
-    rather than answered from a stale binding. A target shape the double
-    does not model is refused by name, because a stub that quietly accepted
-    what it does not model is how a false green is manufactured.
-
-    The two doubles keep their document stores in different shapes — one an
-    array, one an object keyed by id — so the shared half is the CONTROL and
-    the store access is the caller's: `find(id)` answers the document with
-    that id and `current()` answers the live one. Both are functions, not
-    values, because the live document changes under a navigation and the
-    answer is read at call time.
-    """
+    # Chrome resolves a bare `tabId` to whatever holds the tab at injection
+    # time and a `documentIds` target to the document it names, refusing one
+    # that is gone. An unmodelled shape is refused by name, since silently
+    # accepting it would manufacture a false green. The doubles store documents
+    # differently, so the caller supplies `find(id)` and `current()`, as
+    # functions because the live document changes under navigation.
     return r"""
 function resolveTarget(target, find, current) {
   if (!target || target.tabId === undefined) {

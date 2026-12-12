@@ -1,12 +1,5 @@
 #!/usr/bin/env python3
-"""The upload routes' concurrent and in-progress-name behavior.
-
-Split from test_upload_routes.py when both works' growth pushed the
-suite past the size policy's 700-line test ceiling: the size policy's
-remedy is relocation, and these tests are the cohesive half -- every
-mock-injected filesystem race, temp-sibling publication, and reserved-
-name refusal. Same harness, same fixtures, no behavior change.
-"""
+"""The upload routes' concurrent and in-progress-name behavior."""
 import base64
 import os
 import re
@@ -185,7 +178,7 @@ def test_list_uploads_skips_only_the_entry_whose_type_check_fails(tmp):
 
 
 def test_list_uploads_refuses_a_bad_limit_before_the_directory_exists(tmp):
-    """Well-formedness is decided without looking at storage."""
+    # Well-formedness is decided without looking at storage.
     routes = _load('fixture_upload_routes_badlimit')
     empty = Path(tmp) / 'nothing-here'
     status, payload = routes.list_uploads(
@@ -337,9 +330,8 @@ def test_store_upload_publishes_through_a_temp_sibling(tmp):
 
 
 def test_store_upload_same_filename_interleaved_writes_publish_whole(tmp):
-    """Two stores of one `filename` whose writes interleave each publish
-    their own complete bytes: a shared temp let the first replace publish
-    the other writer's bytes under its own answer."""
+    # A shared temp let the first replace publish the other writer's bytes
+    # under its own answer.
     routes = _load('fixture_upload_routes_interleave')
     real_write = routes.atomic_file.write_bytes_retrying
     real_replace = routes.atomic_file.replace_atomically

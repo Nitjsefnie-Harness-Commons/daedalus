@@ -1,4 +1,4 @@
-// Daedalus dashboard — entry point. Loads sections, boots SSE, wires meta bars.
+// Daedalus dashboard — entry point.
 
 import { getToken, getServer } from './api.js';
 import { h, clear, wireMetaBar } from './sections/_util.js';
@@ -43,14 +43,12 @@ function relTime(ms) {
   return Math.floor(d / 3600) + 'h ago';
 }
 
-// Simple global bus for cross-section messages (e.g. "tabs updated, refresh").
 const busListeners = new Set();
 export const bus = {
   emit(event) { for (const fn of busListeners) { try { fn(event); } catch (e) { console.error(e); } } },
   on(fn) { busListeners.add(fn); return () => busListeners.delete(fn); },
 };
 
-// Forward SSE events onto the bus so any section can listen.
 subscribe((ev) => bus.emit(ev));
 
 function mountSections() {
@@ -87,7 +85,6 @@ function wireStatusLine() {
     }
   });
 
-  // Last-event clock tick
   setInterval(() => {
     for (const l of last) l.textContent = relTime(lastEventAt());
   }, 1000);
@@ -103,16 +100,12 @@ function wireRailHighlight() {
     for (const { a } of sections) a.classList.toggle('active', a.getAttribute('href') === '#' + id);
   };
 
-  // The observer delivers only the entries whose state changed, so the
-  // set of sections in the band has to be carried across callbacks; its
-  // geometry is not. An entry's rect is where the target stood at the
-  // frame that created it, and the targets were last mentioned at
-  // different frames -- so two carried rects are two instants, and
-  // ordering the band by them is not ordering it by where it sits.
+  // The observer reports only changed entries, so membership is carried across
+  // callbacks. Geometry is not: a carried entry rect is from an earlier frame, so
+  // sort by a fresh getBoundingClientRect.
   const inBand = new Set();
 
   const io = new IntersectionObserver((entries) => {
-    // Pick the section nearest the top of the viewport that's intersecting.
     for (const entry of entries) {
       if (entry.isIntersecting) inBand.add(entry.target);
       else inBand.delete(entry.target);
@@ -126,7 +119,6 @@ function wireRailHighlight() {
 
   for (const { el } of sections) io.observe(el);
 
-  // Also react to explicit clicks immediately.
   for (const { a } of sections) {
     a.addEventListener('click', () => activate(a.getAttribute('href').slice(1)));
   }

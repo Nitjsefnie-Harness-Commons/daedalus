@@ -1,9 +1,5 @@
 #!/usr/bin/env python3
-"""The worker's close-tab shape validation and per-tab result contract.
-
-The faked removal is delivered to the worker's real onRemoved listeners,
-which is what makes the requests a closed tab produces observable here.
-"""
+"""The worker's close-tab shape validation and per-tab result contract."""
 import sys
 from pathlib import Path
 
@@ -21,21 +17,14 @@ SERVER = 'https://bridge.example.com'
 SYNC = 'POST /sync-tabs'
 UNREGISTER = 'POST /unregister'
 RESULT = 'POST /result'
-# The boot's stream answer, and the reason it never reconnects here.
+# The boot stream answers 503 so it never reconnects.
 BOOT_STREAM = (503,)
-# The tab the attachment controls capture; no other scenario here uses it.
 CAPTURED_TAB = 9
 
 
 def _planned_requests(unregistered=0, results=1):
-    """The routes a scenario's own removals put on the bridge.
-
-    Each closed tab unregisters through the worker's own onRemoved listener,
-    and the listener's deferred full sync is coalesced across the burst, so
-    a run that closed N tabs shows N unregisters and ONE extra sync however
-    many timers it armed. A scenario that closed nothing pays neither. One
-    result post per dispatched command.
-    """
+    # N closed tabs show N unregisters and ONE extra sync: the deferred full
+    # sync is coalesced across the burst.
     requests = [SYNC] + [UNREGISTER] * unregistered
     if unregistered:
         requests.append(SYNC)
@@ -217,9 +206,7 @@ def _run_close_tab(command, reject=None, fail_query=False, unregistered=0,
                    results=None, planned_stream=BOOT_STREAM):
     commands = list(command) if isinstance(command, (list, tuple)) else [
         command]
-    # One result post per dispatched command, so the count is derived rather
-    # than hand-written into each scenario; only a command that posts
-    # nothing says so.
+    # One result post per dispatched command unless a scenario overrides it.
     posts = len(commands) if results is None else results
     plan = {
         'commands': commands,
@@ -255,8 +242,7 @@ def _command(**fields):
     return command
 
 
-# The answer fields a control is about, projected so an assertion never
-# depends on a field nothing here can tell a real value from a typed one.
+# Fields nothing here can tell from a typed constant are left out.
 _ANSWER_FIELDS = ('capturing', 'already', 'tabId', 'closed', 'errors')
 
 
@@ -270,9 +256,9 @@ def _capture(identifier):
             '_did': 'did-' + identifier}
 
 
-# One tab, captured through the public surface, closed, captured again. The
-# second capture answers `already` only while the first is live, so the pair
-# separates "the close released it" from "nothing was ever held".
+# The second capture answers `already` only while the first is live, which
+# separates
+# "the close released it" from "nothing was ever held".
 def _capture_then_close():
     return _run_close_tab([
         _capture('cap-1'),
@@ -282,9 +268,8 @@ def _capture_then_close():
     ], unregistered=1)
 
 
-# The other limb of netcapture's `held`: a kept CDP session, opened through
-# the public surface the same way, so the close has a session to release and
-# no capture behind it.
+# The other limb of netcapture's `held`: a kept CDP session with no capture
+# behind it.
 def _keep_session(identifier):
     return {'id': identifier, 'type': 'cdp', 'tabId': CAPTURED_TAB,
             'method': 'Runtime.enable', 'keep_session': True,
@@ -302,10 +287,6 @@ _WRONG_SHAPE = 'tabIds must be an array'
 
 
 def test_each_tab_shape_gets_its_close_answer(tmp):
-    """A present non-array `tabIds` (falsy ones included, and beside a
-    `tabId`) is refused before any removal, as is naming no tab; the rest
-    close what they name in order, parsing string ids, and report a refused
-    removal beside the tabs that did close."""
     del tmp
     one_refused = {'closed': [1, 3],
                    'errors': [{'id': 2, 'error': 'cannot close 2'}]}
@@ -369,8 +350,8 @@ def test_closing_a_captured_tab_releases_its_debugger_attachment(tmp):
 def test_a_capture_does_not_outlive_the_tab_it_was_taken_on(tmp):
     del tmp
     outcome = _capture_then_close()
-    # The fields the claim is about. `buffered` is left out: nothing here
-    # can tell a real zero from a typed one, so asserting it pins a constant.
+    # `buffered` is left out: nothing here can tell a real zero from a typed
+    # one.
     assert [_answer(post) for post in outcome['posted']] == [
         {'capturing': True, 'tabId': 9},
         {'already': True, 'tabId': 9},

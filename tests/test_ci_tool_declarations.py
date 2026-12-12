@@ -1,36 +1,5 @@
 #!/usr/bin/env python3
-"""A tool no job installs is DECLARED by a step, and this file holds that.
-
-Three mechanisms answer a tool a suite under `tests/` skips on: the shared
-installer installs one, a setup step declares another, and a claim about
-the runner image exempts a third. `tests/test_ci_lint_tools.py` holds the
-installer's half — the installer step, the tools it declares, the lint-tool
-install — and this file the other two, because a control filed under a
-name that does not match its subject is one a reader will not look for.
-The split is of subject, not of mechanism: the three tables and the
-recognisers that read what a job runs are in
-`tests/_lint_tool_mechanisms.py`, and the door walk in
-`tests/_suite_jobs.py`, so no assertion about which mechanism answers a
-tool is written twice.
-
-The control that reads the job's build pin rather than its declaration —
-the installer's `ACTIONLINT_VERSION` and release base against what the
-`Install actionlint` step downloads — is the installer's, and stays in
-`tests/test_ci_lint_tools.py` with the rest of that half. Every assertion
-it makes is about what the installer installs; the job is the other side
-of the comparison, not its subject.
-
-Every control here is a guard: a green run proves the tree still matches
-it and nothing more. The proof that each bites is a planted defect in a
-real target — the `actions/setup-node` step removed from the `publish`
-job of `release.yml`, the `node` exemption restored for a tool an action
-in the tree already declares, a third `scripts/ci/` runner planted in a
-workflow the door walk then has to classify, and a shell wrapper put in
-front of a suite run so the walk cannot read it. Every workflow is read
-now: `_door_jobs` globs `*.yml` and `*.yaml`, so no workflow is one
-this file does not look at, and the bound on what the walk can see is
-stated in `tests/_suite_jobs.py` where it lives.
-"""
+"""Tools no job installs are declared by a setup step or image exemption."""
 import sys
 from pathlib import Path
 
@@ -49,40 +18,17 @@ ROOT = _util.ROOT
 
 
 def _workflow_text(source):
-    """The tracked workflow of a derived door, read fresh."""
     return (ROOT / '.github' / 'workflows' / source).read_text(
         encoding='utf-8')
 
 
 def test_every_suite_running_job_declares_the_tools_it_does_not_install(tmp):
-    """A tool the installer does not install is declared by a step, first.
+    """Declarations must precede the first step that reaches the suite tree.
 
-    A claim about a hosted runner image is a claim about the image rather
-    than about the job: the moment the image drops a tool, or a job moves to
-    a runner that never had it, every suite that skips on it goes quiet on
-    every leg at once and the matrix reports green having verified nothing.
-
-    ORDER is the property, not membership, and it is measured against the
-    first step that REACHES the suite tree rather than the first one that
-    runs a suite in it. Those are not the same step: a `--help` probe
-    reaches the tree and runs no suite at all, and the walk cannot tell it
-    from a run without encoding which invocations of which runner do what —
-    the basename fingerprint the walk exists to refuse. So the boundary
-    is conservative on purpose, and the message below says which step it
-    is rather than claiming a suite ran there.
-
-    A declaration is also a step that RUNS. `if:` is not statically
-    knowable from a `uses:`, so a setup step behind a condition is refused
-    rather than counted: a step that executes on no cell declares nothing,
-    and counting it would be the same silent green this control exists
-    against.
-
-    The tool set is this mechanism's share of the derivation, asked of
-    `_mechanism_share` the same way the installer control asks for its own.
-    A control that read `DECLARED_BY` directly would ask a different
-    question on a tree where the table names a tool no suite skips on; the
-    closure control holds that table to the tree, and it is a different
-    control for a different question.
+    Even a `--help` probe reaches it, and the walk cannot tell that from a
+    suite run. A step behind `if:` declares nothing, so it is not counted.
+    The tool set is `_mechanism_share`'s, as in the installer control;
+    reading `DECLARED_BY` directly would ask a different question.
     """
     del tmp
     for source, job, _runs, _mechanism in _runner_doors():
@@ -115,18 +61,7 @@ def test_every_suite_running_job_declares_the_tools_it_does_not_install(tmp):
 
 
 def _declared_above(before, gated):
-    """What a job declares above the boundary, phrased so it is true of it.
-
-    "no action at all" is false as a fallback for an empty `before` in any
-    job that reaches that state with a gated action to name: the message
-    would deny the job every action and then list the gated ones in the
-    next clause, so a reader would have to read past the assertion to
-    learn the opposite of what it claimed. A job whose every pre-boundary
-    action is gated reaches that state — a gated action is not one the
-    control counts — on any tree where the declaration above its boundary
-    is not there, which is the tree this control's own refusal is
-    about.
-    """
+    # "no action at all" would contradict the gated actions named next.
     if before:
         named = f'uses {sorted(before)}'
     elif gated:
@@ -139,24 +74,10 @@ def _declared_above(before, gated):
 
 
 def test_no_exempted_tool_has_a_setup_action_somewhere_in_the_tree(tmp):
-    """An image exemption is legal only where the tree offers no other way.
+    """An image exemption is legal only for a tool no action in the tree
+    declares.
 
-    An exemption can be a control-shaped sentence — "the hosted images ship
-    it and no workflow step installs it, so a suite that skips on node skips
-    on every leg" — that makes the uncontrolled state read as the rule
-    permitting it. Such an entry satisfies every other control in this file,
-    because an image exemption is a perfectly legal placement for a tool the
-    tree has no way to declare.
-
-    So the legality of that placement is DERIVED rather than asserted.
-    `_declared_tool_actions` reads every action name in every workflow, and
-    a tool is exempt only when no action anywhere names it. `node` is
-    declared by `actions/setup-node`, which the `eslint` job uses, so the
-    exemption stays refused no matter what the four suite jobs do —
-    including if all four steps are reverted together.
-
-    The prose reason each entry carries is documentation of a fact
-    something checks, rather than the thing making it legal.
+    Derived, not asserted: the reason text on an entry is documentation.
     """
     del tmp
     declared = _declared_tool_actions()
@@ -177,30 +98,11 @@ def test_no_exempted_tool_has_a_setup_action_somewhere_in_the_tree(tmp):
 
 def test_the_exemption_predicate_splits_a_name_into_the_words_it_sets_up(
         tmp):
-    """The word-split is the predicate, and this is the only pin on it.
+    """`actions/setup-node` is the action the `node` declaration turns on.
 
-    `_declared_tool_actions` maps an action to the tools it declares by
-    splitting the last segment of its name into words, because that is
-    where a setup action says what it sets up: `actions/setup-node`
-    declares `node`. Every action in this tree except that one is a single
-    word in its last segment, so it is the only input on which the
-    word-split and the whole-segment reading disagree — and it is the
-    action the `node` declaration turns on. Take the segment as one
-    name instead, put `node` back in `SHIPPED_BY_THE_IMAGE`, empty
-    `DECLARED_BY` and delete the setup steps the suite jobs carry, and
-    every other control in this file passes over a tree whose workflows
-    still use `actions/setup-node` and whose declarations carry no
-    `node` at all.
-
-    So what is pinned here is the disagreement, written as fixed names
-    rather than as a second run of the same regex over the same string:
-    each multi-word action in the tree is credited to the WORDS its last
-    segment carries, the segment itself is credited to nothing, and no
-    word that appears only in an action's owner or namespace is a tool at
-    all. Those are the three readings a simplification of that one line
-    reaches for — the segment, the whole name, and a special case for the
-    one action the suite jobs need — and every one of them is a name the
-    derivation has to produce on its own.
+    Read its last segment as one name and `node` leaves the derived set while
+    every other control stays green. Names are fixed here rather than
+    re-derived with the same regex.
     """
     del tmp
     declared = _declared_tool_actions()
@@ -237,27 +139,11 @@ def test_the_exemption_predicate_splits_a_name_into_the_words_it_sets_up(
 
 
 def test_no_job_reaches_the_suites_through_a_file_the_walk_cannot_read(tmp):
-    """The walk's own limit, named rather than assumed.
+    """A tracked shell wrapper reads as "not a runner" to the Python-only walk.
 
-    `_runs_suites` reads Python, so a step naming a tracked `.sh` wrapper
-    classifies to "not a runner" by exactly the path a Python file that
-    genuinely is not a runner takes. The job then reaches nothing, leaves
-    the door set, and every control that reads the door set goes green on
-    a job that runs the suites by way of a shell script.
-
-    This does not teach the control to read shell — that is a different
-    task. It refuses the shape instead, which is the direction that errs
-    toward red: a step running a file an interpreter would execute is a
-    refusal, and a step naming a manifest is not, because a step that
-    reads `pyproject.toml` runs no suite whatever the manifest says.
-
-    The message carries the whole unclassifiable set, so the data-file
-    entries that are legitimately here are visible in every refusal rather
-    than only in this control's source, and it names the universe it
-    speaks for: `_PATH_EXTENSIONS`, the extensions the walk's own path
-    pattern resolves. A tracked file in any other language is a step the
-    walk never resolves, so this refusal is not the answer for it and says
-    so rather than implying the set is every file an interpreter can run.
+    Refuse executable shapes (a manifest is fine) rather than teach the
+    walk shell. The universe is `_PATH_EXTENSIONS`; a file in any other
+    language is never resolved, and the refusal says so.
     """
     del tmp
     residue = _unclassifiable_steps()
@@ -310,17 +196,10 @@ def test_pytest_over_the_tree_finds_its_suites_and_over_files_names_them(
 
 
 def test_every_extension_the_walk_resolves_is_classified_exactly_once(tmp):
-    """The residue's universe is the path pattern's, and stays that way.
+    """`_PATH_EXTENSIONS`, the path pattern and the classes agree.
 
-    `_unclassifiable_steps` resolves a step's named file through
-    `SCRIPT_PATH` and then has to say whether that file is one an
-    interpreter runs. The two lists are the same fact read twice — which
-    extensions the walk resolves, and which of them a step runs — so they
-    are held to each other here, with the readable third (`.py`, the one
-    the walk parses) between them. An extension added to the pattern
-    without being classified would leave the residue control silent about
-    a file the walk can see: a `.ps1` step on the `windows-latest` leg is a
-    real authoring choice that no control in this file could answer for.
+    An extension resolved but unclassified would leave the residue control
+    silent about a file the walk can see.
     """
     del tmp
     resolved = {f'.{extension}' for extension in _PATH_EXTENSIONS}
@@ -352,22 +231,11 @@ def test_every_extension_the_walk_resolves_is_classified_exactly_once(tmp):
 
 
 def test_every_skipped_tool_is_answered_by_exactly_one_mechanism(tmp):
-    """A tool the suites skip on reaches a mechanism, or this is not a set.
+    """Each skipped tool is answered by exactly one mechanism.
 
-    Three mechanisms answer a skipped tool: the shared installer installs
-    it, a step declares it, or a claim about the runner image says the image
-    has it. Nothing keeps a fourth tool from being waved through with a
-    hand-written exemption, and an exemption whose reason states the
-    uncontrolled state as the rule that permits it makes a suite skipping on
-    that tool green on every leg by construction.
-
-    The three failure shapes are the ones a reader can act on: a tool no
-    mechanism answers (add it to one), a tool two of them claim (one of the
-    two is redundant, and while both stand neither is checked), and an entry
-    for a tool the tree no longer skips on (the claim outlived its
-    subject). Modelled on the door control in
-    `tests/test_ci_lint_tools.py`, which is the same residue-versus-derived
-    question over the job set.
+    Installer, setup step or image exemption: a tool in none, in two, or an
+    entry for a tool no suite skips on any more is refused. Modelled on the
+    door control in `tests/test_ci_lint_tools.py`.
     """
     del tmp
     residue, overlap, stale = _mechanism_residue()
@@ -383,19 +251,10 @@ def test_every_skipped_tool_is_answered_by_exactly_one_mechanism(tmp):
 
 
 def test_a_mechanisms_share_never_carries_a_tool_the_mechanism_lacks(tmp):
-    """The share a control indexes its own table with stays inside it.
+    """A share excludes the residue, so indexing its own table cannot KeyError.
 
-    The residue is kept out of the share a caller asks for. Were it unioned
-    in, a caller asking what `DECLARED_BY` has to handle would get the
-    residue back too and index `DECLARED_BY` with it. On this tree the
-    residue is empty, so the union would be a no-op the real tree never
-    exercises; planting a real skip on a binary nothing installs — the exact
-    change these two files exist to catch — would put that binary in the
-    share and the declaration control would die with `KeyError: 'gojq'`
-    instead of refusing with a message.
-
-    Driven through the same seam, so the crash case is a test rather than
-    something found by hand.
+    Unioned in, a planted skip on a binary nothing installs would raise
+    `KeyError: 'gojq'` in the declaration control instead of refusing.
     """
     del tmp
     source = [_PREAMBLE + 'if not shutil.which(TOOL):\n'

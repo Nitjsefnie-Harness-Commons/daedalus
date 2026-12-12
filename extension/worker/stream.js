@@ -10,13 +10,12 @@ let sseData = '';
 let lastDataTime = 0;
 let watchdogTimer = null;
 let keepaliveTimer = null;
-// bumped on every (re)start/stop; only the current gen reconnects
+// Bumped on every (re)start/stop; only the current gen reconnects.
 let streamGen = 0;
-// Consecutive non-OK /stream answers back off exponentially; a connected
-// stream resets the count. An auth refusal (401/400) is not transient: it
-// records the credential pair that was refused, and connecting stays idle
-// until the token or bridge URL changes. Both records are globals, so a
-// restarted worker asks once more before re-stopping.
+// Failures back off exponentially; a connected stream resets the count. An
+// auth refusal (401/400) is not transient: the refused credential pair is
+// recorded and connecting stays idle until it changes. Both are globals, so a
+// restarted worker asks once more.
 const _STREAM_RETRY_BASE_MS = 1000;
 const _STREAM_RETRY_MAX_MS = 60000;
 let _streamFailures = 0;
@@ -26,29 +25,20 @@ function _streamCredential() {
   return JSON.stringify([config.serverUrl, config.token]);
 }
 
-// ─── SSE stream ───
-
-// Dedup redelivered command frames by their server-assigned delivery id
-// (_did). At-least-once delivery can (rarely) redeliver a command whose
-// socket write succeeded but whose unlink failed; skipping the repeat
-// prevents double-exec of non-idempotent typed commands (open-tab, etc.).
-// Legacy frames carry the _did the bridge derived: the dropped file's object
-// incarnation, which a redelivery of that same file repeats, plus a
-// generation of the name that advances only when the bridge vacates it, so a
-// second command published under a name the first one emptied is not
-// mistaken for a redelivery of it.
-// The ledger is PERSISTED, because an MV3 worker is stopped whenever it goes
-// idle and the redelivery this guards against is precisely a command that
-// outlived one worker: kept in memory alone, at-most-once meant at most once
-// per worker boot, and a restart in between ran the command a second time.
+// Dedup of redelivered command frames by server-assigned delivery id (_did):
+// at-least-once delivery can redeliver a command whose socket write succeeded
+// but whose unlink failed, and a repeat would double-exec non-idempotent
+// commands (open-tab). Legacy frames carry a bridge-derived _did: the file's
+// object incarnation plus a name generation that advances only when the bridge
+// vacates the name, so a new command under a reused name is not a redelivery.
+// The ledger is persisted because an MV3 worker stops when idle and the
+// redelivery is exactly a command that outlived one worker.
 const _seenDids = new Set();
 const _seenDidOrder = [];
 const _SEEN_DID_MAX = 1000;
 const _SEEN_DID_KEY = 'daedalus-seen-dids';
-// No stream opens before the dedup-ledger read has completed, so a
-// keepalive connect or a heartbeat alarm cannot outrun boot's loadConfig;
-// boot calls startStream once the read is done, and the call may still
-// stay idle for its own reasons. A failed read still opens the gate.
+// No stream opens before the ledger read completes, so a keepalive connect or
+// heartbeat alarm cannot outrun boot. A failed read still opens the gate.
 let _ledgerReady = false;
 
 async function _loadSeenDids() {
@@ -64,7 +54,6 @@ async function _loadSeenDids() {
       }
     }
   } catch (e) {
-    // A worker that cannot read the ledger still dedups what it sees itself.
     console.warn('[Daedalus] Could not read the delivery ledger:', e.message);
   }
   _ledgerReady = true;
@@ -77,8 +66,8 @@ function _isDuplicateDelivery(did) {
   if (_seenDidOrder.length > _SEEN_DID_MAX) {
     _seenDids.delete(_seenDidOrder.shift());
   }
-  // Written back without awaiting: the in-memory check above is what makes
-  // this delivery unique, and the write is what makes the NEXT worker agree.
+  // Not awaited: the in-memory check already makes this delivery unique; the
+  // write is for the next worker.
   chrome.storage.local.set({ [_SEEN_DID_KEY]: _seenDidOrder.slice() })
     .catch(() => {});
   return false;
@@ -119,17 +108,12 @@ function parseSSEChunk(text) {
 async function startStream() {
   if (!_ledgerReady) return;
   if (!config.token) return;
-  // Without a bridge URL the stream URL is relative, so the fetch resolves
-  // against the extension's own chrome-extension:// origin and the watchdog
-  // retries that forever. Stay idle instead.
+  // Without a bridge URL the stream URL is relative and would resolve against
+  // chrome-extension://, which the watchdog would retry forever.
   if (!config.serverUrl) return;
-  // A retry cannot fix a refused credential, and re-asking hits the bridge
-  // with a 401 every few seconds. Stay idle; the storage listener re-enters
-  // here once the token or server URL changes, and that fresh pair resumes.
+  // The storage listener re-enters once the token or server URL changes.
   if (_streamCredential() === _authRefusedFor) return;
-  // tear down any existing stream (also bumps streamGen)
-  stopStream();
-  // this invocation owns reconnection for its generation
+  stopStream(); // also bumps streamGen
   const myGen = ++streamGen;
 
   sseBuf = '';
@@ -138,7 +122,7 @@ async function startStream() {
   lastDataTime = Date.now();
 
   watchdogTimer = setInterval(() => {
-    if (myGen !== streamGen) return; // superseded — a newer stream is live
+    if (myGen !== streamGen) return;
     if (Date.now() - lastDataTime > 30000) {
       console.warn('[Daedalus] Watchdog: no data in 30s, reconnecting');
       const delay = Math.min(
@@ -149,8 +133,7 @@ async function startStream() {
     }
   }, 5000);
 
-  // The token travels in a header, not in the target: a stream URL is the
-  // one request target a proxy log keeps for the whole life of the stream.
+  // The token is a header, not in the URL, which a proxy log would keep.
   const url = config.serverUrl + '/stream?tab=extension';
   const controller = new AbortController();
   sseAbort = controller;
@@ -164,8 +147,7 @@ async function startStream() {
       if (myGen === streamGen) {
         if (resp.status === 401 || resp.status === 400) {
           _authRefusedFor = _streamCredential();
-          // clear this attempt's watchdog; the bump also silences any
-          // reschedule from this generation
+          // Clears the watchdog; the bump silences this generation's reschedule.
           stopStream();
           console.error('[Daedalus] Stream auth refused; not retrying '
             + 'until the token or bridge URL changes');
@@ -184,7 +166,6 @@ async function startStream() {
       _streamFailures = 0;
       _authRefusedFor = null;
     }
-    // Re-register all tabs on stream connect
     registerAllTabs();
     const reader = resp.body.getReader();
     const decoder = new TextDecoder();
@@ -197,15 +178,11 @@ async function startStream() {
   } catch (e) {
     if (e.name !== 'AbortError') {
       console.error('[Daedalus] Stream error:', e);
-      // a dropped connection is a failed attempt, like a refused answer
       _streamFailures++;
     }
   }
-  // Only the current generation reschedules. If a stop/restart bumped
-  // streamGen while we were running, stay silent — the newer stream owns
-  // reconnection, so we never stack overlapping SSE loops. A clean EOF
-  // lands here with the counter still at its connect-time zero, so its
-  // retry stays at the 1 s base.
+  // Only the current generation reschedules, so SSE loops never stack. A clean
+  // EOF lands here with the counter at zero, so its retry is the 1 s base.
   if (myGen === streamGen) {
     sseAbort = null;
     const delay = Math.min(
@@ -216,20 +193,15 @@ async function startStream() {
 }
 
 function stopStream() {
-  streamGen++; // invalidate any in-flight loop so it won't reschedule
+  streamGen++;
   if (watchdogTimer) { clearInterval(watchdogTimer); watchdogTimer = null; }
   if (sseAbort) { sseAbort.abort(); sseAbort = null; }
 }
 
-// ─── Keep-alive: self-ping to prevent MV3 service-worker
-// dormancy ───
-// Incoming SSE bytes do NOT reset the worker's ~30s idle timer, but a chrome
-// API call does. Without this the worker goes dormant in idle gaps, the
-// /stream SSE dies, and the registry keeps serving entries for tabs that
-// empty until the next alarm wakes it. Touch a cheap API every 20s so the
-// worker stays warm. Globals reset when the worker is killed, so this is
-// re-armed from boot and from the alarm on every respawn; the guard makes
-// re-arming idempotent while one is already running.
+// Incoming SSE bytes do not reset the worker's ~30s idle timer; a chrome API
+// call does, so a cheap one runs every 20s to keep the worker warm. Globals
+// reset when the worker is killed, so this is re-armed from boot and the alarm;
+// the guard makes that idempotent.
 function ensureKeepAlive() {
   if (keepaliveTimer) return;
   keepaliveTimer = setInterval(() => {

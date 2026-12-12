@@ -1,12 +1,5 @@
 #!/usr/bin/env python3
-"""The fetch-timings -n count, against the real parser and handler.
-
-`-n` says how many of the timing ring buffer's last entries to display, so
-a value below 1 has no meaning: the tail slice reads a zero as the whole
-buffer and a negative as a longer tail than the one asked for. Every case
-drives the real parser the way cli.main does, and the selection cases
-dispatch the real handler with the extension call faked to record it.
-"""
+"""fetch-timings -n below 1 is refused: a slice reads 0 as everything."""
 import contextlib
 import io
 import sys
@@ -39,7 +32,6 @@ CANNED = {'timings': list(TIMINGS), 'count': len(TIMINGS),
 
 
 def run_cli(argv, answers):
-    """Parse argv with the real parser, dispatch, return (calls, stdout)."""
     recorded = RecordingExtCmd(answers)
     args = build_parser().parse_args(argv)
     out = io.StringIO()

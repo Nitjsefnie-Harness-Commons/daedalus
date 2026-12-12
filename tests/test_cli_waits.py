@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Suite for daedalus_cli — what a command's wait admits and survives."""
+"""Suite for daedalus_cli command waits."""
 import json
 import subprocess
 import sys
@@ -16,9 +16,7 @@ from _queueread import queued_command  # noqa: E402
 
 CLI = [sys.executable, '-c', 'from daedalus_cli.cli import main; main()']
 
-# The result header's marker is whichever glyph the console can encode, so
-# what is pinned is that a marker immediately precedes the id (see
-# tests/test_cli_output.py).
+# The marker is whichever glyph the console can encode.
 IN_MARKS = ('←', '<-')
 TOK = 'clitok'
 BRIDGE_ENV = {'DAEDALUS_TOKEN': TOK, 'DAEDALUS_TOKEN_OVERRIDE': ''}
@@ -39,10 +37,6 @@ def run_python(code, env):
 
 
 def _answer_ext(base, docroot, argv, env, result):
-    """Run one typed subcommand and answer the command it enqueues.
-
-    Returns (returncode, stdout, stderr, the payload the bridge received).
-    """
     qdir = Path(docroot) / 'commands' / f'{TOK}_extension'
     survivors = clear_command_queue(qdir)
     proc = subprocess.Popen(
@@ -64,14 +58,8 @@ def _answer_ext(base, docroot, argv, env, result):
 
 
 def test_store_hotfix_sends_permanent_only_when_it_was_asked_for(tmp):
-    """Re-storing a hotfix without --permanent keeps its stored flag.
-
-    The extension preserves an existing fix's flag only when the command
-    carries no `permanent` field at all. The CLI sent `args.permanent`,
-    which argparse always makes a bool, so every update of a permanent
-    hotfix that did not restate --permanent silently demoted it to
-    version-gated.
-    """
+    # The extension keeps a stored fix's flag only when the command has no
+    # `permanent` field at all, and argparse always makes a bool.
     with _util.bridge(tmp, env=BRIDGE_ENV) as (base, docroot):
         env = cli_env(DAEDALUS_URL=base, DAEDALUS_TOKEN=TOK)
         stored = {'stored': 'fx', 'total': 1, 'permanent': True}
@@ -92,14 +80,7 @@ def test_store_hotfix_sends_permanent_only_when_it_was_asked_for(tmp):
 
 
 def _answer_eval(base, docroot, argv, env, tab, result):
-    """Run one eval subcommand and play the extension over HTTP.
-
-    Returns (returncode, stdout, stderr). The answer is posted as soon as
-    the command is queued, so a CLI that gives up before that is one that
-    gave up before the browser could possibly have answered.
-    """
-    # Nothing drains this queue — there is no extension here — so an
-    # earlier case's entry may remain; the entry answered must be this one.
+    # Nothing drains this queue, so an earlier case's entry may remain.
     qdir = Path(docroot) / 'commands' / f'{TOK}_{tab}'
     survivors = clear_command_queue(qdir)
     proc = subprocess.Popen(
@@ -121,15 +102,8 @@ def _answer_eval(base, docroot, argv, env, tab, result):
 
 
 def test_a_zero_timeout_on_exec_and_put_reads_as_the_default(tmp):
-    """`-t 0` waits the documented default; it does not time out at once.
-
-    positive_timeout admits 0 on the promise that every call site reads it
-    as unset, the way screenshot and cookies do, put and exec included.
-    Handed straight to the waiter, 0 would make a deadline of now plus
-    nothing, so the CLI would report `Timeout (0s)` for a command the bridge
-    has already queued and the browser goes on to run — and a retry would run
-    the side effect twice.
-    """
+    # A 0 handed straight to the waiter would report `Timeout (0s)` for a
+    # command the browser still runs, and a retry would run it twice.
     source = Path(tmp) / 'job.js'
     source.write_text('document.title', encoding='utf-8')
     with _util.bridge(tmp, env=BRIDGE_ENV) as (base, docroot):
@@ -168,14 +142,8 @@ print(json.dumps(handed))
 
 def test_exec_and_put_hand_the_waiter_exactly_fifteen_seconds_for_zero(
         tmp):
-    """Zero means 15, the parser's documented default, and only zero does.
-
-    The bridge test above cannot tell 15 from any other positive fallback;
-    this one records what the two handlers hand send_and_wait and pins the
-    number, and that an explicit positive timeout travels unchanged. A
-    child with the repository root as its working directory, so the
-    package under test is this tree's and not an installed copy.
-    """
+    # The bridge test above cannot tell 15 from another fallback. The child
+    # runs from the repository root so the package is this tree's.
     source = Path(tmp) / 'job.js'
     source.write_text('document.title', encoding='utf-8')
     run = _run([sys.executable, '-c', _RECORD_WAITER_TIMEOUTS, str(source)],
@@ -186,8 +154,6 @@ def test_exec_and_put_hand_the_waiter_exactly_fifteen_seconds_for_zero(
 
 
 def test_an_extension_command_with_no_result_times_out_exiting_nonzero(tmp):
-    """ext_cmd's timeout arm: an extension command nothing answers exits
-    nonzero naming the timeout, the CLI's own wait being the bound."""
     with _util.bridge(tmp, env=BRIDGE_ENV) as (base, _docroot):
         env = cli_env(DAEDALUS_URL=base, DAEDALUS_TOKEN=TOK)
         unanswered = run_cli(['ext-reload'], env)
@@ -208,13 +174,8 @@ FAULTS = ((200, None, CUT_OFF), (502, None, CUT_OFF),
 
 
 def test_the_result_wait_outlives_a_failed_peek(tmp):
-    """A peek the proxy cuts off (issues 647, 700) or answers with a whole
-    error status is retried until the deadline, once.
-
-    The command is already queued, so the browser runs it whatever the
-    wait reports: exiting on a failed peek told the operator it failed, and
-    a retry ran it twice. The PUT is not idempotent and is never retried.
-    """
+    # The command is already queued, so the browser runs it whatever the wait
+    # reports; the PUT is not idempotent and is never retried.
     del tmp
     for status, body, _ in FAULTS:
         with truncating_front_end(
@@ -231,7 +192,6 @@ def test_the_result_wait_outlives_a_failed_peek(tmp):
         assert puts == ['/command'], seen
         peeks = [path for verb, path in seen
                  if verb == 'GET' and 'consume=1' not in path]
-        # Two failed peeks, then the one that was answered.
         assert peeks == ['/result?tab=tab4&delivery=d1'] * 3, seen
 
 
@@ -263,7 +223,6 @@ _WAIT_HARNESS = (
 
 
 def _wait_harness_output(stdout):
-    """Decoded harness fields; a zero-sleep waiter prints SLEEPS []."""
     out = dict(  # ''.split(' ', 1) is ['']: a spaceless line must not parse
         line.split(' ', 1) for line in stdout.splitlines() if ' ' in line)
     return (json.loads(out['SLEEPS']), int(out['POLLS']), out['RESULT'],
@@ -271,19 +230,8 @@ def _wait_harness_output(stdout):
 
 
 def test_the_result_wait_records_the_ramp_opening_below_the_interval(tmp):
-    """The one sleep an available result costs is the ramp's opening.
-
-    An available result costs only the ramp's opening sleep, not the whole
-    interval the call waits on. A virtual clock records the sleeps the loop
-    REQUESTS, so this pins the ramp's opening exactly. The fake charges
-    the sleep, not the request, so the request budget is the stalled-poll
-    test below, and the backoff is test_cli_result_wait.py's.
-
-    The opening is also held BELOW the interval this call waits on, and
-    that default is read off the signature rather than restated here, so
-    a default lowered to meet the opening -- the flat-interval shape this
-    control exists against -- reds instead of passing unnoticed.
-    """
+    # The virtual clock records the sleeps the loop requests. The interval
+    # default is read off the signature so a flat-interval default goes red.
     del tmp
     r = run_python(_WAIT_HARNESS, cli_env(DAEDALUS_TOKEN=TOK))
     assert r.returncode == 0, (r.returncode, r.stdout, r.stderr)
@@ -291,14 +239,11 @@ def test_the_result_wait_records_the_ramp_opening_below_the_interval(tmp):
     assert result == '7', r.stdout
     assert polls == 2, r.stdout
     assert sleeps == [0.02], r.stdout
-    # Order matters: the assertion above is what makes this index safe.
-    # Swapped, a zero-sleep waiter raises IndexError: ERROR, stdout lost.
+    # The polls assertion above keeps this index safe.
     assert sleeps[0] < interval, r.stdout
 
 
 def test_the_result_wait_reports_an_unknown_outcome_after_failed_peeks(tmp):
-    """Retrying is bounded by the deadline, which then cannot say whether
-    the queued command ran."""
     del tmp
     for status, body, failure in FAULTS:
         with truncating_front_end(
@@ -316,13 +261,6 @@ def test_the_result_wait_reports_an_unknown_outcome_after_failed_peeks(tmp):
 
 
 def test_a_truncated_answer_is_a_connection_failure_not_a_traceback(tmp):
-    """api(), api_delete() and api_raw() all report it the one way.
-
-    Each of them mapped a refused connection to `Connection failed:` and
-    let a reset or a cut-off body while reading the answer escape as a
-    stack trace. The same words for the same class of failure, whichever
-    request met it.
-    """
     del tmp
     with truncating_front_end(truncate=None) as base:
         outcomes = _every_api_entry(base)
@@ -356,8 +294,6 @@ def test_a_truncated_error_answer_is_a_connection_failure(tmp):
 
 
 def test_a_complete_error_answer_is_still_reported_by_status(tmp):
-    """A whole 502 body keeps the decoded `HTTP <code>: <detail>` report
-    on every api* entry, which the result wait does not share."""
     del tmp
     body = b'{"error": "bad gateway"}'
     with truncating_front_end(truncate=None, status=502, body=body) as base:
@@ -368,12 +304,8 @@ def test_a_complete_error_answer_is_still_reported_by_status(tmp):
 
 
 def test_a_refused_connect_is_reported_by_its_reason_alone(tmp):
-    """The URLError clause is met before the OSError one.
-
-    URLError is an OSError, so swapping the two clauses still exits
-    cleanly but reports the whole `<urlopen error ...>` wrapper instead
-    of its `.reason`; this pins the order by the wrapper's absence.
-    """
+    # URLError is an OSError: swapping the clauses reports the whole
+    # `<urlopen error ...>` wrapper instead of its `.reason`.
     del tmp
     port = _util.free_port()  # nothing listens here
     env = cli_env(DAEDALUS_URL=f'http://127.0.0.1:{port}',
@@ -465,17 +397,9 @@ _RAISING_OPEN %= {
 
 
 def _check_transport_family(family):
-    """`family` from _open, the body read and an HTTPError's body read.
-
-    The wait pin is causal, not a wall clock: WAIT_TIMEOUT leaves the
-    sub-second scheduler stalls that flaked the 0.2s budget no way to
-    expire the wait, WAIT_FAILURES failed peeks must be survived, and
-    the peek that lands must survive a refused consume and be accepted
-    on the second — attempts is failures + 4, exactly (issues 893,
-    900). The stub answers a consume only when its URL names the
-    peeked generation, so a transport that drops `expected` from the
-    consume fails here rather than passing.
-    """
+    # The wait pin is causal, not a wall clock: WAIT_TIMEOUT is too long for
+    # scheduler stalls to expire it. The stub answers a consume only when its
+    # URL names the peeked generation.
     env = cli_env(DAEDALUS_TOKEN=TOK)
     for where in ('open', 'read', 'error'):
         r = _run([sys.executable, '-c', _RAISING_OPEN, family, where,
@@ -496,8 +420,6 @@ def _check_transport_family(family):
 
 
 def test_a_connection_reset_is_a_connection_failure_on_every_entry(tmp):
-    """The cut-off controls raise IncompleteRead, an HTTPException; this
-    is the OSError half of _exchange's transport clauses."""
     del tmp
     _check_transport_family('ConnectionResetError')
 
@@ -508,17 +430,11 @@ def test_a_timeout_is_a_connection_failure_on_every_entry(tmp):
 
 
 def test_a_bare_oserror_is_a_connection_failure_on_every_entry(tmp):
-    """The clause admits the family, not the members met so far."""
     del tmp
     _check_transport_family('OSError')
 
 
 def test_a_stalled_poll_cannot_outlast_the_requested_timeout(tmp):
-    """The timeout bounds the whole wait, not just the top of each lap.
-
-    Each HTTP call is handed only the time that remains, never its own fixed
-    30s, so one stalled poll cannot run far past what the caller asked for.
-    """
     del tmp
     code = (
         'import time\n'
@@ -539,16 +455,10 @@ def test_a_stalled_poll_cannot_outlast_the_requested_timeout(tmp):
     fields = dict(
         line.split(' ', 1) for line in r.stdout.splitlines() if ' ' in line)
     assert fields['RESULT'] == 'None', r.stdout
-    # Two correct outcomes, and which one appears depends on how fast the
-    # interpreter got here: either no poll was started at all, because the
-    # deadline went before the first sleep returned — the loop refusing a
-    # poll it has no budget for — or exactly one was started and handed the
-    # REMAINING budget rather than 30 seconds. What must not happen is a poll
-    # carrying a timeout larger than the wait it belongs to.
+    # Either no poll started (deadline passed first) or one started with the
+    # remaining budget; never a timeout larger than the wait.
     if fields['FIRST_TIMEOUT'] != 'None':
         first = float(fields['FIRST_TIMEOUT'])
         assert 0 < first <= 0.5, r.stdout
-    # One stall of 0.3s can be absorbed; a second would mean the loop kept
-    # polling past its deadline. A generous ceiling, because this asserts the
-    # absence of a 30-second poll, not the scheduler's precision.
+    # Generous ceiling: it asserts no 30-second poll, not scheduler precision.
     assert float(fields['ELAPSED']) < 3.0, r.stdout

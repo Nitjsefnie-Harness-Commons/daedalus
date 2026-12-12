@@ -12,13 +12,12 @@ _MODULE = _util.ROOT / 'daedalus_bridge' / 'atomic_file.py'
 
 
 def _fresh_module():
-    """A private instance per test; stand-ins cannot leak."""
+    # A private instance per test so stand-ins cannot leak.
     return _util.load(_MODULE, name='atomic_file_under_test')
 
 
 class _PublishSpy:
-    """`replace` records what it was handed; other names pass through to os.
-    A bypass dies on the pins; a wrong-typed argument on this probe."""
+    """Records what `replace` is handed; other names pass through to os."""
 
     def __init__(self, publish):
         self._publish = publish
@@ -36,11 +35,9 @@ class _PublishSpy:
         return getattr(os, name)
 
 
-# Mutation directions these pins kill: a copy-then-unlink publication never
-# reaches `replace`, so `calls` and `states` come back empty; rewritten or
-# swapped arguments show up in `calls`; a destination written progressively
-# shows a partial `states` entry at the flip; a widened retry `except`
-# retries the OSError probe instead of surfacing it on attempt one.
+# Kills: copy-then-unlink publication (never reaches `replace`), rewritten or
+# swapped arguments, a progressively written destination, a widened retry
+# `except` (would retry the OSError probe instead of raising on attempt one).
 def test_publish_goes_through_os_replace_with_the_callers_own_arguments(tmp):
     module = _fresh_module()
     src = Path(tmp) / 'incoming'

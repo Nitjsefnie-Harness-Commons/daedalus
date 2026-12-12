@@ -1,27 +1,9 @@
-"""Write the journey budget from the measurements given, whole.
-
-The document this writes is a document, not a verdict: `journey_budget.py`
-decides whether a count may be compared and `journey_artifact.py` owns the
-shape one is recorded in, while the mapping from a measurement to that
-shape is neither of those jobs.
-
-A re-baseline stays a reviewed commit — only a tighten autocommits, and a
-PR can increase its own cap where necessary — so what this removes is the
-transcription, not the decision.
-One command reads the `measure --out` files it is given and writes the
-artefact from them, so what lands is the runs' own measurements rather
-than a reader's copy of a table. Several files are one recording: the
-recorded count is the median of the files' medians, every file must agree
-on the rendering and on what it ran on, and a `--draws` pool re-binds a
-journey to the span of its own draws.
-"""
+"""Write the journey budget from the measurements given, whole."""
 import json
 import sys
 from pathlib import Path
 
-# The sibling modules import by their own names, which a run from the
-# root, from anywhere else and `python3 -m scripts.ci.journey_budget`
-# all require; a relative import would only work for the last.
+# A relative import would only work for `python3 -m scripts.ci.journey_budget`.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import journey_artifact  # noqa: E402  pylint: disable=wrong-import-position
 import journey_counters  # noqa: E402  pylint: disable=wrong-import-position
@@ -30,35 +12,17 @@ import journey_threads  # noqa: E402  pylint: disable=wrong-import-position
 
 
 def document_from(reports, recorded, restore=(), drop=(), draws=()):
-    """The artefact these measurements justify, as a validated document.
-
-    Counts, shas, toolchain and excluded threads all come from `reports`
-    and none of them from `recorded`: they describe the runs being
-    recorded, and taking any of them from the document being replaced
-    describes two — and a check compares all of them or none, so such a
-    document can never match anything and every later run refuses it.
-
-    The tolerance is the one field that stays. It is the bound a person
-    set, and a re-baseline moves the counts under it rather than moving the
-    bound with them. A journey's OWN tolerance is the same bound for one
-    journey, and stays for the same reason — narrowed to the journeys this
-    document carries, because a tolerance for a journey the set no longer
-    has is a rule nothing enforces, which is the same fate a stale count
-    has. A `--draws` pool moves it instead of carrying it: each file
-    contributes every round's count, and a journey the pool names is
-    re-bound to the span of its own draws.
-
-    A journey recorded at `null` is a journey the budget deliberately does
-    not hold, and this measurement SEPARATES it. That is a change of fact,
-    so the command refuses and names the journey and the residual that makes
-    it a question: a `null` nothing can undo is a policy hole with a green
-    face — the journey reports `unrecorded`, passes, and stays that way
-    forever. Restoring it is a decision, so it takes `--restore` naming the
-    journey; a routine re-baseline never makes that decision on its own, and
-    a name the artefact does not hold at `null` is refused rather than
-    ignored, because an ignored flag and a misspelled one look identical
-    from the command line.
-    """
+    # Counts, shas, toolchain and excluded threads come only from `reports`:
+    # a check compares all of them or none, so a mix with the replaced
+    # document would never match and every later run would refuse it. The
+    # tolerance is the one field that stays (a person set it); a journey's own
+    # tolerance stays too, narrowed to the journeys carried. A `--draws` pool
+    # re-binds a journey it names to the span of its own draws.
+    #
+    # A journey recorded at `null` that this measurement separates is a change
+    # of fact: restoring it needs `--restore`, or it would stay `unrecorded`
+    # and passing forever. A name not held at `null` is refused, since an
+    # ignored flag and a misspelled one look identical.
     reports = list(reports)
     counter = journey_recording.agreed_counter(reports)
     counts = [journey_counters.counts_of(report, counter)
@@ -68,10 +32,8 @@ def document_from(reports, recorded, restore=(), drop=(), draws=()):
     for name in names:
         measured = [seen.get(name) for seen in counts]
         if any(value is None for value in measured):
-            # A journey `--drop` names is exempt: its own absence of a count
-            # is what it is being dropped for, and refusing here would make
-            # the ruling's second clause unreachable — a run that cannot
-            # separate a journey produces no measurement to drop it out of.
+            # A journey `--drop` names is exempt: a run that cannot separate it
+            # has no count, which is what it is dropped for.
             if name not in set(drop):
                 raise ValueError(
                     f'the measurement carries no count for {name}, so there '
@@ -80,12 +42,8 @@ def document_from(reports, recorded, restore=(), drop=(), draws=()):
             journeys[name] = None
             continue
         journeys[name] = journey_recording.recorded_median(measured)
-    # Less whatever `--drop` names: that journey's recorded null is the
-    # one decision this command has been asked to make again, and the
-    # refusal below would otherwise answer it with a measurement that
-    # cannot separate it — naming a residual of `None` and offering a
-    # `--restore` that cannot succeed, on the one journey the flag
-    # exists for.
+    # Less what `--drop` names: otherwise the refusal below would name a
+    # residual of `None` and offer a `--restore` that cannot succeed.
     held = _dropped(recorded, names)
     _restored([name for name in held if name not in set(drop)],
               held, restore, reports, counter)
@@ -114,42 +72,24 @@ def document_from(reports, recorded, restore=(), drop=(), draws=()):
                     toolchain=toolchain, exclusions=exclusions),
                 'toolchain': toolchain,
                 'excluded_threads': exclusions,
-                # `None` rather than absent: every schema field is spelled
-                # here so a document that omitted one would be refused, and
-                # a null band table is what drops the field from the
-                # rendered document on the next re-baseline. The
-                # signatures are what the MEASUREMENT classified by.
+                # `None` rather than absent: a document omitting a schema
+                # field is refused, and a null band table drops the field from
+                # the rendered document on the next re-baseline.
                 'thread_bands': None,
                 'thread_signatures': journey_threads.signatures_for(
                     toolchain.get('python')),
                 'shas': shas, 'journeys': journeys}
-    # The field list is the SCHEMA'S, not a literal beside it: a document
-    # that omitted a field would be one the next run refuses, with a
-    # remedy pointing at this very command.
     # pylint: disable-next=protected-access
     return journey_artifact._validated(
         {field: measured[field] for field in journey_artifact.FIELDS})
 
 
 def _restored(dropped, held, restore, reports, counter):
-    """Settle the journeys the recorded budget holds no count for.
-
-    TWO lists, and each means only what its name says. `held` is every
-    journey the artefact records at `null`; `dropped` is those the caller is
-    not already dropping, which is why the two differ.
-
-    A measurement that could not separate one of these carries no count for
-    it, and the refusal in the counts loop would have fired first — unless
-    `--drop` named it, which is the case the subtraction exists for. Every
-    one that IS here is therefore separable, and every one needs a decision.
-
-    Nothing here writes: restoring is the counts loop above having already
-    assigned every name, so this decides only whether to object.
-
-    The residual is named because it is the evidence: "unrecorded" says the
-    budget holds no count and nothing about whether that is still true, and
-    the number is what says it is no longer.
-    """
+    # `held` is every journey the artefact records at `null`; `dropped` is
+    # those the caller is not already dropping. Each one here is separable and
+    # needs a decision. Nothing is written: the counts loop already assigned
+    # every name. The residual is named as the evidence the null no longer
+    # holds.
     _named_journeys(restore, '--restore')
     _restorable(restore, held)
     for name in dropped:
@@ -165,11 +105,6 @@ def _restored(dropped, held, restore, reports, counter):
 
 
 def _named_journeys(named, flag):
-    """Every name on `flag` that no journey is called.
-
-    The likeliest thing that goes wrong with a per-journey flag is a
-    misspelling. One failure, one sentence, and it is this one.
-    """
     names = journey_counters.journey_names()
     for name in sorted(set(named)):
         if name not in names:
@@ -180,16 +115,8 @@ def _named_journeys(named, flag):
 
 
 def _restorable(named, held):
-    """Refuse a `--restore` the artefact is not already holding at null.
-
-    `held` is the ARTEFACT's own set, never a caller's subset of it: the
-    question is what the document records, and a list something else has
-    been subtracted from answers a different one.
-
-    `--drop` has no counterpart: every journey in the set can be dropped, so
-    a name that reached it is already a valid one and a second refusal there
-    could only describe a case that cannot occur.
-    """
+    # `held` must be the artefact's own set, not a subset with names already
+    # subtracted. `--drop` has no counterpart: any journey can be dropped.
     unknown = sorted(set(named) - set(held))
     if unknown:
         raise ValueError(
@@ -198,18 +125,12 @@ def _restorable(named, held):
 
 
 def _measured_row(report, counter, name):
-    """One journey's measured row, or `{}` where the run refused one."""
     entry = (report.get('counters') or {}).get(counter) or {}
     return (entry.get('journeys') or {}).get(name) or {}
 
 
 def _separating_row(reports, counter, name):
-    """The first file's measured row for `name`, or `{}` where none does.
-
-    A drop or a restore refusal names the residual the run measured, and
-    with several files the first one that has it is as good a witness as
-    any: the sentence names the residual, not the file.
-    """
+    # Any file's row witnesses the residual equally; the first is used.
     for report in reports:
         row = _measured_row(report, counter, name)
         if row:
@@ -218,19 +139,9 @@ def _separating_row(reports, counter, name):
 
 
 def _dropped_now(drop, reports, counter):
-    """Settle every journey `--drop` names, and write nothing.
-
-    The mirror of `--restore`, and the ruling is symmetric: a `null` is the
-    one value in the artefact that says the budget does not hold a journey,
-    so it is written only when a person names that journey and never as a
-    side effect of re-recording the rest.
-
-    It REFUSES a journey any file can separate. A positive residual
-    is a journey whose own work the run measured above the background it
-    shares — the opposite of the case a drop exists for — and dropping it
-    would remove the one journey a person most wants the gate to hold. The
-    run is the evidence, so the refusal names what the run measured.
-    """
+    # A `null` is written only when a person names the journey, never as a
+    # side effect of re-recording the rest. Refuses a journey any file can
+    # separate: a positive residual is the opposite of what a drop is for.
     _named_journeys(drop, '--drop')
     for name in sorted(set(drop)):
         row = _separating_row(reports, counter, name)
@@ -242,43 +153,25 @@ def _dropped_now(drop, reports, counter):
                 'cannot be dropped: the flag is for one whose own work is '
                 'smaller than the background it shares, and this one is not '
                 'it')
-    # The null is already written: the counts loop above left it at whatever
-    # a journey with no measured row reads as, which is `None`, because a
-    # journey `--drop` names is exempt from its refusal. So this function
-    # decides only whether to object — which is what `_restored` does, and
-    # for the same reason: two writers for one value is one writer too many,
-    # and the second is the one nothing exercises.
+    # The null is already written by the counts loop, which leaves a dropped
+    # journey at `None`; this only decides whether to object.
 
 
 def _dropped(recorded, names):
-    """The journeys this document deliberately does not hold a count for.
-
-    A name the artefact records at `null` is a journey the budget does not
-    compare, and the measurement in hand counts it anyway — that is the
-    whole of the difference between a dropped journey and a journey the
-    measurement failed on, which the refusal above already covers. So the
-    null is carried forward rather than filled from a number the person who
-    wrote it declined.
-    """
+    # A recorded null is carried forward, not filled from a number the person
+    # who wrote it declined.
     journeys = recorded.get('journeys') or {}
     return [name for name in names
             if name in journeys and journeys[name] is None]
 
 
 def _paths(value):
-    """One path or many, as a list: one file is the commonest case."""
     if isinstance(value, (str, Path)):
         return [value]
     return list(value)
 
 
 def _read_report(source, remedy):
-    """One parsed `measure --out` file, or None after printing the refusal.
-
-    The three states a file `run` refuses before any document is shaped: a
-    path with no file, a file the decoder rejects, and a measurement whose
-    own shape failed. Each prints and lets `run` stop without writing.
-    """
     source = Path(source)
     if not source.is_file():
         print(f'no measurements file to read at {source}', file=sys.stderr)
@@ -297,11 +190,8 @@ def _read_report(source, remedy):
 
 
 def run(measurements, artifact, remedy=None, restore=(), drop=(), draws=()):
-    """Write the artefact from the measurements, and the exit is the verdict.
-
-    Every refusal writes nothing, so a failed re-baseline leaves the
-    recorded budget exactly as it was.
-    """
+    # Every refusal writes nothing, so a failed re-baseline leaves the budget
+    # as it was.
     sources = _paths(measurements)
     pools = _paths(draws)
     reports = []
@@ -328,11 +218,9 @@ def run(measurements, artifact, remedy=None, restore=(), drop=(), draws=()):
     print(f'wrote {len(document["journeys"])} journeys to {artifact} from '
           f'{", ".join(str(path) for path in sources)}, denominated in '
           f'{document["counter"]}')
-    # Which bounds the pool moved and which it held, classified by VALUE
-    # and not by membership: the mainline re-baseline runs over an
-    # artefact that already carries every bound, and a moved value there
-    # is a derivation, not a carry. A pool that derives nothing must be
-    # visible, not a silent success.
+    # Classified by value, not membership: the mainline re-baseline runs over
+    # an artefact already carrying every bound, so a moved value is a
+    # derivation. A pool that derives nothing must be visible.
     own = recorded.get('tolerances') or {}
     written = document.get('tolerances') or {}
     derived = {name: value for name, value in written.items()
@@ -344,24 +232,15 @@ def run(measurements, artifact, remedy=None, restore=(), drop=(), draws=()):
         print(f'carried the tolerance for {", ".join(carried)}')
     if pools and not derived:
         print('the pool derived no bound; every tolerance carried')
-    # What it stopped holding, and why — the two numbers the pull-request
-    # body has to carry for a dropped journey, printed where the person who
-    # ran the command is looking rather than left to be reconstructed from
-    # the measurement file.
+    # The pull-request body has to carry these for a dropped journey.
     for name, row in sorted(_refused_rows(reports).items()):
         print(f'dropped {name}: {row or "this run could not separate it"}')
     return 0
 
 
 def _refused_rows(reports):
-    """The journeys the measurements refused, and the sentence for each.
-
-    Whatever counter the run selected is the one the artefact is
-    denominated in, so its refusals are the ones that decided what the
-    artefact holds. Several files are one recording, so the union is what
-    the run refused: a journey one file could not separate is one the
-    command stopped on before it wrote anything.
-    """
+    # The selected counter is the one the artefact is denominated in; several
+    # files are one recording, so the union is what the run refused.
     refused = {}
     for report in reports:
         entry = (report.get('counters') or {}).get(

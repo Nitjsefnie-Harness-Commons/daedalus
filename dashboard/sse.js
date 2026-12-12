@@ -1,13 +1,6 @@
 // Daedalus dashboard — SSE connection wrapper.
-// Subscribes to /stream?tab=dashboard and dispatches kind:'event' payloads
-// to all registered listeners.
-//
-// The stream is read with fetch, not EventSource. EventSource cannot set a
-// request header, so its only way to authenticate is to write the reusable
-// bridge token into the request target — where a reverse-proxy access log
-// keeps it for the whole life of the stream. Reconnect is consequently ours
-// to do: a generation counter makes sure only the newest attempt reschedules,
-// so a restart during a retry never leaves two readers running.
+// fetch, not EventSource: EventSource cannot set a header, so it would put the token in the URL.
+// Reconnect is therefore ours; the generation counter lets only the newest attempt reschedule.
 
 import { getServer, getToken } from './api.js';
 
@@ -20,13 +13,8 @@ let generation = 0;
 let currentToken = '';
 let lastEventTs = 0;
 
-// The dashboard is a fan-out subscription, so a reconnecting window is
-// re-sent whatever a slower peer still had queued — the same id can arrive
-// twice. Keep a bounded set of dispatched ids and drop a repeat, or a
-// reconnect re-fills the event log with duplicates and inflates the rate
-// counter. The bound caps memory for a window left open for days; past it
-// the oldest ids are forgotten, and a replay that old is already outside
-// the command TTL the bridge keeps entries for, so it cannot recur.
+// A reconnect can re-send events a slower peer still had queued, so the same id may arrive twice.
+// The bounded set caps memory; an id old enough to be forgotten is past the bridge's command TTL.
 const dispatchedIds = new Set();
 const MAX_DISPATCHED_IDS = 512;
 
@@ -53,8 +41,7 @@ function emit(raw) {
   let payload;
   try { payload = JSON.parse(raw); }
   catch (err) { console.error('[sse] parse error', err, raw); return; }
-  // Only dispatch our own event frames. Broadcast eval commands
-  // that happen to reach this stream lack kind='event' and are ignored.
+  // Broadcast eval commands that reach this stream lack kind='event'.
   if (payload && payload.kind === 'event') {
     const id = payload.id;
     if (id != null) {
@@ -64,18 +51,13 @@ function emit(raw) {
         dispatchedIds.delete(dispatchedIds.values().next().value);
       }
     }
-    // Stamped here, on the last step before the frame reaches a
-    // subscriber, because the clock is the dashboard's "last event"
-    // readout: a frame dropped above was never an event, and a spurious
-    // stamp renders as "now".
+    // Stamp only after the drops above: a dropped frame would show "now" in the last-event readout.
     lastEventTs = Date.now();
     dispatch(payload);
   }
 }
 
-// One frame parser per connection. A frame can straddle two reads, so the
-// partial line and the frame being assembled are both state that has to
-// survive between chunks rather than being rebuilt from each one.
+// A frame can straddle two reads, so partial-line and frame state persists across chunks.
 function frameParser() {
   let buffer = '';
   let eventType = '';
@@ -92,7 +74,7 @@ function frameParser() {
         eventType = '';
         data = '';
       } else if (line.startsWith(':')) {
-        // keepalive comment — the bridge is alive, there is nothing to read
+        // keepalive
       } else if (line.startsWith('event:')) {
         eventType = line.slice(6).trim();
       } else if (line.startsWith('data:')) {
@@ -158,7 +140,6 @@ export function stop() {
 
 export function restart() { stop(); start(); }
 
-// Re-subscribe if token changed (e.g. user updated settings in another tab)
 window.addEventListener('storage', (e) => {
   if (e.key === 'daedalus-token' && e.newValue !== currentToken) {
     restart();

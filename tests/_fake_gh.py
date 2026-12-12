@@ -1,23 +1,4 @@
-"""An executable double for `gh`, and the environment that puts it on PATH.
-
-Its consumers shell out to `gh`, so a `gh` earlier on PATH is a complete
-seam: they drive real `gh` processes, no network in the loop. Each call is
-answered from a JSON fixture and appended to a call log, which makes the
-request budget measurable: the log, not a claim, is the number. The launcher
-is written per platform rather than assumed: a POSIX script named `gh` is
-executable on Linux and macOS and nothing on Windows, where the launcher is
-a `.bat` the client is pointed at by absolute path (`DAEDALUS_GH`). The
-launcher finds this file relative to itself, and an install proves it
-executes before a suite trusts it. The fake mirrors real `gh api -i`: status
-line, header block and body on stdout, `gh: ... (HTTP NNN)` on stderr, exit
-1 for any error status, rate-limit refusals included. That is the SHAPE of
-an answer, and the part it left out is the part a throttled query really
-arrives in: a 200 carrying the spent rate-limit headers, `gh` exiting 1 over
-it, and `gh: API rate limit already exceeded ...` on stderr. So an answer
-may also state the exit code, the stderr and the stdout `gh` leaves behind,
-and a shape the fake cannot render is REFUSED BY NAME, never answered
-plausibly: a double that fills in what it was not told is a control with no
-opinion on the case it stands in for."""
+"""An executable double for `gh`, and the environment that puts it on PATH."""
 
 import contextlib
 import json
@@ -32,8 +13,8 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 WINDOWS = sys.platform.startswith('win')
 
-# What a fixture answer may name. Naming any one makes the object a
-# spec; an object naming none is a 200 whose body is that object.
+# Naming any one of these makes an answer a spec; naming none makes it a 200
+# body.
 RESPONSE = frozenset({'status', 'headers', 'body'})
 OUTCOME = frozenset({'exit', 'stderr', 'stdout'})
 
@@ -41,45 +22,36 @@ REASONS = {200: 'OK', 400: 'Bad Request', 403: 'Forbidden',
            404: 'Not Found', 429: 'Too Many Requests',
            500: 'Internal Server Error'}
 
-# A REST path arrives as the final argument and a GraphQL request on
-# stdin; fragments are matched against whichever, so one answers file
-# serves this tree and a base commit's scripts.
+# A REST path arrives as the final argument, GraphQL on stdin; fragments match
+# either,
+# so one answers file serves this tree and a base commit's scripts.
 GRAPHQL_MARK = 'graphql'
 
-# The name a watcher publishes its poll index under, recorded beside every
-# request so a poll is a group in the log. Kept for the untracked watcher
-# that still sets it.
+# The variable a watcher publishes its poll index under, logged with every
+# request.
 POLL_MARK = 'DAEDALUS_WATCHER_POLL'
 
-# A path whose existence releases the calls this fake is holding; every
-# other answer is written at once.
+# A path whose existence releases held calls.
 GATE = 'DAEDALUS_FAKE_GH_GATE'
-# Where the hold's entry and its release are recorded, beside the call
-# log - a line there would be counted as a call. A release is the only
-# terminal fact about a wait; a case DEPENDING on the hold needs both.
+# Hold entries and releases go here, not in the call log, where they would
+# count as calls.
 RELEASES = 'DAEDALUS_FAKE_GH_RELEASES'
 
 
 def _hold():
-    """Withhold this answer until the gate the caller named exists.
-
-    The call is logged before this runs, so a reader counting entries
-    can see a call entered and still open. It cannot RETURN from the
-    call, and that is all: a signal removes it, so a case reading
-    liveness here must name the parent it is reading about. No bound in
-    here, by design: a bound would turn the hold into a guess expiring
-    silently. Two sit outside it: the client's GH_TIMEOUT bounds the
-    call the caller is blocked in, and the gate is opened by the
-    caller's `finally` - so a caller SIGKILLed outright leaves the fake
-    here for the life of the box, its tmp tree never cleaned."""
+    # Logged before this runs, so a reader can see a call entered and still
+    # open.
+    # No bound, by design: a bound would turn the hold into a guess expiring
+    # silently.
+    # The client's GH_TIMEOUT and the caller's `finally` open the gate; a
+    # caller
+    # SIGKILLed outright leaves the fake here for the life of the box.
     path = os.environ.get(GATE)
     if path is None:
         return
-    # Inside the wait, once: a record written above the loop says the
-    # call arrived, not that it is held, so a hold skipped for exactly
-    # the watcher's own calls would satisfy a reader counting entries.
-    # Unconditional in the loop, it would record once per poll and the
-    # count would stop being a count.
+    # Recorded once inside the wait: above the loop it would not prove the call
+    # is
+    # held, and per poll it would stop being a count.
     entered = False
     while not os.path.exists(path):
         if not entered:
@@ -90,9 +62,8 @@ def _hold():
 
 
 def _recorded(stage, path):
-    """Leave one line saying a hold began or ended, for a reader to
-    have. Absent when no record was named, so a fake that is not
-    holding writes nothing anywhere; the call log stays the record."""
+    # Absent when no record was named, so a fake that is not holding writes
+    # nothing.
     log = os.environ.get(RELEASES)
     if log is None:
         return
@@ -100,7 +71,6 @@ def _recorded(stage, path):
 
 
 def _self_test(launcher):
-    """Prove the launcher this platform writes actually executes."""
     done = subprocess.run([str(launcher), '--self-test'], capture_output=True,
                           text=True, timeout=60)
     if done.returncode != 0 or 'fake gh ready' not in done.stdout:
@@ -110,7 +80,7 @@ def _self_test(launcher):
 
 
 def _write_atomic(path, text):
-    """Replace a file in one step, so a poll never reads half an answer."""
+    # One step, so a poll never reads half an answer.
     tmp = path.with_name(path.name + '.new')
     tmp.write_text(text, encoding='utf-8')
     os.replace(tmp, path)
@@ -127,7 +97,7 @@ def _logged(log, entry):
 
 
 def _entries(log):
-    """Every call the fake received; a torn last line is ignored."""
+    # A torn last line is ignored.
     if not os.path.exists(log):
         return []
     out = []
@@ -141,11 +111,10 @@ def _entries(log):
 
 
 def _fixture(answers, request):
-    """The first fragment the request carries, its key, and its response.
-    Successive pages are a list, consumed in order and the last
-    repeated, so a two-page answer needs no counter that could race
-    between two watcher processes; the count is taken before this call
-    is logged, so the first request gets the first page."""
+    # A list answer is successive pages, consumed in order with the last
+    # repeated;
+    # counting logged calls needs no counter that could race between watcher
+    # processes. The count is taken before this call is logged.
     for fragment, answer in answers.items():
         if fragment in request:
             if isinstance(answer, list):
@@ -162,13 +131,8 @@ class Unmodelled(Exception):
 
 
 def _response(answer):
-    """One fixture answer, as the fields of a `gh` run.
-
-    `status`, `headers` and `body` are the response; `exit` and `stderr`
-    are what `gh` leaves behind it, and `stdout` replaces the rendered
-    response outright. A bare string is a 200 whose body is that value;
-    each field is checked for its renderer's type, a wrong one refused
-    by name, never defaulted."""
+    # `exit` and `stderr` are what `gh` leaves behind; `stdout` replaces the
+    # rendered response outright. A wrong field type is refused by name.
     spec = (answer if isinstance(answer, dict)
             and set(answer) & (RESPONSE | OUTCOME)
             else {'body': answer})
@@ -186,7 +150,6 @@ def _response(answer):
 
 
 def _render(status, headers, text):
-    """The `-i` shape: status line, headers, blank line, body."""
     if status not in REASONS:
         raise Unmodelled(f'there is no reason phrase for HTTP {status}, so a '
                          'status line written for one would be a guess')
@@ -197,7 +160,6 @@ def _render(status, headers, text):
 
 
 def main(argv):
-    """Answer one call from the fixtures, or refuse it loudly."""
     if argv[:1] == ['--self-test']:
         print('fake gh ready')
         return 0
@@ -210,8 +172,7 @@ def main(argv):
              'fragment': fragment, 'poll': os.environ.get(POLL_MARK),
              'pid': os.getpid()})
     if response is None:
-        # Refused before the hold, so an unanswerable call fails by
-        # name rather than waiting for a gate with nothing to open.
+        # Refused before the hold: nothing would open its gate.
         sys.stderr.write(f'fake gh: no fixture carries {request[:200]!r}\n')
         return 1
     _hold()
@@ -223,18 +184,15 @@ def main(argv):
 
 
 def _respond(response, argv):
-    """Write one answered run: its stdout, its stderr and the code it
-    exits. `gh` exits 1 on any error status and writes
-    `gh: ... (HTTP NNN)` to stderr; a suite overrides that pair with
-    `exit` and `stderr` because a throttled GraphQL query is a 200 that
-    exits 1 over a limit, a shape the status alone cannot produce."""
+    # `gh` exits 1 on any error status and writes `gh: ... (HTTP NNN)` to
+    # stderr; a
+    # suite overrides that with `exit` and `stderr` because a throttled GraphQL
+    # query is a 200 that exits 1 over a limit.
     spec = _response(response)
     status = spec['status']
     text = (spec['body'] if isinstance(spec['body'], str)
             else json.dumps(spec['body']))
-    # Headers only when asked; the base scripts never ask, and a header
-    # block on their stdout is the unparseable answer a base watcher would
-    # have met in the wild.
+    # Headers only when asked: base scripts never ask and cannot parse them.
     if '-i' in argv or '--include' in argv:
         text = (spec['stdout'] if spec['stdout'] is not None
                 else _render(status, spec['headers'], text))
@@ -243,8 +201,8 @@ def _respond(response, argv):
                          'header block: answering the rendered response '
                          'instead would ignore it')
     if os.environ.get('DAEDALUS_FAKE_GH_CRLF'):
-        # What a Windows text stream does to a response that already spells
-        # its line endings: a Linux run can hand the client those bytes.
+        # What a Windows text stream does to a response that already spells its
+        # line endings.
         text = text.replace('\n', '\r\n')
     if text:
         sys.stdout.write(text + '\n')
@@ -256,9 +214,9 @@ def _respond(response, argv):
 
 
 class FakeGh:
-    """One installed fake: a launcher, an answers file and a call log.
-    The launcher is proved executable here, so a suite never learns
-    about a platform difference from a watcher that could not start."""
+    # The launcher is proved executable at install, so a suite never learns
+    # about a
+    # platform difference from a watcher that could not start.
 
     def __init__(self, directory, answers=None, gate=False):
         self.dir = Path(directory)
@@ -269,15 +227,15 @@ class FakeGh:
         self.releases_path = self.dir / 'releases.jsonl'
         self.holding = bool(gate)
         if self.holding:
-            # Only where a hold is asked for: truncating a record a live
-            # held process appends to is a reset, and the two hundred
-            # instances that never hold must not pay for either file.
+            # Only where a hold is asked for: truncating a record a live held
+            # process
+            # appends to is a reset, and instances that never hold need neither
+            # file.
             self.gate_path.unlink(missing_ok=True)
             self.releases_path.write_text('', encoding='utf-8')
         self.launcher = self.dir / ('gh.bat' if WINDOWS else 'gh')
-        # Copied beside the launcher, not referenced from where this
-        # module lives: an install that moves keeps working and the
-        # launcher holds no absolute path into this tree.
+        # Copied beside the launcher so it holds no absolute path into this
+        # tree.
         shutil.copy(HERE / '_fake_gh.py', self.dir / '_fake_gh.py')
         if WINDOWS:
             self.launcher.write_text(
@@ -300,7 +258,6 @@ class FakeGh:
         _write_atomic(self.answers_path, json.dumps(answers, indent=1))
 
     def env(self, base=None):
-        """A child environment in which `gh` is this fake."""
         env = dict(os.environ if base is None else base)
         env['PATH'] = str(self.dir) + os.pathsep + env.get('PATH', '')
         env['DAEDALUS_GH'] = str(self.launcher)
@@ -312,30 +269,26 @@ class FakeGh:
         return env
 
     def releases(self):
-        """Every release this fake recorded, or none if it held nothing:
-        which calls came back, and which never did."""
         return [entry for entry in self.stages()
                 if entry['stage'] == 'release']
 
     def entered(self):
-        """Every hold this fake began: a case that only counts releases
-        reads the same whether the hold ran for it or not."""
+        # Counted apart from releases: a case that only counts releases reads
+        # the
+        # same whether the hold ran for it or not.
         return [entry for entry in self.stages()
                 if entry['stage'] == 'entered']
 
     def stages(self):
-        """Both recorded stages, in the order the fake wrote them."""
         return _entries(self.releases_path)
 
     def open_gate(self):
-        """Release every call this fake is holding: the release is a
-        path appearing, so calls already waiting and all after are
-        released, with nothing to pair."""
+        # A path appearing releases calls already waiting and all after, with
+        # nothing to pair.
         self.gate_path.write_text('', encoding='utf-8')
 
     @contextlib.contextmanager
     def activate(self):
-        """The same environment, for code this process runs in-line."""
         mine = self.env()
         saved = {name: os.environ.get(name) for name in mine}
         os.environ.update(mine)
@@ -349,14 +302,12 @@ class FakeGh:
                     os.environ[name] = value
 
     def calls(self, fragment=None):
-        """Every call the fake received, optionally of one fixture."""
         found = _entries(self.log)
         if fragment is None:
             return found
         return [entry for entry in found if entry.get('fragment') == fragment]
 
     def clear(self):
-        """Forget the calls so far, for a measurement that starts at zero."""
         self.log.write_text('', encoding='utf-8')
 
 

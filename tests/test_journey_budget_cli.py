@@ -1,19 +1,5 @@
 #!/usr/bin/env python3
-"""The journey-cost ratchet's COMMAND LINE: what each subcommand measures,
-what it writes, and what it does when there is no measurement to read.
-
-Its own module because the recorded document and the gates are two others:
-this is the surface a workflow step calls, and the three are three subjects.
-The measurement itself is stubbed throughout — a journey costs what the
-machine it ran on costs, so a control that measured one would be asserting
-a number this repository must not write down, and a run whose counts vary
-per runner is a control that fails on one and passes on the next. The one
-control that reads the real artefact is a refusal, and it drives this CLI
-as the subprocess a workflow step drives.
-
-The `rebaseline` half of this command lives in `test_journey_rebaseline.py`;
-this is `probe`, `measure` and `check`.
-"""
+"""Contracts for the journey budget's `probe`, `measure` and `check`."""
 import contextlib
 import io
 import json
@@ -35,13 +21,6 @@ from _journey_contract import (  # noqa: E402
 
 
 def test_the_probe_prints_the_facts_it_measured(tmp):
-    """What this runner allows is measured, and the printed JSON is that.
-
-    The probe is the diagnosis a step reads before it decides which counter
-    to gate on, so the document has to be the measurement rather than a
-    rendering of it: a field dropped, renamed or reworded away is a
-    capability the gate downstream cannot read at all.
-    """
     del tmp
     policy = _journey_contract.policy()
     found = _journey_contract.probe()
@@ -56,19 +35,11 @@ def test_the_probe_prints_the_facts_it_measured(tmp):
 
 
 def test_the_probe_diagnoses_a_runner_that_counted_nothing(tmp):
-    """The diagnosis block is written where NO counter could be selected.
-
-    That block is the reason `probe --summary` exists: stderr is collapsed
-    by default, so a runner where perf and valgrind were both refused leaves
-    a step summary that says neither what it found nor why nothing was
-    chosen. The other arm matters as much — on a runner that DID select a
-    counter the same block is a page of detail about an environment that
-    turned out to be fine, so it is written only where it diagnoses.
-    """
+    # stderr is collapsed in a step, so the summary carries the diagnosis, and
+    # only where no counter was selected.
     policy = _journey_contract.policy()
     found = _journey_contract.probe()
-    # An explicit null, not an absent key: a runner that selected nothing
-    # reports the field as null, and the renderer reads it by name.
+    # An explicit null: the renderer reads the field by name.
     blind = dict(found, selected=None)
     with summary_file(tmp, 'blind.md') as summary:
         with planting(policy.journey_counters, facts=lambda: blind):
@@ -78,9 +49,7 @@ def test_the_probe_diagnoses_a_runner_that_counted_nothing(tmp):
         said = summary.read_text(encoding='utf-8')
     assert 'Journey counter probe' in said, said
     assert 'What this runner actually allows' in said, said
-    # The rows carry the fixture's OWN values, so a summary that named a
-    # different tool than the one probed fails here rather than passing on
-    # the heading alone.
+    # Rows carry the fixture's own values, so the heading alone cannot pass.
     assert f"- perf on PATH: `{found['perf_path']}`" in said, said
     assert f"- valgrind --version: `{found['valgrind_version']}`" in said, said
     assert '- counter selected here: `None`' in said, (
@@ -97,15 +66,6 @@ def test_the_probe_diagnoses_a_runner_that_counted_nothing(tmp):
 
 
 def test_measure_writes_its_report_where_it_was_asked_to(tmp):
-    """`measure` is the one command that produces what every other reads.
-
-    So the file it writes and the payload it prints have to be one run's
-    report — a step reading the artefact and a reader reading the log must
-    not see two different measurements — and the measurement has to be taken
-    from the checkout and the round count the step configured rather than
-    from whatever the defaults happen to be on the runner that happens to
-    execute it.
-    """
     policy = _journey_contract.policy()
     names = journeys().NAMES
     report = measured_report({name: 900 for name in names})
@@ -134,16 +94,8 @@ def test_measure_writes_its_report_where_it_was_asked_to(tmp):
 
 
 def test_a_check_with_no_measurement_file_measures_here(tmp):
-    """A check reads a measurement or takes one, and a measurement it took
-    is written where the next run will read it.
-
-    `--measurements` naming a file that is not there is a step whose upload
-    never arrived: the command measures the checkout it was pointed at
-    rather than comparing nothing and calling that a pass. The write-back is
-    the other half — the report this run produced lands at the path the step
-    named, so the measurement survives the run that produced it instead of
-    being a number that only ever existed in the log.
-    """
+    # A missing `--measurements` file is an upload that never arrived: measure
+    # here and write the report back to that path.
     policy = _journey_contract.policy()
     names = journeys().NAMES
     artifact = Path(tmp) / 'journey-budget.json'
@@ -180,8 +132,6 @@ def test_a_check_with_no_measurement_file_measures_here(tmp):
 
 
 def _refusal_sentence(refused):
-    """The sentence `journey_residual` mints for a journey it could not
-    resolve, spelled the way the measurement records it."""
     return (f'the {refused} journey measured [2000] instructions net '
             '[-9000] against a startup-only baseline of 7000 and a '
             'bridge-only baseline of 4000, so its own work is smaller '
@@ -189,11 +139,6 @@ def _refusal_sentence(refused):
 
 
 def _with_a_refused_residual(names, refused):
-    """A measurement that resolved every journey but `refused`.
-
-    The refusal carries the journey's own numbers, so what `check` reports
-    is the sentence the counter produced rather than a flag it inferred.
-    """
     report = measured_report({name: 1000 for name in names})
     entry = report['counters']['perf-instructions']
     entry['journeys'].pop(refused)
@@ -202,15 +147,8 @@ def _with_a_refused_residual(names, refused):
 
 
 def test_a_refused_residual_fails_the_check_when_a_count_is_recorded(tmp):
-    """A count the run could not compute is never a pass.
-
-    The journey is absent from the measured counts, so a check that only
-    asked "is this count over budget?" would find no count, compare
-    nothing and report a green — which is the exact false green the
-    unmeasured gate exists against, arriving through the other door. So a
-    refused residual on a journey the budget DOES hold a count is a named
-    failure, and the run's own sentence is what it reports.
-    """
+    # The refused journey has no measured count, so an over-budget-only check
+    # would report a false green.
     policy = _journey_contract.policy()
     names = journeys().NAMES
     refused = names[0]
@@ -238,14 +176,7 @@ def test_a_refused_residual_fails_the_check_when_a_count_is_recorded(tmp):
 
 
 def test_a_refused_residual_reports_unrecorded_when_no_count_is_held(tmp):
-    """A dropped journey is measured, refused, and passes — loudly.
-
-    The budget deliberately holds no count for it, so there is nothing to be
-    over budget against and nothing to compare. The journey still RAN and
-    still rendered, so a crash or a shape change still surfaces through its
-    sha; what it does not do is go quietly, and the run says its name on
-    stdout the way every other unrecorded journey is announced.
-    """
+    # No recorded count to compare, but the run still names the journey.
     policy = _journey_contract.policy()
     names = journeys().NAMES
     refused = names[0]
@@ -269,14 +200,7 @@ def test_a_refused_residual_reports_unrecorded_when_no_count_is_held(tmp):
 
 
 def test_a_refused_journey_reaches_the_summary_with_its_remedy(tmp):
-    """The remedy for a refused residual is where a reader learns `--drop`.
-
-    stderr is collapsed by default, so the step summary is the only place a
-    person finds out what to do about a run this gate refuses — and for this
-    kind that remedy names a command nothing else mentions. Removing the line
-    that writes it is invisible from the exit status, which is why it needs a
-    control rather than a glance.
-    """
+    # stderr is collapsed, and this remedy is the only mention of `--drop`.
     policy = _journey_contract.policy()
     names = journeys().NAMES
     refused = names[0]
@@ -292,10 +216,7 @@ def test_a_refused_journey_reaches_the_summary_with_its_remedy(tmp):
                                 '--measurements', str(counts), '--summary'])
         said = summary.read_text(encoding='utf-8')
     assert code == 1, out.getvalue()
-    # The table row says the journey could not be resolved; the REMEDY is
-    # what the line that writes it adds, and nothing else on the summary
-    # names `--drop`. Asserting the word "unresolved" here would be
-    # asserting a string no output prints.
+    # No output prints the word "unresolved", so assert the row's own text.
     assert 'could not resolve it' in said, (
         'the refused journey is absent from the step summary, so the reader '
         f'never learns what kind of refusal it was: {said}')
@@ -307,18 +228,8 @@ def test_a_refused_journey_reaches_the_summary_with_its_remedy(tmp):
 
 
 def test_the_summary_remedies_come_in_the_report_s_order(tmp):
-    """The step summary lists what a reader must act on, in one order.
-
-    stderr is collapsed by default, so the summary is where a person meets
-    a run this gate refuses — and the log beside it lists the same kinds.
-    A reader comparing the two should not have to hold two orders in their
-    head.
-
-    So the order is `found`'s, which is the report's, and this drives a run
-    that refuses on EVERY kind at once — the only shape where an order is
-    observable at all, because one kind's remedy beside another's says
-    nothing.
-    """
+    # The summary follows `found`'s order, which the log shares. Order is only
+    # observable when a run refuses on every kind at once.
     policy = _journey_contract.policy()
     names = journeys().NAMES
     for every_kind in (True, False):
@@ -360,9 +271,8 @@ def test_the_summary_remedies_come_in_the_report_s_order(tmp):
             line.split(':', 1)[0] for line in err.getvalue().split('\n')
             if line.startswith(('over:', 'unmeasured:', 'unresolved:'))]
         assert reported == ['over', 'unmeasured', 'unresolved'], reported
-        # Every remedy reaches the summary, and the two that are different
-        # strings are distinguishable in it; an order control that could
-        # not tell them apart would pass on any order.
+        # The two remedies are different strings, so the order check can tell
+        # them apart.
         assert policy.UNMEASURED_REMEDY in said, said
         assert policy.UNRESOLVED_REMEDY in said, said
         over = summaries().rebaseline_lines()[0]
@@ -374,15 +284,8 @@ def test_the_summary_remedies_come_in_the_report_s_order(tmp):
 
 
 def test_the_counter_s_own_refusal_reaches_the_step_summary(tmp):
-    """The check is the only thing that wires the reason to the row.
-
-    `verdict_lines` taking the reason proves nothing about whether anything
-    passes it: a parameter the one caller never supplies is a row that reads
-    exactly as it did before, and the sentence `boundary_refusal()` exists
-    to produce stays in the uploaded artifact. So the whole command is
-    driven, with a counter that refused and said why, and the summary is
-    read as a person would.
-    """
+    # Drives the whole command: only `check` passes the reason to
+    # `verdict_lines`.
     policy = _journey_contract.policy()
     names = journeys().NAMES
     document = recorded_document()
@@ -416,28 +319,12 @@ def test_the_counter_s_own_refusal_reaches_the_step_summary(tmp):
 
 
 def test_a_drop_inside_the_tolerance_is_not_recorded(tmp):
-    """A journey's own run-to-run spread is not a cheaper journey.
-
-    The recorded count is what the NEXT check compares against, and the
-    tolerance is the band around it that a measurement of unchanged code
-    lands inside. Recording a count from inside that band moves the band
-    down by the drop, so the run after it — unchanged code, the same
-    spread — measures the count that was already recorded and is now over
-    it: a single-round tighten put `screenshot` 0.51% below a run that
-    measured 0.35% above it.
-
-    So a drop is recorded only when it is WIDER than the band: the budget
-    the new record produces then still sits below the count the previous
-    run measured, so that run passes against it. The tolerance is the
-    journey's own, read from the one owner of it, so a journey named in
-    `tolerances` is held to its own band and every other one to the
-    document default.
-    """
+    # A drop is recorded only when wider than the tolerance band, else the next
+    # unchanged run would measure over the lowered count.
     policy = _journey_contract.policy()
     names = journeys().NAMES
     wide, exact = names[0], names[1]
-    # The shape the measured values land in: one journey held to a
-    # tolerance above the document default, its neighbour on the default.
+    # One journey on its own tolerance, its neighbour on the default.
     document = recorded_document(tolerance_pct=0.5, tolerances={wide: 2.0})
     assert policy.tolerance_of(document, wide) == 2.0, document
     assert policy.tolerance_of(document, exact) == 0.5, document
@@ -445,7 +332,7 @@ def test_a_drop_inside_the_tolerance_is_not_recorded(tmp):
     artifact.write_bytes(policy.render(document))
     before = artifact.read_bytes()
 
-    # A tenth of the default band, so it is inside every journey's own.
+    # A tenth of the default band, inside every journey's own.
     noise = {name: document['journeys'][name] * 999 // 1000 for name in names}
     assert policy.tightened(noise, document, names) is None, (
         'a drop inside the tolerance was recorded, so the next unchanged '
@@ -462,8 +349,8 @@ def test_a_drop_inside_the_tolerance_is_not_recorded(tmp):
     assert artifact.read_bytes() == before, (
         'a run that recorded nothing still rewrote the artefact')
 
-    # The other direction, or the budget has frozen: a drop past the band
-    # is a real saving and is still recorded, and only that journey moves.
+    # A drop past the band is a real saving and is recorded, for that journey
+    # only.
     halved = dict(noise, **{wide: document['journeys'][wide] // 2})
     artifact.write_bytes(before)
     measurements.write_text(json.dumps(measured_report(halved)),
@@ -479,19 +366,7 @@ def test_a_drop_inside_the_tolerance_is_not_recorded(tmp):
 
 
 def test_a_tighten_writes_no_budget_the_next_check_would_refuse(tmp):
-    """`check` and `check --tighten` must agree about the same measurement.
-
-    Unguarded, a run whose measurement refuses one journey tightens the
-    other six from 1000 to 10 and prints "tightened the journey budget",
-    and the `check` run after it exits 1 on `unresolved` — the same
-    measurement, read twice, with the two readers disagreeing about
-    whether the artefact it wrote is a valid one.
-
-    The argument is the one the `over` refusal already makes: a budget the
-    next check cannot accept should not be written by a command that reports
-    success. An unresolved journey is not a RISE, so the arithmetic is right
-    to skip its row; it is the WRITE that has to give.
-    """
+    # `check --tighten` must not write a budget the next `check` refuses.
     policy = _journey_contract.policy()
     names = journeys().NAMES
     refused = names[0]
@@ -499,9 +374,8 @@ def test_a_tighten_writes_no_budget_the_next_check_would_refuse(tmp):
     artifact.write_bytes(policy.render(recorded_document()))
     before = artifact.read_bytes()
     counts = Path(tmp) / 'counts.json'
-    # A journey that MEASURED CHEAPER than recorded, so without the refusal
-    # this write is a real one: it would move `command-round-trip` from 1000
-    # to 10 and change the artefact under it.
+    # A journey that measured cheaper, so without the refusal the write is
+    # real.
     report = _with_a_refused_residual(names, refused)
     report['counters']['perf-instructions']['journeys'][names[1]] = {
         'min': 10, 'max': 10, 'median': 10, 'spread': 0, 'raw': 10}
@@ -518,18 +392,14 @@ def test_a_tighten_writes_no_budget_the_next_check_would_refuse(tmp):
     said = err.getvalue()
     assert refused in said, (
         f'the refusal does not name the journey it is about: {said}')
-    # The SENTENCE, not only the journey's name under it. `violations` keys
-    # `unresolved` by journey and holds the run's own words as the value, so
-    # joining that mapping's keys would put the name on stderr and nothing of
-    # why the run could not resolve it. stderr is this refusal's second
-    # reader path, after the row in the step summary it reaches first.
+    # The sentence, not just the name: `violations` maps journey to the run's
+    # own words, and joining its keys would drop the reason.
     assert _refusal_sentence(refused) in said, (
         "the refusal reached stderr without the run's own sentence, which is "
         f'what says the journey could not be resolved and why: {said}')
     assert 'nothing is tightened' in said or 'tightened nothing' in said, said
 
-    # And the check on that same artefact still refuses, so the two readers
-    # agree rather than one having gone quiet.
+    # The check on that artefact still refuses.
     with contextlib.redirect_stdout(io.StringIO()), \
             contextlib.redirect_stderr(io.StringIO()):
         assert policy.main(['check', '--artifact', str(artifact),
@@ -539,31 +409,15 @@ def test_a_tighten_writes_no_budget_the_next_check_would_refuse(tmp):
 
 def test_a_tighten_writes_nothing_the_check_refuses_over_a_missing_journey(
         tmp):
-    """The same disagreement, one key over: a journey with no count at all.
-
-    `unresolved` is a journey the run refused and `unmeasured` is one it
-    never counted, and both are guarded. Unguarded, a measurement that
-    simply lacked a journey would let the tighten write six lowered counts
-    and print success, while the `check` on the artefact it wrote exits 1
-    on `unmeasured`. Same run, same measurement, opposite answers.
-
-    The sentence that settles it is the same one and is true of both: a
-    budget the next check cannot accept is not one this command may write.
-    `tightened()` skips the missing journey's row for the same reason it
-    skips a refused one.
-
-    The remedies stay DISTINCT, because a reader who hits one has to be
-    told the thing that fixes that one — and this control pins both, so
-    hoisting the guard cannot quietly collapse them into one sentence.
-    """
+    # As above for a journey with no count; the two remedies must stay
+    # distinct.
     policy = _journey_contract.policy()
     names = journeys().NAMES
     missing = names[0]
     artifact = Path(tmp) / 'journey-budget.json'
     artifact.write_bytes(policy.render(recorded_document()))
     before = artifact.read_bytes()
-    # No `refused` entry at all: the counter simply produced no count for
-    # this journey, which is the other way a journey can be missing.
+    # No `refused` entry: the counter produced no count for this journey.
     counts = {name: 1000 for name in names if name != missing}
     counts[names[1]] = 10
     report = measured_report(counts)
@@ -587,12 +441,12 @@ def test_a_tighten_writes_nothing_the_check_refuses_over_a_missing_journey(
     assert policy.UNRESOLVED_REMEDY not in said, (
         'the two remedies are distinct findings and must not be collapsed '
         f'into one sentence: {said}')
-    # The arm's OWN clause, which neither assertion above reaches.
+    # This arm's own clause, which the assertions above do not reach.
     assert (f'the run counted no journey under perf-instructions for '
             f'{missing}' in said), (
         'the unmeasured refusal must say what the run did instead of '
         f'counting this journey, under the counter it used: {said}')
-    # And the check on the artefact the tighten refused still refuses it.
+    # The check on that artefact still refuses.
     with contextlib.redirect_stdout(io.StringIO()), \
             contextlib.redirect_stderr(io.StringIO()):
         assert policy.main(['check', '--artifact', str(artifact),
@@ -601,7 +455,6 @@ def test_a_tighten_writes_nothing_the_check_refuses_over_a_missing_journey(
 
 
 def _shipped_budget(tmp):
-    """The artefact this repository ships, copied byte for byte."""
     budget = Path(tmp) / 'journey-budget.json'
     budget.write_bytes(
         (ROOT / '.github' / 'journey-budget.json').read_bytes())
@@ -620,7 +473,6 @@ def _shipped_measurement(document, rounds):
 
 
 def _tighten(budget, report, tmp):
-    """`check --tighten` over `report`, as the subprocess a step drives."""
     counts = Path(tmp) / 'counts.json'
     counts.write_text(json.dumps(report), encoding='utf-8')
     return subprocess.run(
@@ -630,11 +482,6 @@ def _tighten(budget, report, tmp):
 
 
 def test_the_recording_boundary_is_pinned_in_both_directions(tmp):
-    """Two rounds record; one draw, and a count that is not a draw, do not.
-
-    `ROUNDS_TO_RECORD` is a `<`, and the control beside this one pins the
-    half the refusal is on.
-    """
     budget = _shipped_budget(tmp)
     before = budget.read_bytes()
     document = json.loads(before)

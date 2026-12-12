@@ -1,16 +1,5 @@
 #!/usr/bin/env python3
-"""The tab registry and the four routes that operate it.
-
-`daedalus_bridge/tab_registry.py` owns the registry dictionary and its lock,
-and exposes `/tabs`, `/register`, `/sync-tabs` and `/unregister` as functions
-returning `(status, payload)`. Each test loads the module under its own name
-so it gets a registry nothing else has written to, and drives the functions
-directly rather than through a bridge child.
-
-The command directory is a parameter rather than a module global, so every
-route that publishes a dashboard event is pinned against the directory it was
-handed: a route that published somewhere else would still answer 200.
-"""
+"""The tab registry and the four routes that operate it."""
 import os
 import subprocess
 import sys
@@ -53,13 +42,8 @@ def test_refresh_updates_only_a_known_tab(tmp):
 
 
 def test_refresh_rewrites_the_registration_timestamp(tmp):
-    """A refreshed tab reads as young again on /tabs.
-
-    The stored timestamp is the only thing separating a tab that just
-    checked in from one silent for hours, so a refresh that answered
-    `updated` without rewriting it would leave the age climbing and a
-    reader pruning by age would drop a live tab.
-    """
+    # Without the rewritten timestamp a reader pruning by age would drop a live
+    # tab.
     reg = _load('fixture_tab_registry_refresh_ts')
     reg.time = types.SimpleNamespace(time=lambda: 1000.0)
     reg.replace(tmp, 'tok', {'tabs': [{'tabId': 7}]})
@@ -101,15 +85,10 @@ def test_refresh_of_an_unknown_tab_publishes_nothing(tmp):
 
 
 def test_replace_answers_the_count_of_the_list_it_wrote(tmp):
-    """The count a /sync-tabs caller is answered with, and the count its
-    tabs-synced event carries, are the size of the list that caller sent.
-
-    A count read from the shared registry after the lock is released would
-    count a concurrent sync of the same token landing in that window for
-    this caller instead. The lock double below performs that concurrent
-    sync synchronously on first release, so the window is driven
-    deterministically and single-threaded.
-    """
+    # A count read after the lock is released would include a concurrent sync
+    # of the
+    # same token; the lock double runs that sync on first release,
+    # single-threaded.
     reg = _load('fixture_tab_registry_replace_count')
 
     class InterleavingLock:
@@ -209,7 +188,7 @@ def test_counts_reflects_every_token(tmp):
 
 
 def test_the_module_imports_without_daedalus_configuration(_tmp):
-    """A route module never imports config, so it needs no environment."""
+    # A route module never imports config, so it needs no environment.
     env = {k: v for k, v in os.environ.items()
            if not k.startswith('DAEDALUS_')}
     env['PYTHONPATH'] = str(_util.ROOT)

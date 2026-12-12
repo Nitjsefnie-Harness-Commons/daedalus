@@ -1,4 +1,4 @@
-// §12 SETTINGS — token, server URL, extension reload, active-tab caveat.
+// §12 SETTINGS — token, server URL, extension reload.
 
 import { h, field, spacer, clear, toast, errMsg, armedAction, wireMetaBar } from './_util.js';
 import { getToken, setToken, getServer, setServer, extCmd, api } from '../api.js';
@@ -53,8 +53,7 @@ export function mount(container, bus) {
   const statusEl = root.querySelector('[data-role=status]');
   const toggleBtn = root.querySelector('[data-role=toggle-visible]');
 
-  // Status is built from nodes, never markup: the text can carry an error
-  // string the dashboard did not author.
+  // Nodes, never markup: the text can carry an error string the dashboard did not author.
   function setStatus(...parts) {
     clear(statusEl);
     statusEl.append(...parts);
@@ -74,8 +73,6 @@ export function mount(container, bus) {
     setServer(srv);
     restartSse();
     statusEl.textContent = 'saved — verifying…';
-    // The top bar's three cells are written where the token is masked, so
-    // a save cannot render a different one than the boot did.
     wireMetaBar(tok, srv);
     try {
       await api.get('/tabs');

@@ -1,4 +1,4 @@
-"""JavaScript string-literal decoding for the console-argument policy."""
+"""Decode JavaScript string literals for the console-argument policy."""
 import re
 
 
@@ -8,7 +8,6 @@ _ESCAPES = {
 
 
 def decode_string_literal(raw):
-    """Decode one quoted JavaScript string literal, or return None."""
     raw = raw.strip()
     if len(raw) < 2 or raw[0] not in "'\"" or raw[-1] != raw[0]:
         return None

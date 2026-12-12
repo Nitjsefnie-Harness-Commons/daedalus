@@ -1,13 +1,10 @@
-"""Reading shipped JavaScript without executing it; not a suite itself, and
-never eval."""
+"""Read shipped JavaScript without executing it."""
 import re
 
 
 def blank_js_comments(source):
-    """Return `source` with comments blanked and strings intact. One
-    forward walk, because a `//` inside a string starts no comment;
-    regex literals are unmodelled, and the scanner reports one rather
-    than stay silent."""
+    # One forward walk, because a `//` inside a string starts no comment.
+    # Regex literals are unmodelled.
     out = []
     index, end = 0, len(source)
     quote = None
@@ -54,9 +51,8 @@ _DECIMAL_DIGITS = frozenset('0123456789')
 
 
 def _js_regex_span(text, start):
-    """Offset of the slash closing the regex literal opening at `start`, or
-    None when no same-line body closes it: a line ending cannot occur in a
-    regex body, so a slash reaching one is division."""
+    # A line ending cannot occur in a regex body, so a slash reaching one is
+    # division.
     in_class = False
     j = start + 1
     n = len(text)
@@ -99,9 +95,8 @@ def _js_matching_open(out, close):
 
 
 def _js_object_brace(out, brace):
-    """An `{` in operand position is a literal, and the tokens that put one
-    there are the regex-allowing ones; the bracket or colon in front
-    decides the rest."""
+    # A `{` in operand position is a literal; the regex-allowing tokens put
+    # one there.
     k = brace
     while k > 0 and out[k - 1].isspace():
         k -= 1
@@ -124,8 +119,6 @@ def _js_object_brace(out, brace):
 
 
 def _js_clause_head_word(out, start):
-    """Whether the word at `start` heads a `case` clause or only names a
-    member or key."""
     k = start
     while k > 0 and out[k - 1].isspace():
         k -= 1
@@ -137,12 +130,10 @@ def _js_clause_head_word(out, start):
 
 
 def _js_colon_brace(out, colon):
-    """Whether the `{` behind the `:` at `colon` is an object literal.
-    A colon also spells a label or a case/default clause, whose `{` Node
-    follows with a regex. Reading back at depth zero, the first `?` with
-    no other colon on its side is a ternary — `?.` is a chain only where
-    no decimal digit follows, so `cond?.5:` is a conditional. A `;` bounds
-    the walk, which would otherwise turn quadratic on label-heavy files."""
+    # A colon also spells a label or case/default clause, whose `{` Node
+    # follows with a regex. `?.` is a chain only where no decimal digit
+    # follows, so `cond?.5:` is a conditional. A `;` bounds the walk, which
+    # would otherwise turn quadratic on label-heavy files.
     depth, crossed = 0, 0
     j = colon - 1
     while j >= 0:
@@ -184,12 +175,10 @@ def _js_colon_brace(out, colon):
 
 
 def _js_regex_opening(out, regex_closed):
-    """Whether the `/` at `len(out)` opens a regex literal, from the last
-    mask token. A wrong guess does not self-heal at the line
-    end: a body swallowing a string's opening quote leaves the string
-    state open past it. After `/` `regex_closed` splits the spellings — a
-    closing slash is division, a division operator reopens regex position
-    — and a blanked literal leaves no previous token to read."""
+    # A wrong guess does not self-heal at the line end: a body swallowing a
+    # string's opening quote leaves the string state open past it.
+    # After `/`, `regex_closed` splits the spellings: a closing slash is
+    # division, a division operator reopens regex position.
     j = len(out) - 1
     while j >= 0 and out[j].isspace():
         j -= 1
@@ -226,10 +215,8 @@ def _js_regex_opening(out, regex_closed):
 
 
 def js_mask(text):
-    """Blank string and comment contents, preserving positions and newlines.
-    A regex literal is blanked like a string, read from the previous token;
-    `out` holds one character per element, which the readers index
-    backwards."""
+    # `out` holds one character per element, which the readers index
+    # backwards.
     out = []
     i, n = 0, len(text)
     templates = []
@@ -332,8 +319,8 @@ def js_bracket_end(mask, open_pos):
 
 
 def js_split_top_level(mask, text, start, end):
-    """Split mask[start:end] on depth-0 commas; emptiness is judged on the
-    original text, where a blanked string is a real argument."""
+    # Emptiness is judged on `text`, where a blanked string is a real
+    # argument.
     spans, depth, seg = [], 0, start
     for i in range(start, end):
         c = mask[i]
@@ -349,10 +336,8 @@ def js_split_top_level(mask, text, start, end):
 
 
 def js_object_entries(mask, text, obj_start, key_of=None):
-    """Entries of the object literal at `obj_start`, as (key, value or None
-    for shorthand, key offset); a spread's key is None. `key_of(left,
-    right)` names the key in one source span for a reader that resolves
-    bindings, and without it the key is the source text."""
+    # Entries are (key, value or None for shorthand, key offset); a spread's
+    # key is None.
     obj_end = js_bracket_end(mask, obj_start)
     entries = []
     for s, e in js_split_top_level(mask, text, obj_start + 1, obj_end - 1):

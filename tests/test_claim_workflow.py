@@ -13,9 +13,8 @@ from _yamlsteps import (  # noqa: E402
     workflow_mapping,
 )
 
-# The prefilter, as the operator's semantics: a bot never starts a runner,
-# and a body carrying a command word is a candidate. The closed-issue and
-# pull-request checks are the action's, not this job's.
+# The closed-issue and pull-request checks belong to the action, not this
+# job.
 CLAIM_PREFILTER = (
     "github.event.comment.user.type != 'Bot' "
     "&& (contains(github.event.comment.body, '/claim') "
@@ -25,13 +24,11 @@ CLAIM_PREFILTER = (
 
 
 def _claim_text():
-    """Return the tracked claim workflow's own bytes."""
     return (_util.ROOT / '.github' / 'workflows' / 'claim.yml').read_text(
         encoding='utf-8')
 
 
 def _claim_job(workflow):
-    """Return claim.yml's one job, decoded whole."""
     jobs = jobs_mapping(workflow)
     assert jobs is not None and set(jobs) == {'claim'}, (
         'claim.yml must declare exactly one job named claim')
@@ -77,8 +74,8 @@ def test_claim_scopes_its_permission_to_the_job(tmp):
         'job: a claim on a pull request has to be answerable on it')
 
 
-# The claim action's own inputs (max-claims, expire) are contract and are
-# deliberately unread — fleet-rules "Merging and CI" with:-inputs ruling.
+# The action's own inputs (max-claims, expire) are contract and deliberately
+# unread here.
 
 
 def test_claim_keeps_its_serialization_and_runner_shape(tmp):
@@ -98,10 +95,8 @@ def test_claim_keeps_its_serialization_and_runner_shape(tmp):
         'claim runner must keep its five-minute timeout')
     assert not re.search(r'^\s*(?:-\s+)?run:', workflow, re.MULTILINE), (
         'claim.yml must not contain a run block')
-    # Exactly one action step: a second `uses:` in a job scoped
-    # issues/pull-requests: write must be a named failure (the invariant
-    # the deleted policy test kept alive; it asserts no with: input, no
-    # value, no revision — pure workflow-derived structure).
+    # A second `uses:` in a job scoped issues/pull-requests: write must be
+    # a named failure.
     steps = step_mappings(workflow, 'claim')
     assert steps is not None and len(steps) == 1, (
         'claim.yml must have exactly one action step')

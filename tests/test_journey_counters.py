@@ -1,7 +1,5 @@
 #!/usr/bin/env python3
-"""Contracts for how a journey is COUNTED: which counter this runner
-allows, what a measurement carries, and every way a measurement can
-refuse rather than answer."""
+"""Contracts for how a journey is counted."""
 import json
 import os
 import sys
@@ -18,10 +16,6 @@ from _journey_contract import (  # noqa: E402
 
 
 def test_the_probe_decides_which_counter_by_measurement(tmp):
-    """Which counter gates is settled by what this machine allows, not by
-    a preference list read on faith: perf it cannot count, callgrind it
-    can, and with neither there is no counter and the job still passes.
-    """
     del tmp
     counters = _journey_contract.counters()
     blind = {'perf_path': '/usr/bin/perf', 'perf_stat': {'counts': False},
@@ -69,10 +63,9 @@ def test_the_identity_is_what_the_runner_reports_about_itself(tmp):
 
 
 def test_a_journey_record_is_read_behind_its_marker(tmp):
-    """The bridge's own output shares the stream, so the record is looked
-    for rather than taken from the last line."""
     del tmp
     counters = _journey_contract.counters()
+    # The bridge's output shares the stream, so the record is searched for.
     record = 'noise\n' + counters.MARKER + '{"journey": "x", "sha256": "y"}\n'
     assert counters.journey_record(record) == {'journey': 'x', 'sha256': 'y'}
     assert counters.journey_record('the bridge said something\n') is None
@@ -81,8 +74,6 @@ def test_a_journey_record_is_read_behind_its_marker(tmp):
 
 
 def test_the_measurement_carries_the_median_the_check_compares(tmp):
-    """A planted counter, so `measure` runs for real and nothing does: the
-    leaves are replaced, not the control flow."""
     del tmp
     counters = _journey_contract.counters()
     names = journeys().NAMES
@@ -91,13 +82,12 @@ def test_the_measurement_carries_the_median_the_check_compares(tmp):
     def answering(name, root, workdir):
         del root, workdir
         seen.append(name)
-        # A count that rises, because both fixed backgrounds come off the
-        # top of it and a counter answering one number for everything nets
-        # every journey a negative residual, which is its own refusal.
+        # Rising, because a constant nets every journey a negative residual,
+        # which is its own refusal.
         return 1000 * len(seen), None
 
-    # `syscalls`, because a counter the probe would not use is reported
-    # unavailable without being run; this is about what happens after.
+    # `syscalls`: a counter the probe would not use is reported unavailable
+    # without being run.
     with planting(counters,
                   shapes=lambda names, root, rounds: (
                       {name: ['shape-' + name] for name in names}, None),
@@ -107,43 +97,34 @@ def test_the_measurement_carries_the_median_the_check_compares(tmp):
                                   found=counter_facts())
     assert seen[0] == 'startup-only', seen
     assert seen.count('startup-only') == 1, seen
-    # The bridge baseline is ONCE per counter too, for the same reason: it
-    # is the same bridge whatever is measured beside it, and seven
-    # measurements of one constant is seven times the CI cost of none.
+    # The bridge baseline is a constant, so it runs once per counter.
     assert seen[1] == 'bridge-only', seen
     assert seen.count('bridge-only') == 1, seen
     assert len(seen) == 2 + 2 * len(names), seen
     assert report['shape_failure'] is None
     assert report['shas'] == {name: ['shape-' + name] for name in names}
     counts = counters.counts_of(report, 'syscalls')
-    # An even number of rounds has a median halfway between two, so the
-    # count is a number and not necessarily a whole one.
+    # An even number of rounds has a median halfway between two.
     assert all(isinstance(value, (int, float)) and value > 0
                for value in counts.values()), counts
     row = report['counters']['syscalls']['journeys'][names[0]]
     assert row['spread'] == row['max'] - row['min'], row
-    # Reported both ways because only the net one is the budget: the raw
-    # total carries the fixed background the child pays whatever is
-    # measured, and both of those are named here.
+    # Only the net count is the budget; the raw total carries the child's
+    # fixed background.
     counter = report['counters']['syscalls']
     startup = counter['startup_only']
     bridge = counter['bridge_only'][names[0]]
     assert len(row['raw']) == 2, row
-    # The bridge baseline ONCE. `startup` is recorded beside them and is
-    # not an operand: the bridge-only child is a child of the same
-    # interpreter running the same module, so it has already paid it.
+    # `startup` is not subtracted: the bridge-only child has already paid it.
     assert row['net'] == [value - bridge for value in row['raw']], row
     assert startup > 0, counter
     assert row['min'] == min(row['net']) and row['max'] == max(row['net'])
-    # What the count is, stated per journey, is the thing the artefact
-    # records beside it.
     assert report['excluded_threads']['mcp-exec'] == ['front-end-import']
     assert report['excluded_threads']['dashboard-fanout'] == [
         'front-end-import', 'uvicorn-serve']
 
 
 def test_a_journey_that_prints_no_record_stops_the_measurement(tmp):
-    """A shape nobody can read is a refusal, not a count of zero."""
     del tmp
     counters = _journey_contract.counters()
     with planting(counters,
@@ -173,12 +154,10 @@ def test_the_step_summary_is_written_only_where_there_is_one_to_write(tmp):
             os.environ['GITHUB_STEP_SUMMARY'] = saved
 
 
-# ─── the thread reader, against a profile the shape is taken from ─────
 def test_a_counter_that_stops_mid_measurement_stops_the_measurement(tmp):
-    """A counter that answers for the first journey and then refuses has
-    already produced rows, and those rows must not be reported: a partial
-    set of counts is the shape a gate cannot compare in."""
     del tmp
+    # Rows already produced must not be reported: a partial set of counts
+    # cannot be compared by a gate.
     counters = _journey_contract.counters()
     names = journeys().NAMES
     answered = []
@@ -218,8 +197,6 @@ def test_a_counter_that_stops_mid_measurement_stops_the_measurement(tmp):
 
 
 def test_a_counter_that_will_not_start_is_reported_before_it_is_run(tmp):
-    """A counter the probe did not find usable is not run at all, and the
-    row says which probe finding decided that."""
     del tmp
     counters = _journey_contract.counters()
     names = journeys().NAMES
@@ -228,9 +205,8 @@ def test_a_counter_that_will_not_start_is_reported_before_it_is_run(tmp):
     def answering(name, root, workdir):
         del root, workdir
         ran.append(name)
-        # A count that rises, because both fixed backgrounds come off the
-        # top of it: a counter answering one number for everything nets
-        # every journey a negative residual, which is its own refusal.
+        # Rising, because a constant nets every journey a negative residual,
+        # which is its own refusal.
         return 1000 * len(ran), None
 
     found = counter_facts()
@@ -252,11 +228,8 @@ def test_a_counter_that_will_not_start_is_reported_before_it_is_run(tmp):
 
 
 def test_perf_counts_are_read_from_both_of_the_shapes_it_prints(tmp):
-    """perf prints two renderings and counts under either, never by status.
-
-    perf exits 0 whether or not it counted, so its text is the only evidence.
-    """
     del tmp
+    # perf exits 0 whether or not it counted, so its text is the only evidence.
     counters = _journey_contract.counters()
     machine = '1234567000123,,instructions:u,1000000,100.00,\n'
     assert counters._perf_instruction_count(machine) == 1234567000123
@@ -267,14 +240,8 @@ def test_perf_counts_are_read_from_both_of_the_shapes_it_prints(tmp):
 
 
 def test_a_perf_run_that_printed_no_count_says_so(tmp):
-    """perf exits 0 whether or not it counted, so its exit status is not
-    evidence — which makes a None count with no reason the shape that has to
-    be refused rather than passed on.
-
-    Without the guard a None reached `_row` and raised `TypeError` on
-    `None - None`: an abort where this module promises a counter reports
-    itself unavailable.
-    """
+    # perf exits 0 whether or not it counted. A None count with no reason
+    # would reach `_row` and raise `TypeError` on `None - None`.
     counters = _journey_contract.counters()
     with planting(counters,
                   _run=lambda argv: (0, '', 'perf: not permitted')):
@@ -283,7 +250,6 @@ def test_a_perf_run_that_printed_no_count_says_so(tmp):
     assert why is not None, 'a None with no reason reaches _row and aborts'
     assert why['returncode'] == 0, why
     assert 'perf printed no instruction count' in why['stderr'], why
-    # The strace twin refuses in its own words, for the same reason.
     (Path(tmp) / 'strace.mcp-exec.txt').write_text(
         'nothing a total can be read from\n', encoding='utf-8')
     with planting(counters, _run=lambda argv: (0, '', '')):
@@ -292,9 +258,7 @@ def test_a_perf_run_that_printed_no_count_says_so(tmp):
     assert 'no summary to read a total from' in why['stderr'], why
 
 
-# ─── the probe, and the children every counter launches ─────────────────
 def _toolbox(**present):
-    """`shutil` as the probe finds it: the named tools, and nothing else."""
     return SimpleNamespace(which=present.get)
 
 
@@ -306,18 +270,11 @@ def _profile(directory, name, slot, thread, ir, signature=(), pid=4242,
 
 def test_every_measured_child_runs_with_the_two_settings_a_count_depends_on(
         tmp):
-    """The count must not move with host state, and the two settings that
-    move it are set on the child rather than subtracted afterwards: one
-    randomises string hashing per process and the other makes a warm
-    `__pycache__` cheap. Neither is a number to subtract and neither is a
-    tolerance to widen: both make ONE side of the subtraction different
-    from the other, and the baseline is whichever child happened to run
-    first. So they are set on every child the counter traces, which is a
-    real child here rather than a stand-in for `subprocess.run` — a
-    planted launcher would pass whatever the module hands it and prove
-    nothing about what the interpreter reads.
-    """
     del tmp
+    # Hash randomisation and a warm `__pycache__` make one side of the
+    # subtraction differ from the other, so they are set on every traced
+    # child. A real child runs here: a planted launcher would prove nothing
+    # about what the interpreter reads.
     counters = _journey_contract.counters()
     env = _journey_contract.counters().journey_child_env.MEASURED_ENV
     assert env == {'PYTHONHASHSEED': '0',
@@ -330,8 +287,7 @@ def test_every_measured_child_runs_with_the_two_settings_a_count_depends_on(
     assert code == 0, err
     seen = json.loads(out)
     assert seen == env, seen
-    # And the value has to be one the interpreter acts on: seed 0 is a fixed
-    # hash order, not merely a variable that is set.
+    # Seed 0 must give a fixed hash order, not merely be set.
     seen_order = []
     for _ in range(2):
         code, out, err = counters._run(
@@ -344,13 +300,9 @@ def test_every_measured_child_runs_with_the_two_settings_a_count_depends_on(
 
 
 def test_a_child_that_cannot_start_is_an_answer_not_an_exception(tmp):
-    """A launch that never happened is data, not an exception: a `perf`
-    missing from a runner's PATH is a state the counters report.
-
-    The refusal is the platform's own, so it is compared with the platform's
-    own answer for the same argv; a Windows refusal names no program at all.
-    """
     del tmp
+    # The refusal is the platform's own (a Windows one names no program), so
+    # it is compared with the platform's answer for the same argv.
     counters = _journey_contract.counters()
     code, out, err = counters._run(
         [sys.executable, '-c', 'import sys; sys.stderr.write("e")'])
@@ -369,8 +321,6 @@ def test_a_child_that_cannot_start_is_an_answer_not_an_exception(tmp):
 
 
 def test_the_probe_says_what_each_tool_is_and_which_counter_gates(tmp):
-    """Every tool the probe finds is measured, never assumed, and each is
-    asked with the arguments that decide what it can do."""
     del tmp
     counters = _journey_contract.counters()
     asked = []
@@ -403,9 +353,6 @@ def test_the_probe_says_what_each_tool_is_and_which_counter_gates(tmp):
 
 
 def test_a_probe_that_finds_no_tool_gates_on_nothing_and_says_so(tmp):
-    """Each absent tool is reported absent in its own field rather than
-    defaulted to something that measures, and a runner with none of the
-    three has no gate candidate — a state the job still passes in."""
     del tmp
     counters = _journey_contract.counters()
     asked = []
@@ -427,10 +374,8 @@ def test_a_probe_that_finds_no_tool_gates_on_nothing_and_says_so(tmp):
 
 
 def test_every_probe_answer_is_read_from_what_the_tool_printed(tmp):
-    """perf exits 0 whether or not it counted, so its own stderr is what
-    is read; a silent valgrind and a failed strace are each reported as
-    what the tool did, not as what the probe hoped for."""
     del tmp
+    # perf exits 0 whether or not it counted, so its stderr is what is read.
     counters = _journey_contract.counters()
 
     def answering(argv):
@@ -455,10 +400,6 @@ def test_every_probe_answer_is_read_from_what_the_tool_printed(tmp):
 
 
 def test_the_shape_is_a_plain_run_of_each_journey(tmp):
-    """The shape is settled in the cheapest child there is, so every
-    journey is run plainly and the record is read from wherever in the
-    stream it landed. A journey that printed none is refused by name: a
-    shape nobody can read is not a count of zero."""
     del tmp
     counters = _journey_contract.counters()
     names = journeys().NAMES
@@ -489,10 +430,8 @@ def test_the_shape_is_a_plain_run_of_each_journey(tmp):
 
 
 def test_a_callgrind_round_counts_the_last_one_not_the_sum_of_them(tmp):
-    """Every round writes into the same workdir under the same prefix, so
-    a round that did not clear the previous round's files would report a
-    count that grows with the round number. The out-file argument is
-    asserted whole, built from the workdir this test hands the module."""
+    # Rounds share a workdir and prefix, so one that did not clear the
+    # previous round's files would report a count growing with the round.
     counters = _journey_contract.counters()
     threads = _journey_contract.threads()
     _profile(tmp, 'mcp-exec', 9, 1, 5_000_000)
@@ -501,9 +440,8 @@ def test_a_callgrind_round_counts_the_last_one_not_the_sum_of_them(tmp):
     def answering(argv):
         asked.append(list(argv))
         _profile(tmp, 'mcp-exec', 0, 1, 9_000)
-        # The front end's thread is the BRIDGE's, which is why the profile
-        # carries two command lines: the classifier reads the process a
-        # thread ran in before it reads a symbol, so a bootstrap import
+        # The front end's thread is the BRIDGE's, hence two command lines:
+        # the classifier reads the process before the symbol, so an import
         # declared on the harness child would be the journey's own work.
         _profile(tmp, 'mcp-exec', 1, 4, 2_000_000_000,
                  threads.SIGNATURES[threads.IMPORT], pid=4243,
@@ -525,9 +463,6 @@ def test_a_callgrind_round_counts_the_last_one_not_the_sum_of_them(tmp):
 
 
 def test_a_callgrind_child_that_failed_is_reported_in_its_own_words(tmp):
-    """A counter that will not run reports the returncode and what the
-    tool said, because a refusal naming nothing is one a maintainer
-    cannot act on."""
     counters = _journey_contract.counters()
     loud = 'valgrind could not start, and said so at length: ' + 'y' * 500
     with boundary_set(), planting(
@@ -539,9 +474,7 @@ def test_a_callgrind_child_that_failed_is_reported_in_its_own_words(tmp):
 
 
 def test_a_profile_the_gate_cannot_read_comes_back_as_a_sentence(tmp):
-    """The two refusals are told apart by their shape: a child that would
-    not run carries a returncode, and a profile this gate cannot read
-    carries a sentence, because there is no returncode to report."""
+    # An unreadable profile has no returncode, so it carries a sentence.
     counters = _journey_contract.counters()
     _profile(tmp, 'mcp-exec', 0, 1, 900)
     with boundary_set(), planting(
@@ -557,8 +490,7 @@ def test_a_profile_the_gate_cannot_read_comes_back_as_a_sentence(tmp):
 
 
 def test_a_perf_run_that_failed_and_one_that_counted_are_told_apart(tmp):
-    """`-x,` is what makes perf's output machine-readable, so the run
-    that counted is read out of that line rather than out of a status."""
+    # `-x,` makes perf's output machine-readable.
     counters = _journey_contract.counters()
     asked = []
 
@@ -584,9 +516,6 @@ def test_a_perf_run_that_failed_and_one_that_counted_are_told_apart(tmp):
 
 
 def test_a_strace_run_that_wrote_no_readable_summary_is_refused(tmp):
-    """Three refusals, each naming what was wrong: the tool would not
-    run, the summary cannot be read, and no total in it. The middle one is
-    a directory, which is the one a root run can reach too."""
     counters = _journey_contract.counters()
     asked = []
 
@@ -601,7 +530,7 @@ def test_a_strace_run_that_wrote_no_readable_summary_is_refused(tmp):
     assert why == {'returncode': 1, 'stderr': 'strace: cannot start'}, why
     assert '-o' in asked[0] and '--' in asked[0], asked[0]
     summary = Path(tmp) / 'strace.mcp-exec.txt'
-    summary.mkdir()
+    summary.mkdir()  # unreadable even to root
     with planting(counters, shutil=_toolbox(strace='/usr/bin/strace'),
                   _run=lambda argv: (0, '', '')):
         value, why = counters._syscalls('mcp-exec', ROOT, tmp)

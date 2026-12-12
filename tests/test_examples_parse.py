@@ -14,7 +14,6 @@ ROOT = _util.ROOT
 
 
 def _tracked_examples():
-    """Return the tracked JavaScript examples from Git, not a fixed list."""
     listed = subprocess.run(
         ['git', '-C', str(ROOT), 'ls-files', 'examples/*.js'],
         capture_output=True, check=True, text=True)
@@ -22,7 +21,7 @@ def _tracked_examples():
 
 
 def test_tracked_examples_have_expected_node_syntax(tmp):
-    """Module parsing rejects top-level returns the eval wrapper accepted."""
+    # Module parsing rejects top-level returns that the eval wrapper accepted.
     del tmp
     node = shutil.which('node')
     if not node:
@@ -38,7 +37,6 @@ def test_tracked_examples_have_expected_node_syntax(tmp):
 
 
 def test_examples_keep_values_through_the_shipped_evaluator(tmp):
-    """A body wrapper must not discard the examples' completion values."""
     del tmp
     node = shutil.which('node')
     assert node, 'node is required to execute the shipped evaluator'

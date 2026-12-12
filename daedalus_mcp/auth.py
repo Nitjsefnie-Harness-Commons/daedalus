@@ -20,7 +20,6 @@ class BearerAuth(BaseHTTPMiddleware):
             await request_guard.drain_refused_body(request)
             return refusal
 
-        # Every body presented is measured, whatever the verb.
         raw = await _read_body(request, self.max_body_size)
         if raw is None:
             return JSONResponse(
@@ -36,19 +35,12 @@ class BearerAuth(BaseHTTPMiddleware):
 async def _read_body(request, max_body_size):
     """Read a request body, refusing an undeclared one mid-read.
 
-    Every body presented is measured, whatever the verb: a declared body
-    was already measured by the early refusal before any read, so by the
-    time it reaches here request.body() is bounded. An undeclared body
-    has no such early check, so the stream is the bound:
-    the read stops at the first chunk that crosses the limit; no chunk
-    after it is read, and nothing beyond the limit is retained. The same
-    413 the declared path answers before reading is answered mid-stream. No
-    refused-body drain runs on this path, because a drain would pull into
-    a stream of unknown total size; the connection is left for the ASGI
-    server to close. The manual request._body cache is load-bearing:
-    Starlette's _CachedRequest.wrapped_receive replays _body to the inner
-    app, while consuming request.stream() alone would hand the inner app
-    an empty body.
+    A declared body was already bounded by the early refusal. An undeclared
+    one is bounded by the stream: the read stops at the first chunk that
+    crosses the limit. No drain runs here, because the total size is unknown.
+    The manual request._body cache is load-bearing: Starlette's
+    _CachedRequest.wrapped_receive replays _body to the inner app, while
+    consuming request.stream() alone would hand it an empty body.
     """
     if request.headers.get('content-length') is not None:
         return await request.body()
@@ -67,21 +59,12 @@ class CarrierJSONObject(dict):
     """A parsed JSON object that keeps the pairs it was built from.
 
     A duplicate key collapses into one dict entry, so the pair list is the
-    only record that it was sent twice — which is exactly what the repeated
-    `job` argument check reads. Equality includes it for that reason:
-    inherited dict equality would report two bodies as the same request when
-    only one of them repeated a key. Comparison against a plain dict is
-    unchanged.
+    only record of it, and the repeated `job` argument check reads it. Equality
+    includes the pairs for that reason; against a plain dict it is unchanged.
 
-    `__ne__` is overridden alongside `__eq__` rather than left to the
-    default: `dict` defines its own `__ne__`, so simply overriding `__eq__`
-    here does not make `!=` consistent with it — without this, `!=` would
-    silently fall back to plain dict inequality and miss the very duplicate
-    key `==` exists to catch. `__eq__` can itself return `NotImplemented`
-    (comparison against a non-dict falls through to `dict.__eq__`, which
-    returns it rather than `False`), and `NotImplemented` is truthy, so
-    `__ne__` has to check for it explicitly rather than just negate --
-    negating it directly would silently turn every such comparison false.
+    `__ne__` is overridden too: dict defines its own, so `!=` would otherwise
+    ignore the pairs. It checks for NotImplemented, which is truthy, rather
+    than negating it.
     """
 
     def __init__(self, pairs):

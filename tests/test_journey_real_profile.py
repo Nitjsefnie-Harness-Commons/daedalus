@@ -1,16 +1,5 @@
 #!/usr/bin/env python3
-"""The thread classifier against REAL callgrind profiles.
-
-Every other control in this tree classifies a profile whose `fn=` lines ARE
-the constants under test, so it passes by construction and cannot see a
-shape it was written from. These four drive the shipped reader over profiles
-a real journey run produced, kept under `tests/fixtures/journey_profiles/`
-and described in `tests/_journey_profile_fixture.py`: a front-end symbol
-declared `fn=` in one run and `cfn=` on the same thread in the next, the
-harness process's own MCP client thread carrying every symbol the front
-end's import could be named from, and a profile shape no synthetic fixture
-wrote.
-"""
+"""The thread classifier against real callgrind profiles."""
 import sys
 from pathlib import Path
 
@@ -18,19 +7,15 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import _journey_contract  # noqa: E402
 import _journey_profile_fixture  # noqa: E402
 
-# The symbol the front end's import is told by. `test_journey_threads.py`
-# pins its spelling against the extension; this file is about the PROFILE:
-# a copy here is only compared with what a real run declared.
+# `test_journey_threads.py` pins this spelling against the extension; a copy
+# here is only compared with what a real run declared.
 FRONT_END = 'PyInit__pydantic_core'
 
-# A journey no exclusion list names, so its count is the whole tree and the
-# difference between it and a real journey's count is exactly what the
-# journey dropped. Reading the two outputs beats recomputing either.
+# A journey no exclusion list names, so its count is the whole tree.
 UNEXCLUDED = 'no-journey-excludes-this'
 
 
 def _read(journey):
-    """`(classifier, rows)` for one preserved run, refusing an unread one."""
     classifier = _journey_contract.threads()
     # 3.13 records: their own signature.
     setattr(classifier, 'MODULE_INIT_SIGNATURE', (FRONT_END,))
@@ -42,7 +27,6 @@ def _read(journey):
 
 
 def _declared_as(journey):
-    """Which of `fn=`/`cfn=` each preserved run declares a symbol on."""
     found = set()
     for path in sorted(_journey_profile_fixture.profiles_for(journey)
                        .iterdir()):
@@ -54,13 +38,8 @@ def _declared_as(journey):
 
 
 def test_every_journey_is_counted_on_every_preserved_run(tmp):
-    """The gate's whole question, asked of every journey on every real run.
-
-    A journey whose exclusion names a role no thread carries is refused, and
-    that refusal is correct — so a classifier that finds nothing refuses
-    every journey, and no suite written against the classifier's own
-    constants ever notices.
-    """
+    # A journey whose exclusion names a role no thread carries is refused, so
+    # a classifier that finds nothing refuses every journey.
     for journey in sorted(_journey_profile_fixture.runs()):
         classifier, rows = _read(journey)
         for name in _journey_contract.journeys().NAMES:
@@ -72,15 +51,10 @@ def test_every_journey_is_counted_on_every_preserved_run(tmp):
 
 
 def test_the_front_ends_import_is_one_thread_of_the_bridge_in_every_run(tmp):
-    """One `front-end-import` per run, and never in the journey's process.
-
-    `PyInit__pydantic_core` is declared `fn=` on the bridge's front-end
-    thread in `bridge-only` and `cfn=` on that same thread in
-    `command-round-trip`, so a reader that collects only `fn=` finds the
-    import in one run and misses it in the next. Reading both, the thread is
-    found in all three — and it is always a thread of ANOTHER process, which
-    is the half of the answer a symbol alone cannot give.
-    """
+    # `PyInit__pydantic_core` is `fn=` on the bridge's front-end thread in
+    # `bridge-only` and `cfn=` on that thread in `command-round-trip`, so a
+    # reader collecting only `fn=` misses it in one run. The thread is always
+    # another process's, which a symbol alone cannot show.
     for journey in sorted(_journey_profile_fixture.runs()):
         classifier, rows = _read(journey)
         found = [row for row in rows
@@ -89,31 +63,20 @@ def test_the_front_ends_import_is_one_thread_of_the_bridge_in_every_run(tmp):
         assert FRONT_END in found[0]['names'], (journey, found[0]['names'])
         assert not classifier.is_own_process(found[0]['cmd']), (
             journey, found[0]['cmd'])
-        # The cost that thread carries is the front end's whole bootstrap —
-        # over three billion instructions on every run, and not the same
-        # three billion twice. It is another process's thread, so no
-        # journey's own work is behind it, and a total that moves between
-        # runs of an unchanged tree is what a count cannot rest on; every
-        # journey's list drops it. Dropping the journey's OWN threads
-        # instead would be a number nobody could read back.
+        # The thread carries the front end's whole bootstrap: over three
+        # billion instructions, never the same figure twice. It is another
+        # process's work and a total that moves between runs of an unchanged
+        # tree cannot be counted on, so every journey's list drops it.
         assert found[0]['ir'] > 3_000_000_000, (journey, found[0]['ir'])
 
 
 def test_the_journeys_own_mcp_client_thread_is_its_work_and_is_counted(tmp):
-    """The direction that loses a journey's work, pinned on real data.
-
-    `mcp-exec`'s harness process runs its OWN MCP client beside the bridge,
-    and that thread declares every symbol the front end's import could be
-    named from, so under a signature-only classifier the journey loses its
-    own work with no refusal and a plausible number.
-
-    So the control asks what the journey dropped, from two outputs of the
-    shipped function rather than from a sum recomputed beside it: a journey
-    nothing excludes counts the whole tree, and the difference between that
-    and `mcp-exec`'s count is exactly the one front-end thread — which
-    leaves the journey's own client inside the count.
-    """
     del tmp
+    # `mcp-exec`'s harness runs its own MCP client beside the bridge, and that
+    # thread declares every symbol the front end's import could be named
+    # from, so a signature-only classifier would drop the journey's own work
+    # with no refusal. The difference between an unexcluded journey's count
+    # and `mcp-exec`'s must be exactly the one front-end thread.
     classifier, rows = _read('mcp-exec')
     carried = [row for row in rows
                if classifier.is_own_process(row['cmd'])
@@ -136,14 +99,8 @@ def test_the_journeys_own_mcp_client_thread_is_its_work_and_is_counted(tmp):
 
 def test_the_front_ends_symbol_is_declared_two_ways_on_one_kind_of_thread(
         tmp):
-    """The reader's own claim, shown on the two runs it is a claim about.
-
-    The same symbol, on the same thread of the same bridge in both runs, and
-    callgrind writes it `fn=` in one and `cfn=` in the other. Which one it
-    picks is a cost-attribution detail; the reader takes both, so the
-    classification above is a property of the thread rather than of that
-    choice.
-    """
+    # callgrind writes the same symbol `fn=` in one run and `cfn=` in
+    # another, a cost-attribution detail; the reader takes both.
     for journey in ('bridge-only', 'command-round-trip', 'mcp-exec'):
         assert _declared_as(journey), journey
     assert _declared_as('bridge-only') == {'fn'}, _declared_as('bridge-only')

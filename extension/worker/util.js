@@ -2,10 +2,9 @@
 /* exported readBoundedBody, bridgeAuth, bridgeHeaders, _fetchTimings */
 /* exported _recordTiming, _serializer, canonicalOrigin, storageEntryBytes */
 
-// Fast base64 encode. Prefers native Uint8Array.prototype.toBase64 (TC39,
-// Chrome 137+, Node 25+). Falls back to chunked String.fromCharCode.apply
-// + array join. Never use TextDecoder('latin1') — that's actually
-// windows-1252 per WHATWG and corrupts bytes 0x80-0x9F.
+// Native Uint8Array.prototype.toBase64 exists from Chrome 137 / Node 25. Never
+// use TextDecoder('latin1') for the fallback: it is windows-1252 per WHATWG and
+// corrupts bytes 0x80-0x9F.
 const _hasNativeToBase64 = typeof Uint8Array.prototype.toBase64 === 'function';
 function bytesToBase64(bytes) {
   if (_hasNativeToBase64) return bytes.toBase64();
@@ -17,16 +16,11 @@ function bytesToBase64(bytes) {
   return btoa(parts.join(''));
 }
 
-// GM.xmlhttpRequest response ceiling. The shim is injected into every
-// matching top-level page, so any site a user visits can invoke this relay;
-// with no ceiling it could name a response of any size and the worker would
-// hold all of it. An 8 MiB response measured 11,184,812 base64 characters on
-// top of the 8,388,608 bytes it already held.
-//
-// A caller that genuinely needs more says so per request, and is still bound
-// by the ceiling: the opt-in raises a conservative default, it does not
-// remove the limit, because the page asking is not necessarily one the
-// operator trusts.
+// GM.xmlhttpRequest response limit. The shim is injected into every matching
+// page, so any site can invoke this relay and the worker would hold whatever
+// size it names; an 8 MiB response measured 11,184,812 base64 characters on top
+// of its 8,388,608 bytes. A per-request opt-in raises the default but is still
+// bound by the ceiling, as the asking page may be untrusted.
 const GM_FETCH_MAX_RESPONSE = 8 * 1024 * 1024;
 const GM_FETCH_RESPONSE_CEILING = 64 * 1024 * 1024;
 
@@ -37,10 +31,8 @@ function gmResponseLimit(requested) {
   return Math.min(asked, GM_FETCH_RESPONSE_CEILING);
 }
 
-// Read a response body, counting as it streams and abandoning it at the
-// limit. Counting after the fact — resp.text() or resp.arrayBuffer() — is
-// what made the ceiling unenforceable: by the time the size is known the
-// worker is already holding every byte of it.
+// Counts while streaming and abandons at the limit: resp.text() or
+// arrayBuffer() only know the size after the worker holds every byte.
 async function readBoundedBody(resp, limit) {
   if (!resp.body) return new Uint8Array(0);
   const reader = resp.body.getReader();
@@ -51,8 +43,7 @@ async function readBoundedBody(resp, limit) {
     if (done) break;
     size += value.byteLength;
     if (size > limit) {
-      // Cancelling the body stream terminates the fetch, so an oversized
-      // response stops arriving rather than merely stopping being read.
+      // Cancelling terminates the fetch, so the response stops arriving.
       try { await reader.cancel(); } catch { /* the read is over regardless */ }
       const tooLarge = new Error(
         `response exceeded the ${limit}-byte relay limit`);
@@ -70,10 +61,8 @@ async function readBoundedBody(resp, limit) {
   return bytes;
 }
 
-// The bridge settles credentials before it reads a request body, so the token
-// rides in a header as well as in the payload. A screenshot upload or a large
-// eval result carrying only a body token is refused unread, because a body
-// token cannot be checked without reading the body.
+// The bridge settles credentials before reading a body, so the token must ride
+// in a header too: a body-only token is refused unread.
 function bridgeAuth(token) {
   return { 'Authorization': 'Bearer ' + token };
 }
@@ -82,7 +71,6 @@ function bridgeHeaders(token) {
   return { 'Content-Type': 'application/json', ...bridgeAuth(token) };
 }
 
-// Timing ring buffer for diagnostics (last 500 fetch relay entries)
 const _fetchTimings = [];
 const _FETCH_TIMINGS_MAX = 500;
 function _recordTiming(entry) {
@@ -90,11 +78,8 @@ function _recordTiming(entry) {
   if (_fetchTimings.length > _FETCH_TIMINGS_MAX) _fetchTimings.shift();
 }
 
-// ─── Extension command handlers ───
-
-// Serialize read-modify-write cycles over one shared store. The SSE parser
-// dispatches commands without awaiting them, so two handlers can otherwise
-// read the same snapshot and the second write silently drops the first.
+// The SSE parser dispatches commands without awaiting, so unserialised
+// read-modify-write handlers would read one snapshot and drop a write.
 function _serializer() {
   let tail = Promise.resolve();
   return (mutate) => {
@@ -104,16 +89,9 @@ function _serializer() {
   };
 }
 
-// ─── Storage accounting ───
-
-// Chrome's local QUOTA_BYTES is "as measured by the JSON stringification of
-// every value plus every key's length", so one entry's charge is the value's
-// JSON byte length PLUS the byte length of the key it lives under. A long key
-// holding a tiny value is a real quota consumer, and a measure that dropped
-// the key term would let a writer pass Chrome's whole area. Every byte cap in
-// the worker measures through this one function, so the "they sum below the
-// area" arithmetic in their comments is a fact about bytes rather than a
-// convention.
+// Chrome's local QUOTA_BYTES counts the JSON of every value plus every key's
+// length, so an entry costs its JSON bytes plus its key's bytes. Every byte cap
+// in the worker measures through this function.
 function storageEntryBytes(storageKey, value) {
   const json = JSON.stringify(value);
   if (typeof json !== 'string') throw new Error('not serialisable');
@@ -121,12 +99,9 @@ function storageEntryBytes(storageKey, value) {
     + new TextEncoder().encode(storageKey).length;
 }
 
-// ─── Origin canonicalization ───
-
-// The only origin canonicalizer: reduce a reported origin to `scheme://host`
-// with a lowercase host, or refuse. An absent, unparseable, non-http(s) or
-// opaque ("null") value has no owner to name a partition after, so callers
-// must refuse it rather than fall back to anything a page supplied.
+// The only origin canonicalizer: returns `scheme://host` or null. Callers must
+// refuse null (absent, unparseable, non-http(s) or opaque) rather than fall
+// back to anything a page supplied.
 function canonicalOrigin(value) {
   if (typeof value !== 'string') return null;
   let parsed;

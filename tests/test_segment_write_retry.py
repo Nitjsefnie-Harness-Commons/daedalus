@@ -1,11 +1,5 @@
 #!/usr/bin/env python3
-"""A transient sharing violation on a segment-family write is retried.
-
-The atomic replace of a temp file already retried one; the write that
-produces the temp did not, so a single PermissionError discarded the
-segment. One refusal is injected at each segment-family write, in a real
-bridge, through the sitecustomize channel the other storage tests use.
-"""
+"""A transient sharing violation on a segment-family write is retried."""
 import json
 import sys
 from pathlib import Path
@@ -16,8 +10,7 @@ from _write_faults import _write_fault_dir  # noqa: E402
 from _segments import (BRIDGE_ENV, TOK, mint_job, post_segment,  # noqa: E402
                        seg_job)
 
-# The sharing violation Windows reports when another process holds the
-# handle: the same shape the replace retry already treats as transient.
+# The sharing violation Windows reports when another process holds the handle.
 _REFUSAL = 'PermissionError(32, "The process cannot access the file")'
 
 _HEADER = (
@@ -28,7 +21,6 @@ _HEADER = (
 
 
 def _bridge_with(tmp, body, extra_env=None):
-    """A bridge whose child raises one injected PermissionError."""
     fault_dir = _write_fault_dir(tmp, body, _HEADER)
     env = {**BRIDGE_ENV, 'PYTHONPATH': str(fault_dir)}
     if extra_env:
@@ -37,7 +29,6 @@ def _bridge_with(tmp, body, extra_env=None):
 
 
 def test_segment_temp_write_retries_transient_refusal(tmp):
-    """One refused temp write retries, and the segment still lands."""
     with _bridge_with(tmp, (
             '_refused = [True]\n'
             'def _refuse_one_temp_write(path, data):\n'
@@ -63,7 +54,6 @@ def test_segment_temp_write_retries_transient_refusal(tmp):
 
 
 def test_an_exhausted_write_retry_still_answers_500(tmp):
-    """A refusal that never clears is not retried forever: 500, no residue."""
     with _bridge_with(tmp, (
             'def _refuse_every_temp_write(path, data):\n'
             '    if path.name.endswith(".ts.tmp"):\n'
@@ -87,7 +77,6 @@ def test_an_exhausted_write_retry_still_answers_500(tmp):
 
 
 def test_legacy_mint_record_write_retries_transient_refusal(tmp):
-    """The same retry covers the legacy-record upgrade write on a resume."""
     for legacy in (False, True):
         case = Path(tmp) / str(legacy)
         case.mkdir()
@@ -127,7 +116,6 @@ def _mint_record_retry(tmp, legacy):
 
 
 def test_usage_record_write_retries_transient_refusal(tmp):
-    """One refused write_usage record write retries; the totals still land."""
     with _bridge_with(tmp, (
             '_usage_writes = [0]\n'
             'def _refuse_second_record_write(path, data, **kw):\n'
@@ -150,7 +138,6 @@ def test_usage_record_write_retries_transient_refusal(tmp):
 
 
 def test_dirty_marker_write_retries_transient_refusal(tmp):
-    """One refused marker write retries; the segment is not refused with it."""
     with _bridge_with(tmp, (
             '_refused = [True]\n'
             'def _refuse_one_marker_write(path, data, **kw):\n'
@@ -174,7 +161,6 @@ def test_dirty_marker_write_retries_transient_refusal(tmp):
 
 
 def test_an_exhausted_marker_refusal_refuses_the_segment(tmp):
-    """A marker that can never land publishes nothing: 500, nothing stored."""
     with _bridge_with(tmp, (
             'def _refuse_every_marker_write(path, data, **kw):\n'
             '    if str(path).endswith(".dirty"):\n'
@@ -199,7 +185,6 @@ def test_an_exhausted_marker_refusal_refuses_the_segment(tmp):
 
 
 def test_a_non_permission_error_is_not_retried(tmp):
-    """A refusal outside the transient class fails fast: one attempt only."""
     with _bridge_with(tmp, (
             'import os\n'
             '_log = pathlib.Path(os.environ["DAEDALUS_DIR"], "refusals.txt")\n'

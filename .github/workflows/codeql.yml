@@ -1,28 +1,23 @@
 name: codeql
 
-# Static security analysis — advanced setup, the config lives here,
-# reviewable in a diff like every other gate; the repo-settings default
-# setup is off. Free on this public repository; findings land in the
-# Security tab, and both `analyze` contexts are required status checks,
-# so a failing analysis blocks every merge.
+# Advanced setup: the repo-settings default setup is off, and both `analyze`
+# contexts are required status checks.
 #
-# TRIGGER DIFFERS FROM THE OTHER WORKFLOWS ON PURPOSE. `analyze` uploads its
+# `analyze` uploads its
 # SARIF against the ref and SHA of the *event*, so CodeQL has to analyse
 # exactly the commit its alerts will be filed against — which is why the
 # checkout below takes no explicit `ref:`. `push` here covers `main` only,
 # so the `pull_request:` trigger is what analyses the head of a same-repo
-# pull request before merge — load-bearing, not redundant.
+# pull request before merge.
 #
 # The weekly cron is not redundant with push: CodeQL's query packs are
-# updated continuously, and a new query only ever runs against code that
-# has changed since it shipped. Without the cron, a rule published today
-# would never be applied to a file last touched last year.
+# updated continuously, and a new query runs only on code changed since it
+# shipped.
 
 on:
   push:
-    # main only. A branch pushed while a pull request is open would run
-    # this a second time against the same SHA, and a branch with no pull
-    # request open is not a tree anyone is reviewing.
+    # main only: a branch with an open pull request would run this twice on
+    # one SHA.
     branches: [main]
     # Ratchet commits change only this data; audit still gates those pushes.
     paths-ignore:
@@ -32,16 +27,15 @@ on:
     # release.yml needs a run on the tagged SHA; audit remains unfiltered.
   pull_request:
   schedule:
-    # Wednesday 03:47 UTC. Off the hour and off Monday deliberately: the top
-    # of the hour is when every cron on GitHub fires at once and jobs queue.
+    # Wednesday 03:47 UTC, off the hour and off Monday, when every cron fires
+    # and jobs queue.
     - cron: '47 3 * * 3'
   workflow_dispatch:
 
 permissions: {}
 
-# One group per commit on push, dispatch and schedule: a landed main SHA's
-# verdict must complete, so a newer push cannot cancel it. A pull request
-# keeps one group per number, so a superseded head push is still cancelled.
+# One group per commit on push, dispatch and schedule, so a newer push cannot
+# cancel a landed main SHA's verdict; a pull request's group is its number.
 concurrency:
   group: codeql-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: true
@@ -53,22 +47,18 @@ jobs:
     timeout-minutes: 15
 
     permissions:
-      # Writing the analysis results is the whole point; everything else
-      # stays read-only.
+      # Everything but the results upload stays read-only.
       security-events: write
       actions: read
       contents: read
 
     strategy:
-      # Both shipped languages, plus the workflows themselves. The extension
-      # service worker, the page relay and the dashboard modules are the half
-      # of this repository that runs in someone else's browser, so leaving
-      # them unanalysed would exempt exactly the code with the widest
-      # exposure. `actions` covers the other privileged half: a release that
-      # attests provenance, a ratchet that pushes to `main` with a deploy
+      # The extension service worker, the page relay and the dashboard modules
+      # run in someone else's browser. `actions` covers the other privileged
+      # half: a release that attests provenance, a ratchet that pushes to `main` with a deploy
       # key, and an issue-comment caller of the claim action. actionlint and
       # zizmor already read those files for known-wrong shapes; CodeQL asks a
-      # dataflow question of them instead, and the two find different things.
+      # dataflow question of them instead.
       fail-fast: false
       matrix:
         include:
@@ -91,10 +81,9 @@ jobs:
         with:
           languages: ${{ matrix.language }}
           build-mode: ${{ matrix.build-mode }}
-          # `security-extended` over the default `security` pack: this code
-          # builds filesystem paths out of caller-supplied components and
-          # relays values between a page, an extension and an HTTP bridge,
-          # which is what the extra precision-medium queries are good at.
+          # `security-extended` for the extra precision-medium queries: this
+          # code builds paths from caller-supplied components and relays values
+          # between a page, an extension and an HTTP bridge.
           queries: security-extended
 
       - name: Analyze

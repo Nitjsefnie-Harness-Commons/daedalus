@@ -1,10 +1,5 @@
 #!/usr/bin/env python3
-"""--set is none or all: a run that aborts partway rewrites nothing.
-
-apply() planned and wrote one file at a time, so a tree inconsistent at a
-later file left the earlier ones already rewritten. test_version_contract.py
-holds the checker's other contracts; this module holds the atomicity one.
-"""
+"""--set is none or all: a run that aborts partway rewrites nothing."""
 import re
 import sys
 from pathlib import Path
@@ -18,11 +13,6 @@ from _version_contract import (  # noqa: E402
 
 
 def test_check_versions_set_writes_every_site_or_none(tmp):
-    """--set rewrites every site or none, however argparse spells the flag.
-
-    The issue's repro appends a same-quote duplicate to page.js; the
-    duplicate check refuses the site, and under the defect the files
-    planned before it were already on disk when the run aborted."""
     spellings = (['--set', '1.2.3'], ['--set=1.2.3'])
     for i, argv in enumerate(spellings):
         dirty_root = Path(tmp) / f'dirty{i}' / 'tree'
@@ -34,20 +24,16 @@ def test_check_versions_set_writes_every_site_or_none(tmp):
         assert aborted.returncode != 0, (
             argv, aborted.returncode, aborted.stdout, aborted.stderr)
         assert 'FAIL' in aborted.stderr, (argv, aborted.stderr)
-        # The refusal is for the reason the repro sets up: the duplicate,
-        # not some unrelated refusal a wrong-reason abort would hide.
         assert 'matches 2 times' in aborted.stderr, (argv, aborted.stderr)
-        # _find_site writes the FAIL during planning; the `set <path> ->`
-        # progress output is what waits for planning, so an abort leaves
-        # it unprinted.
+        # `set <path> ->` output waits for planning to finish, so an abort
+        # leaves it unprinted.
         assert not any(line.startswith('set ')
                        for line in aborted.stdout.splitlines()), (
             argv, aborted.stdout)
         for path, body in before.items():
             assert (dirty_root / path).read_bytes() == body, (argv, path)
 
-    # The positive control: the same tree without the duplicate still gets
-    # every site written, so the atomic path did not stop writing at all.
+    # Positive control: without the duplicate every site is still written.
     successful = (*spellings, ['--set', '9.9.9.1'])
     for i, argv in enumerate(successful):
         clean_root = Path(tmp) / f'clean{i}' / 'tree'

@@ -1,49 +1,35 @@
-"""Waiting for a child to be ready, without counting the wait.
-
-A wait whose iteration count is a function of wall time is not a measurement.
-The instruction count it contributes grows with however long the machine took
-to get there, and no tolerance absorbs that without also absorbing the
-regression the budget exists to catch — the same argument `JOURNEY
-DETERMINISM` makes for waiting on the bridge's own `[MCP]` line rather than
-polling `/health`.
-
-So every wait here is EVENT-DRIVEN: it blocks on something the child
-produced, and the number of iterations is the number of things the child
-produced. A deadline is still there and still fails, but it is a bound and
-not a driver: nothing loops on it.
-
-Nothing here reads the child's stdout. The drain thread beside it owns that
-stream and appends to a list every existing caller already holds, so the
-condition lives on the CHILD and is reached through it — a wrapper type
-would have meant a caller passing a list got a different object back.
-"""
+"""Event-driven waits for a child to be ready, never counting wall-time
+iterations."""
+# A wait whose iteration count follows wall time is not a measurement: the
+# instruction count it adds grows with machine speed, and no tolerance absorbs
+# that without absorbing the regression the budget exists to catch. So every
+# wait blocks on something the child produced, and the deadline is a bound,
+# not a driver.
+#
+# Nothing here reads the child's stdout: the drain thread owns that stream, so
+# the condition hangs on the child rather than on a wrapper type that would
+# hand a caller passing a list a different object back.
 import re
 import threading
 import time
 
-# The bridge's own announcements. The import is deliberately not part of
-# readiness, and a caller waiting for it waits for seconds natively and
-# minutes under an instruction counter, so the bound is its own rather than
-# the bridge's startup one.
+# The import is deliberately not part of readiness: it takes seconds natively
+# and minutes under an instruction counter, so its bound is separate from the
+# bridge's startup one.
 MCP_BOUND = re.compile(r'\[MCP\] streamable-http on ')
 MCP_FAILED = re.compile(r'\[MCP\] bootstrap failed, so /mcp is not served'
                         r'|\[MCP\] serve crashed')
 MCP_READY_TIMEOUT = 900
 
-# Where the condition is hung on the child, beside the drain thread that
-# already is. Two attributes because they are set together and read
-# together; the name says which is which.
+# Two attributes because they are set together and read together.
 ARRIVAL = '_daedalus_drain_arrival'
 PUMP = '_daedalus_drain_thread'
 
 
 class Arrival:
-    """The pump's side of the pipe, as something a waiter can block on.
-
-    `count` is the number of lines appended so far and `eof` is whether the
-    child has closed the stream. A waiter waits for one of them, so a child
-    that dies before announcing wakes it instead of leaving it to time out.
-    """
+    """The pump's side of the pipe: `count` lines appended so far, `eof` once
+    the child closes the stream, so a child that dies before announcing wakes
+    a waiter instead of timing it out."""
 
     def __init__(self):
         self.condition = threading.Condition()
@@ -51,25 +37,18 @@ class Arrival:
         self.eof = False
 
     def line(self):
-        """One line arrived."""
         with self.condition:
             self.count += 1
             self.condition.notify_all()
 
     def end(self):
-        """The child closed the stream."""
         with self.condition:
             self.eof = True
             self.condition.notify_all()
 
     def wait_for(self, beyond, deadline):
-        """Block until more than `beyond` lines have arrived, or EOF, or
-        the deadline passes.
-
-        The predicate is re-read under the lock, so a line that lands
-        between the caller's own count and this call returns immediately
-        rather than sleeping through a line that is already there.
-        """
+        # The predicate is re-read under the lock, so a line landing between
+        # the caller's count and this call returns at once.
         with self.condition:
             self.condition.wait_for(
                 lambda: self.eof or self.count > beyond,
@@ -77,13 +56,8 @@ class Arrival:
 
 
 def drain(proc, collected=None):
-    """Start relaying the child's stdout into `collected`, and return it.
-
-    `collected` is the caller's own list when it passes one, so a caller
-    that handed a list in still has that list filled — and still holds the
-    object it asked for, which is what every reader of it is written
-    against.
-    """
+    # Fills the caller's own list when one is passed, so every reader of that
+    # object still sees it.
     collected = [] if collected is None else collected
     arrival = Arrival()
     setattr(proc, ARRIVAL, arrival)
@@ -104,14 +78,8 @@ def drain(proc, collected=None):
 
 
 def arrival_of(proc):
-    """The `Arrival` this child's drain thread signals, or a dead one.
-
-    A child whose drain this module did not start has no arrival to block
-    on, and the wait it would need is the one this module exists to remove.
-    Rather than fall back to a sleep, that is a refusal naming the child: a
-    caller reaching it is calling a waiter on a stream nobody is relaying,
-    which is a bug to read rather than a slow machine to absorb.
-    """
+    # A child whose drain this module did not start is refused rather than
+    # waited on with a sleep: that is a caller bug, not a slow machine.
     found = getattr(proc, ARRIVAL, None)
     if found is None:
         raise RuntimeError(
@@ -123,11 +91,9 @@ def arrival_of(proc):
 def mcp_state(lines):
     """`up`, `down`, or None while the front end is still starting.
 
-    The announcement is the signal, not a poll of `/health`: each poll is a
-    connection and a `ThreadingHTTPServer` thread, so a polled wait costs a
-    count that grows with however long the import took — the wall-clock term
-    the wait exists to remove, carrying one of its own. `down` is settled
-    too, and is a fixed state rather than a race.
+    The announcement is the signal, not a poll of `/health`: each poll costs a
+    connection and a server thread, adding the wall-clock term this module
+    removes.
     """
     for line in list(lines):
         if MCP_BOUND.search(line):
@@ -138,19 +104,9 @@ def mcp_state(lines):
 
 
 def await_state(proc, drained, timeout=MCP_READY_TIMEOUT):
-    """Block until the front end has settled, and return which way it went.
-
-    `observations` is the caller's own failure renderer, passed in by the
-    caller of this module's wrapper so this one need not import `_util`,
-    which imports this one.
-
-    The import is billions of instructions and runs beside whatever the
-    caller is measuring, so a count taken across it carries whichever slice
-    of the import happened to run alongside — a function of the machine's
-    speed, not of the tree. The wait here is on a LINE, so the number of
-    times this loop runs is the number of lines the bridge printed and not
-    the length of the import.
-    """
+    # The import is billions of instructions and runs beside whatever the
+    # caller measures, so waiting on a LINE keeps iterations equal to lines
+    # printed, not to the import's length.
     started = time.monotonic()
     deadline = started + timeout
     arrival = arrival_of(proc)
@@ -171,21 +127,10 @@ def await_state(proc, drained, timeout=MCP_READY_TIMEOUT):
 
 
 def await_line(proc, drained, matches, timeout):
-    """Block until a captured line matches `matches`, and return that line.
-
-    The announcement is SEARCHED FOR across every line the child has printed
-    so far, not assumed to be the first one. A bridge prints whatever its
-    platform gives it cause to — a malloc-tuning diagnostic where mallopt is
-    not a glibc symbol before it gets that far, a front-end bootstrap failure
-    from its own thread at whatever moment its missing dependencies surface
-    — and a reader that inspected only the first line would take one of those
-    for the announcement and time out on a bridge that came up fine.
-
-    The scan stays bounded in both directions: a child that exits is reported
-    the moment it does, and one that stays up without announcing fails at
-    `timeout`. Both are `None`, which the caller renders with the child's own
-    state, because only the caller knows what its wait was for.
-    """
+    # Searches every line printed so far, not just the first: a bridge may
+    # print platform diagnostics (a mallopt note, a front-end bootstrap failure
+    # from its own thread) before the announcement. Returns None on child exit
+    # or timeout; the caller renders that with the child's own state.
     started = time.monotonic()
     deadline = started + timeout
     arrival = arrival_of(proc)

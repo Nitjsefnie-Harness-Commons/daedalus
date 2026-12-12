@@ -1,10 +1,5 @@
 #!/usr/bin/env python3
-"""The sweep that removes segment jobs idle past the retention.
-
-Jobs are laid out with `segment_store`'s own path helpers, so the sweep must
-remove the names the store writes; the clock is handed in except where its
-default is the subject.
-"""
+"""The sweep that removes segment jobs idle past the retention."""
 import importlib
 import json
 import os
@@ -29,7 +24,6 @@ def _retention(name):
 def _job(root, job, record: int | None = ORIGIN,
          marker: int | None = ORIGIN, temp: int | None = ORIGIN,
          directory: int | None = ORIGIN):
-    """Lay `job` out at the given mtimes; None leaves that part absent."""
     store = _retention('segret_layout').segment_store
     parts = {}
     if directory is not None:
@@ -54,7 +48,6 @@ def _present(paths):
 
 
 def test_an_idle_job_is_removed_and_a_fresh_one_is_kept(tmp):
-    """Record, marker, temp and directory all go; a fresh job keeps all."""
     tmp = Path(tmp)
     retention = _retention('segret_idle')
     idle = _job(tmp, 'idle-job')
@@ -88,8 +81,6 @@ def test_a_job_exactly_the_retention_old_is_removed(tmp):
 
 
 class _RefreshingLock:
-    """Stands in for the job's lock: taking it is a write landing."""
-
     def __init__(self, path, stamp):
         self.path, self.stamp = path, stamp
 
@@ -102,7 +93,6 @@ class _RefreshingLock:
 
 
 def test_the_age_is_read_again_under_the_jobs_own_lock(tmp):
-    """A write landing while the sweep waits for the lock keeps the job."""
     tmp = Path(tmp)
     retention = _retention('segret_locked')
     store = retention.segment_store
@@ -140,8 +130,6 @@ def test_only_safe_job_names_are_ever_candidates(tmp):
 
 
 class _HeldLock:
-    """Stands in for the job's lock and says whether it is held."""
-
     held = False
 
     def __enter__(self):
@@ -239,7 +227,6 @@ def test_an_aged_symlinked_record_is_neither_followed_nor_removed(tmp):
 
 
 def test_a_junction_is_never_followed_or_removed(tmp):
-    """On Windows a junction at a job name is a link: kept, never removed."""
     if sys.platform != 'win32':
         _util.skip('directory junctions exist only on Windows')
     retention = _retention('segret_junction')
@@ -305,7 +292,6 @@ class _LoopEnd(BaseException):
 
 
 def _gc_calls(given, sweeps, failing=0):
-    """`gc_loop`'s calls over `sweeps` sweeps; the first `failing` raise."""
     retention = _retention('segret_gc_loop')
     calls = []
 
@@ -330,7 +316,7 @@ def _gc_calls(given, sweeps, failing=0):
 
 
 def test_gc_loop_forwards_root_and_retention_after_sleep(_tmp):
-    """At least hourly, at most every 0.05 s, the sweep given both values."""
+    # The sleep is clamped to between 0.05 s and 3600 s.
     root = Path('segments')
     assert _gc_calls(7200, 1) == [('sleep', 3600.0), ('sweep', root, 7200)]
     assert _gc_calls(0.01, 1) == [('sleep', 0.05), ('sweep', root, 0.01)]
@@ -362,7 +348,6 @@ def test_the_bridge_starts_the_sweep_on_its_segments_root_and_setting(tmp):
     env = {'DAEDALUS_SEGMENT_JOB_RETENTION': '7.5', 'PYTHONPATH': str(seam)}
     child = []
     with _util.bridge(tmp, env=env, proc_out=child) as (_base, docroot):
-        # Unbounded, ended by the record or by the child exiting first.
         while not record.exists():
             assert child[0].poll() is None, 'the bridge exited first'
             time.sleep(0.05)

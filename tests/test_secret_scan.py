@@ -1,9 +1,5 @@
 #!/usr/bin/env python3
-"""Execute the invariants of the secret-scan workflow and .gitleaks.toml.
-
-The config reader refuses any shape it does not recognise: a substring scan
-would accept a lookalike the scanner reads differently.
-"""
+"""Execute the invariants of the secret-scan workflow and .gitleaks.toml."""
 import re
 import sys
 from pathlib import Path
@@ -22,8 +18,8 @@ def _read(relative):
 
 
 def _toml_sections(text):
-    """The config's [(header, {key: raw value})], refusing what it cannot
-    decode: a repeat, a key outside a section, a line not `key = value`."""
+    # Refuses any shape it does not recognise: a substring scan would accept
+    # a lookalike the scanner reads differently.
     sections = []
     for stripped in (line.strip() for line in text.splitlines()):
         if not stripped or stripped.startswith('#'):
@@ -40,7 +36,6 @@ def _toml_sections(text):
 
 
 def _single_list_item(raw):
-    """The one quoted item of a `['...']` TOML value."""
     item = re.fullmatch(r"\[\s*'([^',]*)'\s*\]", raw)
     assert item, raw
     return item.group(1)

@@ -1,20 +1,5 @@
 #!/usr/bin/env python3
-"""The segment routes and job minting as functions returning answers.
-
-`daedalus_bridge/segment_routes.py` owns admitting a `POST /segment`
-before its body is read, storing an admitted body, listing a job's stored
-segments and looking a capability up without minting.
-`daedalus_bridge/segment_jobs.py` owns the mint itself. Every one of them
-returns `(status, payload)`; `admit_segment` returns an `Admission`
-instead when the request may proceed, which is how the request handler
-tells an admission from a refusal.
-
-`DAEDALUS_DIR`, `DAEDALUS_PORT` and the three segment quota variables
-are set here so the segments directory most of these tests pass in is the
-one configuration names; the root parameter's controls pass a different
-one. Each test uses its own job name, because the
-configured directory is process-wide.
-"""
+"""The segment routes and job minting as functions returning answers."""
 import atexit
 import contextlib
 import json
@@ -40,7 +25,7 @@ QUOTAS = (5, 3, 64)
 def suite_scope():
     return _daedalus_env.isolated({
         'DAEDALUS_DIR': _BASE, 'DAEDALUS_PORT': '0',
-        # Small enough that a few tiny segments reach every quota edge.
+        # Small quotas so a few tiny segments reach every edge.
         'DAEDALUS_MAX_SEGMENT_INDEX': '5',
         'DAEDALUS_MAX_SEGMENTS_PER_JOB': '3',
         'DAEDALUS_MAX_SEGMENT_JOB_SIZE': '64'})
@@ -59,7 +44,6 @@ def _jobs(name):
 
 
 def _mint(jobs, token, job):
-    """Mint `job` for `token` and return its capability."""
     status, payload = jobs.mint_job(
         SEG_DIR, token, {'job': job}, jobs.JobQuotas(*QUOTAS))
     assert status == 200, (status, payload)
@@ -78,24 +62,11 @@ def _write_record(job, record):
 
 @contextlib.contextmanager
 def _refused(method, name):
-    """Refuse one pathlib call inside the block, restoring it afterwards.
-
-    This suite runs as root on some machines, where a permission bit is not
-    a portable way to make one filesystem call fail, so the call is named
-    and refused for exactly the path the test is about.
-
-    The call is matched on the path's final component, not on the whole
-    path. Every path these routes touch comes back resolved from
-    `path_safety.under`, and the temp root this suite builds is spelled
-    differently from its own resolution -- macOS aliases /var to
-    /private/var, a Windows runner hands out RUNNER~1 for the user
-    directory -- so a whole-path comparison held on Linux and nowhere
-    else. The aliases rename ancestors only: both spellings end in the job
-    directory this test chose, and each job name here is unique to the
-    suite. `fired` records the calls that matched, so a test asserts the
-    injection happened rather than discovering its absence through a
-    route that unexpectedly succeeded.
-    """
+    # Root ignores permission bits, so the call is refused by name instead.
+    # Matched on the final path component: `path_safety.under` returns
+    # resolved paths, and macOS (/var -> /private/var) or Windows (RUNNER~1)
+    # temp roots spell ancestors differently. Job names are unique per test.
+    # `fired` lets a test assert the injection happened.
     real = getattr(pathlib.Path, method)
     fired = []
 
@@ -120,7 +91,6 @@ def _symlink_or_skip(link, target):
 
 
 def _admit_and_store(routes, sig, job, index, raw, root=SEG_DIR):
-    """Admit and store one segment, returning the store answer."""
     admitted = routes.admit_segment(
         root, {'job': [job], 'seg': [str(index)]}, sig)
     assert isinstance(admitted, routes.Admission), admitted
@@ -136,7 +106,6 @@ def test_admit_refuses_a_request_naming_no_job_or_seg(_tmp):
 
 
 def test_admit_refuses_an_overlong_decimal_seg(_tmp):
-    """A decimal past the digit bound is refused before int() sees it."""
     routes = _routes('fixture_segment_routes_overlong')
     seg = '1' * (routes.SEGMENT_DECIMAL_MAX_DIGITS + 1)
     assert routes.admit_segment(
@@ -152,7 +121,7 @@ def test_admit_refuses_a_non_decimal_seg(_tmp):
 
 
 def test_admit_refuses_a_sig_no_record_matches(_tmp):
-    """An unknown job and a wrong sig get one answer: no existence oracle."""
+    # An unknown job and a wrong sig get one answer: no existence oracle.
     jobs = _jobs('fixture_segment_jobs_badsig')
     routes = _routes('fixture_segment_routes_badsig')
     _mint(jobs, 'badsigtok', 'badsig-job')
@@ -165,7 +134,6 @@ def test_admit_refuses_a_sig_no_record_matches(_tmp):
 
 
 def test_admit_refuses_an_index_past_the_records_quota(_tmp):
-    """The recorded max index bounds the name a write may take."""
     jobs = _jobs('fixture_segment_jobs_range')
     routes = _routes('fixture_segment_routes_range')
     sig = _mint(jobs, 'rangetok', 'range-job')
@@ -179,10 +147,7 @@ def test_admit_refuses_an_index_past_the_records_quota(_tmp):
     assert admitted.job == 'range-job'
     assert admitted.segment_index == QUOTAS[0]
     assert admitted.quota == QUOTAS
-    # `path_safety.under` returns the resolved path, so the expected
-    # value is resolved too: a temp root reached through a symlink
-    # (macOS `/var/folders`) makes the unresolved join a different
-    # string for the same directory.
+    # `under` returns the resolved path, so resolve the expectation too.
     assert admitted.seg_dir == (SEG_DIR / 'range-job').resolve(), (
         admitted.seg_dir)
 
@@ -200,7 +165,6 @@ def test_store_writes_the_zero_padded_segment_and_its_totals(_tmp):
 
 
 def test_store_counts_a_replacement_as_the_same_segment(_tmp):
-    """Rewriting an index replaces it; it does not spend another slot."""
     jobs = _jobs('fixture_segment_jobs_replace')
     routes = _routes('fixture_segment_routes_replace')
     sig = _mint(jobs, 'replacetok', 'replace-job')
@@ -245,19 +209,15 @@ def test_status_refuses_a_wrong_sig(tmp):
             403, {'error': 'bad sig'})
     assert routes.segment_status(SEG_DIR, {'job': ['']}, 'wrong') == (
         400, {'error': 'bad job'})
-    # The right capability, against a root holding no record for it: the
-    # sig is checked under the root this call names, not the configured one.
+    # The sig is checked under the root this call names.
     assert routes.segment_status(
         Path(tmp), {'job': ['statussig-job']}, sig) == (
             403, {'error': 'bad sig'})
 
 
 def test_lookup_reports_an_absent_job_as_absent(tmp):
-    """The token-gated route is owed a real answer, not the sig conflation.
-
-    A job the configured root holds is still absent from the root this
-    call names, so the second half is the root control.
-    """
+    # The second half is the root control: a job the configured root holds
+    # is absent from the root this call names.
     jobs = _jobs('fixture_segment_jobs_lookup404')
     routes = _routes('fixture_segment_routes_lookup404')
     assert routes.lookup_job(
@@ -281,12 +241,8 @@ def test_mint_refuses_a_job_another_token_owns(_tmp):
 
 
 def test_admit_and_status_refuse_a_job_whose_directory_escapes_the_root(_tmp):
-    """A spotless job name can still name a directory outside the root.
-
-    `under` is the only check that can see the symlink, and each of these
-    routes joins a second path — the record — that would escape on its own,
-    so each answers its own 400 rather than letting the join raise.
-    """
+    # `under` is the only check that sees the symlink; each route answers
+    # its own 400 rather than letting the record join raise.
     routes = _routes('fixture_segment_routes_escape')
     outside = Path(_BASE) / 'outside'
     outside.mkdir(exist_ok=True)
@@ -300,15 +256,8 @@ def test_admit_and_status_refuse_a_job_whose_directory_escapes_the_root(_tmp):
 
 
 def test_a_write_still_lands_when_the_record_cannot_be_read(_tmp):
-    """Storage keeps going against what the directory really holds.
-
-    Admission authorizes from a readable record; the record can still break
-    before the write reaches it. A record that exists and cannot be read is
-    not one that never existed, and it is not the write path's to answer
-    for either: the write recounts the directory, keeps the segment inside
-    what is actually stored, and leaves the broken record exactly where it
-    was for the mint to answer.
-    """
+    # The write recounts the directory and leaves the broken record for the
+    # mint to answer.
     jobs = _jobs('fixture_segment_jobs_write_corrupt')
     routes = _routes('fixture_segment_routes_write_corrupt')
     job = 'write-corrupt-job'
@@ -330,15 +279,13 @@ def test_a_write_still_lands_when_the_record_cannot_be_read(_tmp):
         path.name for path in (SEG_DIR / job).glob('*.ts')) == [
             '000000.ts', '000001.ts']
 
-    # Admission reads the record it authorizes against, so nothing new is
-    # admitted until the mint has answered for the broken one.
+    # Nothing new is admitted until the mint answers for the broken record.
     assert routes.admit_segment(
         SEG_DIR, {'job': [job], 'seg': ['2']}, sig) == (
             403, {'error': 'bad sig'})
 
 
 def test_a_segment_whose_job_was_removed_since_admission_writes_nothing(_tmp):
-    """A record gone by the write is admission's refusal, and no orphan."""
     routes = _routes('fixture_segment_routes_removed_job')
     jobs = _jobs('fixture_segment_jobs_removed_job')
     job = 'removed-since-admission-job'
@@ -354,7 +301,6 @@ def test_a_segment_whose_job_was_removed_since_admission_writes_nothing(_tmp):
 
 
 def test_a_segment_admitted_before_a_re_mint_is_not_stored_in_it(_tmp):
-    """The write needs the admitted capability, not a record by that name."""
     routes = _routes('fixture_segment_routes_reminted')
     jobs = _jobs('fixture_segment_jobs_reminted')
     job = 'reminted-job'
@@ -372,8 +318,8 @@ def test_a_segment_admitted_before_a_re_mint_is_not_stored_in_it(_tmp):
 
 
 def test_a_write_that_cannot_scan_the_directory_is_answered(_tmp):
-    """A record without totals makes the write recount; a refused scan is a
-    500 rather than an exception that would drop the connection."""
+    # A record without totals makes the write recount; a refused scan must
+    # answer 500, not drop the connection.
     jobs = _jobs('fixture_segment_jobs_write_scan')
     routes = _routes('fixture_segment_routes_write_scan')
     job = 'write-scan-job'
@@ -391,7 +337,6 @@ def test_a_write_that_cannot_scan_the_directory_is_answered(_tmp):
 
 
 def test_lookup_answers_for_every_shape_a_job_record_can_take(_tmp):
-    """The token-gated lookup owes an answer to every state a record is in."""
     jobs = _jobs('fixture_segment_jobs_lookupshapes')
     routes = _routes('fixture_segment_routes_lookupshapes')
     job = 'lookup-shapes'
@@ -415,12 +360,8 @@ def test_lookup_answers_for_every_shape_a_job_record_can_take(_tmp):
 
 
 def test_mint_refuses_a_resume_record_it_cannot_resume(_tmp):
-    """A record that names the owner but not a usable capability is stuck.
-
-    Re-minting is documented as the resume, so the answer has to be the
-    same 409 a foreign owner gets rather than a fresh capability silently
-    handed out over a record nobody can vouch for.
-    """
+    # Re-minting is the resume, so an unusable record gets the same 409 as a
+    # foreign owner, never a fresh capability.
     jobs = _jobs('fixture_segment_jobs_resume')
     job = 'resume-shapes'
     for broken in ({'token': 'resumetok'},
@@ -441,8 +382,7 @@ def test_mint_refuses_a_resume_record_it_cannot_resume(_tmp):
         SEG_DIR, 'resumetok', {'job': job}, jobs.JobQuotas(-1, 3, 64)) == (
             409, {'error': 'job record cannot resume'})
 
-    # A legacy record whose directory is gone has nothing to convert, and
-    # the conversion refuses it rather than minting an empty job over it.
+    # A legacy record whose directory is gone is refused, not minted empty.
     _write_record('resume-gone', {
         'token': 'resumetok', 'sig': 'kept-capability'})
     assert jobs.mint_job(
@@ -453,12 +393,6 @@ def test_mint_refuses_a_resume_record_it_cannot_resume(_tmp):
 
 
 def test_a_legacy_job_that_exceeds_current_quotas_is_not_resumed(_tmp):
-    """Segments stored under older limits do not buy budget under new ones.
-
-    The conversion reads the directory to decide, so a job holding more
-    files, more bytes or a higher index than the quotas it would be
-    converted against is refused instead of being silently adopted.
-    """
     jobs = _jobs('fixture_segment_jobs_legacyquota')
     job = 'legacy-quota'
     seg_dir = SEG_DIR / job
@@ -492,13 +426,8 @@ def test_a_legacy_job_that_exceeds_current_quotas_is_not_resumed(_tmp):
 
 
 def test_a_resume_reconciles_totals_the_record_has_lost(_tmp):
-    """The resume is the one moment the record is measured against disk.
-
-    A crash between publishing a segment and recording it leaves a record
-    that understates the job; the mint is the right place to notice, since
-    it runs once per resume rather than once per segment, and a write that
-    could not confirm landing is healed here rather than trusted.
-    """
+    # A crash between publishing a segment and recording it understates the
+    # record; the mint heals it once per resume.
     jobs = _jobs('fixture_segment_jobs_reconcile')
     job = 'reconcile-job'
     sig = _mint(jobs, 'recitok', job)
@@ -519,12 +448,7 @@ def test_a_resume_reconciles_totals_the_record_has_lost(_tmp):
 
 
 def test_a_refused_mint_that_cannot_remove_its_directory_still_answers(_tmp):
-    """The rollback degrades instead of raising through the mint.
-
-    Only the directory this call created is removed, and only while empty;
-    when even that is refused the caller still gets the 409 and the
-    leftover directory is left for whatever filled it.
-    """
+    # Only the directory this call created is removed, and only while empty.
     jobs = _jobs('fixture_segment_jobs_rmdir')
     _mint(jobs, 'rmdirtok', 'rmdir-job.json')
     created = SEG_DIR / 'rmdir-job'
@@ -539,13 +463,7 @@ def test_a_refused_mint_that_cannot_remove_its_directory_still_answers(_tmp):
 
 
 def test_the_modules_need_no_configuration_of_their_own(_tmp):
-    """Neither route module nor anything either imports reads `config`.
-
-    `daedalus_bridge.config` still exits without `DAEDALUS_DIR`, which is
-    what proves the environment is stripped. Both route modules then import
-    for real, so nothing on their graph — `segment_store` included — binds
-    configuration.
-    """
+    # The config import must fail first, proving the environment is stripped.
     env = {k: v for k, v in os.environ.items()
            if not k.startswith('DAEDALUS_')}
     env['PYTHONPATH'] = str(_util.ROOT)
@@ -562,12 +480,8 @@ def test_the_modules_need_no_configuration_of_their_own(_tmp):
 
 
 def test_the_segments_root_governs_the_whole_write_path(tmp):
-    """Admission and storage both write under the root they were handed.
-
-    The negative half is the control, and it is scoped to the whole
-    configured tree: a wrong root leaks under whatever name the misrouted
-    call builds, not only under this job's own two.
-    """
+    # The control lists the whole configured tree: a wrong root leaks under
+    # any name, not only this job's.
     routes = _routes('fixture_segment_routes_altroot')
     jobs = _jobs('fixture_segment_jobs_altroot')
     before = sorted(path.name for path in SEG_DIR.iterdir())
@@ -580,8 +494,7 @@ def test_the_segments_root_governs_the_whole_write_path(tmp):
     admitted = routes.admit_segment(
         root, {'job': [job], 'seg': ['0']}, payload['sig'])
     assert isinstance(admitted, routes.Admission), admitted
-    # Both sides resolved: `under` hands back the path it checked,
-    # and this suite's root is an unresolved mkdtemp.
+    # `under` returns the resolved path; this suite's root is unresolved.
     assert os.path.realpath(admitted.seg_dir_root) == os.path.realpath(root)
     assert routes.store_segment(b'abcd', admitted) == (200, {'ok': True})
     assert (root / job / '000000.ts').read_bytes() == b'abcd'
@@ -592,12 +505,9 @@ def test_the_segments_root_governs_the_whole_write_path(tmp):
 
 
 def test_a_failed_write_leaves_its_recount_mark_under_the_passed_root(tmp):
-    """A refused write keeps its mark, and the mark follows the root.
-
-    A successful write clears the mark, so a refused one is where a
-    misrouted mark stays visible — and it is named for the record rather
-    than the job, so only the whole listing sees it arrive.
-    """
+    # A successful write clears the mark, so only a refused one shows a
+    # misrouted mark; it is named for the record, so only the whole listing
+    # sees it.
     routes = _routes('fixture_segment_routes_markroot')
     jobs = _jobs('fixture_segment_jobs_markroot')
     before = sorted(path.name for path in SEG_DIR.iterdir())
@@ -620,15 +530,9 @@ def test_a_failed_write_leaves_its_recount_mark_under_the_passed_root(tmp):
 
 
 def test_the_segments_root_governs_a_job_reached_through_a_symlink(tmp):
-    """The root travels with the admission because it cannot be derived.
-
-    `under` hands back the path it checked, resolved, so a job directory
-    that is a symlink to somewhere deeper inside the same root makes
-    `seg_dir.parent` a different directory from the root. Deriving the
-    root that way puts the mark and the totals beside the resolved
-    directory, where `write_usage` finds no record: the segment lands and
-    its record goes on claiming the job stored nothing, answered 200.
-    """
+    # A symlinked job directory makes `seg_dir.parent` differ from the root;
+    # deriving the root from it would put the mark and totals where
+    # `write_usage` finds no record, and the write would answer 200 anyway.
     routes = _routes('fixture_segment_routes_symlinkroot')
     jobs = _jobs('fixture_segment_jobs_symlinkroot')
     root = Path(tmp) / 'link-segments'
@@ -643,8 +547,7 @@ def test_the_segments_root_governs_a_job_reached_through_a_symlink(tmp):
         root, {'job': [job], 'seg': ['0']}, payload['sig'])
     assert isinstance(admitted, routes.Admission), admitted
     assert os.path.realpath(admitted.seg_dir) == os.path.realpath(deeper)
-    # A refused write is where the mark stays visible; a successful one
-    # clears it inside the same lock hold.
+    # A successful write clears the mark inside the same lock hold.
     with _refused('write_bytes', '.000000.ts.tmp') as fired:
         assert routes.store_segment(b'abcd', admitted) == (
             500, {'error': 'segment storage failure'})
@@ -657,11 +560,7 @@ def test_the_segments_root_governs_a_job_reached_through_a_symlink(tmp):
 
 
 def test_the_passed_quota_is_the_one_the_write_path_enforces(tmp):
-    """A count limit of 1 refuses the second segment.
-
-    This drives the limit through admission and storage, where the
-    suite's configured ceiling of 3 would let both segments through.
-    """
+    # The suite's configured ceiling of 3 would let both segments through.
     routes = _routes('fixture_segment_routes_altquota')
     jobs = _jobs('fixture_segment_jobs_altquota')
     root = Path(tmp) / 'quota-segments'

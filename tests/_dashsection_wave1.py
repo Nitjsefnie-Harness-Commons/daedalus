@@ -1,9 +1,4 @@
-"""The scenario scaffolding the wave 1 section suites share.
-
-`tests/_dashsection.py` owns the shell and the strict transport; this owns
-what the three suites repeat. A section suite's own file is its cases, and
-these are the strings they are assembled from.
-"""
+"""The scenario scaffolding the wave 1 section suites share."""
 import json
 import re
 
@@ -11,12 +6,9 @@ TOKEN = 'tok-abcdefghijklmnop'
 
 SEED = "localStorage.setItem('daedalus-token', '" + TOKEN + "');\n"
 
-# `jsonResponse`, `new El`, `container`, `drive`, `bus`, `settle` and the
-# report keys all come from `_dashsection.SHELL`; what follows adds the
-# readers the section suites ask for, and the toasts among them. The
-# toasts are searched in the tree rather
-# than resolved by id because `_dashnode.DOM`'s `getElementById` answers
-# null for every id, so `toast()` mints a host per call and appends to
+# Toasts are searched in the tree, not by id: `_dashnode.DOM`'s
+# `getElementById`
+# answers null for every id, so `toast()` mints a host per call under
 # `document.body`.
 PRELUDE = r"""
 const container = new El('div');
@@ -45,8 +37,8 @@ MOUNT = "mount(container, bus);\n"
 SETTLE = ("await bounded(settle(), 'the mount settled',\n"
           "  _dashnodeStepTimeoutMs);\n")
 
-# The one plan a command needs. The delivery id is a constant because the
-# assertions are about the fields the section sent.
+# The delivery id is constant: assertions are about the fields the section
+# sent.
 COMMAND = "drive.route('/command', { did: 'delivery-1' });\n"
 
 
@@ -54,19 +46,10 @@ _ANSWER = re.compile(r"answer\('([^']*)', (.*)\);$")
 
 
 def results(*statements):
-    """Plan the `/result` leg from a scenario's `answer(...)` lines.
-
-    A scenario writes what each command TYPE answers with in the same
-    shape it writes its routes, and this is the one place that reads
-    those lines into the transport's `byType` plan. A line that is not an
-    `answer('type', {...});` is a scenario bug, and it is refused here --
-    at plan time, in Python, where it is a test failure rather than a
-    throw a section catches.
-
-    The refusal for a command type nobody NAMED is the transport's, not
-    this file's: it records the request and throws, exactly as it does for
-    a target no scenario planned.
-    """
+    # A line that is not `answer('type', {...});` is refused here, at plan
+    # time,
+    # so it fails the test instead of being thrown inside a section that
+    # catches it.
     pairs = []
     for line in ''.join(statements).splitlines():
         text = line.strip()
@@ -82,23 +65,14 @@ def results(*statements):
 
 
 def open_section(name):
-    """Import one declared section and reach the point the call starts.
-
-    `load` is the shell's own importer, so the two import checkpoints come
-    from it rather than from the scenario.
-    """
     return ("const { mount } = await bounded(sectionLoad('" + name + "'),\n"
             "  'section import', _dashnodeStepTimeoutMs);\n"
             "phase('dashboard call started');\n")
 
 
 def legs(report):
-    """The command, the poll and the consume legs a report recorded.
-
-    Split by target rather than by position, so a give-up tail of twenty
-    polls is never counted as commands and the consume leg is never
-    counted as a poll.
-    """
+    # Split by target, not position, so a give-up tail of polls never counts as
+    # commands.
     rows = report['requests']
     return {
         'command': [r for r in rows if r['target'].endswith('/command')],
@@ -108,35 +82,21 @@ def legs(report):
     }
 
 
-# `api.js` sleeps `POLL_CADENCE_MS` between result attempts, and the
-# number of result legs a give-up spends is that budget divided by the
-# cadence -- MINUS whatever real time the child itself burned getting
-# there. `_dashsection.py` makes the loop's clock `hostNow() + SPENT`,
-# `api.js:143-144` checks `while (Date.now() - t0 < timeout)` BEFORE each
-# sleep, and every leg adds at least 250 of `SPENT`, so at check k the
-# elapsed time is already `>= 250 * (k - 1)` whatever the host did. That
-# forces `k <= timeout // POLL_CADENCE_MS` for every host: host time can
-# only SHORTEN the count, never lengthen it.
-#
-# So the one host-independent statement about a leg count is an upper
-# bound, and that is all a case asserts. An exact count is a wall-clock
-# margin wearing a number's clothes, and a one-sided band is a margin with
-# a derivation attached -- `controls/2026-09-08-a-bound-is-derived-from-
-# the-domain-or-it-is-a-sample`, whose case is a slack chosen to feel
-# like enough and only afterwards justified.
-#
-# The BUDGET is pinned exactly and host-independently, by the give-up
-# message: `api.js:165` formats it from the `timeout` the loop was
-# handed, and nothing a loaded machine does reaches that string. Assert
-# the message first; the count is the corroboration it cannot distort.
+# Leg count is bounded only from above: `api.js:143-144` checks the clock
+# before each
+# sleep and every leg adds at least 250 to `SPENT`, so at check k elapsed is
+# >= 250 * (k - 1) on any host, forcing k <= timeout // POLL_CADENCE_MS; host
+# time can
+# only shorten the count. The budget itself is pinned exactly by the give-up
+# message
+# (`api.js:165` formats it from the loop's `timeout`), so assert the message
+# first.
 POLL_CADENCE_MS = 250
 
 
 def commands(report):
-    """The recorded command bodies, in the order the section sent them."""
     return [r['body'] for r in legs(report)['command']]
 
 
 def types(report):
-    """The type of each recorded command, in order."""
     return [body['type'] for body in commands(report)]

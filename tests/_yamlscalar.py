@@ -1,9 +1,5 @@
-"""The tests-side half of the workflow YAML scalar decoder.
-
-`scripts/ci/yamlscalar.py` carries what CI's own scripts import and states
-the admitted subset. Flow collections are read only by the test-side workflow
-readers, so their splitters live here rather than shipping in `scripts/ci/`.
-"""
+"""Test-side half of `scripts/ci/yamlscalar.py`: flow-collection splitters only
+the test readers use."""
 import re
 import sys
 from pathlib import Path
@@ -42,14 +38,8 @@ _PLAIN_WITH_SPACES = re.compile(
 
 
 def check_plain_scalar(value, owner):
-    """Return a plain scalar, or refuse it as outside the admitted set.
-
-    Both workflow readers apply this, so a character YAML reserves as an
-    indicator, or a control character, is a refusal wherever a plain scalar
-    is read -- never a value one reader returns raw while the other rejects
-    it.  The list comes from the grammar, not from the spellings previous
-    rounds happened to find.
-    """
+    # Both workflow readers apply this, so neither returns raw what the other
+    # rejects.
     if value in ('-', '?') or value.startswith(_FORBIDDEN_LEADERS):
         raise YAMLReadError(f'{owner} has an unsupported plain scalar')
     if ': ' in value or '\t' in value or any(
@@ -60,7 +50,6 @@ def check_plain_scalar(value, owner):
 
 
 def decode_inline_value(raw_value, owner):
-    """Decode inline values admitted by complete workflow readers."""
     value = raw_value.strip(' ')
     if (_EXPRESSION.fullmatch(value)
             or _PLAIN_WITH_SPACES.fullmatch(value)):
@@ -69,11 +58,7 @@ def decode_inline_value(raw_value, owner):
 
 
 def flow_depth(text):
-    """Return the flow-bracket depth one line of content leaves open.
-
-    A flow collection spans exactly the lines its brackets hold open, so
-    this is the one measurement every reader bounds a spanning value by.
-    """
+    # A flow collection spans exactly the lines its brackets hold open.
     depth = 0
     for _index, _char, current in _unquoted(text):
         depth = current
@@ -81,7 +66,6 @@ def flow_depth(text):
 
 
 def split_flow_collection(value, owner):
-    """Split one flow collection into its bracket and body, or return None."""
     opening = value[:1]
     if opening not in ('[', '{'):
         return None
@@ -92,11 +76,8 @@ def split_flow_collection(value, owner):
 
 
 def split_flow_items(body, owner):
-    """Split a nonempty flow collection body on its top-level commas.
-
-    A trailing comma is the separator that terminates the last entry, so it
-    yields the collection without it; an interior empty item is malformed.
-    """
+    # A trailing comma terminates the last entry; an interior empty item is
+    # malformed.
     items = []
     start = 0
     for index, char, depth in _unquoted(body, owner, flow=True):

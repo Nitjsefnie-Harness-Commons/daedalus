@@ -1,24 +1,4 @@
-"""The open pull requests whose head is one commit SHA.
-
-Its own module rather than another query in `gh_client.py`, which sits
-near the size-ratchet action's 500-line ceiling: the query and its two
-filters need more lines than that file has room for. The whole of a subject
-lives here, and `gh_client` stays the transport it already is for every
-watcher in this directory. That ceiling is why reading a refusal is
-`gh_rate_limit`'s subject and not this one's: one reader for the evidence
-is the thing worth protecting, and it does not fit beside the request that
-produces it.
-
-Both filters are load-bearing, and `origin/main` is why. That tip is an
-ancestor of the head of a branch whose pull request has been merged, so the
-API answers it with that MERGED pull request; and a branch is merged while
-its own earlier commits are still queried. Unfiltered, every commit on the
-line to a merged head looks like an open pull request of its own, which is
-how a wait on `main` would come to read as a pull request that blocks it.
-No control in this tree exercises that, and the pull request body records
-what a broken filter costs when it is measured: a wrong refusal naming the
-wrong pull request, never a green.
-"""
+"""The open pull requests whose head is one commit SHA."""
 import sys
 from pathlib import Path
 
@@ -34,21 +14,16 @@ HEAD_PULL_REQUESTS_QUERY = '''query HeadPullRequests(
 
 
 def head_pull_requests(owner, name, sha):
-    """The open pull requests whose head is exactly this SHA.
-
-    A SHA the repository does not have answers with a null object, which is
-    a head with no pull request rather than a failed query: `ci_wait.py`
-    reads that as no pull request and hands the head to its grace.
-
-    The all-zero OID is the one input that does not, and it is the one
-    input a caller cannot have meant: GitHub answers it with `data: null`
-    and no errors array, which is a body `gh_client.graphql` refuses as a
-    failed read. A caller that supplied it gets a `QueryError`, which
-    `ci_wait.py` reports once and then carries on to its grace.
-    """
+    # An unknown SHA answers a null object: no pull request, not a failed
+    # query. The all-zero OID answers `data: null` with no errors, which
+    # `gh_client.graphql` refuses, so it raises `QueryError`.
     page = gh_client.graphql(HEAD_PULL_REQUESTS_QUERY,
                              {'owner': owner, 'name': name, 'sha': sha})
     found = gh_client.nodes(
         page, ('repository', 'object', 'associatedPullRequests'))
+    # Both filters matter: `origin/main` is an ancestor of a merged branch's
+    # head, so the API answers it with that MERGED pull request, and a branch
+    # is merged while its earlier commits are still queried. Unfiltered, a
+    # wait on `main` would read as blocked by a pull request.
     return [pull for pull in found
             if pull.get('headRefOid') == sha and pull.get('state') == 'OPEN']

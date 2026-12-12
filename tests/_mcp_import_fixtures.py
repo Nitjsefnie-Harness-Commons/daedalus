@@ -1,21 +1,5 @@
-"""The on-disk compositions handed to the import-closure scan.
-
-`composition_scan_set` reads a file tree, so a case that drives it must
-put a synthetic package on disk first. The refusal arm needs a real
-composition the scan refuses for a real reason, not a stub of the call.
-
-Two readers live here, one per question a case asks of the walk, so a
-change to how a fixture is built cannot reach one consumer and miss
-another: `_assert_scan_refusal` for the arms that REFUSE, and
-`_scan_verdict` for a tree whose answer is read whichever way it falls.
-`test_mcp_import_refusals.py` carries the enumeration those readers are
-driven from, and drives both of them. The CALLEE verdict is not a third
-reader: it is `_scan_verdict`'s answer in three words over a tree the
-case writes.
-
-The refusal assertion is named for the assertion it makes, because other
-test modules already bind that name.
-"""
+"""On-disk compositions for the import-closure scan, and the readers that drive
+it."""
 from pathlib import Path
 
 import _mcp_import_closure
@@ -29,7 +13,6 @@ def _write_tree(directory, files):
 
 
 def _assert_scan_refusal(_tmp, source, site, phrase):
-    """The scan refuses this composition source, naming the site and why."""
     _write_tree(Path(_tmp), {'composition.py': source})
     try:
         _mcp_import_closure.composition_scan_set(
@@ -44,13 +27,9 @@ def _assert_scan_refusal(_tmp, source, site, phrase):
 
 
 def _scan_verdict(_tmp, files):
-    """`('refused', message)` or `('clean', names)` for a written tree.
-
-    One reader for both directions, so a control states the arm it enters
-    and the neighbour it must leave alone with the same call and one shape
-    of answer. `names` are the tree's repo-local files relative to it, so
-    a resolved module is told apart from a silence.
-    """
+    # `names` are repo-local files relative to the tree, so a resolved module
+    # is
+    # told apart from a silence.
     _write_tree(Path(_tmp), files)
     try:
         scanned = _mcp_import_closure.composition_scan_set(

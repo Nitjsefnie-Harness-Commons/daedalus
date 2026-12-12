@@ -63,7 +63,6 @@ def _over_limit_lines(path):
 
 
 def tracked_long_lines(root=ROOT):
-    """Return the over-limit line count of every tracked Python file."""
     listed = subprocess.run(
         ['git', '-C', str(root), 'ls-files', '-z', '*.py'],
         capture_output=True, check=True)
@@ -96,7 +95,6 @@ def violations(counts, baseline):
 
 
 def tightened(baseline, counts):
-    """Return a lowered baseline mapping, or ``None`` when unchanged."""
     updated = dict(baseline)
     for rel, recorded in baseline.items():
         if rel not in counts:

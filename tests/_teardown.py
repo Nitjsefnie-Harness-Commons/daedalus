@@ -1,10 +1,4 @@
-"""Bounded retry for a teardown a still-held file blocks.
-
-Windows holds a per-test directory past the last test from outside this
-process, where no in-process fix reaches. Exhaustion is reported rather than
-raised so a suite whose tests passed still passes, and only PermissionError
-is retried -- any other exception reaches the caller unchanged.
-"""
+"""Bounded retry for a teardown that a still-held file blocks (Windows)."""
 import contextlib
 import importlib
 import os
@@ -24,7 +18,7 @@ _SUITE_TIMEOUT = runpy.run_path(_BOUND + '/suite_bound.py')['suite_timeout']
 
 
 def settle(cleanup, *, sleep=time.sleep):
-    """Run cleanup, retrying PermissionError until the attempts run out."""
+    # Exhaustion only warns, so a suite whose tests passed still passes.
     delay = BACKOFF_START
     failure: PermissionError
     for attempt in range(ATTEMPTS):
@@ -58,16 +52,16 @@ def _lock(descriptor):
 
 
 def _disown(record):
-    # Emptied first, a cleaning owner's tree reads as unrecorded, which only
-    # the suite bound ends, not as a dead owner's mid-removal.
+    # Emptied first so a tree mid-cleanup reads as unrecorded (ended only by
+    # the suite bound), not as a dead owner's mid-removal.
     with contextlib.suppress(OSError):
         os.ftruncate(record, 0)
     os.close(record)
 
 
 def reclaim_tempdirs(prefix, parent):
-    """Remove `prefix` + 8-character `tempfile` suffix dirs whose `.owner`
-    lock is free; with no record written yet, only past the suite bound."""
+    # Targets `prefix` + 8-character tempfile suffix dirs; one with no
+    # `.owner` record yet is removed only past the suite bound.
     name = re.compile(re.escape(prefix) + '[a-z0-9_]{8}')
     for entry in os.scandir(parent):
         if not (name.fullmatch(entry.name)
@@ -101,8 +95,7 @@ def suite_root(prefix):
 
 
 class OwnedTemporaryDirectory(tempfile.TemporaryDirectory):
-    """A `TemporaryDirectory` the next one under its prefix reclaims; with
-    `refusal_warns`, a refused removal is one WARN line, never a raise."""
+    """A `TemporaryDirectory` that the next one under its prefix reclaims."""
 
     def __init__(self, prefix, refusal_warns=False, **kwargs):
         self._refusal_warns = refusal_warns

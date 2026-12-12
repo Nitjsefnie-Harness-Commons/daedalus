@@ -1,11 +1,5 @@
 #!/usr/bin/env python3
-"""Serviced and attempt-count bounds on work a starved process still owes.
-
-A wall-clock bound rejects or kills work that was never scheduled, where a
-serviced or attempt-based bound would have waited. Each control below was
-watched failing against a wall-clock bound, for the defect's own
-reason.
-"""
+"""Serviced and attempt-count bounds on work a starved process still owes."""
 import sys
 from pathlib import Path
 from unittest import mock
@@ -21,7 +15,6 @@ from _worker_sources import (  # noqa: E402
     DELAY_STUB, RESPONSE_STUB, chrome_stub, event_target_stub,
     import_scripts_stub)
 
-# The starvation scenarios run with the freeze/thaw budget of their own.
 _ENV = _util.child_coverage('scrub')
 
 
@@ -31,13 +24,12 @@ _SETTLE_BUDGET_MS = 10000
 
 BRIDGE = 'https://starve.example.com'
 SYNC = 'POST /sync-tabs'
-# Every mode's recording, from a run of the shipped worker: boot opens the
-# stream and syncs the tab list, and nothing after that touches the bridge.
+# Recorded from the shipped worker: boot syncs the tab list, then nothing
+# touches the bridge.
 BOOT_PLAN = [SYNC]
 BOOT_STREAM = [503]
 
-# The guard's serviced budget and the sampler interval live in cdp.js; the
-# numbers here only say what a control waits through.
+# The real budget and sampler interval live in cdp.js.
 _FREEZE_MS = _SETTLE_BUDGET_MS + 500
 
 _CDP_STARVE_HARNESS = (
@@ -188,17 +180,11 @@ drive().catch((error) => {
 });
 """).replace('__BRIDGE__', BRIDGE)
 
-# The freeze control's child spends `_FREEZE_MS` in one deliberate busy-wait
-# and then ends on its own, so it needs no bound here of its own. It is a
-# CONTROL, though, and a control's double has to stay finite under mutation
-# as well as on correct code: a mutation that wedged the child must not
-# become a job timeout. The launcher's hang detector in `tests/_noderun.py`
-# is what ends it, and it names the scenario and the child's output rather
-# than a suite.
+# A mutation that wedges the child is ended by the hang detector in
+# `tests/_noderun.py`, not a job timeout.
 
 
 def _starve_run(mode):
-    """Drive the settlement guard in a node child under one starvation mode."""
     outcome = run_gate(
         require_node(), _CDP_STARVE_HARNESS,
         [str(_repo.ROOT / 'extension' / 'background.js'), mode],
@@ -214,13 +200,8 @@ def _starve_run(mode):
 
 def test_a_cdp_settlement_needing_one_turn_after_a_freeze_still_settles(
         tmp):
-    """Starved work that settles after the thaw is not rejected.
-
-    A wall guard whose timer expired inside the freeze is swept in that same
-    thaw phase, ahead of the work, and rejects a settlement the worker had
-    already earned; the serviced guard charges the freeze at the cap and
-    the race resolves.
-    """
+    # A wall guard that expired inside the freeze is swept in the same thaw
+    # phase, ahead of the work, and rejects an earned settlement.
     del tmp
     outcome = _starve_run('freeze')
     assert outcome['outcome'] == 'resolved', outcome
@@ -228,12 +209,8 @@ def test_a_cdp_settlement_needing_one_turn_after_a_freeze_still_settles(
 
 
 def test_a_cdp_guard_rejects_only_once_serviced_for_its_budget(tmp):
-    """A never-settling step still rejects, on serviced evidence only.
-
-    The rejection names the settlement-timeout label, and the late response
-    a rejected race abandons is released by the `timedOut` flip on serviced
-    expiry.
-    """
+    # The late response a rejected race abandons is released by the
+    # `timedOut` flip on serviced expiry.
     del tmp
     outcome = _starve_run('serviced')
     assert outcome['outcome'] == (
@@ -246,12 +223,8 @@ def test_a_cdp_guard_rejects_only_once_serviced_for_its_budget(tmp):
 
 
 def test_a_cdp_guard_credits_a_frozen_stretch_one_doubled_interval(tmp):
-    """One frozen stretch is charged at most twice the sampler interval.
-
-    The first sample reads a clock pushed far past the whole budget; the
-    guard must survive that sample — an uncapped credit would spend the
-    budget in one go — and then reach expiry on ordinary credits alone.
-    """
+    # The first sample reads a clock far past the budget; an uncapped credit
+    # would spend the whole budget at once.
     del tmp
     outcome = _starve_run('cap')
     assert outcome['survivedTheFreeze'] is True, outcome
@@ -264,11 +237,6 @@ def test_a_cdp_guard_credits_a_frozen_stretch_one_doubled_interval(tmp):
 
 
 def test_a_cli_wait_for_survives_a_clock_jump_mid_wait(tmp):
-    """A starved runner's clock jump does not end a condition wait early.
-
-    The wall deadline version raised on that jump; the attempt-count version
-    has no clock to jump and finds the condition.
-    """
     del tmp
     readings = iter([0.0, 0.0] + [30.0] * 8)
     polls = []

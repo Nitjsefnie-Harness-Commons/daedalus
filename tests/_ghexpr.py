@@ -1,27 +1,10 @@
-"""Read the bounded expression subset used by these two workflows.
-
-The reader admits ``&&``, ``||``, ``!``, ``==``, ``!=``, parentheses,
-single-quoted strings with doubled quotes, ``true``, ``false``, ``null``,
-dotted context lookups, and the zero-argument status functions
-``always()``, ``success()``, ``failure()``, and ``cancelled()``.  An optional
-outer ``${{ ... }}`` wrapper is accepted.  Comparisons admit ASCII-only
-strings, booleans, and null, and require both operands to have the same scalar
-type; strings compare case-insensitively.  ``&&`` and ``||`` select and return
-operands using Actions truthiness rather than coercing the result to a boolean.
-Mappings and sequences are admitted as truthy operands but refused in
-comparisons.  Numeric literals and numeric context values are refused, as are
-non-ASCII comparison strings.  Source length, token count, and nesting depth
-are explicitly bounded.  Everything outside this domain raises
-``ExpressionError`` rather than approximating GitHub Actions semantics.  The
-one missing-path value admitted is an unset ``steps.<id>.outputs.<name>``;
-Actions resolves that value to the empty string.
-"""
+"""Bounded GitHub Actions expression reader; the rest raises."""
 from collections.abc import Mapping
 from dataclasses import dataclass
 
 
 class ExpressionError(ValueError):
-    """The expression or context is outside the admitted bounded domain."""
+    """Outside the admitted domain."""
 
 
 MAX_SOURCE_LENGTH = 4096
@@ -36,8 +19,6 @@ MAX_NESTING_DEPTH = 64
 
 @dataclass(frozen=True)
 class _Token:
-    """One token from the expression source."""
-
     kind: str
     value: str = ''
 
@@ -46,13 +27,13 @@ _STATUS_FUNCTIONS = frozenset(('always', 'success', 'failure', 'cancelled'))
 
 
 def evaluate(expression, context):
-    """Evaluate one expression to its Actions-style admitted value."""
     value, _has_status_check = _evaluate(expression, context)
     return value
 
 
 def evaluate_if(expression, context):
-    """Evaluate an ``if`` condition with Actions' default status check."""
+    # Actions adds an implicit success() unless the condition calls a status
+    # function.
     value, has_status_check = _evaluate(expression, context)
     if not has_status_check and not _status_value(context, 'success'):
         return False
@@ -60,7 +41,6 @@ def evaluate_if(expression, context):
 
 
 def sole_context_path(expression):
-    """Return one dotted lookup, allowing parentheses and whitespace."""
     tokens = _tokenize(_unwrap(expression))
     start, end = 0, len(tokens) - 1
     while (end - start >= 2 and tokens[start].kind == '('
@@ -76,7 +56,6 @@ def sole_context_path(expression):
 
 
 def _evaluate(expression, context):
-    """Pair the value with whether GitHub suppresses its implicit gate."""
     if not isinstance(expression, str):
         raise ExpressionError('expression must be a string')
     if len(expression) > MAX_SOURCE_LENGTH:
@@ -93,7 +72,6 @@ def _evaluate(expression, context):
 
 
 def _unwrap(expression):
-    """Remove one complete Actions expression wrapper, if present."""
     source = expression.strip()
     if source.startswith('${{') != source.endswith('}}'):
         raise ExpressionError('incomplete expression wrapper')
@@ -112,17 +90,14 @@ def _unwrap(expression):
 
 
 def _identifier_start(char):
-    """Return whether a character is an Actions ASCII identifier starter."""
     return ('A' <= char <= 'Z' or 'a' <= char <= 'z' or char == '_')
 
 
 def _identifier_part(char):
-    """Return whether a character is an Actions ASCII identifier part."""
     return (_identifier_start(char) or '0' <= char <= '9' or char == '-')
 
 
 def _tokenize(source):
-    """Tokenize only operators and literals this reader understands."""
     tokens = []
 
     def add(kind, value=''):
@@ -180,7 +155,6 @@ def _tokenize(source):
 
 
 def _string_token(source, start):
-    """Read an evaluator literal, refusing embedded line breaks."""
     value, index = _quoted_token(source, start)
     if '\r' in value or '\n' in value:
         raise ExpressionError('newline in string literal')
@@ -188,7 +162,6 @@ def _string_token(source, start):
 
 
 def _quoted_token(source, start):
-    """Scan quoted content and its end, including embedded line breaks."""
     index = start + 1
     chars = []
     while index < len(source):
@@ -205,8 +178,6 @@ def _quoted_token(source, start):
 
 
 class _Parser:
-    """Recursive-descent parser and evaluator for the admitted grammar."""
-
     def __init__(self, tokens, context):
         self._tokens = tokens
         self._context = context
@@ -216,7 +187,6 @@ class _Parser:
 
     @property
     def has_status_check(self):
-        """Tell evaluate_if whether GitHub's implicit success gate applies."""
         return self._has_status_check
 
     def parse(self):
@@ -355,7 +325,6 @@ class _Parser:
 
 
 def _status_value(context, name):
-    """Return one validated status-check value from the caller context."""
     if name == 'always':
         return True
     status = context.get('status')
@@ -371,7 +340,6 @@ def _status_value(context, name):
 
 
 def _admit(value, reason):
-    """Reject values whose semantics are outside this reader's contract."""
     if value is None or isinstance(value, (bool, str)):
         return value
     if isinstance(value, (int, float)) and not isinstance(value, bool):
@@ -384,7 +352,6 @@ def _admit(value, reason):
 
 
 def _truthy(value):
-    """Apply the admitted falsey values; arrays and objects are truthy."""
     _admit(value, 'numeric context value')
     if value is None:
         return False
@@ -396,7 +363,6 @@ def _truthy(value):
 
 
 def _ascii_string(value):
-    """Require a string operand to stay in the unambiguous ASCII domain."""
     if any(ord(char) > 127 for char in value):
         raise ExpressionError(
             'non-ASCII string comparison is refused; only ASCII strings '
@@ -405,7 +371,6 @@ def _ascii_string(value):
 
 
 def _compare(left, right, operator):
-    """Compare only the explicitly admitted non-numeric scalar shapes."""
     _admit(left, 'numeric comparison')
     _admit(right, 'numeric comparison')
     if isinstance(left, (Mapping, list, tuple)) or isinstance(

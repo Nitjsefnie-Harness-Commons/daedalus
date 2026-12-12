@@ -6,9 +6,8 @@ UNCONFIRMED = ('{}, outcome unknown: the {} may have opened. Call `list_tabs` '
 
 def register(mcp, bridge):
     async def _unconfirmed(opened, sent):
-        """Await `sent`, a `bridge.ext_cmd` call, except that no result in
-        time is an unknown outcome: the extension may have opened `opened`
-        already."""
+        """Await `sent`; no result in time is an unknown outcome, since the
+        extension may have opened `opened` already."""
         try:
             return await sent
         except TimeoutError as unanswered:

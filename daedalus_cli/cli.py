@@ -1,14 +1,5 @@
 #!/usr/bin/env python3
-"""Daedalus bridge CLI — drive the browser extension from a shell.
-
-The entry point and nothing else: the parser is built in `parser`, the
-handlers live in the `commands_*` modules beside it, and configuration and
-transport are in `transport`. This module's only job is to map a subcommand
-name onto the function that runs it.
-
-`daedalus --help` is the surface; `daedalus_cli.transport.token` is what an
-embedding application reaches for.
-"""
+"""Daedalus bridge CLI entry point."""
 from .commands_browser import (do_cdp, do_clear_cookies, do_close_tab,
                                do_cookies, do_ext_navigate, do_ext_reload,
                                do_ext_self_reload, do_fetch_timings,
@@ -75,11 +66,8 @@ DISPATCH = {
 
 
 def main():
-    # Stdio is configured by output.configure_stdio(), which runs when that
-    # module is imported and which server.py and daedalus_mcp/server.py also
-    # call explicitly. Repeating it HERE pinned UTF-8 unconditionally and so
-    # overrode the one case that function exists to respect: an explicit
-    # PYTHONIOENCODING. The call is idempotent; this omission is deliberate.
+    # output.configure_stdio() already runs at that module's import; calling it
+    # here would pin UTF-8 and override an explicit PYTHONIOENCODING.
     args = build_parser().parse_args()
     DISPATCH[args.cmd](args)
 

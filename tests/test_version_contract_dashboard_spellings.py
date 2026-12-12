@@ -1,14 +1,5 @@
 #!/usr/bin/env python3
-"""Dashboard version sites accept every valid spelling of their opening tag.
-
-HTML lets one element be written several ways: an unquoted attribute value,
-uppercase tag and attribute names, further attributes after `class`, and
-whitespace before the `>`. A second version element written any of those ways
-must still be matched, or the checker reports a tree consistent while the page
-renders two different versions. The status line's class `sl-v` names one
-element, the four cells beside it carrying `sl-meta`, so it admits the whole
-region like the rail footer.
-"""
+"""Dashboard version sites accept every valid spelling of their opening tag."""
 import sys
 from pathlib import Path
 
@@ -28,10 +19,10 @@ from _version_contract_dashboard_duplicates import (  # noqa: E402
 _RAIL = 'dashboard rail footer'
 _STATUS = 'dashboard status line'
 
-# Spellings of one element that are equally valid HTML and must be equally
-# matched. `uppercase_tag` and `uppercase_attribute` split the uppercase
-# case so each scoped `(?i:...)` flag is pinned on its own. The `unquoted_*`
-# rows combine the unquoted value with a further axis, so an intersection
+# `uppercase_tag` and `uppercase_attribute` pin each scoped `(?i:...)` flag on
+# its own; the
+# `unquoted_*` rows combine the unquoted value with a further axis so an
+# intersection
 # cannot break silently behind the single-axis row it shares an arm with.
 _RAIL_SPELLINGS = {
     'unquoted': '<div class=rail-foot>v9.9.9</div>',
@@ -60,8 +51,7 @@ _STATUS_SPELLINGS = {
     'unquoted_space_before_gt': '<span class=sl-v >9.9.9</span>',
     'unquoted_gt_in_earlier_attribute': (
         "<span title='a>b' class=sl-v>9.9.9</span>"),
-    # The trailing-attribute rows the status site admits: any attribute
-    # after `class` is a duplicate, named no way.
+    # Any attribute after `class` is a duplicate, named no way.
     'trailing_attribute': "<span class='sl-v' id='x'>9.9.9</span>",
     'data_attribute': "<span class='sl-v' data-meta='x'>9.9.9</span>",
     'uppercase_trailing_attribute': "<SPAN CLASS='sl-v' ID='X'>9.9.9</SPAN>",
@@ -79,7 +69,6 @@ _STATUS_SPELLINGS = {
 
 
 def _assert_duplicate_spelling_refused(tmp, markup, desc):
-    """`markup` planted before `</body>` makes `desc` match twice."""
     try:
         copy_root = Path(tmp) / 'tree'
         checker = _copy_versioned_tree(copy_root)
@@ -92,7 +81,6 @@ def _assert_duplicate_spelling_refused(tmp, markup, desc):
 
 
 def _assert_markup_is_not_a_site(tmp, markup, desc):
-    """`markup` planted before `</body>` leaves `desc` matching once."""
     try:
         copy_root = Path(tmp) / 'tree'
         checker = _copy_versioned_tree(copy_root)
@@ -157,12 +145,8 @@ def test_attribute_before_class_status_line_duplicate_is_refused(tmp):
 
 
 def test_status_line_trailing_region_reads_a_quoted_lt_whole(tmp):
-    """A `<` inside a later attribute value does not end the tag early.
-
-    Both quote spellings, so the twin is not itself a single-spelling
-    control: a region narrowed at `<` inside one of them fails here
-    whichever of the two it is.
-    """
+    # Both quote spellings, so a region narrowed at `<` inside either one fails
+    # here.
     for name in ('quoted_lt_in_trailing_attribute',
                  'double_quoted_lt_in_trailing_attribute'):
         _assert_duplicate_spelling_refused(
@@ -216,11 +200,8 @@ def test_unquoted_uppercase_names_rail_duplicate_is_refused(tmp):
 
 
 def test_status_line_shipped_class_names_one_element(tmp):
-    """The trailing region rests on this class naming one element.
-
-    The four cells that made the region ambiguous moved onto `sl-meta` (538),
-    leaving this one to be the class the site admits the whole region for.
-    """
+    # The trailing region rests on `sl-v` naming one element; the four cells
+    # beside it carry `sl-meta`.
     copy_root = Path(tmp) / 'tree'
     checker = _copy_versioned_tree(copy_root)
     text = (copy_root / 'dashboard' / 'index.html').read_text(
@@ -230,7 +211,6 @@ def test_status_line_shipped_class_names_one_element(tmp):
 
 
 def test_shipped_meta_cells_are_not_status_line_sites(tmp):
-    """The class the four status cells use is not a version class."""
     _assert_markup_is_not_a_site(
         tmp, "<span class='sl-meta' data-meta='x'>9.9.9</span>", _STATUS)
     for name, markup, desc in (
@@ -325,11 +305,8 @@ def test_new_spelling_decoys_in_script_are_ignored(tmp):
 
 def test_repeated_class_runs_without_a_close_do_not_flip_the_verdict(
         tmp):
-    """The shape the trailing region is walked over most: many anchors, many
-    `class` candidates, and no `>v` for any of them to reach. This pins the
-    verdict on that shape, not the guard's presence: removing the rail
-    lookahead leaves this control passing, slowly.
-    """
+    # Pins the verdict, not the guard's presence: removing the rail lookahead
+    # leaves this passing, slowly.
     anchors = 200
     _assert_markup_is_not_a_site(
         tmp,
@@ -342,7 +319,6 @@ def test_repeated_class_runs_without_a_close_do_not_flip_the_verdict(
 
 
 def test_canonical_tree_passes_and_set_preserves_dashboard_markup(tmp):
-    """The widened patterns still read the shipped markup exactly once."""
     copy_root = Path(tmp) / 'tree'
     checker = _copy_versioned_tree(copy_root)
     checked = _run_checker(copy_root)

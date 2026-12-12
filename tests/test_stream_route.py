@@ -1,11 +1,5 @@
 #!/usr/bin/env python3
-"""Delivery-loop guarantees for the GET /stream route module.
-
-The wake controls below reach into `command_queue._cmd_events` by its
-private name on purpose: that dictionary is the wiring the loop waits
-on, so a rename must fail here loudly rather than leave the loop
-waiting on an event nothing sets.
-"""
+"""Delivery-loop guarantees for the GET /stream route module."""
 import json
 import threading
 
@@ -23,13 +17,9 @@ def _load_route(name) -> Any:
         _util.ROOT / 'daedalus_bridge' / 'stream_route.py', name=name)
 
 
+# `on_first_frame` runs inside the first command write, which is how a
+# single-threaded control publishes work mid-scan.
 class _FrameSink:
-    """A wfile stand-in that records frames and keepalive comments.
-
-    `log` receives one entry per write, so a control can assert the order the
-    loop did things in. `on_first_frame` runs inside the first command write,
-    which is how a single-threaded control publishes work mid-scan.
-    """
 
     def __init__(self, fail_at=None, log=None, on_first_frame=None):
         self.fail_at = fail_at
@@ -70,18 +60,13 @@ class _FrameSink:
             raise BrokenPipeError('flush failed')
 
     def mark_ended(self):
-        """Say the producer stopped, so a waiter cannot outlive it."""
         with self._cond:
             self._ended = True
             self._cond.notify_all()
 
     def await_frames(self, count):
-        """Block until `count` frames arrive or the producer stops.
-
-        Unbounded on purpose: the only thing it does not survive is a loop
-        that neither delivers nor ends, which is a hung job rather than an
-        assertion that fails on a slow machine.
-        """
+        # Unbounded on purpose: a loop that neither delivers nor ends is a
+        # hung job, not a failure that depends on machine speed.
         with self._cond:
             while len(self.frames) < count and not self._ended:
                 self._cond.wait()
@@ -94,15 +79,9 @@ class _FrameSink:
 
 
 def _one_tick(route, sink, tmp, token, tab, *, keepalive=15, clock=None):
-    """Run serve_stream for exactly one delivery tick, then age it out.
-
-    The clock seam ends the loop on the second iteration, so every drain the
-    shape owns has run once when the call returns. A missing frame is then an
-    assertion rather than a wait nobody ends. The connection is registered
-    and unregistered around the loop exactly as `server.py` does it: the
-    dashboard drain keeps its per-connection cursor in the registry entry,
-    so a connection that was never registered is not a dashboard stream.
-    """
+    # The clock seam ends the loop on the second iteration, so a missing frame
+    # is an assertion, not an endless wait. Registration mirrors `server.py`:
+    # the dashboard drain keeps its cursor in the registry entry.
     steps = iter(clock if clock is not None else (0.0, 0.0, 0.0, 0.0))
     route._now = lambda: next(steps, 5000.0)
     targets = route.resolve_targets(tmp, token, tab)
@@ -130,9 +109,8 @@ def test_resolve_targets_names_the_four_paths_under_cmd_dir(tmp):
 
     targets = route.resolve_targets(root, 'tok', 'chrome1')
 
-    # Resolved expectations: `path_safety.under` resolves what it returns,
-    # and a temp root reached through a symlink (macOS `/var/folders`)
-    # spells the same directory differently unresolved.
+    # `path_safety.under` resolves what it returns, and a symlinked temp root
+    # (macOS `/var/folders`) spells the directory differently unresolved.
     assert targets.queue == (root / 'tok_chrome1').resolve(), targets.queue
     assert targets.legacy == (root / 'tok_chrome1.json').resolve(), (
         targets.legacy)
@@ -143,8 +121,10 @@ def test_resolve_targets_names_the_four_paths_under_cmd_dir(tmp):
     assert targets.legacy_name == 'tok_chrome1.json', targets.legacy_name
 
 
+# The wake controls use `command_queue._cmd_events` by its private name on
+# purpose: a rename must fail here, not leave the loop waiting on an event
+# nothing sets.
 def test_the_loop_waits_on_the_registry_event_publication_sets(tmp):
-    """Severing the wake link fails this, without timing."""
     route = _load_route('stream_route_wake')
     cq = route.command_queue
     root = Path(tmp)
@@ -163,11 +143,9 @@ def test_the_loop_waits_on_the_registry_event_publication_sets(tmp):
     ev = Recording()
     with cq._cmd_events_lock:
         cq._cmd_events['waketok'] = ev
-    # Frozen the moment the loop proves it waits on the registry event, so
-    # the passing path has no clock budget it could run out of. A loop that
-    # never touches that event instead ages out after a couple of ticks and
-    # fails the assertion below rather than hanging on a wake that is never
-    # coming.
+    # The clock freezes once the loop waits on the registry event; a loop
+    # that never does ages out and fails the assertion below instead of
+    # hanging.
     steps = iter((0.0,) * 6)
     route._now = lambda: 0.0 if ev.waits else next(steps, 5000.0)
     sink = _FrameSink()
@@ -181,17 +159,16 @@ def test_the_loop_waits_on_the_registry_event_publication_sets(tmp):
                 targets=targets, killed_event=killed, command_ttl=90,
                 keepalive=15, max_age=3600, client_label='test')
         finally:
-            # A loop that exited without ever waiting still has to release
-            # both waiters, or its failure would read as a hang.
+            # Release both waiters so a loop that never waited fails, not
+            # hangs.
             waited.set()
             sink.mark_ended()
 
     worker = threading.Thread(target=serve)
     worker.start()
     try:
-        # Nothing is queued yet, so the first scan finds nothing and the loop
-        # must reach its wait. Publishing only after that is what makes the
-        # recorded wait a fact rather than a race with the first scan.
+        # Publishing only after the loop waits makes the recorded wait a
+        # fact, not a race with the first scan.
         waited.wait()
         cq.enqueue(root, 'waketok', 'extension', {'id': 'x', 'code': '1'},
                    command_ttl=90)
@@ -208,12 +185,8 @@ def test_the_loop_waits_on_the_registry_event_publication_sets(tmp):
 
 
 def test_each_scan_is_preceded_by_its_own_clear_and_idle_waits(tmp):
-    """Pin the second iteration: clear, scan, and the idle wait, in order.
-
-    Single-threaded. The sink publishes the next command from inside the
-    first frame write, so the run covers two delivering iterations and one
-    idle one, and the ordered log says what the loop did in each.
-    """
+    # The sink publishes the next command inside the first frame write, so the
+    # run covers two delivering iterations and one idle one.
     route = _load_route('stream_route_second_tick')
     cq = route.command_queue
     root = Path(tmp)
@@ -226,8 +199,7 @@ def test_each_scan_is_preceded_by_its_own_clear_and_idle_waits(tmp):
 
         def wait(self, timeout=None):
             log.append('wait')
-            # The ordering is what this pins. Delegating would block the
-            # idle tick out in full against an event nothing will set.
+            # Delegating would block the idle tick out in full.
             return False
 
     ev = Recording()
@@ -258,15 +230,9 @@ def test_each_scan_is_preceded_by_its_own_clear_and_idle_waits(tmp):
 
 
 def test_the_extension_stream_delivers_every_queue_it_owns(tmp):
-    """Each reserved target's own queue is delivered once, and no more.
-
-    The extension's and the dashboard's own queues are rows here, not only
-    on a case-folding parent: the dashboard's own queue is `tok_dashboard`
-    under the exact spelling on every host, and a scan whose reserved set
-    had lost that name would drain it as a tab's and hand the extension
-    every dashboard event a second time, tagged for a tab that does not
-    exist. That half needs no capability to reach, so its pin needs none.
-    """
+    # `tok_dashboard` is exact on every host; a reserved set that lost it
+    # would hand the extension every dashboard event, tagged for a tab that
+    # does not exist.
     route = _load_route('stream_route_extension_queues')
     cq = route.command_queue
     root = Path(tmp)
@@ -291,8 +257,6 @@ def test_the_extension_stream_delivers_every_queue_it_owns(tmp):
         'tab-legacy', 'broadcast-legacy'], sink.ids()
     assert sink.tags() == [
         None, None, 'other', None, 'other', None], sink.tags()
-    # The dashboard's own command is still queued: the extension stream
-    # neither delivered it nor consumed it.
     assert 'dash-queue' not in sink.ids(), sink.ids()
     assert [p.name for p in (root / 'tok_dashboard').iterdir()], (
         "the dashboard's own queue was drained as a tab's")
@@ -400,14 +364,8 @@ def test_keepalive_is_written_when_the_clock_passes_the_interval(tmp):
 
 
 def _symlinked_extension_queue(root, name):
-    """A `tok_Extension` that is a symlink to a tab's real queue.
-
-    On a case-insensitive parent `tok_extension` resolves to this entry, so
-    the entry answers to the extension's own name and `samefile` -- which
-    the reserved-name check asks -- follows the link and agrees. On a
-    case-sensitive one it is a tab whose queue happens to be a symlink, and
-    the check must keep treating it as one.
-    """
+    # On a case-insensitive parent `tok_extension` resolves to this entry and
+    # `samefile` follows the link; on a case-sensitive one it is a tab.
     real = root / f'{name}_behind_the_link'
     real.mkdir(parents=True)
     (real / '1700000000000_000001.json').write_text(
@@ -421,15 +379,8 @@ def _symlinked_extension_queue(root, name):
 
 
 def test_a_symlinked_tab_named_like_the_extension_is_drained(tmp):
-
-    """Where the parent folds nothing, `Extension` is a tab's queue.
-
-    `tok_extension` names nothing on a case-sensitive filesystem, so the
-    entry is a tab's and is drained as one -- the other half of the
-    reserved-name check, and the reason the check asks the parent rather
-    than folding the name itself. The half where the parent does resolve
-    it is in `test_case_fold_parent`.
-    """
+    # The check asks the parent rather than folding the name itself; the
+    # case-folding half is in `test_case_fold_parent`.
     _case_fold.require_case_sensitive(
         Path(tmp), 'a symlinked Extension queue is a tab\'s queue here',
         'test_case_fold_parent.test_a_folded_symlinked_reserved_queue_is_'

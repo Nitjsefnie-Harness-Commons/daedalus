@@ -1,22 +1,6 @@
 #!/usr/bin/env python3
-"""Every branch of do_block_requests, _positive_rule_id,
-do_unblock_requests and do_list_block_rules in
-daedalus_cli/commands_content.py.
-
-The three handlers build their own `/command` body and pair `api` with
-`wait_for_result`, so each test asserts the body that reached the wire
-and the delivery the handler then waited on, beside the line an operator
-would read back. `_positive_rule_id` runs at parse time and is reached
-through the real parser's refusal rather than through a handler.
-
-`--rule-id 0` and `--chrome-tab 0` are the two values that separate a
-presence test from a truthiness test in this module, and each is pinned
-here: both guards read `is not None`, and a handler that had written `if
-x:` would drop the field silently while every other value still passed.
-
-No marker glyphs are folded here: every line these handlers print is
-plain ASCII, so the expected output below is the whole of it.
-"""
+"""Every branch of do_block_requests, _positive_rule_id, do_unblock_requests
+and do_list_block_rules."""
 import sys
 from pathlib import Path
 
@@ -32,6 +16,10 @@ run_cli = _cli_dispatch.run_cli
 run_cli_exit = _cli_dispatch.run_cli_exit
 refused = _cli_parse.refused
 
+# `_positive_rule_id` runs at parse time, so it is reached through the real
+# parser's refusal.
+# `--rule-id 0` and `--chrome-tab 0` are pinned: both guards read `is not
+# None`, and an `if x:` would silently drop the field.
 TOK = 'clitok'
 PATTERN = '*.cdn.example.com/vod/*/seg-*'
 
@@ -46,15 +34,9 @@ def _envelope(**over):
     return dict(base, **over)
 
 
-# ── _positive_rule_id ────────────────────────────────────────────────
-
 def test_a_rule_id_that_is_not_an_integer_is_refused_at_parse_time(tmp):
-    """The ValueError arm names the value and says what was expected.
-
-    The refusal happens before anything is enqueued, which is the whole
-    point of the check: a rule id the extension cannot read would
-    otherwise travel as a string and be dropped on arrival.
-    """
+    # Refused before anything is enqueued: a non-integer id would travel as a
+    # string and be dropped on arrival.
     del tmp
     code, message = refused(['unblock-requests', '--rule-id', 'seven'])
 
@@ -63,11 +45,8 @@ def test_a_rule_id_that_is_not_an_integer_is_refused_at_parse_time(tmp):
 
 
 def test_a_rule_id_of_zero_is_refused_because_rule_ids_are_positive(tmp):
-    """Zero is the boundary, and it is refused rather than forwarded.
-
-    The extension reads a present-but-zero id as an absent one, which
-    widens the removal into every rule; the CLI is where that is caught.
-    """
+    # The extension reads a present-but-zero id as absent, widening the removal
+    # to every rule.
     del tmp
     code, message = refused(['unblock-requests', '--rule-id', '0'])
 
@@ -76,12 +55,8 @@ def test_a_rule_id_of_zero_is_refused_because_rule_ids_are_positive(tmp):
 
 
 def test_a_positive_rule_id_reaches_the_wire_as_the_integer_it_was(tmp):
-    """The accepted arm: `'7'` is decoded to `7`, and travels as `ruleId`.
-
-    Pinned on the request rather than on the output, because the two
-    arms a caller can distinguish -- one rule removed and every rule
-    removed -- print the same shape of line.
-    """
+    # Pinned on the request: removing one rule and removing every rule print
+    # the same shape of line.
     del tmp
     body = {'id': '_unblock', 'type': 'unblock-requests', 'token': TOK,
             'tab': 'extension', 'ruleId': 7}
@@ -95,16 +70,9 @@ def test_a_positive_rule_id_reaches_the_wire_as_the_integer_it_was(tmp):
     assert out == 'Removed 1 rule(s): [7]\n', repr(out)
 
 
-# ── do_block_requests ────────────────────────────────────────────────
-
 def test_do_block_requests_sends_the_pattern_it_was_given(tmp):
-    """The bare arm: the pattern, no `tabId`, and the rule the extension
-    reported back.
-
-    `tabs` is the extension's own list of the tabs it resolved the
-    pattern against, so the line is what an operator reads to learn
-    whether the block reached what they meant.
-    """
+    # `tabs` is the extension's own list of the tabs it resolved the pattern
+    # against.
     del tmp
     body = {'id': '_block', 'type': 'block-requests', 'token': TOK,
             'tab': 'extension', 'pattern': PATTERN}
@@ -136,12 +104,7 @@ def test_do_block_requests_names_the_tab_chrome_numbered_zero(tmp):
 
 
 def test_do_block_requests_renders_a_result_echoing_nothing(tmp):
-    """A result with none of the three keys prints three empty cells.
-
-    An empty pattern cell is what a rule the extension declined to echo
-    looks like, and printing `None` there would read as a real pattern
-    spelled badly.
-    """
+    # An empty cell, never `None`, which would read as a real pattern.
     del tmp
     body = {'id': '_block', 'type': 'block-requests', 'token': TOK,
             'tab': 'extension', 'pattern': PATTERN}
@@ -153,7 +116,6 @@ def test_do_block_requests_renders_a_result_echoing_nothing(tmp):
 
 
 def test_do_block_requests_exits_when_no_result_arrives(tmp):
-    """The timeout exit names the fixed ten this handler waits for."""
     del tmp
     body = {'id': '_block', 'type': 'block-requests', 'token': TOK,
             'tab': 'extension', 'pattern': PATTERN}
@@ -166,7 +128,6 @@ def test_do_block_requests_exits_when_no_result_arrives(tmp):
 
 
 def test_do_block_requests_exits_with_the_error_the_extension_reported(tmp):
-    """A refused whole command is an exit, not an empty result line."""
     del tmp
     body = {'id': '_block', 'type': 'block-requests', 'token': TOK,
             'tab': 'extension', 'pattern': PATTERN}
@@ -180,15 +141,9 @@ def test_do_block_requests_exits_with_the_error_the_extension_reported(tmp):
     assert out == '', repr(out)
 
 
-# ── do_unblock_requests ──────────────────────────────────────────────
-
 def test_do_unblock_requests_omits_the_rule_id_when_none_was_given(tmp):
-    """The bare arm asks for every rule, and says how many went.
-
-    Two ids rather than one: a single-element list would satisfy a
-    handler that rendered the same lone id, so the count and the list
-    are only pinned when there is more than one thing to count.
-    """
+    # Two ids, not one: the count and the list are only pinned when there is
+    # more than one thing to count.
     del tmp
     body = {'id': '_unblock', 'type': 'unblock-requests', 'token': TOK,
             'tab': 'extension'}
@@ -203,7 +158,6 @@ def test_do_unblock_requests_omits_the_rule_id_when_none_was_given(tmp):
 
 
 def test_do_unblock_requests_renders_an_empty_removal_as_zero(tmp):
-    """No rules went, so the line is a zero and an empty list."""
     del tmp
     body = {'id': '_unblock', 'type': 'unblock-requests', 'token': TOK,
             'tab': 'extension'}
@@ -215,7 +169,6 @@ def test_do_unblock_requests_renders_an_empty_removal_as_zero(tmp):
 
 
 def test_do_unblock_requests_exits_when_no_result_arrives(tmp):
-    """The timeout exit, with nothing rendered before it."""
     del tmp
     body = {'id': '_unblock', 'type': 'unblock-requests', 'token': TOK,
             'tab': 'extension'}
@@ -228,7 +181,6 @@ def test_do_unblock_requests_exits_when_no_result_arrives(tmp):
 
 
 def test_do_unblock_requests_exits_with_the_error_the_extension_reported(tmp):
-    """A refused whole command is an exit, not a zero."""
     del tmp
     body = {'id': '_unblock', 'type': 'unblock-requests', 'token': TOK,
             'tab': 'extension'}
@@ -242,16 +194,9 @@ def test_do_unblock_requests_exits_with_the_error_the_extension_reported(tmp):
     assert out == '', repr(out)
 
 
-# ── do_list_block_rules ──────────────────────────────────────────────
-
 def test_do_list_block_rules_prints_one_row_per_rule_in_the_order_given(tmp):
-    """Two rules, and the count that says there were two.
-
-    The listing does not sort, so this pins the order the extension
-    returned: `tabIds` and `urlFilter` differ per row, and a handler
-    that printed one row per rule from a one-rule fixture would satisfy
-    a weaker version of this test without ever rendering the second.
-    """
+    # The listing does not sort; two rules with differing `tabIds` and
+    # `urlFilter` pin the extension's order.
     del tmp
     body = {'id': '_list_rules', 'type': 'list-block-rules', 'token': TOK,
             'tab': 'extension'}
@@ -271,7 +216,6 @@ def test_do_list_block_rules_prints_one_row_per_rule_in_the_order_given(tmp):
 
 
 def test_do_list_block_rules_names_every_rule_the_bridge_reported(tmp):
-    """The body carries no selector at all, and the wait is fixed."""
     del tmp
     body = {'id': '_list_rules', 'type': 'list-block-rules', 'token': TOK,
             'tab': 'extension'}
@@ -288,12 +232,8 @@ def test_do_list_block_rules_names_every_rule_the_bridge_reported(tmp):
 
 
 def test_do_list_block_rules_renders_a_rule_carrying_no_condition(tmp):
-    """A rule with no condition reads an empty pattern and `all` tabs.
-
-    Both defaults at once: the pattern cell must be visibly empty rather
-    than `None`, and the tab cell says the rule is not narrowed to any
-    tab, which is the opposite of "unknown".
-    """
+    # The pattern cell is empty rather than `None`; `all` means not narrowed to
+    # any tab, not unknown.
     del tmp
     body = {'id': '_list_rules', 'type': 'list-block-rules', 'token': TOK,
             'tab': 'extension'}
@@ -306,7 +246,6 @@ def test_do_list_block_rules_renders_a_rule_carrying_no_condition(tmp):
 
 
 def test_do_list_block_rules_says_so_when_no_rule_is_active(tmp):
-    """An empty list is a sentence, and the count line is not printed."""
     del tmp
     body = {'id': '_list_rules', 'type': 'list-block-rules', 'token': TOK,
             'tab': 'extension'}
@@ -318,7 +257,6 @@ def test_do_list_block_rules_says_so_when_no_rule_is_active(tmp):
 
 
 def test_do_list_block_rules_exits_when_no_result_arrives(tmp):
-    """The timeout exit, with nothing rendered before it."""
     del tmp
     body = {'id': '_list_rules', 'type': 'list-block-rules', 'token': TOK,
             'tab': 'extension'}
@@ -331,7 +269,6 @@ def test_do_list_block_rules_exits_when_no_result_arrives(tmp):
 
 
 def test_do_list_block_rules_exits_with_the_error_the_extension_reported(tmp):
-    """A refused whole command is an exit, not an empty listing."""
     del tmp
     body = {'id': '_list_rules', 'type': 'list-block-rules', 'token': TOK,
             'tab': 'extension'}

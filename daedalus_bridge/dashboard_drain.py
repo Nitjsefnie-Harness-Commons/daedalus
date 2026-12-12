@@ -1,11 +1,4 @@
-"""The non-destructive fan-out drain behind the dashboard event stream.
-
-The dashboard is a subscription, not an addressed delivery: every window on
-one token receives every event published while it is connected. Removal is
-therefore a join over the live subscribers' cursors rather than
-`drain_queue`'s unconditional unlink, so the cursor and its registry queries
-live in `stream_service` and are called from here.
-"""
+"""Non-destructive fan-out drain behind the dashboard event stream."""
 import json
 import os
 import time
@@ -25,28 +18,26 @@ def _unlink(path):
 
 def drain_dashboard(qdir, token, killed_event, *, command_ttl,
                     frame_writer, secret=''):
-    """Fan one dashboard event stream out to this connection.
+    """Fan one dashboard stream out to this connection.
 
-    Unlike `drain_queue`, an entry is unlinked only once every live dashboard
-    subscription for the token holds a cursor at or past it, or the TTL takes
-    it — a slow window costs retained files, never another window an event.
+    Every window on a token gets every event, so unlike `drain_queue` an
+    entry is unlinked only once every live subscription's cursor is at or
+    past it (cursor and registry queries live in `stream_service`), or the
+    TTL takes it. Returns the number of events handed to `frame_writer`.
 
-    The drain delivers a *prefix* of the queue and never advances its cursor
-    past an entry it did not consume. The first entry it cannot resolve
-    (claim held, refused, or unparseable) stops this tick's scan; advancing
-    past it would strand it below the cursor, where the next pass treats it
-    as already-consumed and the join unlinks it — a real event lost, a refused
-    object removed outside the registry's retire path, an unparseable file
+    The drain delivers a prefix and never advances its cursor past an entry
+    it did not consume. The first unresolved entry (claim held, refused or
+    unparseable) stops the scan: passing it would strand it below the
+    cursor, where the join unlinks it -- a lost event, a refused object
+    removed outside the registry's retire path, or an unparseable file
     dropped before its TTL.
 
-    The liveness cost is deliberate and bounded, and the bound depends on the
-    head's shape. A *contended* claim clears as soon as the holder releases
-    it. An *unparseable* head is cleared by the drain's own age check within
-    the command TTL. A *refused* head (e.g. a symlink) is never opened, so the
-    drain's age check never sees it: only `command_queue.remove_expired`, run
-    by the background `gc_loop`, can vacate it, and that is the command TTL
-    plus up to one sweep interval — about 120 s at the 90 s / 30 s defaults.
-    Returns the number of events handed to `frame_writer`.
+    The stall is bounded by the head's shape. A contended claim clears when
+    the holder releases it. An unparseable head clears by the drain's own
+    age check within the command TTL. A refused head (e.g. a symlink) is
+    never opened, so only `command_queue.remove_expired`, run by `gc_loop`,
+    can vacate it: the command TTL plus up to one sweep interval, about
+    120 s at the 90 s / 30 s defaults.
     """
     if not qdir.is_dir():
         return 0

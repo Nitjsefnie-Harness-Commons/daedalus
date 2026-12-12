@@ -1,22 +1,5 @@
 #!/usr/bin/env python3
-"""Every branch of the net-capture trio in daedalus_cli/commands_content.py.
-
-All three go through `ext_cmd`, so the single recorded call each makes --
-its id, its wire type, its fields and the timeout the handler chose --
-is what is asserted, beside the lines the operator reads. The two dumps
-and the three table printers are pinned as whole strings, because the
-rows differ only in their spacing and a substring check would accept one
-that is otherwise wrong.
-
-`--chrome-tab 0` is the value that separates `is not None` from a
-truthiness test, so the tab is pinned with the zero Chrome really can
-number a tab rather than with a large number.
-
-The url column is truncated to 120 characters, and both dumps carry the
-whole buffer regardless, so each half of that pair is pinned separately.
-No marker glyphs are folded here: every line these handlers print is
-plain ASCII.
-"""
+"""Every branch of the net-capture trio in daedalus_cli/commands_content.py."""
 import sys
 from pathlib import Path
 
@@ -28,12 +11,16 @@ sys.path.insert(0, str(_util.ROOT))
 
 run_cli = _cli_dispatch.run_cli
 
+# Output is pinned as whole strings: rows differ only in spacing, which a
+# substring check would accept.
+# `--chrome-tab 0` separates `is not None` from a truthiness test.
+# The url column is cut at 120 characters while both dumps keep the whole
+# buffer, so each half is pinned separately.
 TOK = 'clitok'
 SHORT = 'https://a.example.com/one'
 LONG_URL = 'https://a.example.com/' + 'p' * 120
-# The 120 characters the handler keeps, spelled out rather than sliced, so
-# the bound this column has is a literal in this file and not a recomputed
-# copy of the handler's own expression.
+# The 120 characters the handler keeps, spelled out so the bound is a literal
+# here, not a copy of the handler's expression.
 KEPT_URL = 'https://a.example.com/' + 'p' * 98
 
 
@@ -51,10 +38,7 @@ def _second():
             'url': 'https://a.example.com/two'}
 
 
-# ── do_net_capture ───────────────────────────────────────────────────
-
 def test_do_net_capture_sends_the_buffer_limit_it_was_given(tmp):
-    """`--max 5` travels as `maxRequests: 5`."""
     del tmp
     recorded, out = run_cli(
         ['net-capture', '--max', '5'], [{'tabId': 4}],
@@ -67,7 +51,6 @@ def test_do_net_capture_sends_the_buffer_limit_it_was_given(tmp):
 
 
 def test_do_net_capture_names_the_tab_chrome_numbered_zero(tmp):
-    """`--chrome-tab 0` adds `tabId: 0`; the guard is a presence test."""
     del tmp
     recorded, out = run_cli(
         ['net-capture', '--chrome-tab', '0'], [{'tabId': 0}],
@@ -82,12 +65,8 @@ def test_do_net_capture_names_the_tab_chrome_numbered_zero(tmp):
 
 
 def test_do_net_capture_says_so_when_the_tab_is_already_capturing(tmp):
-    """The `already` arm names the tab and what the buffer already holds.
-
-    Two requests buffered rather than one, so the count this arm
-    reports is distinguishable from the zero a fresh capture starts
-    from and from a placeholder.
-    """
+    # A nonzero `buffered` tells this arm's count apart from a fresh capture's
+    # zero and from a placeholder.
     del tmp
     recorded, out = run_cli(
         ['net-capture'], [{'already': True, 'tabId': 6, 'buffered': 12}],
@@ -112,15 +91,8 @@ def test_do_net_capture_says_so_when_the_tab_is_already_capturing(tmp):
 
 
 def test_do_net_capture_names_a_tab_the_extension_left_out(tmp):
-    """The default arm reads `?` for a result with no tab at all.
-
-    The two arms differ only in the `already` key, so the shared
-    `get('tabId', '?')` default is what this pins: the already-arm test
-    above always carries a tab. `?` rather than the word Python prints for
-    an absent lookup, because that is the placeholder every other handler
-    in the CLI already reads an absent id as, and an operator reading the
-    word `None` where a tab id belongs learns nothing.
-    """
+    # Pins the shared `get('tabId', '?')` default, which the already-arm test
+    # above never reaches; `?` is the CLI-wide placeholder, never `None`.
     del tmp
     _recorded, out = run_cli(
         ['net-capture'], [{}],
@@ -130,16 +102,9 @@ def test_do_net_capture_names_a_tab_the_extension_left_out(tmp):
     assert out == 'Capturing network on tab ?\n', repr(out)
 
 
-# ── do_net_capture_stop ──────────────────────────────────────────────
-
 def test_do_net_capture_stop_prints_a_row_per_request_in_the_order_given(tmp):
-    """Two rows, the count that says there were two, and the thirty this
-    handler waits for.
-
-    The table does not sort, so the order the extension returned is what
-    prints. Two rows rather than one: a one-request fixture would satisfy
-    a handler that printed only the last request it saw.
-    """
+    # The table does not sort. Two rows, since one would satisfy a handler that
+    # printed only the last request.
     del tmp
     recorded, out = run_cli(
         ['net-capture-stop'],
@@ -158,7 +123,6 @@ def test_do_net_capture_stop_prints_a_row_per_request_in_the_order_given(tmp):
 
 def test_do_net_capture_stop_prints_only_the_count_when_none_were_captured(
         tmp):
-    """A capture that stopped with an empty buffer prints no rows."""
     del tmp
     _recorded, out = run_cli(
         ['net-capture-stop'],
@@ -169,13 +133,8 @@ def test_do_net_capture_stop_prints_only_the_count_when_none_were_captured(
 
 
 def test_do_net_capture_stop_reads_a_tab_the_extension_left_out(tmp):
-    """An answer with no `tabId` reads `?`, the placeholder, not `None`.
-
-    Every sibling of this arm supplies a `tabId`, which is why the read
-    stayed dark: a handler that had dropped the field entirely would
-    have passed all of them. The two defaults are separate lines of the
-    handler, so pinning the count here pins nothing about the tab.
-    """
+    # The tab and count defaults are separate lines of the handler; every
+    # sibling supplies a `tabId`, so only this test pins the tab's.
     del tmp
     _recorded, out = run_cli(
         ['net-capture-stop'], [{'stopped': True}],
@@ -185,12 +144,8 @@ def test_do_net_capture_stop_reads_a_tab_the_extension_left_out(tmp):
 
 
 def test_do_net_capture_stop_says_so_when_the_tab_was_not_capturing(tmp):
-    """The not-stopped arm gives the reason and returns without a table.
-
-    The whole-string comparison is what pins the early return: a handler
-    that printed the reason and then went on to summarise an absent
-    buffer would differ in the second line, not the first.
-    """
+    # The whole-string comparison pins the early return: a handler that went on
+    # to summarise an absent buffer would differ in the second line.
     del tmp
     recorded, out = run_cli(
         ['net-capture-stop'],
@@ -203,7 +158,6 @@ def test_do_net_capture_stop_says_so_when_the_tab_was_not_capturing(tmp):
 
 
 def test_do_net_capture_stop_prints_a_placeholder_for_a_missing_reason(tmp):
-    """A refusal carrying no reason reads `?`, not `None`."""
     del tmp
     _recorded, out = run_cli(
         ['net-capture-stop'], [{}],
@@ -214,7 +168,6 @@ def test_do_net_capture_stop_prints_a_placeholder_for_a_missing_reason(tmp):
 
 def test_do_net_capture_stop_carries_the_tab_and_bodies_when_it_was_given(
         tmp):
-    """`--chrome-tab 0 --bodies` adds both, and 0 is the tab that counts."""
     del tmp
     recorded, out = run_cli(
         ['net-capture-stop', '--chrome-tab', '0', '--bodies'],
@@ -230,13 +183,7 @@ def test_do_net_capture_stop_carries_the_tab_and_bodies_when_it_was_given(
 
 
 def test_do_net_capture_stop_cuts_a_long_url_at_a_hundred_and_twenty(tmp):
-    """The url column stops at 120 characters; the buffer keeps the rest.
-
-    The url here is 142 characters, so the tail is dropped from the
-    table. A handler that printed the whole url would differ in a column
-    an operator reads to identify a request, and a handler that truncated
-    at 100 or 150 would differ in the last character shown.
-    """
+    # The url is 142 characters, so the tail is dropped from the table.
     del tmp
     result = {'stopped': True, 'tabId': 4,
               'requests': [{'status': 200, 'method': 'GET', 'type': 'Document',
@@ -251,13 +198,8 @@ def test_do_net_capture_stop_cuts_a_long_url_at_a_hundred_and_twenty(tmp):
 
 
 def test_do_net_capture_stop_renders_a_row_carrying_nothing_but_a_url(tmp):
-    """A request with no status, method or type reads `???`, `?` and blanks.
-
-    The trailing blanks are the handler's own empty strings, and the
-    twelve-wide type cell is what pads them: the row ends in spaces, not
-    in a value, and a handler that dropped the padding would render the
-    url one column to the left.
-    """
+    # The empty type is padded to its twelve-wide cell, so a dropped pad would
+    # shift the url left.
     del tmp
     result = {'stopped': True, 'tabId': 4,
               'requests': [{'url': SHORT}]}
@@ -271,12 +213,8 @@ def test_do_net_capture_stop_renders_a_row_carrying_nothing_but_a_url(tmp):
 
 
 def test_do_net_capture_stop_prints_the_whole_result_as_json_when_raw(tmp):
-    """`--raw` returns after the JSON: no count line, no table.
-
-    The dump is the whole result, so the untruncated url is here even
-    though the table would have cut it -- the two arms read the same
-    buffer and neither of them is the other's output.
-    """
+    # The dump is the whole result: the url stays untruncated although the
+    # table cuts it.
     del tmp
     result = {'stopped': True, 'tabId': 4,
               'requests': [{'url': LONG_URL, 'status': 200}]}
@@ -297,15 +235,8 @@ def test_do_net_capture_stop_prints_the_whole_result_as_json_when_raw(tmp):
         '}\n'), repr(out)
 
 
-# ── do_net_capture_get ──────────────────────────────────────────────
-
 def test_do_net_capture_get_prints_a_row_per_request_and_no_result_field(
         tmp):
-    """The bare arm: no `tabId`, no `filter`, no `bodies`.
-
-    Two rows again, so the per-request claim is a control rather than a
-    single-element fixture that any single-row handler would satisfy.
-    """
     del tmp
     recorded, out = run_cli(
         ['net-capture-get'],
@@ -324,7 +255,6 @@ def test_do_net_capture_get_prints_a_row_per_request_and_no_result_field(
 
 def test_do_net_capture_get_prints_only_the_count_when_the_buffer_is_empty(
         tmp):
-    """An empty buffer is a zero and the tab, and no rows."""
     del tmp
     _recorded, out = run_cli(
         ['net-capture-get'], [{'tabId': 4}],
@@ -334,11 +264,7 @@ def test_do_net_capture_get_prints_only_the_count_when_the_buffer_is_empty(
 
 
 def test_do_net_capture_get_reads_a_tab_the_extension_left_out(tmp):
-    """The `?` arm of the listing, for an answer that names no tab.
-
-    Both siblings of this arm supply a `tabId`, so an undefaulted read
-    reached the wire in every test of this handler and nothing noticed.
-    """
+    # Both siblings supply a `tabId`, so only this test pins the `?` default.
     del tmp
     _recorded, out = run_cli(
         ['net-capture-get'], [{}],
@@ -348,7 +274,6 @@ def test_do_net_capture_get_reads_a_tab_the_extension_left_out(tmp):
 
 
 def test_do_net_capture_get_carries_every_option_it_was_given(tmp):
-    """The three options, all present, with the tab pinned at zero."""
     del tmp
     recorded, out = run_cli(
         ['net-capture-get', '--chrome-tab', '0', '--filter', 'seg-',
@@ -365,12 +290,8 @@ def test_do_net_capture_get_carries_every_option_it_was_given(tmp):
 
 
 def test_do_net_capture_get_cuts_a_long_url_at_a_hundred_and_twenty(tmp):
-    """The same 120-character bound the stop table applies.
-
-    The two tables are separate print statements in the module, so the
-    bound is pinned on each: a handler that truncated one and not the
-    other would leave every other test in this file green.
-    """
+    # The stop and get tables are separate print statements, so the
+    # 120-character bound is pinned on each.
     del tmp
     result = {'tabId': 4,
               'requests': [{'status': 500, 'method': 'HEAD',
@@ -385,7 +306,6 @@ def test_do_net_capture_get_cuts_a_long_url_at_a_hundred_and_twenty(tmp):
 
 
 def test_do_net_capture_get_renders_a_row_carrying_nothing_but_a_url(tmp):
-    """A request with no status, method or type reads `???`, `?` and blanks."""
     del tmp
     _recorded, out = run_cli(
         ['net-capture-get'], [{'tabId': 4, 'requests': [{'url': SHORT}]}],
@@ -397,12 +317,8 @@ def test_do_net_capture_get_renders_a_row_carrying_nothing_but_a_url(tmp):
 
 
 def test_do_net_capture_get_prints_the_whole_result_as_json_when_raw(tmp):
-    """`--raw` returns after the JSON: no count line, no table.
-
-    The dump is the result as the extension sent it, with the keys in
-    the order it sent them, so a handler that re-serialised a reordered
-    copy of the buffer would differ here and nowhere else.
-    """
+    # The dump keeps the extension's key order; a re-serialised reordered copy
+    # would differ here only.
     del tmp
     result = {'requests': [{'url': SHORT, 'status': 200, 'type': 'XHR'}],
               'tabId': 4}

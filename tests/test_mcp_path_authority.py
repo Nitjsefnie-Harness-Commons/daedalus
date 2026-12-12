@@ -1,8 +1,5 @@
 #!/usr/bin/env python3
-"""No MCP tool accepts a host path, and none may leak host files.
-
-Split from tests/test_mcp_server.py.
-"""
+"""No MCP tool accepts a host path, and none may leak host files."""
 import importlib.util
 import json
 import os
@@ -21,13 +18,9 @@ suite_scope = _mcp_load.quiet_token_env
 
 
 def _relative_or_synthetic(target):
-    """A traversal-shaped path to `target`, or a synthetic one if impossible.
-
-    Windows puts the temporary directory and the checkout on different
-    drives, and os.path.relpath raises rather than answering across a mount
-    boundary; the caller needs only a path-shaped argument the MCP tools
-    must refuse, so whether it resolves to the sentinel is beside the point.
-    """
+    # Windows can put the temporary directory and the checkout on different
+    # drives, where os.path.relpath raises; the caller needs only a path-shaped
+    # argument the tools must refuse.
     try:
         return os.path.relpath(target, _util.ROOT)
     except ValueError:
@@ -35,13 +28,6 @@ def _relative_or_synthetic(target):
 
 
 def test_live_mcp_has_no_server_path_authority(tmp):
-    """A bearer can submit inline source but cannot make MCP read host paths.
-
-    The schema check covers every tool that formerly accepted a path. The
-    store/list round trip then exercises the original exfiltration chain with
-    an absolute path, traversal, and a symlink: every call must be rejected,
-    and none of the sentinel source may come back through list_hotfixes.
-    """
     _mcp_load._need_deps()
     if importlib.util.find_spec('uvicorn') is None:
         _util.skip('uvicorn not installed — MCP thread cannot serve')

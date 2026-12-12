@@ -1,9 +1,9 @@
-"""Static argparse, builtin-identity, and origin helpers. The DECLARED and
-GUARANTEED storage contract lives in test_cli_arg_audit.py's own docstring.
-An origin the audit can see is a module-level name, a literal, or an
-attribute of such a value; a locally bound name is unproven, and
-unproven refuses. A frame read is refused when the audit cannot see its
-receiver; ``frame_read`` and ``reads_frame_namespace`` own that rule."""
+"""Static argparse, builtin-identity, and origin helpers for the CLI argument
+audit."""
+# The DECLARED and GUARANTEED storage contract is in test_cli_arg_audit.py's
+# docstring. A visible origin is a module-level name, a literal, or an
+# attribute of such a value; a locally bound name is unproven, and unproven
+# refuses.
 import argparse
 import ast
 import builtins
@@ -182,9 +182,9 @@ def _update_builtin_bindings(statement, bindings, handler_globals,
         _statement_binding_writes(statement)
     for name in names:
         bindings[name] = unresolved
-    # a local ``object`` rebind makes the spelled value unprovable — the
-    # alias may name the shadow's __getattribute__; the value is withheld
-    # and the callee stays unproven rather than refused.
+    # A local ``object`` rebind makes the value unprovable (the alias may name
+    # the shadow's __getattribute__): withheld, so the callee is unproven, not
+    # refused.
     if (isinstance(statement, ast.Assign) and len(statement.targets) == 1
             and isinstance(statement.targets[0], ast.Name)
             and _is_object_getattribute(statement.value)
@@ -202,7 +202,6 @@ def _update_builtin_bindings(statement, bindings, handler_globals,
 
 
 def _statement_prefixes(node, function):
-    """Yield enclosing statement prefixes from inner to outer scope."""
     prefixes = []
     current = node
     while current is not function:
@@ -244,7 +243,6 @@ def _execution_callable(node, function):
 
 
 def _direct_invocations(captured, function):
-    """Return every proven direct call of an unrebound nested function."""
     if not isinstance(captured, ast.FunctionDef):
         return ()
     references = tuple(node for node in ast.walk(function)
@@ -305,22 +303,15 @@ def _is_object_getattribute(node):
 
 
 def _bound_protocol_call(call):
-    # one-argument ``x.__getattribute__(name)``: the receiver is func.value
     return (len(call.args) == 1 and isinstance(call.func, ast.Attribute)
             and call.func.attr == '__getattribute__')
 
 
 def resolve_origin(node, function, handler_globals, unresolved, scope_binds,
                    bindings=None):
-    """Return the value the audit can see a name, attribute or literal names.
-
-    A name resolves through ``bindings`` when the audit has tracked one,
-    then through the scope it reads; an attribute resolves through a base
-    it has already resolved; a literal resolves to itself. Every other
-    expression is unproven, its value produced by running code the audit
-    does not run. A literal receiver is the frame rule's cheap half —
-    refusing one would refuse the CLI's own ``api('GET', path)`` calls.
-    """
+    # Every other expression is unproven: its value comes from code the audit
+    # does not run. A literal receiver is accepted because refusing one would
+    # refuse the CLI's own ``api('GET', path)`` calls.
     if isinstance(node, ast.Constant):
         return node.value
     if isinstance(node, ast.Name):
@@ -450,15 +441,10 @@ def permitted_namespace_read(name, function, handler_globals, scope_binds,
 
 
 def frame_read(node, namespace_key, *context):
-    """The member selection to refuse, or ``None``.
-
-    A position that can carry a member name and one the audit cannot read
-    are the same position: a computed name, a starred expansion and a
-    member chosen by a callee the audit cannot see all reach ``f_locals``
-    without naming it, refused on the receiver's origin exactly as a
-    constant member; a member this file has never heard of is refused
-    like a known one, hence the member test being the set read off
-    ``types.FrameType``."""
+    # A computed name, a starred expansion and a member chosen by an unseen
+    # callee all reach ``f_locals`` without naming it, so they are refused like
+    # a constant member; the member set is read off ``types.FrameType`` so an
+    # unknown member is refused too.
     if isinstance(node, ast.Attribute):
         return node if node.attr in FRAME_SURFACE else None
     if isinstance(node, ast.Subscript):
@@ -469,10 +455,8 @@ def frame_read(node, namespace_key, *context):
 
 
 def selection_base(selection):
-    """The value a member selection is made from — what has to be a
-    frame; the bound protocol spelling selects from its receiver, every
-    other call selection from its first argument.
-    """
+    # The bound protocol spelling selects from its receiver, every other call
+    # from its first argument.
     if isinstance(selection, ast.Call):
         if (_bound_protocol_call(selection)
                 and isinstance(selection.func, ast.Attribute)):
@@ -482,11 +466,6 @@ def selection_base(selection):
 
 
 def _subscript_read(node, namespace_key):
-    """A subscript names a member by its key; an unreadable key names
-    one too — a constant the audit can read is decided, a range or tuple
-    key is a position, and an expression is a member the source does not
-    spell.
-    """
     if isinstance(node.slice, ast.Constant):
         key = constant_string(node.slice)
         return node if (key is not None and (key in FRAME_SURFACE
@@ -494,32 +473,21 @@ def _subscript_read(node, namespace_key):
             else None
     if isinstance(node.slice, _RANGE_OR_TUPLE_KEYS):
         return None            # a range or a tuple key is not a member name
-    return node                # an expression the audit cannot read is one
+    return node                # an unreadable expression may name one
 
 
 def _call_read(node, function, handler_globals, scope_binds,
                comprehension_shadows):
-    """A call selects a member by an argument the audit cannot always read.
-
-    A visible constant member is decided by the member test, at any argument
-    position, because a call can name a member wherever the callee looks for
-    it. The price is measured: 131 calls in ``daedalus_cli/`` pass a
-    constant second argument, 46 distinct values, none a frame member, so
-    ``api('GET', 'f_locals')`` is refused whatever the callee is — nothing
-    in the tree is refused today — gating on the callee would name a member
-    through a shadowed one, a false green. What the audit
-    cannot read is a read too, and a proven builtin ``getattr`` or
-    attribute-protocol callee whose name is an expression selects a member
-    the source does not spell; a one-argument visible-callee call is not a
-    selection —
-    ``value.lower()``, ``res.get('result', [])`` stay out of it. The
-    protocol proof admits three spellings — the bound
-    ``x.__getattribute__``, proven by the dunder name itself; the unbound
-    ``object.__getattribute__``, whose base is proven through the
-    builtin-reference machinery; and a callee name the builtin table binds
-    to it, the alias, refusing an unreadable name argument as builtin
-    getattr does.
-    """
+    # A visible constant member is decided at any argument position, because a
+    # call can name a member wherever the callee looks. Measured cost: 131
+    # calls in ``daedalus_cli/`` pass a constant second argument (46 distinct
+    # values, none a frame member), so nothing is refused today; gating on the
+    # callee would name a member through a shadowed one, a false green. A
+    # proven builtin ``getattr`` or attribute-protocol callee with an
+    # expression name is a read too; a one-argument visible-callee call
+    # (``value.lower()``) is not a selection. The protocol proof admits the
+    # bound ``x.__getattribute__``, the unbound ``object.__getattribute__``,
+    # and an alias the builtin table binds to it.
     visible = [argument for argument in node.args
                if isinstance(argument, ast.Constant)
                and argument.value in FRAME_SURFACE]
@@ -555,25 +523,16 @@ def _has_starred(node):
 
 
 def reads_frame_namespace(selection, origin):
-    """Refuse a frame read whose receiver the audit cannot account for.
-
-    ``selection`` is the expression a reader has to look at; ``origin`` is
-    what the audit can see the receiver to be, or ``UNPROVEN`` — a live
-    frame refuses on the frame's own account, the one case a name the
-    audit CAN see still refuses. The selection is returned because the
-    receiver's position is the callee's to choose.
-    """
+    # A live frame refuses on its own account: the one visible origin that
+    # still refuses.
     if origin is not UNPROVEN and not isinstance(origin, types.FrameType):
         return None
     return selection
 
 
 def assert_exact_module_vars():
-    """A module attribute is the one attribute the audit can see through
-    — drives ``resolve_origin`` on a real attribute of a real module, so a
-    resolver that stopped reading modules fails here rather than widening
-    every attribute.
-    """
+    # Fails if the resolver stops reading module attributes, instead of
+    # widening every attribute.
     function = ast.parse(
         "def do_tabs(args):\n"
         "    return sys._getframe\n").body[0]

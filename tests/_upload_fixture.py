@@ -1,11 +1,4 @@
-"""The fixture plumbing the upload-route contract suites share.
-
-`test_upload_routes.py` and `test_upload_races.py` drive the same route
-module against a temporary upload root, and both need the module by path
-and a way to place a file in the namespace without going through a route.
-
-Not a suite itself — pytest only collects `test_*.py`.
-"""
+"""Fixture plumbing shared by the upload-route suites; not itself a suite."""
 import sys
 from pathlib import Path
 
@@ -20,7 +13,6 @@ def _load(name):
 
 
 def _place_upload(root, token, upload_id, name, data=b'x'):
-    """Put a file into the upload namespace without going through a route."""
     target = Path(root) / token / upload_id
     target.mkdir(parents=True, exist_ok=True)
     path = target / name

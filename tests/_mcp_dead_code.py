@@ -1,50 +1,24 @@
-"""A position the runtime provably cannot reach: the nodes nothing executes.
-
-The walk applies one rule to every VALUE it reads — a value the runtime
-provably cannot reach through is CLEAN rather than suspicious — and this
-module is the same rule asked of POSITIONS: a node the runtime provably
-does not execute is not evidence, so nothing in its subtree resolves into
-the scan set and nothing in it draws a refusal.
-
-A block is read as a PROPERTY of the field that holds it rather than a
-list of node types, so a block form nobody has thought of is the same read
-again. A statement leaves its block when every path through it leaves, and
-the containers that may or may not run are answered by the same
-fall-through — which is what keeps a `try`, a `with`, a loop and a `match`
-from reading as barriers.
-"""
+"""Nodes the runtime provably never executes, so nothing in them is
+evidence."""
 import ast
 
-# The statements every path through leaves: the runtime leaves the block
-# where it stands, so nothing after them runs.
 _BARRIERS = (ast.Raise, ast.Return, ast.Break, ast.Continue)
 
-# Only those four, and two limits are declared here rather than answered
-# there. A call that provably raises — `sys.exit()`, `os._exit()`, `exit()` —
-# is not a barrier, so the code after it stays in the scan set; nor is a
-# `return` inside a `finally`, which really does leave the frame — the tail
-# INSIDE the `finalbody` is a block like any other, so the rule does find
-# it, while the one after the whole `try` is dead and the rule does not.
-# Both err the same way, keeping a position the runtime cannot reach
-# instead of dropping one it can, and that is the direction this whole
-# module is written to err in.
+# A call that provably raises (`sys.exit()`) and a `return` inside a `finally`
+# are not barriers, so the code after them stays in the scan set; wrong only in
+# the
+# safe direction (keeping an unreachable position), upgrade if a case needs
+# them.
 
 
 def dead_nodes(tree):
-    """Every AST node the runtime provably does not execute.
-
-    The one answer, and every reader consults this set rather than deciding
-    reachability for itself — a walk that answered two ways about one dead
-    region would be two walks.
-    """
     dead = set()
     _descend(tree, dead)
     return dead
 
 
 def _descend(node, dead):
-    """Mark inner block tails before the blocks that contain them, so an
-    `if` is decided against tails that are already known."""
+    # Inner tails first, so an `if` is decided against tails already known.
     if node in dead:
         return
     for child in ast.iter_child_nodes(node):
@@ -54,14 +28,8 @@ def _descend(node, dead):
 
 
 def _blocks(node):
-    """Every list of statements a node holds: a BLOCK, however it is spelled.
-
-    A block is a property of the FIELD that holds its statements, not of
-    the node types that happen to carry one — a list whose members are not
-    all statements (a `try`'s `handlers`, a signature's arguments) is no
-    block at all, and an empty one is a block of no statements and marks
-    nothing.
-    """
+    # A block is any field list of only statements, whatever the node type
+    # (a `try`'s `handlers` are not statements, so they are not one).
     for _, value in ast.iter_fields(node):
         if isinstance(value, list) and all(
                 isinstance(child, ast.stmt) for child in value):
@@ -69,15 +37,8 @@ def _blocks(node):
 
 
 def _mark_tail(block, dead):
-    """Every statement from the FIRST that leaves to the end of the block.
-
-    The whole tail and not the statement after the barrier: a barrier
-    protects everything the runtime would have reached after it, so a
-    statement sandwiched between two barriers is still unreachable, and
-    bounding the skip to the next statement is the failure this shape
-    invites. The barrier itself is not in its own tail — it is the one
-    statement of the tail the runtime does execute.
-    """
+    # The whole tail after the first leaving statement is dead, not just the
+    # next statement; the leaving statement itself still runs.
     for index, statement in enumerate(block):
         if _leaves(statement, dead):
             for later in block[index + 1:]:
@@ -86,28 +47,15 @@ def _mark_tail(block, dead):
 
 
 def _leaves(statement, dead):
-    """Whether a statement leaves the block it is written in: every path
-    through it leaves, so nothing after it runs.
-
-    A statement already known dead leaves vacuously — no path runs through
-    it at all — which is how an `if` whose two branches are entirely dead
-    reads as a barrier. An `if` leaves only when it HAS an `orelse`: without
-    one, a false condition falls straight through it.
-    """
+    # A dead statement leaves vacuously, which lets an `if` with two dead
+    # branches read as a barrier.
     if statement in dead or isinstance(statement, _BARRIERS):
         return True
     if isinstance(statement, ast.If) and statement.orelse:
         return (_leaves(statement.body[-1], dead)
                 and _leaves(statement.orelse[-1], dead))
-    # The containers that may run and may not fall through here as well, each
-    # for the runtime's reason it is not a barrier: a handler may CATCH and
-    # execution continues past a `try` (`except*` is the same `try`), and a
-    # `try` with no handler may still run to completion, because the walk
-    # cannot know its body always raises; a context manager's `__exit__` may
-    # swallow and execution continues past a `with`, which is what
-    # `contextlib.suppress` is for; a loop may run zero times; a `match` may
-    # match no case at all. They are named here rather than checked, because
-    # a list would read as the mechanism and is not one: this return is what
-    # answers them, and every other kind besides the barriers and a
-    # two-leaving `if` with it.
+    # `try`, `with`, loops and `match` may fall through (a handler catches,
+    # `__exit__`
+    # swallows, a loop runs zero times, no case matches), so they are not
+    # barriers.
     return False

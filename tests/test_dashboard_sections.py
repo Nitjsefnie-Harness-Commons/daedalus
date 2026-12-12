@@ -1,15 +1,5 @@
 #!/usr/bin/env python3
-"""What the uploads browser puts on the wire, run rather than read.
-
-The uploads browser is the section whose mistakes leave the page: a
-link or a request target that carries the token into browser history
-and the proxy access log, an object URL that is never revoked, or a
-stale cache entry that outlives the listing it came from. Each harness
-mounts dashboard/sections/uploads.js into a small DOM in Node, drives
-its own buttons, and judges the fetches it makes, the hrefs it renders
-and the object URLs it lets go of. The capture harnesses mount their own
-sections the same way.
-"""
+"""The uploads browser's fetches, hrefs and object URLs, judged in Node."""
 import json
 import os
 import sys
@@ -97,20 +87,15 @@ phase('dashboard harness finished');
 
 
 def test_uploads_carry_the_token_in_a_header_and_never_in_a_link(_tmp):
-    """Every file reaches the browser through the header-authenticated
-    object-URL path, so no href on the page names the token or a route
-    the bridge does not have, no request target names the token either,
-    and an operator-named filename survives the trip percent-encoded.
+    """Files go through the header-authenticated object-URL path.
 
-    The preview anchor and its image render only once the preview fetch
-    has settled, so the harness reads them at that point and requires
-    each of them to carry that object URL rather than a web URL."""
+    No href or request target names the token. The preview anchor and image
+    render only once the preview fetch settles, so they are read then.
+    """
     result = _dashnode.run_dashboard_node(_UPLOADS_HARNESS)
     seen = json.loads(result.stdout)
-    # Every faked route below is an EXACT target the scenario names --
-    # a listing page, a listed row's own selector, a minted capture path
-    # -- never a prefix, so an empty record is a claim that the module
-    # asked for nothing outside them.
+    # Every faked route is an exact target, never a prefix, so an empty
+    # `unplanned` means nothing outside them was requested.
     assert seen['unplanned'] == [], seen
     token = 'dashboard-token'
     hrefs = seen['rendered'] + [
@@ -118,8 +103,7 @@ def test_uploads_carry_the_token_in_a_header_and_never_in_a_link(_tmp):
     leaking = [href for href in hrefs
                if token in href or '/uploads/' in href]
     assert not leaking, leaking
-    # The request target, not only the href: a blob anchor keeps the
-    # token out of history, but the fetched URL is what a proxy logs.
+    # A proxy logs the fetched URL even when a blob href stays clean.
     targets = [fetch['target'] for fetch in seen['fetched']]
     assert targets and not [t for t in targets if token in t], targets
 
@@ -140,7 +124,7 @@ def test_uploads_carry_the_token_in_a_header_and_never_in_a_link(_tmp):
 
 
 # A file fetch settles only when the test says so, so a stale fetch can be
-# rejected after a re-render has already replaced its cache entry.
+# rejected after a re-render replaced its cache entry.
 _LIFECYCLE_HARNESS = _dashnode.DashboardNodeHarness(
     _DOM + _dashfetch.DOOR + r"""
 (async () => {
@@ -213,15 +197,10 @@ phase('dashboard harness finished');
 
 
 def test_a_stale_fetch_rejecting_leaves_the_newer_entry_held(_tmp):
-    """A fetch that fails after a re-render replaced its cache entry must
-    not delete the replacement.
+    """A stale rejection must not delete the replacement cache entry.
 
-    By the time the first fetch's catch handler runs, the map holds the
-    second fetch for that path. Its object URL is created outside the cache,
-    so deleting the entry here would leave that URL never revoked, and the
-    next download would fetch the file a third time. The stale rejection is
-    delivered only once the second fetch exists, and the download after it
-    is expected to reuse the second fetch rather than start another.
+    The second fetch's object URL is created outside the cache, so deleting
+    its entry would leave that URL never revoked.
     """
     result = _dashnode.run_dashboard_node(_LIFECYCLE_HARNESS)
     seen = json.loads(result.stdout)
@@ -232,12 +211,10 @@ def test_a_stale_fetch_rejecting_leaves_the_newer_entry_held(_tmp):
     saved = [click['href'] for click in seen['clicks']
              if click.get('download')]
     assert saved == ['blob:held-1', 'blob:held-1'], seen['clicks']
-    # Held until the next release, and then let go exactly once.
     assert seen['revokedBeforeRelease'] == [], seen
     assert seen['revoked'] == ['blob:held-1'], seen
 
 
-# The listing can be made to fail and the token to vanish between loads.
 _REFRESH_HARNESS = _dashnode.DashboardNodeHarness(
     _DOM + _dashfetch.DOOR + r"""
 (async () => {
@@ -308,9 +285,7 @@ phase('dashboard harness finished');
 
 
 def test_a_refresh_that_removes_the_rows_revokes_their_object_urls(_tmp):
-    """A refresh with no token, and one whose listing fails, both replace
-    the rows with a notice, and the object URLs those rows hold are released
-    with them, as a successful render releases them."""
+    """Both replace the rows with a notice and release their object URLs."""
     result = _dashnode.run_dashboard_node(_REFRESH_HARNESS)
     seen = json.loads(result.stdout)
     assert seen['unplanned'] == [], seen
@@ -321,14 +296,12 @@ def test_a_refresh_that_removes_the_rows_revokes_their_object_urls(_tmp):
     assert seen['revoked'] == ['blob:held-1', 'blob:held-2'], seen
 
 
-# The two pager cases read their harnesses from `tests/_dashpager.py`.
 def test_a_delete_that_shrinks_total_clamps_the_pager_to_the_last_page(_tmp):
-    """The case: the last page shows 51–51 / 51, the
-    last-page file is deleted, and the pager must land on the last valid
-    page of the shrunken total instead of an impossible range with rows
-    from a page the listing no longer has. The mid-list page is pinned
-    with its exact range end, and the over-range frame must not exist
-    even transiently between the listing round-trips."""
+    """Deleting the last page's file lands on the last valid page.
+
+    The over-range frame must not exist even transiently between the
+    listing round-trips.
+    """
     result = _dashnode.run_dashboard_node(_dashpager._PAGER_CLAMP_HARNESS)
     seen = json.loads(result.stdout)
     assert seen['unplanned'] == [], seen
@@ -349,10 +322,9 @@ def test_a_delete_that_shrinks_total_clamps_the_pager_to_the_last_page(_tmp):
 
 
 def test_an_emptied_list_reads_zero_slash_zero(_tmp):
-    """A list with no rows cannot start at row 1: the header reads 0 / 0,
-    the list says there are no uploads rather than no matches, and both
-    pager buttons are out of the picture — a clamped-away offset that
-    went negative would leave prev enabled over an impossible page."""
+    """A negative clamped offset would leave prev enabled over an impossible
+    page.
+    """
     result = _dashnode.run_dashboard_node(_dashpager._PAGER_EMPTY_HARNESS)
     seen = json.loads(result.stdout)
     assert seen['unplanned'] == [], seen

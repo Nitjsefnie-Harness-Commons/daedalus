@@ -85,7 +85,6 @@ def violations(counts, baseline):
 
 
 def tightened(baseline, counts):
-    """Return a lowered baseline mapping, or ``None`` when unchanged."""
     updated = dict(baseline)
     for rel, recorded in baseline.items():
         if rel not in counts:

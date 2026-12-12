@@ -32,12 +32,9 @@ def _eval(tmp, name):
         sent, _queued = mcp._answer_mcp_command(
             base, root, mod, lambda: getattr(mod, name)(**arguments),
             {'token': 'application-value', 'answer': 42}, tab='page')
-        # The reported command is a client's own output, so the credential
-        # that authorised the send is not in it.
         _no_token(sent, mcp.TOK)
         assert 'token' not in sent['command'], sent
-        # The envelope is read back through the result tool, which is where
-        # an unwaited send leaves it.
+        # An unwaited send leaves the envelope to the result tool.
         value = asyncio.run(mod.result(tab_id='page'))
         _no_token(value, mcp.TOK)
         assert 'token' not in value, value
@@ -150,9 +147,8 @@ def _screenshot(tmp, include_image):
     with _util.bridge(tmp, env=mcp.BRIDGE_ENV) as (base, root):
         mod = mcp._load_mcp(base)
         uploaded, data = _upload(base, mcp.TOK)
-        # The send is unwaited, so the helper holds its bytes and answers it.
-        # The waited call that follows is byte-identical, so it coalesces
-        # onto the live delivery and is satisfied by the answer just posted.
+        # The waited call below is byte-identical to the unwaited send, so it
+        # coalesces onto the live delivery the helper answers.
         sent, _queued = mcp._answer_mcp_command(
             base, root, mod, lambda: mod.screenshot(wait=False), uploaded)
         _no_token(sent, mcp.TOK)

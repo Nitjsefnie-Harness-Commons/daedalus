@@ -1,27 +1,5 @@
-"""Stand-ins for the refusal arms of `scripts/ci/install_lint_tools.py`.
-
-Eleven statements in the installer exist to REFUSE, and no healthy runner
-takes any of them: the pinned requirements file is readable, one pip download
-brings one wheel, the transfer is under the ceiling, the wheel is a zip, and
-each tool resolves inside the directory this install published. A green CI
-run therefore says nothing about whether those refusals still work, which is
-the same defect the installer itself was written to close one level down — a
-check that cannot fail is not a check.
-
-Each control here drives the real function with the input it was written to
-refuse, and stands in at the boundary rather than crossing it: the pinned
-requirements file, the `pip` subprocess, `shutil.which`, the tool directory.
-Nothing here downloads a wheel, runs pip, or invokes a linter, and nothing
-waits on a clock — the transfer ceiling is compared against a real file's
-real size, never against elapsed time.
-
-Every refusal names the thing that was wrong and the reason, so each
-assertion is on the tokens the message must carry: the requirement, the
-wheel's name, the size and the ceiling, the tool that resolved elsewhere. An
-assertion that only a SystemExit came out is satisfied by a refusal that
-names nothing, and a refusal that names nothing is the shape this file exists
-to rule out.
-"""
+"""Controls that drive the refusal arms of `scripts/ci/install_lint_tools.py`
+with stand-ins."""
 import sys
 import zipfile
 from pathlib import Path
@@ -33,23 +11,14 @@ from _lint_tool_mechanisms import INSTALLER_SOURCE  # noqa: E402
 
 
 def _installer_module(name):
-    """The installer as its own module, so a control can stand a boundary in.
-
-    A fresh module per control is what makes patching a constant here safe:
-    the module reads `TOOL_DIR` as a global at call time, and a shared module
-    would carry one control's stand-in into the next.
-
-    It does not make every constant here safe to patch the same way. A
-    constant the move to `scripts/ci/actionlint_asset.py` took with it is
-    reached through `sys.modules`, so every load in one process shares that
-    one module and a fresh installer changes nothing for it; the arms below
-    that need such a constant must read it from the asset module.
-    """
+    # A fresh module per control keeps a patched constant from leaking into the
+    # next.
+    # Constants moved to scripts/ci/actionlint_asset.py sit in one shared
+    # sys.modules entry: patch those there.
     return _util.load(INSTALLER_SOURCE, name)
 
 
 def _the_refusal(call, *args):
-    """The SystemExit `call` refuses with, or a failure naming what it did."""
     try:
         call(*args)
     except SystemExit as why:
@@ -61,11 +30,7 @@ def _the_refusal(call, *args):
 
 
 def _must_name(raised, *tokens):
-    """Every token the refusal must carry, checked in one place.
-
-    `SystemExit.code` is the message: the installer raises with the string,
-    so that is what a reader of a dead install step sees.
-    """
+    # SystemExit.code is the message a reader of a dead install step sees.
     message = str(raised.code)
     absent = [token for token in tokens if token not in message]
     assert not absent, (
@@ -75,25 +40,13 @@ def _must_name(raised, *tokens):
 
 
 def _wheel_name(installer, version):
-    """The file name pip resolves this pin to, spelled the module's way.
-
-    Built from the module's own constants rather than written here, so a
-    control cannot pass against a wheel the module would have refused on its
-    name before reaching the arm under test.
-    """
+    # Built from the module's constants so a name the module refuses earlier
+    # cannot slip in.
     escaped = installer.SHELLCHECK_PACKAGE.replace('-', '_')
     return f'{escaped}-{version}-py3-none-any.whl'
 
 
 class Pip:
-    """`subprocess.run` as `_wheel_for` calls it: the argv recorded, no pip.
-
-    `check=True` and the bound are the two properties this call is written
-    around, so a stand-in that ignored either would let a control pass against
-    a download whose failure no longer stops the install. What pip is said to
-    have brought is what the caller wrote into `staging`, because the refusal
-    under test is a verdict on what is there.
-    """
 
     def __init__(self, installer, staging, requirement):
         self.requirement = requirement
@@ -120,12 +73,6 @@ class Pip:
 
 
 class Which:
-    """`shutil.which` with the answer this control needs, and the calls read.
-
-    Recording the names it was asked for is what keeps a control honest about
-    TOOLS: a lookup answered for a tool the installer does not declare would
-    make a refusal name a binary nothing here installs.
-    """
 
     def __init__(self, answers):
         self.answers = dict(answers)
@@ -137,17 +84,7 @@ class Which:
 
 
 def unreadable_requirements():
-    """The version read refuses a file it cannot read, by name.
-
-    A missing or renamed requirements file on a runner is the case this arm
-    is for, and what it owes the reader is a message naming the file and the
-    package whose version that file carried — not a stack trace about a path
-    the reader is already looking at. The cause travels with it, because the
-    reason the read failed is half of what names the problem.
-
-    MUTANT: drop the `except OSError` arm. The refusal then leaves as a
-    FileNotFoundError, the control raises on the type, and the arm is gone.
-    """
+    # MUTANT: dropping `except OSError` leaks a FileNotFoundError.
     installer = _installer_module('lint_installer_unreadable')
     absent = Path(installer.REQUIREMENTS).with_name('no-such-requirements.txt')
     assert not absent.exists(), (
@@ -162,18 +99,9 @@ def unreadable_requirements():
 
 
 def no_pin(tmp):
-    """A requirements file that pins no version: refused, and named.
-
-    Zero pins and two pins are both refused, because the pin is the whole
-    supply route: with none, the install has nothing to install, and with
-    two the file has stopped saying which of them is the version running.
-    This control is the first of the pair -- the file names the package but
-    does not pin it, so the arm is reached for the reason it is written for
-    rather than because the file was empty.
-
-    MUTANT: drop the `if not found` arm. `found[0]` then raises an
-    IndexError, the control raises on the type, and the arm is gone.
-    """
+    # Names the package without pinning it, so the arm is reached and not an
+    # empty-file case.
+    # MUTANT: dropping `if not found` raises IndexError.
     installer = _installer_module('lint_installer_no_pin')
     package = installer.SHELLCHECK_PACKAGE
     path = Path(tmp) / installer.REQUIREMENTS.name
@@ -186,17 +114,9 @@ def no_pin(tmp):
 
 
 def several_pins(tmp):
-    """A requirements file that pins the package twice: refused, both named.
-
-    Which of the two is the version that runs is not this script's to guess,
-    so the refusal is the only place the ambiguity can be caught, and a
-    reader needs the COUNT and both lines to see it. The lines are spelled
-    from the tree's own pin so the control cannot pass against a pair whose
-    second line the file would never have carried.
-
-    MUTANT: drop the `if len(found) > 1` arm. `found[0]` then returns the
-    first pin silently, and the control raises because no refusal came out.
-    """
+    # Spelled from the tree's own pin so the second line is one the file could
+    # carry.
+    # MUTANT: dropping `if len(found) > 1` returns the first pin silently.
     installer = _installer_module('lint_installer_several_pins')
     package = installer.SHELLCHECK_PACKAGE
     tree = installer.REQUIREMENTS.read_text(encoding='utf-8')
@@ -214,18 +134,9 @@ def several_pins(tmp):
 
 
 def no_wheel(staging):
-    """An sdist where a wheel was pinned: refused, and both halves named.
-
-    `--only-binary=:all:` forbids the fallback pip would otherwise take, so
-    a download that brought an sdist means the pin did not resolve to a
-    wheel at all. The refusal has to name the requirement AND the file that
-    came back, because those are the two facts a reader needs to tell a moved
-    pin from a broken one.
-
-    MUTANT: drop the `if not wheels` arm. `_wheel_for` then indexes an empty
-    list, so what comes out is an IndexError rather than the refusal, and
-    neither token is present.
-    """
+    # `--only-binary=:all:` rules out pip's sdist fallback, so an sdist means
+    # the pin resolved to no wheel.
+    # MUTANT: dropping `if not wheels` raises IndexError.
     installer = _installer_module('lint_installer_no_wheel')
     version = installer.shellcheck_pin()
     brought = staging / f'{installer.SHELLCHECK_PACKAGE}-{version}.tar.gz'
@@ -240,16 +151,7 @@ def no_wheel(staging):
 
 
 def too_many_wheels(staging):
-    """Two wheels for one pin: refused, with the count and both names.
-
-    Which of the two is installed is pip's choice and not this script's, so
-    the refusal is the only place the ambiguity can be caught. A reader needs
-    the count and the names to see it, so both are asserted.
-
-    MUTANT: drop the `if len(wheels) > 1` arm. `_wheel_for` then takes
-    whichever wheel sorted first, and the control raises because no refusal
-    came out.
-    """
+    # MUTANT: dropping `if len(wheels) > 1` takes whichever wheel sorted first.
     installer = _installer_module('lint_installer_too_many_wheels')
     version = installer.shellcheck_pin()
     names = [_wheel_name(installer, version)]
@@ -267,18 +169,10 @@ def too_many_wheels(staging):
 
 
 def oversize_wheel(staging):
-    """A wheel over the ceiling is refused before a byte of it is opened.
-
-    The file is real and its size is real; only the ceiling is lowered, and it
-    is lowered to one byte under that size so the comparison is decided by
-    exactly one. The refusal must carry the name, the size AND the ceiling —
-    a reader who has only one of the three cannot tell a wheel at the limit
-    from a wheel nobody bounded.
-
-    MUTANT: drop the `if size > MAX_TRANSFER` arm. The wheel is then opened
-    as a zip, so the refusal that comes out is the unreadable-wheel one and
-    neither the ceiling nor the size is in it.
-    """
+    # The ceiling is lowered to one byte under the real size so one byte
+    # decides.
+    # MUTANT: dropping `if size > MAX_TRANSFER` opens the file as a zip and
+    # raises the unreadable-wheel refusal.
     installer = _installer_module('lint_installer_oversize')
     version = installer.shellcheck_pin()
     wheel = staging / _wheel_name(installer, version)
@@ -290,16 +184,9 @@ def oversize_wheel(staging):
 
 
 def unreadable_wheel(staging):
-    """A download that is not a zip: refused with the reason attached.
-
-    The file is a real file at a real wheel's name and is not an archive, so
-    the arm is reached with nothing stubbed but the ceiling above. The
-    refusal names the file and the failure, and the failure is chained as the
-    cause so a reader gets zipfile's own words rather than a restatement.
-
-    MUTANT: drop the `except (OSError, BadZipFile)` arm. The BadZipFile then
-    propagates as itself, and the control raises on the type.
-    """
+    # The cause is chained so a reader gets zipfile's own words.
+    # MUTANT: dropping `except (OSError, BadZipFile)` lets BadZipFile
+    # propagate.
     installer = _installer_module('lint_installer_not_a_zip')
     version = installer.shellcheck_pin()
     wheel = staging / _wheel_name(installer, version)
@@ -312,23 +199,9 @@ def unreadable_wheel(staging):
 
 
 def recorded_outside_the_tool_dir(tmp):
-    """A tool the machine answered with, somewhere this install never wrote.
-
-    The refusal must name the tool, the directory the install published AND
-    the path that was found — the docstring calls the path the part a reader
-    needs, and a refusal carrying only the tool name is the one this control
-    rules out. It must also NOT name the tool that did resolve inside, so a
-    control cannot pass against a refusal that lists everything.
-
-    The path is asserted as `repr()` because that is how the refusal carries
-    it: the message interpolates `sorted(elsewhere.values())`, a list, so
-    every path in it is quoted and escaped — which on Windows means each
-    backslash appears twice, and the raw spelling is not in the message at
-    all. The directory is interpolated plainly and is asserted that way.
-
-    MUTANT: drop the `if elsewhere` arm. `_record` then writes the record and
-    prints it, and the control raises because no refusal came out.
-    """
+    # repr() because the message interpolates a list: on Windows each backslash
+    # appears twice.
+    # MUTANT: dropping `if elsewhere` writes the record and prints it.
     installer = _installer_module('lint_installer_recorded_outside')
     root = Path(tmp)
     tool_dir = root / 'daedalus-lint-tools'
@@ -353,17 +226,8 @@ def recorded_outside_the_tool_dir(tmp):
 
 
 def recorded_missing():
-    """A tool that does not resolve at all, named one by one.
-
-    The two arms are separate refusals and are separate controls: the one
-    above catches a tool answered from elsewhere, this one catches a tool
-    answered by nothing. Asserting the phrase the missing arm prints is what
-    keeps a control from passing against the other refusal.
-
-    MUTANT: drop the `if missing` arm. `_record` then writes the record naming
-    both tools as installed, and the control raises because no refusal came
-    out.
-    """
+    # MUTANT: dropping `if missing` writes a record naming both tools as
+    # installed.
     installer = _installer_module('lint_installer_recorded_missing')
     finder = Which({tool: None for tool in installer.TOOLS})
     with mock.patch.object(installer.shutil, 'which', finder):

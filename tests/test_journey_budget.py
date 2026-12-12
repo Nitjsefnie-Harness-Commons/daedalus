@@ -1,13 +1,5 @@
 #!/usr/bin/env python3
-"""Contracts for the journey-cost ratchet's RECORDED DOCUMENT: what the
-committed artefact may hold, which shapes its schema refuses, and the
-identity fields a count is only comparable on.
-
-The gates and the command line have test files of their own, because the
-policy, the gates and the command line together outgrow what one test file
-may hold. Nothing here asserts a wall-clock margin or a timing bound, because a
-count is a number this repository must not write down: the runner it was
-measured on is not the runner the next run lands on."""
+"""Contracts for the journey budget's recorded document and its schema."""
 import io
 import contextlib
 import subprocess
@@ -40,10 +32,7 @@ def test_the_committed_artefact_is_the_canonical_rendering(tmp):
     assert canonical == committed, (
         'the committed artefact is not what render() writes for it, so the '
         'file is hand-edited or out of date')
-    # The control that keeps the folding above from making this vacuous: a
-    # CRLF checkout of the same content passes, and an edit to a count does
-    # not. Without both, "compare the folded bytes" could be satisfied by
-    # folding everything until nothing differed.
+    # Controls so the line-ending folding cannot make the comparison vacuous.
     assert line_endings(canonical.replace(b'\n', b'\r\n')) == canonical
     assert line_endings(committed.replace(b'"mcp-exec"', b'"mcp-exec "')) \
         != canonical
@@ -58,10 +47,8 @@ def test_the_artefact_names_exactly_the_journeys_that_exist(tmp):
         'the budget and the journey set disagree: '
         f'{sorted(document["journeys"])} against {sorted(names)}')
     assert policy.stale(document, names) == []
-    # The budget is recorded whole or not at all. A journey left carrying
-    # no count beside others that carry one is the `unmeasured` false green
-    # reached by omission rather than by a runner that could not count: the
-    # gate compares the recorded ones and says nothing about the rest.
+    # Recorded whole or not at all: a journey with no count beside counted
+    # ones is a false green, since the gate never compares it.
     missing = policy.unrecorded(document, names)
     if missing:
         assert len(missing) == len(names), (
@@ -96,16 +83,9 @@ def test_the_artefact_is_its_own_file_and_a_tracked_one(tmp):
 
 
 def test_the_contributing_row_names_the_counter_the_artefact_records(tmp):
-    """The documented counted window holds for callgrind alone.
-
-    `journey_child_env` discloses that a client request is callgrind's own
-    and that `perf` counts the same child from `exec` whatever is issued, so
-    the row a contributor reads states the window only for callgrind: a
-    runner image that granted `CAP_PERFMON` would make `_selected` prefer
-    perf and the documented window would silently revert to the other
-    quantity. A control keeps the scope pointed at the counter the artefact
-    actually records rather than at a name in prose.
-    """
+    # The documented window is callgrind's alone: perf counts the child from
+    # `exec`, and a runner granting `CAP_PERFMON` would make `_selected`
+    # prefer perf.
     del tmp
     policy = _journey_contract.policy()
     recorded = policy.load(ARTIFACT)['counter']
@@ -125,14 +105,7 @@ def test_the_contributing_row_names_the_counter_the_artefact_records(tmp):
 
 
 def test_the_artefact_records_the_threads_each_journey_excludes(tmp):
-    """A count that drops a background thread means something the count
-    alone cannot say, so the roles are recorded beside it.
-
-    The shape is a per-journey map of role names, and every wrong shape is
-    refused rather than coerced: a journey excluded nothing, a role the
-    profiler never produces, and a repeated role are three different ways
-    for the field to say something the measurement did not do.
-    """
+    # Every wrong shape is refused rather than coerced.
     del tmp
     policy = _journey_contract.policy()
     document = budget_document()
@@ -155,12 +128,7 @@ def test_the_artefact_records_the_threads_each_journey_excludes(tmp):
 
 
 def test_a_count_measured_over_different_threads_is_not_compared(tmp):
-    """The same rule as a toolchain that moved, for the same reason.
-
-    Two counts that differ only in which threads were dropped out are two
-    quantities; comparing them would measure the difference between them
-    rather than the code.
-    """
+    # Counts that differ only in the dropped threads are different quantities.
     del tmp
     policy = _journey_contract.policy()
     applied = {'command-round-trip': ['front-end-import', 'uvicorn-serve'],
@@ -182,9 +150,7 @@ def test_a_count_measured_over_different_threads_is_not_compared(tmp):
 def test_the_artefact_schema_is_closed(tmp):
     del tmp
     policy = _journey_contract.policy()
-    # 'wall-clock' is a quantity the ratchet does not defend at all, and
-    # 'syscalls' is one the counters module measures and never gates on. A
-    # recorded count denominated in either would be a number nothing holds.
+    # 'wall-clock' is not defended and 'syscalls' is measured but never gated.
     for over in ({'unknown': 1}, {'counter': 'wall-clock'},
                  {'counter': 'syscalls'},
                  {'tolerance_pct': -1}, {'journeys': []},
@@ -200,17 +166,7 @@ def test_the_artefact_schema_is_closed(tmp):
         raise AssertionError(f'the schema accepted {sorted(over)}')
 
 
-# ─── the toolchain identity a count depends on ───────────────────────────────
-
-
 def test_the_artefact_carries_the_toolchain_a_count_depends_on(tmp):
-    """The identity is present, complete, and exactly the three things.
-
-    The shape is the invariant, not the emptiness. A block with a field
-    missing is a defect that makes a moved toolchain read as a match on
-    that field, so each must be a non-empty string and the set must be
-    exactly what a count depends on and no code change controls.
-    """
     del tmp
     policy = _journey_contract.policy()
     document = policy.load(ARTIFACT)
@@ -219,9 +175,7 @@ def test_the_artefact_carries_the_toolchain_a_count_depends_on(tmp):
                                       .TOOLCHAIN_FIELDS), recorded
     present = {field: seen for field, seen in recorded.items() if seen}
     if present:
-        # Recorded whole or not at all: a field left null beside fields
-        # that are recorded compares unequal to every measured value, so a
-        # toolchain that moved on it would read as a match.
+        # A null field beside recorded ones would read as a match.
         assert sorted(present) == sorted(recorded), (
             'the identity is half recorded, and a null field beside recorded '
             'ones reads as a match on every value: '
@@ -243,27 +197,16 @@ def test_the_artefact_carries_the_toolchain_a_count_depends_on(tmp):
         raise AssertionError(f'the schema accepted {over}')
 
 
-# ─── the signatures, and every shape the schema refuses ─────────────────────
-
-
 def test_the_signatures_a_count_was_classified_under_are_recorded(tmp):
-    """`excluded_threads` records the roles; the symbols that put a thread
-    IN a role are recorded beside them, so reading a profile by different
-    symbols is a change the gate can see. This is the bands gate's own
-    argument with its subject replaced. The record is pinned to the
-    derivation for the RECORDED toolchain's python: on a leg whose
-    interpreter spells the other prefix, the check takes the
-    toolchain-moved path instead.
-    """
+    # Pinned to the derivation for the recorded toolchain's python: a leg whose
+    # interpreter spells the other prefix takes the toolchain-moved path.
     policy = _journey_contract.policy()
     threads = _journey_contract.threads()
     document = recorded_document()
     assert document['thread_signatures'] == threads.signatures_for(
         document['toolchain']['python']), document['thread_signatures']
-    # The recorded artefact carries a symbol the CODE no longer matches on,
-    # which is what changing the table looks like from the gate's side: the
-    # measurement is the module's own table, so the artefact is the only
-    # thing that can differ.
+    # Only the artefact can differ from the module's own table, so a stale
+    # symbol there is what a table change looks like to the gate.
     document['thread_signatures'] = {
         threads.IMPORT: ['some_other_symbol']}
     artifact = Path(tmp) / 'journey-budget.json'
@@ -282,12 +225,7 @@ def test_the_signatures_a_count_was_classified_under_are_recorded(tmp):
 
 
 def test_every_shape_the_schema_refuses_is_still_refused(tmp):
-    """The table is shared, so one suite reads it and every row must die.
-
-    Each row names the exact refusal, which is what makes a plausible
-    simplification of the validator — a signature symbol of any string, a
-    sha of any shape — fail here rather than in a later run.
-    """
+    # Each row names the exact refusal, so a loosened validator fails here.
     policy = _journey_contract.policy()
     for document, fragment in _journey_contract.artifact_shapes():
         try:
@@ -305,20 +243,9 @@ def test_every_shape_the_schema_refuses_is_still_refused(tmp):
         raise AssertionError(f'load accepted {path.name}')
 
 
-# ─── what a half-recorded budget reports ────────────────────────────────────
-
-
 def test_a_budget_that_names_no_counter_says_no_count_was_compared(tmp):
-    """An artefact before its first baseline names no counter, and a run
-    that finds that says so rather than reporting a green.
-
-    Nothing can be denominated, so every recorded journey is unmeasured —
-    which is the refusal, not a pass — and the line that says which half of
-    the budget is missing is printed beside the refusal that follows it. The
-    OTHER state must not be printed with it: a budget that names a counter
-    has no missing tolerance, and reporting both tells a reader to fix
-    something that is already there.
-    """
+    # Every journey is unmeasured, which refuses; only the missing-counter
+    # line prints, never the missing-tolerance one.
     policy = _journey_contract.policy()
     names = journeys().NAMES
     document = recorded_document()
@@ -349,15 +276,7 @@ def test_a_budget_that_names_no_counter_says_no_count_was_compared(tmp):
 
 
 def test_a_budget_with_no_tolerance_compares_against_the_recorded_count(tmp):
-    """A null tolerance leaves zero headroom, and the run says which state
-    it is in rather than reading a movement as nothing.
-
-    With no tolerance the budget IS the recorded count, so a count one above
-    it is over and the refusal has to carry both numbers — the measured
-    count and the budget it was measured against. That is the arithmetic the
-    reported line exists for: reading the null as a percentage that happens
-    to be large passes every measurement the repository will ever take.
-    """
+    # With no tolerance the budget is the recorded count itself.
     policy = _journey_contract.policy()
     names = journeys().NAMES
     document = recorded_document()
@@ -395,23 +314,12 @@ def test_a_budget_with_no_tolerance_compares_against_the_recorded_count(tmp):
 
 
 def test_a_journey_may_be_held_to_a_tolerance_of_its_own(tmp):
-    """One tolerance cannot be tight for one journey and meaningful for
-    another, so a journey may name a tolerance and the default still holds
-    every journey that does not.
-
-    Both halves are driven through the command rather than through
-    `budget_of`, because a field the document carries and the gate never
-    reads is a document that says something the verdict above it does not.
-    So the journey with a value of its own is measured at its own limit and
-    one above it, and the journey without one at the default's limit and one
-    above it: a gate that ignored either value would pass all four.
-    """
+    # Driven through the command, not `budget_of`: a field the gate never
+    # reads would pass a `budget_of` check.
     policy = _journey_contract.policy()
     names = journeys().NAMES
     own, defaulted = names[0], names[1]
-    # Both percentages are eighths, so `1000 * (1 + pct/100)` is a number
-    # the boundary can be stated in exactly rather than a float the control
-    # would have to round to find the edge of.
+    # Eighths, so the boundary `1000 * (1 + pct/100)` is exact in a float.
     for tolerance, bound in ((25.0, 1250), (0, 1000)):
         document = recorded_document(
             tolerance_pct=12.5, tolerances={own: tolerance})
@@ -447,17 +355,8 @@ def test_a_journey_may_be_held_to_a_tolerance_of_its_own(tmp):
 
 
 def test_a_journey_the_budget_does_not_hold_is_compared_against_nothing(tmp):
-    """A journey sized representatively and still inseparable from the shared
-    baseline keeps its shape sha and drops its recorded count.
-
-    The two states it must not be confused with are both refusals of a
-    different kind, and this control holds the line between them: the count
-    is `null`, so the journey is REPORTED as unrecorded and NOTHING is
-    compared against it — even though the measurement carries a count for
-    it, and even a count far above the default tolerance. A null that fell
-    through to a comparison would either invent a budget out of nothing or
-    red a run over a journey the budget does not hold.
-    """
+    # A null count is reported as unrecorded and never compared, even against
+    # a measured count far above the default tolerance.
     policy = _journey_contract.policy()
     names = journeys().NAMES
     dropped = names[0]
@@ -468,9 +367,7 @@ def test_a_journey_the_budget_does_not_hold_is_compared_against_nothing(tmp):
     assert policy.unrecorded(policy.load(artifact), names) == [dropped], (
         'the rendering did not carry the null count, so this control would '
         'be measuring a document the artefact cannot hold')
-    # A count ten times any tolerance the artefact names, so a null that were
-    # compared would be an unmistakable over-budget rather than a rounding
-    # argument.
+    # Far over any tolerance, so a compared null would fail unmistakably.
     counts = {name: 1000 for name in names if name != dropped}
     counts[dropped] = 10 ** 9
     report = Path(tmp) / 'counts.json'
@@ -491,13 +388,7 @@ def test_a_journey_the_budget_does_not_hold_is_compared_against_nothing(tmp):
 
 
 def test_a_recorded_journey_the_set_no_longer_has_is_reported(tmp):
-    """A count recorded for a journey nothing runs is reported, not compared.
-
-    The name is not in the journey set, so nothing measures it and nothing
-    compares it, and a run that said nothing about it would leave a rule in
-    the artefact that reads like one being enforced. The next tighten drops
-    it; until then the report has to name it.
-    """
+    # The next tighten drops the stale count; until then the report names it.
     policy = _journey_contract.policy()
     names = journeys().NAMES
     gone = 'a-journey-nobody-runs'
@@ -519,7 +410,6 @@ def test_a_recorded_journey_the_set_no_longer_has_is_reported(tmp):
     said = spoken.getvalue()
     assert (f'recorded but the journey set no longer has them: {gone}'
             in said), said
-    # A journey recorded and measured is not either of the two states this
-    # report can name, and printing it under one of them is a reader sent
-    # to fix a budget that is fine.
+    # A journey that is recorded and measured must not print under either
+    # state.
     assert 'unrecorded, reported and passing' not in said, said

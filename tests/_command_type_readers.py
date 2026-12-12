@@ -1,65 +1,5 @@
-"""The readers behind the worker command-type guard.
-
-Not a suite itself; the controls that observe these readers live in
-``tests/test_worker_command_types.py``. Each enumerates the IDENTITY of the
-thing it counts -- the switch's case labels, the type literals the shipped
-clients transmit -- rather than a call's spelling, and refuses any shape it
-cannot enumerate, naming file, line and shape. Censuses keep "no reference
-found" from reading as "nothing to check": the Python reader requires one
-definition, one reference and one call per surface; the dashboard reader
-requires one definition and one reference.
-
-Reaching the send helper
-------------------------
-The recognition claim the refusals are checked against.
-
-1. ``ext_cmd('_id', 'cookies')`` / ``bridge.ext_cmd(...)`` / ``extCmd(...)``
-   -- a direct call, plain string literal, no starred argument. READ.
-2. ``from .invoke import ext_cmd`` / ``import { extCmd }`` -- a PLAIN binding.
-   COUNTED as a reference, never as a call.
-3. ``def ext_cmd`` / ``function extCmd`` -- the definition. COUNTED; the
-   definition census requires exactly one per surface.
-4. ``from .invoke import ext_cmd as send`` / ``import { extCmd as send }`` --
-   an ALIASED binding. A call through the second name is a reference no walk
-   of the first sees, so the alias itself is REFUSED.
-5. anything else naming the identifier -- a binding, a collection member, a
-   decorator, a parenthesised name, or a STRING equal to it. REFUSED.
-
-Two properties of that list a reader cannot recover from the code:
-
-* The string rule is a superset, and on the dashboard it runs on RAW text, so
-  a COMMENT quoting the name is refused as well. A string that merely
-  mentions the helper (``'the extCmd helper'``) is not equal to it and
-  passes. Both are choices: the rule exists because a dynamic lookup can only
-  name the helper through a string, and it is kept blunt so a lookup cannot
-  hide in a comment.
-* Exactly one definition spelling is modelled per language, and an unmodelled
-  one is refused rather than skipped, so the list above stays a true
-  recognition claim. Four of them are refused because something other than
-  ``(`` follows the name: ``extCmd?.(...)``, ``class extCmd {}``, an
-  arrow-function definition (``const extCmd = ...``, where ``=`` follows),
-  and an object key. A fifth, a class METHOD named ``extCmd``, is not: it is
-  read as a zero-argument call and refused by the no-argument marker.
-  Accepting a second spelling would need its own control.
-* A template literal is not a refusal, it is a position. Around a CALL it is
-  read -- ``${extCmd('cookies')}`` dispatches 'cookies' -- while in the
-  command-type position ``extCmd(`${v}`)`` is refused, because the type
-  argument must be a plain literal.
-
-Neither is a live defect in the shipped tree: no dashboard comment quotes the
-name, and the helper is defined once, as ``function extCmd``.
-
-The one shape neither read nor refused
---------------------------------------
-A COMPUTED name -- ``getattr(bridge, 'ext' + '_cmd')`` or
-``globalThis['ext' + 'Cmd']`` -- is neither a literal nor a reference node. A
-computed command TYPE is refused by the direct-call branch's plain-literal
-requirement, so that half is ENFORCED. A computed helper NAME is a fact
-about the tree, not a check: the nine ``+`` expressions across
-``daedalus_cli`` and ``daedalus_mcp`` are three ``URL + path``, two
-``max(done) + 1``, two ``monotonic() + timeout``, one tuple add feeding
-``', '.join``, and the reload print.
-"""
+"""The readers behind the worker command-type guard (controls:
+tests/test_worker_command_types.py)."""
 import ast
 import re
 import sys
@@ -72,14 +12,25 @@ from _jsread import (js_bracket_end, js_mask,  # noqa: E402
 from _cmdqueue_faults import _callee_name  # noqa: E402
 from _repo import ROOT  # noqa: E402
 
+# The reader enumerates the identity of what it counts and refuses any shape it
+# cannot
+# enumerate. The string rule is blunt: on the dashboard it runs on RAW text, so
+# even a
+# comment quoting the helper name is refused (a dynamic lookup can only name
+# the helper
+# through a string). One definition spelling is modelled per language. A
+# COMPUTED helper
+# name (`getattr(bridge, 'ext' + '_cmd')`) is neither read nor refused; a
+# computed command
+# TYPE is refused by the plain-literal requirement.
 _DISPATCH = 'dispatchCommand'
-# One quote style, no escape, no interpolation. A template or a computed
-# value is a shape the enumeration does not read.
+# One quote style, no escape, no interpolation: a template or computed value is
+# not read.
 _STRING_LITERAL = re.compile(r"'([^'\\\n]*)'|\"([^\"\\\n]*)\"")
 
-# Whose second parameter every proved-literal call site fills. A payload
-# forwarded from any other file is counted here and then REFUSED at the end
-# of `python_sent_types`, beside this constant rather than in the suite.
+# Whose second parameter every proved-literal call site fills: a payload
+# forwarded from
+# any other file is refused at the end of `python_sent_types`.
 FORWARDING_FILES = frozenset({
     'daedalus_cli/invoke.py',
     'daedalus_mcp/transport.py',
@@ -138,8 +89,7 @@ def served_types(source=None, path=None):
     """The case labels `dispatchCommand` dispatches on, in source order.
 
     The arm count is taken raw and again blanked, so a case the masker hid
-    is a disagreement rather than an absent case; the labels come from a
-    depth-aware walk, so a nested `case` is refused by name.
+    is a disagreement rather than an absent case.
     """
     if source is None:
         read = ROOT / 'extension' / 'background.js'
@@ -196,10 +146,8 @@ def _refuse(where, what) -> NoReturn:
 def _parameters_by_function(tree):
     """Parameter names keyed by the id of the function declaring them.
 
-    Keyed per function rather than collected per file: a payload built in
-    one function may only forward through a parameter of THAT function, or
-    a sibling function's parameter name would forward a type no enclosing
-    scope ever bound.
+    Per function, not per file: a sibling's parameter name must not forward a
+    type.
     """
     by_function = {}
     for node in ast.walk(tree):
@@ -225,11 +173,8 @@ def _enclosing_parameters(node, parents, by_function):
 def python_sent_types(paths, watched, callee_is_attribute):
     """The command types `watched` transmits, from every reference to it.
 
-    A direct call carrying a plain string literal in the type position is
-    the only readable shape; every other reference is a refusal, so binding
-    the helper and calling the binding cannot drop a type from the sent
-    set. The three censuses keep a rename that leaves this reader matching
-    nothing from reading as an empty sent set.
+    The three censuses keep a rename that leaves this reader matching nothing
+    from reading as an empty sent set.
     """
     literals = set()
     forwardings = set()
@@ -379,12 +324,9 @@ def _is_import_binding(mask, offset):
 def dashboard_sent_types(paths=None):
     """The command types the dashboard's `extCmd` transmits.
 
-    Scans the blanked source for the IDENTIFIER, not for the `extCmd(`
-    spelling, so a reference reaching the send path through a binding or a
-    parenthesised name is found and refused rather than skipped. Readable:
-    the single `function extCmd` definition, a direct call, a plain
-    `import { extCmd }`; an aliased import and every other reference shape
-    are refusals. `paths` is a seam for the synthetic-source controls.
+    Scans the blanked source for the IDENTIFIER, so a binding or parenthesised
+    reference is refused rather than skipped. `paths` is a seam for
+    synthetic-source controls.
     """
     if paths is None:
         paths = (ROOT / 'dashboard').rglob('*.js')

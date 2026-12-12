@@ -1,11 +1,6 @@
 #!/usr/bin/env python3
-"""Stored files: uploads, the screenshots that are uploads, and deletion.
-
-`POST /upload` is the one route that writes caller-named paths, so most of
-what these tests assert is refusal — a component that escapes its directory,
-a byte sequence too long to store, a format nothing can serve back — beside
-the listing, paging and delete surfaces that read what was stored.
-"""
+"""Stored files: uploads, screenshots and deletion; most assertions are
+refusals."""
 import base64
 import http.client
 import json
@@ -23,7 +18,6 @@ from _bridge import BRIDGE_ENV, PNG, TOK  # noqa: E402
 
 def test_upload_list_screenshot_delete(tmp):
     with _util.bridge(tmp, env=BRIDGE_ENV) as (base, docroot):
-        # Screenshot form: no filename, stored as <ts>.png
         payload = {'token': TOK, 'id': 'up1',
                    'data': base64.b64encode(PNG).decode()}
         status, body = _util.post_json(base + '/upload', payload)
@@ -34,7 +28,6 @@ def test_upload_list_screenshot_delete(tmp):
         stored = Path(docroot) / 'uploads' / TOK / body['path']
         assert stored.is_file() and stored.read_bytes() == PNG
 
-        # Named-file form.
         text = b'hello upload'
         payload = {'token': TOK, 'id': 'up1', 'filename': 'note.txt',
                    'data': base64.b64encode(text).decode()}
@@ -43,7 +36,6 @@ def test_upload_list_screenshot_delete(tmp):
         assert (Path(docroot) / 'uploads' / TOK / 'up1' / 'note.txt'
                 ).read_bytes() == text
 
-        # Listing, bare-array back-compat form.
         status, body = _util.get_json(base + f'/upload?token={TOK}')
         assert status == 200 and isinstance(body, list) and len(body) == 2, (
             body)
@@ -54,13 +46,11 @@ def test_upload_list_screenshot_delete(tmp):
         assert entry['path'] == 'up1/note.txt'
         assert isinstance(entry['mtime'], int)
 
-        # Listing filtered by id.
         status, body = _util.get_json(base + f'/upload?token={TOK}&id=up1')
         assert status == 200 and len(body) == 2, body
         status, body = _util.get_json(base + f'/upload?token={TOK}&id=missing')
         assert status == 200 and body == [], body
 
-        # Paginated form returns the envelope.
         status, body = _util.get_json(base + f'/upload?token={TOK}&limit=1')
         assert status == 200, (status, body)
         assert (body['total'] == 2 and body['limit'] == 1
@@ -69,13 +59,11 @@ def test_upload_list_screenshot_delete(tmp):
         status, body = _util.get_json(base + f'/upload?token={TOK}&limit=x')
         assert status == 400, status
 
-        # Screenshot serving, per id and latest-across-ids.
         status, raw = _util.get(base + f'/screenshot?token={TOK}&id=up1')
         assert status == 200 and raw == PNG, (status, raw[:40])
         status, raw = _util.get(base + f'/screenshot?token={TOK}')
         assert status == 200 and raw == PNG, (status, raw[:40])
 
-        # DELETE one file, then the id dir, then the token dir.
         status, body = _util.request(base + '/upload', 'DELETE',
                                      body={'token': TOK, 'id': 'up1',
                                            'filename': 'note.txt'})
@@ -101,7 +89,6 @@ def test_upload_validation_and_traversal(tmp):
     with _util.bridge(tmp, env=BRIDGE_ENV) as (base, docroot):
         docroot = Path(docroot)
         good = base64.b64encode(b'x').decode()
-        # Missing parameters.
         status, body = _util.post_json(
             base + '/upload', {'token': TOK, 'data': good})
         assert status == 400 and body['error'] == 'missing id', (status, body)
@@ -114,7 +101,6 @@ def test_upload_validation_and_traversal(tmp):
         assert status == 400 and body['error'] == 'invalid base64', (
             status, body)
 
-        # Path components containing .., / or \ are refused before any write.
         escapes = [
             {'id': '../x', 'data': good},
             {'id': 'a\\b', 'data': good},
@@ -128,14 +114,14 @@ def test_upload_validation_and_traversal(tmp):
                 base + '/upload', {'token': TOK, **fields})
             assert status == 400, (fields, status, body)
             assert body['error'] == 'invalid path component', body
-        # Token traversal is caught earlier, at dispatch.
+        # Token traversal is rejected at dispatch, before the handler.
         status, body = _util.post_json(base + '/upload',
                                        {'token': 'a/b', 'id': 'u',
                                         'data': good})
         assert status == 400 and body['error'] == 'bad token', (status, body)
 
-        # The point of the exercise: nothing was written, inside or outside the
-        # docroot. tmp held only docroot/ before this test and must still.
+        # tmp held only docroot/ before the test and must still: nothing
+        # written outside it.
         assert os.listdir(tmp) == ['docroot'], os.listdir(tmp)
         uploads = docroot / 'uploads'
         created = [str(p.relative_to(uploads)) for p in uploads.rglob('*')] \
@@ -176,7 +162,6 @@ def test_upload_path_component_byte_boundaries(tmp):
 
 
 def test_delete_upload_path_component_byte_boundaries(tmp):
-    """Delete accepts the encoded ceiling and refuses longer components."""
     data = base64.b64encode(b'edge').decode()
     with _util.bridge(tmp, env=BRIDGE_ENV) as (base, _docroot):
         status, body = _util.request(
@@ -225,20 +210,14 @@ def test_delete_upload_validation(tmp):
                                      body={'token': TOK, 'id': 'ghost'})
         assert status == 404, (status, body)
         assert json.loads(body)['error'] == 'id not found'
-        # Nothing was created by any of that.
         assert os.listdir(tmp) == ['docroot'], os.listdir(tmp)
         uploads = Path(docroot) / 'uploads'
         assert list(uploads.iterdir()) == [], list(uploads.iterdir())
 
 
 def test_a_filename_without_an_id_deletes_nothing(tmp):
-    """The narrowest delete must not fall through to the widest one.
-
-    `{token, filename}` matched neither the file branch nor the id branch and
-    landed in the one that removes the token's entire upload namespace, so
-    naming a single file deleted every upload the token had — and answered
-    that as a success.
-    """
+    """Naming only a filename must not fall through to deleting the token's
+    whole namespace."""
     with _util.bridge(tmp, env=BRIDGE_ENV) as (base, docroot):
         for upload_id, name in (('alpha', 'one.txt'), ('beta', 'two.txt')):
             status, body = _util.post_json(base + '/upload', {
@@ -257,12 +236,8 @@ def test_a_filename_without_an_id_deletes_nothing(tmp):
 
 
 def test_an_unhashable_upload_format_is_refused_not_dropped(tmp):
-    """A format that is not a string must never reach a membership test.
-
-    `[] in SCREENSHOT_TYPES` raises TypeError instead of answering False, and
-    the exception killed the request thread — so an authenticated caller got a
-    dropped connection where the same line already knew how to write a 400.
-    """
+    """`[] in SCREENSHOT_TYPES` raises TypeError, which killed the request
+    thread instead of answering 400."""
     with _util.bridge(tmp, env=BRIDGE_ENV) as (base, _docroot):
         for value in ([], {}, ['png'], 5, None, True):
             status, body = _util.post_json(base + '/upload', {
@@ -270,22 +245,15 @@ def test_an_unhashable_upload_format_is_refused_not_dropped(tmp):
                 'data': base64.b64encode(PNG).decode(), 'format': value})
             assert status == 400, (value, status, body)
             assert body == {'error': 'unsupported format'}, (value, body)
-        # The bridge is still answering: no request thread was lost.
+        # Health check: no request thread was lost.
         status, body = _util.get_json(base + '/health')
         assert status == 200 and body['ok'] is True, (status, body)
 
 
 def test_an_upload_path_that_escapes_through_a_symlink_is_refused(tmp):
-    """Component validation cannot answer where a path ended up.
-
-    `unsafe_component` is a shape check on one string: `escape` passes it,
-    because there is nothing wrong with the name. If `escape` is a symlink out
-    of the token's directory, every component is harmless and the path still
-    leaves the namespace — which is the one thing the check exists to prevent.
-
-    The containment check asks the other question, about the result rather
-    than the parts, so the delete is refused and the file outside survives.
-    """
+    """`unsafe_component` checks one string's shape, so a symlink out of the
+    token directory passes it; the containment check on the result must
+    refuse."""
     with _util.bridge(tmp, env=BRIDGE_ENV) as (base, docroot):
         status, _ = _util.post_json(base + '/upload', {
             'token': TOK, 'id': 'real', 'filename': 'keep.txt',
@@ -323,17 +291,9 @@ def test_an_upload_path_that_escapes_through_a_symlink_is_refused(tmp):
 
 
 def test_upload_pagination_bounds_the_work_not_only_the_answer(tmp):
-    """A page of one must not cost a stat of every file in the namespace.
-
-    Pagination must bound the work, not only the response: only the page's
-    files are described. The count still has to visit every entry — `total`
-    says how many pages there are — but counting an entry is what the kernel
-    already reports, and describing one is a syscall.
-
-    Measured rather than asserted about the code: sitecustomize counts every
-    os.stat under the uploads root, so the number is what the handler actually
-    did.
-    """
+    """A page of one must not stat every file in the namespace."""
+    # sitecustomize counts every os.stat under uploads, measuring what the
+    # handler did.
     fault_dir = Path(tmp) / 'stat-counter'
     fault_dir.mkdir()
     counts = Path(tmp) / 'stat-calls'
@@ -377,12 +337,8 @@ def test_upload_pagination_bounds_the_work_not_only_the_answer(tmp):
 
 
 def test_upload_pagination_is_validated_before_the_directory_is_looked_at(tmp):
-    """The same query must get the same answer whether or not files exist.
-
-    limit and offset are parsed before the missing-directory shortcut, so a
-    malformed value is refused the same way on an empty data root as on one
-    that holds uploads. The empty page reports the limit and offset asked for.
-    """
+    """limit and offset are parsed before the missing-directory shortcut, so
+    malformed values are refused on an empty data root too."""
     with _util.bridge(tmp, env=BRIDGE_ENV) as (base, _docroot):
         malformed = base + '/upload?' + urllib.parse.urlencode(
             {'token': TOK, 'limit': 'not-an-int'})
@@ -396,7 +352,6 @@ def test_upload_pagination_is_validated_before_the_directory_is_looked_at(tmp):
         assert body == {'items': [], 'total': 0, 'limit': 17, 'offset': 9}, (
             body)
 
-        # The same two answers once the directory exists.
         status, _ = _util.post_json(base + '/upload', {
             'token': TOK, 'id': 'up1',
             'data': base64.b64encode(PNG).decode()})
@@ -406,13 +361,9 @@ def test_upload_pagination_is_validated_before_the_directory_is_looked_at(tmp):
 
 
 def test_a_screenshot_path_serves_the_file_that_result_named(tmp):
-    """Fetching by id returns the newest file; a capture wants its own.
-
-    Screenshot ids are reused — `_ss` is the default — so a second capture
-    under the same id lands beside the first. A client that correlates its own
-    result and then fetches by id must name the file, because the newest one
-    may be the next invocation's whenever two overlap.
-    """
+    """Screenshot ids are reused (`_ss` is the default), so the newest file
+    under an id may belong to another capture; a named path must serve its
+    own."""
     with _util.bridge(tmp, env=BRIDGE_ENV) as (base, docroot):
         for name, payload in (('capture-a.png', PNG + b'-A'),
                               ('capture-b.png', PNG + b'-B')):
@@ -421,9 +372,8 @@ def test_a_screenshot_path_serves_the_file_that_result_named(tmp):
                 'data': base64.b64encode(payload).decode()})
             assert status == 200, (status, body)
             assert body['path'] == f'_ss/{name}', body
-        # Order the two by mtime explicitly: which one an id fetch picks is
-        # the whole point, and a same-millisecond tie would decide it by
-        # directory order instead.
+        # Explicit mtimes: a same-millisecond tie would be decided by directory
+        # order.
         shot_dir = docroot / 'uploads' / TOK / '_ss'
         os.utime(shot_dir / 'capture-a.png', (1_700_000_000, 1_700_000_000))
         os.utime(shot_dir / 'capture-b.png', (1_700_000_100, 1_700_000_100))
@@ -437,7 +387,7 @@ def test_a_screenshot_path_serves_the_file_that_result_named(tmp):
             status, served = _util.get(f'{base}/screenshot?{named}')
             assert status == 200 and served == payload, (
                 name, status, served[:32])
-        # The token-led form a stored result can still carry keeps working.
+        # Token-led form that stored results can still carry.
         legacy = urllib.parse.urlencode(
             {'token': TOK, 'path': f'{TOK}/_ss/capture-a.png'})
         status, served = _util.get(f'{base}/screenshot?{legacy}')
@@ -445,7 +395,6 @@ def test_a_screenshot_path_serves_the_file_that_result_named(tmp):
 
 
 def test_a_screenshot_path_cannot_leave_its_own_token(tmp):
-    """The named path is a component list, checked the way every other is."""
     with _util.bridge(tmp, env=BRIDGE_ENV) as (base, docroot):
         status, body = _util.post_json(base + '/upload', {
             'token': TOK, 'id': 'mine', 'filename': 'shot.png',
@@ -468,12 +417,8 @@ def test_a_screenshot_path_cannot_leave_its_own_token(tmp):
 
 
 def test_every_accepted_screenshot_format_can_be_served_back(tmp):
-    """A format the upload route accepts must be one /screenshot can return.
-
-    The upload route and screenshot discovery read one list of suffixes, so
-    they cannot drift apart; this walks every accepted format rather than
-    naming a few.
-    """
+    """The upload route and /screenshot discovery share one suffix list; walk
+    every accepted format."""
     with _util.bridge(tmp, env=BRIDGE_ENV) as (base, _docroot):
         for index, fmt in enumerate(('png', 'jpeg', 'jpg', 'webp')):
             upload_id = f'shot{index}'
@@ -492,7 +437,6 @@ def test_every_accepted_screenshot_format_can_be_served_back(tmp):
 
 
 def test_result_upload_delete_filesystem_errors_are_answered(tmp):
-    """Residual result, upload, and delete OSError paths return HTTP status."""
     fault_dir = Path(tmp) / 'path-fault-injection'
     fault_dir.mkdir()
     (fault_dir / 'sitecustomize.py').write_text(
@@ -548,7 +492,6 @@ def test_result_upload_delete_filesystem_errors_are_answered(tmp):
 
 
 def _fetch(url, headers):
-    """One GET, returning (status, body bytes, Content-Type)."""
     request = urllib.request.Request(url, headers=headers)
     try:
         with urllib.request.urlopen(request, timeout=10) as reply:
@@ -560,20 +503,8 @@ def _fetch(url, headers):
 
 
 def test_an_upload_path_serves_that_file_to_a_header_credential(tmp):
-    """`GET /upload?path=<id>/<file>` is how a browser downloads what it
-    listed, and the selector never carries the token.
-
-    The dashboard wrote every download link as `/uploads/<path>`, a route
-    the bridge has never had: each click answered 404, and because the
-    listed path begins with the token, each one also wrote the credential
-    into browser history and the proxy access log that the header-only
-    carriage everywhere else exists to keep it out of. A request target
-    reaches that log whether or not a link carried it, so the route takes
-    its selector relative to the namespace the Bearer credential
-    established: the listed `<token>/<id>/<file>` form is refused, and
-    the same `<id>/<file>` answers from the caller's namespace and no
-    other. Each component is checked the way /screenshot checks a path.
-    """
+    """The selector is relative to the Bearer credential's namespace, so the
+    token never enters a request target (browser history, proxy logs)."""
     with _util.bridge(tmp, env=BRIDGE_ENV) as (base, docroot):
         text = b'plain words'
         files = (('note.txt', text, 'text/plain'),
@@ -584,8 +515,8 @@ def test_an_upload_path_serves_that_file_to_a_header_credential(tmp):
                 'token': TOK, 'id': 'dl', 'filename': name,
                 'data': base64.b64encode(payload).decode()})
             assert status == 200, (name, status, body)
-        # Another namespace holds the same `<id>/<file>`: the selector has
-        # no component that could name it, so the caller's file answers.
+        # Another namespace holds the same `<id>/<file>`: the caller's file
+        # must answer.
         theirs = docroot / 'uploads' / 'othertok' / 'dl'
         theirs.mkdir(parents=True)
         (theirs / 'note.txt').write_bytes(b'theirs')
@@ -598,7 +529,6 @@ def test_an_upload_path_serves_that_file_to_a_header_credential(tmp):
                 name, status, served[:64])
             assert content_type == mime, (name, content_type)
 
-        # `path` wins over the listing parameters beside it.
         query = urllib.parse.urlencode(
             {'path': 'dl/note.txt', 'id': 'dl', 'limit': 1})
         status, served, content_type = _fetch(
@@ -606,10 +536,8 @@ def test_an_upload_path_serves_that_file_to_a_header_credential(tmp):
         assert (status, served, content_type) == (
             200, text, 'text/plain'), (status, served[:64], content_type)
 
-        # A traversal and an absent file are refused the way /screenshot
-        # refuses them; a selector of any other shape than `<id>/<file>`
-        # is refused too, the listed token-led path included, because a
-        # target that carries the token is what this route exists to end.
+        # A token-led path is refused: a request target carrying the token is
+        # what this route exists to end.
         for path, expected in (
                 ('../othertok/dl/note.txt', 400),
                 ('dl/absent.txt', 404),
@@ -620,18 +548,13 @@ def test_an_upload_path_serves_that_file_to_a_header_credential(tmp):
             status, body, _ = _fetch(f'{base}/upload?{query}', bearer)
             assert status == expected, (path, status, body[:120])
 
-        # Without a path the same route still lists.
         status, body = _util.get_json(base + f'/upload?token={TOK}&id=dl')
         assert status == 200 and len(body) == 3, (status, body)
 
 
 def test_the_credential_stays_inside_the_bridge(tmp):
-    """The filing scenario, end to end against the real handler.
-
-    POST /upload answers and logs the token-free relative path, and a result
-    body is stored without the token that authenticated it — the slot file and
-    the delivery copy alike.
-    """
+    """POST /upload logs the token-free path; stored results (slot file and
+    delivery copy) omit the token."""
     served = []
     with _util.bridge(tmp, env=BRIDGE_ENV, output=served) as (base, docroot):
         status, body = _util.post_json(base + '/upload', {

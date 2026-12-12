@@ -1,36 +1,22 @@
-"""Every gate a recorded count has to pass, and the state a run reports.
-
-What DECIDES, against what the workflow steps CALL: `journey_budget.py`
-owns the subcommands and this file every answer they give. One module
-owning both meant the policy grew into the CLI and the CLI grew into the
-policy.
-
-Nothing here reads `args`, writes the artefact, or parses a subcommand, and
-`journey_budget.py` binds each of these back by name, so a suite that
-reached one through the policy module still reaches the same function.
-"""
+"""Every gate a recorded count has to pass, and the state a run reports."""
 import sys
 from pathlib import Path
 
-# Beside this one and imported by their own names, as
-# `journey_rebaseline.py` does: a relative import would only work for
-# `python3 -m scripts.ci.journey_budget`.
+# A relative import would only work for `python3 -m scripts.ci.journey_budget`.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import journey_artifact  # noqa: E402  pylint: disable=wrong-import-position
 import journey_counters  # noqa: E402  pylint: disable=wrong-import-position
 import journey_report  # noqa: E402  pylint: disable=wrong-import-position
 import journey_threads  # noqa: E402  pylint: disable=wrong-import-position
 
-# One name, one owner: the comparisons are bound from the module that
-# defines them so a suite reads them through one import.
+# `journey_budget.py` binds these back by name, so a suite that reached one
+# through the policy module still finds it.
 budget_of = journey_artifact.budget_of
 budget_for = journey_artifact.budget_for
 sha_diff = journey_artifact.sha_diff
 map_diff = journey_artifact.map_diff
 exclusion_diff = journey_artifact.exclusion_diff
 
-# What each gate says when it refuses, from the module that renders a run's
-# prose.
 OVER_REMEDY = journey_report.OVER_REMEDY
 UNMEASURED_REMEDY = journey_report.UNMEASURED_REMEDY
 TOOLCHAIN_REMEDY = journey_report.TOOLCHAIN_REMEDY
@@ -41,12 +27,8 @@ REMEDY_FOR = journey_report.REMEDY_FOR
 
 
 def toolchain_diff(recorded, measured):
-    """Every identity field the recorded and measured toolchains differ on.
-
-    A field one side did not record differs too: `null` against a real
-    value is a toolchain this repository has never measured, and comparing
-    counts across it would compare two different questions.
-    """
+    # A field one side did not record differs too: `null` against a real value
+    # is a toolchain never measured here.
     recorded = recorded or {}
     measured = measured or {}
     return {field: (recorded.get(field), measured.get(field))
@@ -55,58 +37,34 @@ def toolchain_diff(recorded, measured):
 
 
 def unrecorded(document, names):
-    """Journeys the artefact says nothing about: reported, never hidden."""
     return sorted(name for name in names
                   if document['journeys'].get(name) is None)
 
 
 def stale(document, names):
-    """Recorded journeys the journey set no longer has."""
     return sorted(name for name in document['journeys'] if name not in names)
 
 
 def refused_of(report, counter):
-    """The journeys this measurement refused to resolve, per name.
-
-    Distinct from a journey the counter never counted: a refusal carries the
-    journey's own numbers and says its own work was smaller than the
-    background it shares, which is a different finding from a counter that
-    could not run it at all.
-    """
+    # A refusal (own work smaller than the shared background) differs from a
+    # journey the counter never counted.
     entry = ((report or {}).get('counters') or {}).get(counter) or {}
     return dict(entry.get('refused') or {})
 
 
 def unavailable_reason(report, counter):
-    """Why this counter produced no count at all, or None when it did.
-
-    The sibling of `refused_of`, and the other half of what a journey with
-    no count has to say: that one is a journey's own sentence, this is the
-    counter's. A reader deciding whether a green measured anything is
-    reading the second, so a check that renders a verdict table has to carry
-    it there rather than leave it in the uploaded report.
-    """
+    # The counter's own sentence, which a verdict table must carry: a reader
+    # deciding whether a green measured anything reads it.
     entry = ((report or {}).get('counters') or {}).get(counter) or {}
     return entry.get('why')
 
 
 def violations(counts, document, names, refused=()):
-    """The kinds a check can refuse a journey on.
-
-    `counts` is a measured count per journey. A journey the artefact does
-    not record is not here: `unrecorded` reports it and the check passes,
-    which is what an artefact before its first recording looks like.
-
-    `unmeasured` is the false green this whole design exists against: a
-    runner that cannot produce the counter the budget names would otherwise
-    report every journey within budget having measured none of them.
-
-    A shape disagreement between rounds is NOT here, because the sha gate
-    refuses it before this is reached — a measurement whose rounds disagree
-    about what a journey rendered is not one to compare counts from. The
-    control for that disagreement is `sha_diff`, which is where the case
-    lives.
-    """
+    # A journey the artefact does not record is skipped: `unrecorded` reports
+    # it and the check passes. `unmeasured` is the false green the design
+    # exists against: a runner that cannot produce the budget's counter would
+    # otherwise report every journey within budget. Shape disagreement between
+    # rounds is refused earlier, by the `sha_diff` gate.
     over = {}
     unmeasured = {}
     unresolved = {}
@@ -117,11 +75,8 @@ def violations(counts, document, names, refused=()):
             continue
         measured = counts.get(name)
         if measured is None:
-            # The two absences are told apart here and nowhere else. A
-            # journey this run REFUSED is one whose own work was smaller
-            # than the background it shares, and the budget holds a count
-            # for it — so a count it cannot compute is never a pass, and
-            # the run's own sentence is what it is reported under.
+            # A refused journey has a budgeted count it cannot compute, so it
+            # is never a pass; it is reported under the run's own sentence.
             if name in refusals:
                 unresolved[name] = refusals[name]
             else:
@@ -134,22 +89,11 @@ def violations(counts, document, names, refused=()):
 
 
 def tightened(counts, document, names):
-    """Return a lowered journey mapping, or ``None`` when unchanged.
-
-    Only ever downward, and only by a drop WIDER than the journey's own
-    tolerance. A drop inside the band is the journey's run-to-run spread on
-    unchanged code, and recording it moves the band down by exactly the
-    spread: the next unchanged run measures the count this one found the
-    old record already holding and is over the budget the tighten left
-    behind. Past the band the new ceiling still sits below the
-    count the previous run measured, so that run passes against it, which
-    is the whole property a tighten has to keep.
-
-    One whose journey name is gone is dropped rather than kept as a rule
-    nothing enforces. The caller refuses a measurement with a rise in it,
-    but the property is here rather than only there — this is what a second
-    caller reaches without that guard in front of it.
-    """
+    # Lowers only, and only by a drop wider than the journey's own tolerance:
+    # a drop inside the band is run-to-run spread, and recording it would leave
+    # the next unchanged run over the tightened budget. A journey whose name is
+    # gone is dropped. The caller refuses a measurement with a rise, but the
+    # property is kept here for a second caller without that guard.
     updated = dict(document['journeys'])
     for name, recorded in document['journeys'].items():
         if name not in names:
@@ -165,23 +109,12 @@ def tightened(counts, document, names):
 
 
 def _recorded_gates(report):
-    """Every way a count is only comparable against what was recorded.
-
-    Four, on the same terms: a different toolchain, a different set of
-    excluded threads, a different table of signatures the roles were read
-    by, and a different journey rendering are four different quantities —
-    a count measured against any of them says nothing about the code. A
-    gate whose value has never been recorded is the same refusal: there
-    is nothing to have differed from, and comparing would compare a count
-    against a question that was never asked.
-    """
+    # A count against a different toolchain, excluded threads, signature table
+    # or journey rendering says nothing about the code; a never-recorded value
+    # is the same refusal.
     def _recorded(field):
-        """The recorded map, or None when it is absent or holds nothing.
-
-        A field that is PRESENT AND EMPTY is the never-recorded state, and
-        it must read as that rather than as a value that changed: `{}` and
-        `null` say the same thing about what has been measured.
-        """
+        # Present and empty is the never-recorded state: `{}` and `null` say
+        # the same, so neither may read as a changed value.
         def read(document):
             value = document.get(field)
             if isinstance(value, dict) and not any(value.values()):
@@ -211,28 +144,15 @@ def _recorded_gates(report):
 
 
 def _recorded_outcome(args, document, report, changed, gate):
-    """A recorded-and-measured difference: not a regression, and not a pass.
-
-    Success, because the tree did not regress — but both outputs say in
-    those words that no count was compared, so a green here can never be
-    read as a journey having been measured and found within budget. A
-    tighten takes the SAME answer and writes nothing: what it refuses is
-    the write, and a count measured against something the recorded
-    baseline was not measured against is not a cheaper journey. Both paths
-    compare no count and write nothing, so a tighten exits 0 here too —
-    agreeing with the check rather than reds a required context on a push
-    to main where nothing regressed.
-
-    The subject names the cause in the LOG as well as in the summary, and
-    the remedy follows it. A green that compared nothing is exactly the case
-    a reader debugs from the log, so the two must not disagree about why.
-    """
+    # Not a regression and not a pass: success, but both outputs say no count
+    # was compared. A tighten gets the same answer and writes nothing, exiting
+    # 0
+    # so a push to main where nothing regressed does not red a required
+    # context. The log names the cause as the summary does, since a green that
+    # compared nothing is debugged from the log.
     subject, remedy = gate['subject'], gate['remedy']
     if not changed:
-        # A REFUSAL, and it exits 1, so the whole of it goes to stderr: a
-        # reader debugging a red wants the cause beside the remedy, and a
-        # report on stdout is the other half of this file's split — the
-        # outcome that succeeded rather than the one that failed.
+        # A refusal exits 1, so all of it goes to stderr, cause beside remedy.
         print(f'{subject} not recorded, so no count is compared against a '
               'recorded one', file=sys.stderr)
         print(remedy, file=sys.stderr)
@@ -263,13 +183,9 @@ def _recorded_outcome(args, document, report, changed, gate):
 
 
 def _report_state(document, names, counter, report):
-    """A null `counter` or `tolerance_pct`, reported without a refusal.
-
-    Both reach here, and the run's exit then comes from the counts rather
-    than from here: a null counter leaves nothing measured, and a null
-    tolerance leaves a budget equal to the recorded count, so a movement in
-    either direction shows in the counts instead.
-    """
+    # The run's exit comes from the counts, not from here: a null counter
+    # leaves nothing measured, and a null tolerance leaves a budget equal to
+    # the recorded count.
     if counter is None:
         print('the journey budget names no counter yet, so no count is '
               'compared')

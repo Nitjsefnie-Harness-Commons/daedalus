@@ -1,25 +1,14 @@
-"""The strict bridge-fetch gate shared by the worker-VM harnesses.
-
-The JS text is spliced into a Node harness, so it shares that harness's
-scope. A harness that splices `STRICT_FETCH` must define, before the splice,
-the `plan` object the scenario declared, `BRIDGE_URL`, the response
-factories, and the record arrays. Every one of those names is load-bearing,
-and so are `chunkedResponse` and `forwardRequest` exactly when a plan
-declares a `{stream: N}` answer or a `forwards` entry: the gate checks its
-own contract the moment it is spliced, records any missing or wrong-typed
-name in `gateContractFaults`; the harnesses that read the census back assert
-it empty, while the frozen stream-backoff reference suite does not.
-Without that check a missing name throws a `ReferenceError` the worker's
-stream loop swallows, so the omission would leave the suite green.
-
-The Python helpers below drive a spliced harness and pin a scenario's
-recorded traffic against the plan it declared.
-"""
+"""The strict bridge-fetch gate shared by the worker-VM harnesses."""
 import json
 import shutil
 
 from _noderun import run_node_argv, run_node_program
 
+# Spliced into a Node harness, which must define `plan`, `BRIDGE_URL`, the
+# response factories and the record arrays first (plus `chunkedResponse` and
+# `forwardRequest` when a plan declares a `{stream: N}` answer or a forward).
+# Missing names land in `gateContractFaults`: the worker's stream loop swallows
+# the ReferenceError, which would leave the suite green.
 STRICT_FETCH = r"""
 // A missing contract name must be loud, not swallowed by the worker. This
 // runs once, at splice time, before any fetch.
@@ -282,12 +271,7 @@ def require_node():
 
 
 def run_gate(node, program, arguments, *, cwd, plan):
-    """Drive a `node <file>` harness against a plan and read its one answer.
-
-    Carries no bound of its own: the launcher's hang detector is the only
-    deadline on this path, and `run_inline_gate` below is its sibling for
-    harnesses that hand their program to `node -e`.
-    """
+    # No deadline here beyond the launcher's hang detector.
     result = run_node_program(node, program, arguments, cwd, payload=plan)
     assert result.returncode == 0, (
         result.returncode, result.stdout, result.stderr)
@@ -295,29 +279,9 @@ def run_gate(node, program, arguments, *, cwd, plan):
 
 
 def run_inline_gate(node, program, arguments, *, cwd, plan):
-    """Drive a `node -e` harness against a plan and read its one answer.
-
-    The sibling of `run_gate` for the harnesses that hand their program
-    text to `node -e` as an argument instead of writing it to a file.
-
-    Measured on this Node (v24.17.0), `node -e prog a b` leaves
-    `process.argv == [node, a, b]` — the program text is NOT in argv — so a
-    scenario's own arguments are read from `slice(1)` in both launches, with
-    no offset under `-e`. The plan rides last in both (the file launcher
-    splices it in as an object literal, this one appends it as JSON text) and
-    the harness parses it only when it arrived as text.
-
-    Bounded like its sibling: this routes through `run_node_argv`, so the
-    hang detector in `tests/_noderun.py` covers it and a wedged child is
-    the classified `ChildDeadlineExceeded` — carrying the child's own
-    stdout, stderr and the cleanup's outcome — rather than a hung job under
-    the suite's ceiling and nothing more. Routing it also makes its output
-    lossy rather than fatal on bytes that are not valid UTF-8, which is
-    what the shared read does for every other child on this path.
-
-    The child still runs with `child_coverage('scrub')` evaluated at
-    launch, so a value set in `os.environ` per call reaches the child.
-    """
+    # Node v24.17.0: `node -e prog a b` gives `process.argv == [node, a, b]`,
+    # so scenario arguments are `slice(1)` in both launches. The plan rides
+    # last, as JSON text here and as an object literal in the file launcher.
     result = run_node_argv(
         node, ['-e', program, *arguments, json.dumps(plan)], cwd)
     assert result.returncode == 0, (
@@ -327,15 +291,8 @@ def run_inline_gate(node, program, arguments, *, cwd, plan):
 
 def assert_gate_clean(*, contract_faults, records, refused, bad_origins,
                       stream_answered, planned, planned_stream):
-    """Pin a scenario's recorded bridge traffic against the plan it declared.
-
-    The non-stream routes are compared as a whole list and the stream
-    fetches as a whole list, so an undeclared, missing or extra request is
-    a mismatch by count and by route — never a membership or count-only
-    question. A refusal is loud here even when the worker swallowed it, a
-    foreign origin is recorded, and every accounted request must carry a
-    real answer status (a missing `response` leaves `status` null).
-    """
+    # Whole-list comparisons, so an extra, missing or undeclared request
+    # fails by count and route. A missing `response` leaves `status` null.
     assert contract_faults == [], (
         'gate contract name(s) missing or wrong-typed:', contract_faults)
     assert bad_origins == [], (

@@ -21,12 +21,9 @@ _HEADER = re.compile(
 
 
 def parse_block_header(value, owner):
-    """The header record of a block scalar, or None for other scalars.
-
-    `0` is no indentation indicator: a YAML header's indicator must be
-    1-9, so `|0` refuses here rather than passing for a plain scalar and
-    sending its body to the multiline check.
-    """
+    # `0` is no indentation indicator (YAML requires 1-9), so `|0` refuses
+    # here rather than passing for a plain scalar and sending its body to the
+    # multiline check.
     match = _HEADER.fullmatch(value)
     if match is None:
         return None
@@ -42,7 +39,6 @@ def parse_block_header(value, owner):
 
 
 def block_end(texts, start, end, header_indent, header):
-    """The index past the lines one block `header` owns."""
     content_indent = header_indent + header.explicit
     if not header.explicit:
         for index in range(start, end):
@@ -64,7 +60,7 @@ def block_end(texts, start, end, header_indent, header):
 
 
 def decode_block(lines, parent_indent, header, owner):
-    """Decode a block body given as `(text, line ended)` pairs."""
+    # `lines` are `(text, line ended)` pairs.
     style, chomp, explicit = header
     if not lines:
         return ''

@@ -1,16 +1,5 @@
 #!/usr/bin/env python3
-"""Every branch of the five tab handlers in commands_browser.py.
-
-Each test pins the wire, the PUT and wait of `open-tab` and `open-tabs` or
-the one `ext_cmd` call of the other three (command id, wire type, the fields
-as the extension receives them, the timeout chosen), beside the exact output
-an operator reads, compared as one string.
-
-A field sent only under a flag is pinned both ways: only the bare arm sees a
-handler that always sends `active` or `pinned`. The marker glyphs are spelled
-out, not read from `daedalus_cli.output`: an expected value taken from the
-module under test pins nothing about it.
-"""
+"""Every branch of the five tab handlers in commands_browser.py."""
 import sys
 from pathlib import Path
 
@@ -26,12 +15,15 @@ from daedalus_cli import commands_browser  # noqa: E402
 run_cli = _cli_dispatch.run_cli
 run_cli_exit = _cli_dispatch.run_cli_exit
 
+# Glyphs are spelled out, not read from daedalus_cli.output: an expected value
+# taken from the module under test pins nothing.
+# A flag-only field is pinned both ways: only the bare arm catches a handler
+# that always sends `active` or `pinned`.
 OUT = '→'
 TOK = 'clitok'
 
 
 def _tab_plan(command, fields, waited):
-    """The send and the wait of one tab-opening command, answered as `d1`."""
     cmd_id = '_' + command.replace('-', '_')
     return [_api_put({'id': cmd_id, 'type': command, 'token': TOK,
                       'tab': 'extension', **fields}),
@@ -39,18 +31,11 @@ def _tab_plan(command, fields, waited):
 
 
 def _rendered(out):
-    """`out` with the ASCII marker fallback folded onto the glyph."""
     return out.replace('->', OUT)
 
 
-# ── do_open_tab ──────────────────────────────────────────────────────
-
 def test_do_open_tab_sends_each_option_as_its_own_field_and_waits_as_told(
         tmp):
-    """`--background` is `active: False` (not `background`), `--pinned` is
-    `pinned`; `-t` is the wait, `-t 0` keeps the default 10, and a result
-    with no `tabId` reads `?`. Each arm carries nothing of the others.
-    """
     del tmp
     cases = ((['--background'], {'active': False}, 10, 42),
              (['--pinned'], {'pinned': True}, 10, 42),
@@ -68,8 +53,6 @@ def test_do_open_tab_sends_each_option_as_its_own_field_and_waits_as_told(
 
 
 def test_a_tab_opening_command_calls_no_answer_unconfirmed(tmp):
-    """No answer in time is an unknown outcome, not a plain failure; an
-    extension error is a plain one."""
     del tmp
     url = 'https://example.com/'
     for argv, fields, waited, answer, expected in (
@@ -87,14 +70,9 @@ def test_a_tab_opening_command_calls_no_answer_unconfirmed(tmp):
         assert (code, out) == (expected, ''), (code, out)
 
 
-# ── do_open_tabs ─────────────────────────────────────────────────────
-
 def test_do_open_tabs_sends_every_url_in_order_and_waits_thirty(tmp):
-    """The urls travel as a list in the order they were typed.
-
-    Thirty seconds, not the ten the other four tab handlers use: opening
-    many tabs is the one round trip that legitimately outlives it.
-    """
+    # Thirty seconds, not the ten the other tab handlers use: opening many tabs
+    # legitimately outlives it.
     del tmp
     fields = {'urls': ['https://a.example.com/', 'https://b.example.com/']}
     _recorded, out = run_cli(
@@ -112,7 +90,6 @@ def test_do_open_tabs_sends_every_url_in_order_and_waits_thirty(tmp):
 
 
 def test_do_open_tabs_reports_each_line_and_sends_each_flag_as_its_field(tmp):
-    """`--background` adds `active: False`, `--pinned` adds `pinned`."""
     del tmp
     one = ['https://a.example.com/']
     cases = (
@@ -135,8 +112,6 @@ def test_do_open_tabs_reports_each_line_and_sends_each_flag_as_its_field(tmp):
         assert _rendered(out) == expected, repr(out)
 
 
-# ── do_focus_tab ─────────────────────────────────────────────────────
-
 def test_do_focus_tab_names_the_tab_and_window_or_a_placeholder_for_each(tmp):
     del tmp
     for result, expected in (({'tabId': 0, 'windowId': 7},
@@ -150,10 +125,8 @@ def test_do_focus_tab_names_the_tab_and_window_or_a_placeholder_for_each(tmp):
         assert out == expected, repr(out)
 
 
-# ── do_ext_navigate ──────────────────────────────────────────────────
-
 def test_do_ext_navigate_carries_the_chrome_tab_only_when_it_was_given(tmp):
-    """The active tab is implicit; --chrome-tab names even tab zero."""
+    # The active tab is implicit; --chrome-tab names even tab zero.
     del tmp
     cases = (([], {'url': 'https://example.com/'}, 42),
              (['--chrome-tab', '0'],
@@ -168,8 +141,6 @@ def test_do_ext_navigate_carries_the_chrome_tab_only_when_it_was_given(tmp):
         assert _rendered(out) == (
             f'Navigated tab {tab} {OUT} https://example.com/\n'), repr(out)
 
-
-# ── do_ext_reload ────────────────────────────────────────────────────
 
 def test_do_ext_reload_names_the_cache_bypass_in_its_output_too(tmp):
     del tmp

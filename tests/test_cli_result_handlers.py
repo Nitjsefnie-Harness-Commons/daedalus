@@ -1,15 +1,6 @@
 #!/usr/bin/env python3
-"""The one eval handler that READS a result instead of producing one.
-
-`do_result` is here rather than in tests/test_cli_eval_handlers.py for the
-file-size gate, and for no other reason: it shares that file's contract
-exactly — the exact request the handler put on the wire, and the exact
-output an operator reads, each as one whole string — and nothing else.
-
-The marker glyphs are spelled out rather than read from
-`daedalus_cli.output`, for the reason given in the sibling file: an
-expected value taken from the module under test pins nothing about it.
-"""
+"""The eval handler that reads a result (split from test_cli_eval_handlers.py
+for the file-size gate)."""
 import sys
 from pathlib import Path
 
@@ -30,19 +21,13 @@ TOK = 'clitok'
 
 
 def _rendered(out):
-    """`out` with the fallback marker spelling folded onto the pinned glyph.
-
-    `output._output_markers` picks one of two spellings per glyph, and only
-    those two are folded, so a third one reaches the assertions untouched
-    and every whole-string comparison here fails.
-    """
+    # `output._output_markers` picks one of two spellings per glyph; a third
+    # would reach the assertions unfolded.
     return out.replace('<-', IN)
 
 
-# ── do_result ────────────────────────────────────────────────────────
-
 def test_do_result_asks_for_the_broadcast_result_when_no_tab_is_set(tmp):
-    """No tab means the path carries no query at all, not an empty one."""
+    # No tab: the path carries no query at all, not an empty one.
     del tmp
     _recorded, out = run_cli(
         ['result'], [_answered_result()], module=commands_eval,
@@ -53,13 +38,8 @@ def test_do_result_asks_for_the_broadcast_result_when_no_tab_is_set(tmp):
 
 
 def test_do_result_adds_the_consume_flag_only_when_it_was_asked(tmp):
-    """`consume=1` travels after `tab`, and only with the flag.
-
-    The rendered line is byte-identical to the unconsumed arm's, and that
-    is the point: `-c` changes the QUERY and nothing an operator reads
-    back. Pinned here as a whole string, because nothing else pins this
-    arm's rendering for this handler.
-    """
+    # `-c` changes the query only; the rendered line equals the unconsumed
+    # arm's.
     del tmp
     _recorded, out = run_cli(
         ['result', '-c'], [_answered_result(tabId='tab0')],
@@ -70,8 +50,6 @@ def test_do_result_adds_the_consume_flag_only_when_it_was_asked(tmp):
 
 
 def test_do_result_says_so_when_nothing_is_pending(tmp):
-    """The empty arm is a sentence and an early return, not a print of the
-    pending envelope the bridge sent."""
     del tmp
     _recorded, out = run_cli(
         ['result'], [{'pending': True}], module=commands_eval,
@@ -81,7 +59,6 @@ def test_do_result_says_so_when_nothing_is_pending(tmp):
 
 
 def test_do_result_prints_raw_json_when_asked(tmp):
-    """`--raw` hands the machine the envelope, unindented by no printer."""
     del tmp
     _recorded, out = run_cli(
         ['result', '--raw'], [_answered_result()], module=commands_eval,
@@ -93,8 +70,6 @@ def test_do_result_prints_raw_json_when_asked(tmp):
 
 
 def test_do_result_renders_an_undefined_result_as_a_word(tmp):
-    """A command that produced nothing says so, rather than printing None.
-    """
     del tmp
     _recorded, out = run_cli(
         ['result'], [_answered_result(result=None, tabId='tab0')],

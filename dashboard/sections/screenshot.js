@@ -1,4 +1,4 @@
-// §03 SCREENSHOT — capture + latest image viewer per tab.
+// §03 SCREENSHOT — capture and view per tab.
 
 import { h, field, spacer, clear, fmtSize, fmtDateTime, truncate, errMsg, toast, bindTabSelector } from './_util.js';
 import { api, extCmd, getToken, objectUrl } from '../api.js';
@@ -48,10 +48,7 @@ export function mount(container, bus) {
     getToken, api, bus, placeholder: '(active tab)',
   });
 
-  // An <img src> and an <a href> cannot carry an Authorization header, so a
-  // screenshot is fetched with one and shown from an object URL. Each of the
-  // two views owns its own URLs and revokes them when it is replaced; a
-  // single shared list would let a capture revoke the grid's live thumbnails.
+  // Each view owns and revokes its own object URLs: a shared list would let a capture revoke the grid's live thumbnails.
   let captureUrl = '';
   let recentUrls = [];
 
@@ -97,8 +94,7 @@ export function mount(container, bus) {
     if (!token) return;
     try {
       const shown = [];
-      // Listings group by id, then filename ascending; recent captures may
-      // be on any page. Keep only the newest candidates between pages.
+      // Listings group by id, then filename ascending, so recent captures may be on any page; keep only the newest between pages.
       for (let offset = 0, total = 1; offset < total; offset += 200) {
         const resp = await api.get(`/upload?limit=200&offset=${offset}`);
         total = resp.total;
@@ -111,11 +107,7 @@ export function mount(container, bus) {
       recentUrls = [];
       clear(recent);
       if (shown.length === 0) { recent.appendChild(h('div', { class: 'dim italic small' }, 'no screenshots.')); return; }
-      // Fetched together, not one after another: awaiting each in turn costs
-      // a serial round trip per thumbnail, where the browser would load an
-      // <img src> grid in parallel. A capture that has been deleted yields no
-      // URL and its tile is rendered without an image rather than failing the
-      // whole grid.
+      // In parallel, avoiding a serial round trip per thumbnail; a deleted capture gets an imageless tile, not a failed grid.
       const fetched = await Promise.all(shown.map(
         f => objectUrl('/screenshot?path=' + encodeURIComponent(f.path))
           .catch(() => '')));

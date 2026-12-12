@@ -1,14 +1,4 @@
-"""Daedalus MCP server — exposes the extension command surface as MCP tools.
-
-Runs in-process alongside server.py as a daemon thread on 127.0.0.1:8086 by
-default (override with DAEDALUS_MCP_PORT), fronted by a reverse proxy at /mcp.
-Tool handlers reach the bridge over HTTP rather than sharing its state, which
-is the same indirection the CLI uses.
-
-The Bearer token is compared with the bridge token resolved by the CLI's
-existing configuration path before it enters the _token ContextVar and is
-forwarded to the local bridge. Missing configuration fails closed.
-"""
+"""Daedalus MCP server: the extension command surface as MCP tools."""
 import asyncio
 import contextlib
 import os, socket, sys, threading, time
@@ -35,31 +25,23 @@ from daedalus_cli.output import configure_stdio
 from daedalus_bridge.env_config import env_int
 from daedalus_bridge.log_safe import log_safe
 
-# Same reason as the bridge: this process prints crash lines carrying values
-# it did not choose. See server.py.
+# Crash lines carry values this process did not choose, as in the bridge.
 configure_stdio()
 
-# The standalone MCP entry point derives its bridge URL from DAEDALUS_PORT.
-# The in-process server passes the bridge's actual bound URL to
-# start_in_thread, which matters when DAEDALUS_PORT=0. DAEDALUS_LOCAL_URL
-# remains the explicit override for a standalone MCP deployment fronting
-# a bridge that runs elsewhere.
+# Standalone entry point only: the in-process server passes the bridge's bound
+# URL to start_in_thread, which matters when DAEDALUS_PORT=0.
 LOCAL_URL = os.environ.get(
     'DAEDALUS_LOCAL_URL',
     f'http://127.0.0.1:{os.environ.get("DAEDALUS_PORT", "8081")}')
 
 
 MCP_PORT = env_int('DAEDALUS_MCP_PORT', 8086, 0, 65535)
-# Mirrors the bridge's own DAEDALUS_MAX_BODY_SIZE, default and bound alike.
-# The front end had no bound at all, so one unauthenticated request could
-# make the process hold whatever it chose to send.
+# Mirrors the bridge's DAEDALUS_MAX_BODY_SIZE, default and bound alike.
 MAX_BODY_SIZE = env_int(
     'DAEDALUS_MCP_MAX_BODY_SIZE', 64 * 1024 * 1024, 0)
 _token = request_guard.request_token
-# The app auto-enables DNS rebinding protection for a localhost bind only when
-# it is given no settings of its own; these are passed explicitly, so the list
-# has to include the public hostname the reverse proxy fronts us with or
-# proxied requests are rejected with a 421.
+# Settings are passed explicitly, so the list must include the public hostname
+# the reverse proxy fronts us with or proxied requests get a 421.
 ALLOWED_HOSTS = [h.strip() for h in os.environ.get(
     'DAEDALUS_MCP_ALLOWED_HOSTS',
     '127.0.0.1:*,localhost:*'
@@ -67,16 +49,15 @@ ALLOWED_HOSTS = [h.strip() for h in os.environ.get(
 
 bridge = BridgeSession(LOCAL_URL, _token)
 
-# The refusal types and the prefix each carries to a client.
 CARRIED_REFUSALS = {
     ValueError: '', RuntimeError: '', TimeoutError: 'timed out: '}
 
 
 def _carried(error):
     """Whether `error` is a refusal: exactly a carried type (a subclass such
-    as JSONDecodeError is a crash) whose innermost traceback frame is in this
-    package, so a library's error of a carried type (httpx's RuntimeError on
-    a closed client) stays a crash."""
+    as JSONDecodeError is a crash) raised from this package, so a library's
+    error of a carried type (httpx's RuntimeError on a closed client) stays a
+    crash."""
     if type(error) not in CARRIED_REFUSALS:
         return False
     raised = error.__traceback__
@@ -89,8 +70,7 @@ def _carried(error):
 class ReasonCarryingServer(MCPServer):
     """MCPServer whose tool refusals reach the client with their reason.
 
-    The SDK reports a tool's crash as a bare `Error executing tool <name>`;
-    a refusal is re-raised as the ToolError whose text the SDK passes on.
+    The SDK reports a tool's crash as a bare `Error executing tool <name>`.
     """
 
     async def call_tool(self, name, arguments, context=None):
@@ -110,10 +90,7 @@ tool_module_inventory = []
 
 
 def _register_tool_module(module):
-    """Bind nested tool closures to this composition's bridge.
-
-    Returning the map exposes the exact callables registered with MCP.
-    """
+    """Bind nested tool closures to this composition's bridge."""
     tools = module.register(mcp, bridge)
     tool_module_inventory.append((module, tools))
     return tools
@@ -177,27 +154,23 @@ cdp = network_tools['cdp']
 fetch_timings = network_tools['fetch_timings']
 
 
-# A cell rather than a rebound global: this flag is read and written only
-# inside start_in_thread, and a module global written there reads as dead.
+# A cell, not a rebound global: a global written only there reads as dead.
 _start_state = {'started': False}
 
-# The listener's actual port, for whoever started it: with DAEDALUS_MCP_PORT=0
-# the kernel picks, so anything printed or probed must come from the bound
-# socket, never from the configured value. _bound/_serve set these for
-# in-process callers; the child-process variant travels on the startup line.
+# With DAEDALUS_MCP_PORT=0 the kernel picks, so anything printed or probed must
+# come from the bound socket, not the configured value. The child-process
+# variant travels on the startup line.
 bound_port = 0
 startup_error = ''
 _bound = threading.Event()
 
 
-# The bridge's listener makes the same Windows exclusion, and a bare
-# SO_REUSEADDR here would let a second front end share a live port the same
-# way. Read once so the decision is one patchable name.
+# Windows: SO_REUSEADDR would let a second front end share a live port, so
+# the listener uses SO_EXCLUSIVEADDRUSE, as the bridge does. Patchable name.
 WIN32 = sys.platform == 'win32'
 
 
 def _default_headers(config):
-    """The headers every response carries, as uvicorn's tick builds."""
     if config.date_header:
         date = [(b'date', formatdate(time.time(), usegmt=True).encode())]
     else:
@@ -208,18 +181,16 @@ def _default_headers(config):
 class _TickMiddleware:
     """The per-request tick, ahead of every HTTP request.
 
-    Outermost, and it has to stay there: a refusal answers like any other
-    response, and its Date comes from the cached list a tick inside auth
-    would leave as old as the last accepted request.
+    Must stay outermost: a refusal's Date comes from the cached header list,
+    which a tick inside auth would leave as old as the last accepted request.
     """
 
     def __init__(self, app):
         self.app = app
 
     async def __call__(self, scope, receive, send):
-        # Ahead of the app, not behind it: the response is assembled from
-        # the cached list as the app sends its start message, so a refresh
-        # after that hands back the staleness the refresh exists to remove.
+        # Before the app: the response is assembled from the cached list when
+        # the app sends its start message.
         if scope['type'] == 'http':
             await scope['app'].state.server.request_tick()
         await self.app(scope, receive, send)
@@ -228,12 +199,10 @@ class _TickMiddleware:
 def _refreshing_protocol_class(base):
     """`base` with the cached response headers refreshed per connection.
 
-    A request uvicorn refuses below ASGI — a malformed request line, which
-    `httptools_impl.send_400_response` answers by iterating
-    `server_state.default_headers` live — never reaches the middleware, so
-    without this its Date is as old as the last request. One refresh per
-    connection bounds that by connection rate rather than by wall time, and
-    leaves the httptools-or-h11 choice exactly as uvicorn made it.
+    A request uvicorn refuses below ASGI (a malformed request line, answered
+    by `httptools_impl.send_400_response` from `server_state.default_headers`)
+    never reaches the middleware, so without this its Date is as old as the
+    last request.
     """
 
     class Refreshing(base):
@@ -248,40 +217,30 @@ def _refreshing_protocol_class(base):
 def _idle_server_class():
     """uvicorn.Server whose serve loop arms no timer while nothing is asked.
 
-    Stock, that loop wakes every 0.1 s for the life of the process and calls
-    on_tick on each wake, for nothing. This one waits on an Event that only
-    a request, a connection or a shutdown wakes.
+    Stock, that loop wakes every 0.1 s for the life of the process. This one
+    waits on an Event that only a request, a connection or a shutdown wakes.
 
-    Built here rather than at module scope because the suites drive `_serve`
-    with a fake `uvicorn` in sys.modules, and a class defined at import time
-    would bind the real one before they can.
+    Built here, not at module scope, because the suites drive `_serve` with a
+    fake `uvicorn` in sys.modules.
 
-    Five uvicorn names carry rename risk, and each fails its own way.
-    `main_loop` and `startup` are OVERRIDDEN, and an override cannot raise
-    on a rename of the name it overrides: uvicorn dispatches through `self`,
-    so the rename makes ours dead code and its own method runs. A renamed
-    `main_loop` is that 0.1 s poll back, with no error and no traceback. A
-    renamed `startup` skips refresh_default_headers, and ServerState starts
-    with an empty header list, so every request uvicorn refuses below ASGI
-    ships with no Date and no server header — and no announcement, which
-    this override prints once the serve is actually up, so the harness's
-    readiness wait fails loudly at its 900s bound. `should_exit` is an
-    attribute this subclass replaces with a property, so a rename to a
-    different attribute leaves the property in place and permanently False:
-    on_tick's `if self.should_exit` never reads true and a graceful exit
-    silently never happens. `on_tick` we CALL rather than override, so its
-    rename is an AttributeError on the first request — the good case.
-    `config.http_protocol_class` is the silent one: a uvicorn that stopped
-    reading it in `create_protocol` and cached the class elsewhere would
-    leave this branch noticing nothing while the per-connection refresh
-    quietly stopped happening. Every other coupling here — the constructor
-    signature, the `connection_made` signature — fails loudly instead.
+    Uvicorn names with rename risk, each failing its own way:
+    `main_loop` and `startup` are overridden, so a rename leaves ours dead
+    code with no error. A renamed `main_loop` is the 0.1 s poll back. A
+    renamed `startup` skips refresh_default_headers, so uvicorn-refused
+    requests ship with no Date and no server header, and the readiness
+    announcement (printed by our override) never appears, so the harness's
+    readiness wait fails at its 900s bound. `should_exit` is replaced by a
+    property here, so a rename leaves it permanently False and a graceful
+    exit never happens. `on_tick` is called, not overridden, so a rename is
+    an AttributeError on the first request. `config.http_protocol_class` is
+    the silent one: if uvicorn cached the class elsewhere, the per-connection
+    refresh would quietly stop.
     """
     import uvicorn
 
     class IdleServer(uvicorn.Server):
-        # Server.__init__ assigns should_exit, so the setter's two members
-        # have to exist before it runs.
+        # Server.__init__ assigns should_exit, so the setter's members must
+        # exist first.
         def __init__(self, config):
             self._should_exit = False
             self._wake = asyncio.Event()
@@ -298,9 +257,8 @@ def _idle_server_class():
             self._wake.set()
 
         async def main_loop(self):
-            # No timeout: a timer here is the cost again. The check comes
-            # before the clear, which drops what the constructor's
-            # assignment already set.
+            # No timeout: a timer is the cost this class removes. The check
+            # precedes the clear, which would drop the constructor's set.
             if self.should_exit:
                 return
             self._wake.clear()
@@ -315,10 +273,9 @@ def _idle_server_class():
         def refresh_default_headers(self):
             """Rebuild `default_headers` the way uvicorn's own tick does.
 
-            Through a slice, with `request_tick` putting the identity
-            back: the protocols capture this list at RequestReceived and
-            concatenate the object they captured when the response starts,
-            so a rebind outside that restore orphans the response.
+            Through a slice, with `request_tick` restoring the identity: the
+            protocols capture this list at RequestReceived and use that object
+            when the response starts, so a rebind orphans the response.
             """
             self.server_state.default_headers[:] = _default_headers(
                 self.config)
@@ -327,10 +284,9 @@ def _idle_server_class():
             """The work uvicorn's on_tick did ten times a second.
 
             The counter advances once per request, so on_tick's
-            once-per-ten branch — and with it max-requests,
-            callback_notify and the exit decision — still happens. It is
-            not wrapped the way uvicorn wraps it because nothing reads the
-            difference: on_tick sees `counter % 10`, and 864000 % 10 == 0.
+            once-per-ten branch (max-requests, callback_notify, the exit
+            decision) still runs. Not wrapped as uvicorn does: on_tick sees
+            `counter % 10`, and 864000 % 10 == 0.
             """
             self._counter += 1
             pinned = self.server_state.default_headers
@@ -339,9 +295,8 @@ def _idle_server_class():
                 if await self.on_tick(self._counter):
                     self.should_exit = True
             finally:
-                # on_tick rebinds that attribute on every tenth tick, and
-                # an on_tick that raised would leave it rebound: either way
-                # the in-flight cycles hold an orphan.
+                # on_tick rebinds the attribute every tenth tick, or on raise,
+                # orphaning the in-flight cycles' list.
                 if self.server_state.default_headers is not pinned:
                     pinned[:] = self.server_state.default_headers
                     self.server_state.default_headers = pinned
@@ -364,8 +319,7 @@ def _serve():
             auth.BearerAuth,
             max_body_size=MAX_BODY_SIZE,
         )
-        # Added last, so Starlette's user-middleware list leaves it on the
-        # outside: the refusal's Date comes from the same cached list.
+        # Added last, so it is outermost.
         app.add_middleware(_TickMiddleware)
 
         inner_lifespan = app.router.lifespan_context
@@ -380,14 +334,12 @@ def _serve():
 
         app.router.lifespan_context = lifespan_context
         import uvicorn
-        # Bind ourselves and hand the socket over: the actual port is known
-        # synchronously (0 included), and a collision raises here — where the
-        # catch below can report it — instead of inside uvicorn, which logs
-        # and returns silently on bind failure.
+        # Bind here: the port is known synchronously (0 included), and a
+        # collision raises where the catch below reports it, not silently
+        # inside uvicorn.
         config = uvicorn.Config(
             app, host='127.0.0.1', port=MCP_PORT, log_level='warning')
-        # load() resolves `http`, and startup builds its protocol off the
-        # result, so the refresh is derived in between.
+        # load() resolves `http`; startup builds its protocol from the result.
         config.load()
         config.http_protocol_class = _refreshing_protocol_class(
             config.http_protocol_class)
@@ -400,8 +352,7 @@ def _serve():
         sock.bind(('127.0.0.1', MCP_PORT))
         bound_port = sock.getsockname()[1]
         _bound.set()
-        # The middleware reads the server from `scope['app']`, so publish
-        # it there before `run` hands the socket over.
+        # The middleware reads the server from `scope['app']`.
         app.state.server = server = _idle_server_class()(config)
         server.run(sockets=[sock])
     except Exception as e:

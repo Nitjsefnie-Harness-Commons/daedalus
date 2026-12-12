@@ -30,12 +30,8 @@ def _session(transport, token='mcptok', url='http://127.0.0.1:18001'):
 
 
 def test_poll_caps_the_ramp_pause_at_the_remaining_window(tmp):
-    """Every ramp pause asks for no more than what is left of the wait.
-
-    The pause seam is recorded beside the scripted clock, so a loop
-    that sleeps its uncapped ramp or bypasses the seam fails on the
-    recorded durations rather than on real elapsed time.
-    """
+    # Recording the pause seam beside the scripted clock fails an uncapped or
+    # seam-bypassing loop on durations, not real elapsed time.
     del tmp
     transport = _transport()
     session = _session(transport)
@@ -47,8 +43,7 @@ def test_poll_caps_the_ramp_pause_at_the_remaining_window(tmp):
         pauses.append(seconds)
 
     session.pause = pause
-    # Deadline read, then both admitted iterations read 100.0499 at
-    # entry and after the sleep: 0.0001 left at every pause request.
+    # 0.0001 left at every pause request.
     session.monotonic = clock_script(
         100.0, 100.0499, 100.0499, 100.0499, 100.0499, 100.5)
 

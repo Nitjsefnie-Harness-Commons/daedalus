@@ -29,24 +29,15 @@ from version_regions import is_decoy, regions_for  # noqa: E402
 
 REPO = pathlib.Path(__file__).resolve().parent.parent
 
-# Chrome accepts a manifest version of one to four dot-separated integers,
-# each below 65536. Every site carries the same string, so that is the shape
-# the whole tree is limited to: a version outside it cannot be spelled
-# identically everywhere, which is the one thing this script exists to keep
-# true. Refusing it here is what stops a tree passing every gate while the
-# extension it describes is one Chrome will not load.
-#
-# The digit class is spelled out rather than written `\d`, which matches every
-# Unicode decimal digit — `\u0661.\u0662.\u0663` names the same value as
-# `1.2.3` without being a string Chrome reads as an integer. A leading zero is
-# refused for the neighbouring reason: it is a second spelling of a value that
-# already has one, and a version with two spellings is what this whole file
-# exists to prevent.
+# Chrome accepts one to four dot-separated integers, each below 65536, and
+# every site carries the same string, so the whole tree is limited to that
+# shape. [0-9] rather than `\d`, which matches every Unicode decimal digit
+# (`\u0661.\u0662.\u0663`) that Chrome does not read as integers. A leading
+# zero is a second spelling of an existing value.
 _SPELLING = re.compile(r'(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*)){0,3}')
 
 
 def spelling_error(version):
-    """Why `version` cannot be carried by every site, or None if it can."""
     if not _SPELLING.fullmatch(version):
         return (f'{version!r} is not one to four dot-separated integers in '
                 f'ASCII digits without a leading zero, so no tree can spell '
@@ -58,75 +49,49 @@ def spelling_error(version):
     return None
 
 
-# (path, description, regex). Each regex needs a 'v' group holding the version;
-# --set rewrites exactly that group and leaves the rest of the line untouched.
+# (path, description, regex). Each regex needs a 'v' group; --set rewrites
+# exactly that group.
 #
-# Every value class is star-quantified: with one-or-more, a zero-length
-# value produced no match at all, so a second assignment carrying '' was
-# invisible and the tree was reported consistent (#324). The anchors around
-# each class keep `*` from matching zero-width on its own, so one
-# assignment is still exactly one match.
+# Every value class is star-quantified: with one-or-more, an empty value
+# matched nothing, so a second assignment carrying '' was invisible (#324).
+# The anchors keep `*` from matching zero-width on its own.
 SITES = [
     ('extension/manifest.json', 'manifest version',
      r'"version"\s*:\s*"(?P<v>[^"]*)"'),
     ('extension/background.js', 'VERSION constant',
      r"const VERSION\s*=\s*'(?P<v>[^']*)'"),
-    # Same reasoning as the __version__ site below: a second assignment
-    # written with a different quote character is still valid JavaScript
-    # and still wins, so the pattern has to see any of the three ways a
-    # string can be spelled here to catch a duplicate written another way
-    # (#247, then a template literal reported in review). The value only
-    # excludes whichever delimiter `q` actually captured, not all three,
-    # since excluding all three regressed the single-quote site, which
-    # used to allow a double quote inside a single-quoted value the same
-    # way `main` does. The class also has to admit a newline: a backtick
-    # value is the one of the three that may legally span lines, and the
-    # negative lookahead already stops the match at the real delimiter on
-    # its own, so nothing else needs excluding. The keys may be bare or quoted
-    # with matching delimiters, and whitespace before either colon is
-    # admitted, so executable JavaScript duplicates in both spellings remain
-    # visible while decoys in comments or larger strings are filtered.
+    # A duplicate assignment in another quote style is still valid JavaScript
+    # and still wins, so all three string spellings must match (#247). The
+    # value excludes only the delimiter `q` captured: excluding all three
+    # regressed the single-quote site. The class admits a newline because a
+    # backtick value may span lines. Keys may be bare or quoted, with
+    # whitespace before either colon; decoys in comments or larger strings are
+    # filtered.
     ('extension/page.js', 'GM bridge info.script.version',
      r'''(?P<kq>['"]?)script(?P=kq)\s*:\s*\{\s*'''
      r'''(?P<vq>['"]?)version(?P=vq)\s*:\s*'''
      r'''(?P<q>['"`])(?P<v>(?:(?!(?P=q))[\s\S])*)(?P=q)'''),
     # Both dashboard sites anchor to the element's opening tag, so prose
-    # spelling `class="rail-foot">v…` is not a version site (#446), and the
-    # attribute region stays bounded inside the tag: quoted attribute values
-    # are admitted whole, so a `>` inside a value does not end the tag early.
-    # The class value admits a whole-token list and whitespace around `=`
-    # (#439), and an unquoted one, which HTML limits to a single token
-    # delimited by whitespace or `>`. What has to follow the value at each
-    # site is that boundary, so `class=rail-footer` still matches nothing.
+    # spelling `class="rail-foot">v…` is not a site (#446). Quoted attribute
+    # values are admitted whole, so a `>` inside one does not end the tag. The
+    # class value admits a token list and whitespace around `=` (#439), and an
+    # unquoted single token, so `class=rail-footer` matches nothing.
     #
-    # The `(?i:...)` flags cover the tag and attribute NAMES only. Class
-    # values are case-sensitive in standards mode, so `class='RAIL-FOOT'`
-    # names a different element and is not a site — which a pattern-wide
-    # re.IGNORECASE would lose (#522).
+    # `(?i:...)` covers tag and attribute names only: class values are
+    # case-sensitive, so `class='RAIL-FOOT'` is a different element (#522).
     #
-    # Both sites admit the whole trailing attribute region: a duplicate
-    # carrying any attribute after `class` is refused whatever that
-    # attribute is. That is only sound while each site class names exactly
-    # one element in the markup — the status line rendered four more `sl-v`
-    # cells once, and a duplicate written `<span class='sl-v' id='x'>` is
-    # that same shape, so admitting either refused the tree (#522, closed
-    # by 538). Both classes now name one element, so the region costs no
-    # attribute-name exceptions.
+    # Both sites admit the whole trailing attribute region, which is sound only
+    # while each class names exactly one element in the markup (#522, #538).
     #
-    # Well-formed markup walks linearly. A malformed tag (an unclosed quote)
-    # makes every anchor walk to that quote — quadratic. Each lookahead's
-    # trailing region is a second unbounded walk — cubic in k: k anchors
-    # over k `class='rail-foot' ` runs with no `>v` after them. The shape
-    # `'<div ' * k + "class='rail-foot' " * k + 'a' * k` reproduces it,
-    # and the status twin is the same over `<span ` and `class='sl-v' ` —
-    # catastrophic without the lookahead, bounded with it — and where the
-    # cost detonates depends on the interpreter, so no timings are recorded
-    # here. A capped walk was declined: a cap re-introduces a silent false
-    # negative beyond the cap. Each lookahead asserts only what the rest
-    # already requires — the tag's first `>` outside a quoted value carries
-    # the value, and the rail's carries the `v` — so it prunes without
-    # matching less. No test can catch its removal, the cost returns
-    # silently, and a later cleanup must not drop it as dead weight.
+    # A malformed tag (an unclosed quote) makes every anchor walk to that
+    # quote, which is quadratic, and each lookahead's trailing region is a
+    # second unbounded walk: cubic in k for `'<div ' * k + "class='rail-foot' "
+    # * k + 'a' * k` (the status twin uses `<span ` and `class='sl-v' `).
+    # Where it detonates depends on the interpreter, so no timings are
+    # recorded. A capped walk was declined: a cap re-introduces a silent false
+    # negative. Each lookahead asserts only what the rest already requires, so
+    # it prunes without matching less. No test can catch its removal; do not
+    # drop it as dead weight.
     ('dashboard/index.html', 'dashboard rail footer',
      r'''<(?i:div)(?=(?:[^>'"]|'[^']*'|"[^"]*")*>v)'''
      r'''[\t\n\f\r ]+(?:(?:[^>'"]|'[^']*'|"[^"]*")*?'''
@@ -149,33 +114,21 @@ SITES = [
      r'''|sl-v)'''
      r'''(?:[\t\n\f\r ](?:[^>'"]|'[^']*'|"[^"]*")*)?>'''
      r'''(?P<v>[^<]*)</(?i:span)>'''),
-    # The published wheel is a version claim about the wire format, so it is
-    # checked like any other site. pyproject reads this same attribute, so
-    # there is nothing separate to keep in step.
-    #
-    # Either quote character, not just the one the file happens to use: a
-    # second `__version__ = '...'` assignment is exactly as valid Python as
-    # the first and wins the binding just the same, so a pattern that only
-    # recognizes the convention already in use cannot see a duplicate spelled
-    # the other way (#228) -- it has to see every assignment to be able to
-    # refuse more than one. The value excludes only whichever delimiter `q`
-    # captured (#319): a class refusing both quotes left a value carrying
-    # the other one with no match at all. One line is the norm for a
-    # plain-quoted Python literal; the exception, a backslash-newline
-    # continuation, is admitted explicitly, carriage return included, so the
-    # class holds whether a read hands it LF or unnormalized CRLF.
+    # pyproject reads this same attribute. Either quote character, because a
+    # duplicate `__version__` in the other style is valid Python and wins the
+    # binding (#228). The value excludes only the delimiter `q` captured
+    # (#319). A backslash-newline continuation is admitted, CR included, so it
+    # holds for LF or unnormalized CRLF.
     ('daedalus_cli/__init__.py', 'package __version__',
      r'''__version__\s*=\s*(?P<q>['"])(?P<v>(?:(?!(?P=q))[^\n]'''
      r'''|\\\r?\n)*)(?P=q)'''),
 ]
 
-# The site every other site is compared against.
 CANONICAL = ('extension/background.js', 'VERSION constant')
 MANIFEST = ('extension/manifest.json', 'manifest version')
 
 
 def read_source(path, staged, rev):
-    """File content from the worktree, the index, or a revision."""
     if not staged and rev is None:
         return (REPO / path).read_text(encoding='utf-8')
     spec = f':{path}' if staged else f'{rev}:{path}'
@@ -187,14 +140,8 @@ def read_source(path, staged, rev):
 
 
 def _find_site(path, desc, pattern, text):
-    """The site's one match in `text`, or a FAIL naming why there wasn't one.
-
-    A second assignment further down the file is invisible to `re.search`,
-    which returns only the first: the checker would report that value as
-    canonical while the runtime binds whichever assignment executes last,
-    and `--set` would rewrite only the first occurrence, leaving the second
-    stale. Neither can happen once a site is required to match exactly once.
-    """
+    # Exactly one match is required: re.search would hide a second assignment
+    # that the runtime may bind last, and --set would leave it stale.
     regions = regions_for(path, text)
     matches = [m for m in re.finditer(pattern, text)
                if not is_decoy(m, regions)]
@@ -203,8 +150,7 @@ def _find_site(path, desc, pattern, text):
             f'FAIL: no version found for {desc} in {path} — the file changed '
             f'shape and SITES in {__file__} needs updating')
     if len(matches) > 1:
-        # repr'd, so an empty value is still named: a bare join rendered it
-        # as an empty slot the reader could not tell from a formatting bug.
+        # repr'd so an empty value is still visible.
         values = ', '.join(
             repr(v) for v in sorted({m.group('v') for m in matches}))
         raise SystemExit(
@@ -215,7 +161,6 @@ def _find_site(path, desc, pattern, text):
 
 
 def collect(staged=False, rev=None):
-    """[(path, description, version)] for every site, in SITES order."""
     cache = {}
     found = []
     for path, desc, pattern in SITES:
@@ -252,12 +197,8 @@ def check(staged=False, rev=None):
 
 
 def apply(version):
-    """Rewrite every site in the working tree to `version`, or none of them.
-
-    Every file is planned before any is written, so a tree that fails
-    somewhere is refused with no file rewritten (#315): a partial bump is
-    the disagreement this checker exists to catch, half-applied.
-    """
+    # Every file is planned before any is written, so a failure leaves none
+    # rewritten (#315).
     problem = spelling_error(version)
     if problem:
         raise SystemExit(f'FAIL: {problem}')
@@ -272,7 +213,6 @@ def apply(version):
         text = target.read_text(encoding='utf-8')
         for desc, pattern in entries:
             m = _find_site(path, desc, pattern, text)
-            # Replace only the 'v' group so surrounding markup stays byte-identical.
             start, end = m.span('v')
             text = text[:start] + version + text[end:]
         planned[path] = text
@@ -284,12 +224,8 @@ def apply(version):
 
 
 def print_canonical(staged=False, rev=None):
-    """Print the canonical version alone; still refuse a tree that disagrees.
-
-    Whatever reads this must not be handed a version from a tree whose sites
-    disagree, so the ordinary check still runs — its report goes to stderr so
-    stdout carries the version and nothing else.
-    """
+    # The check still runs so a disagreeing tree yields no version; its report
+    # goes to stderr, leaving stdout as the version alone.
     with contextlib.redirect_stdout(sys.stderr):
         status = check(staged, rev)
     if status:

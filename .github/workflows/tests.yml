@@ -1,76 +1,62 @@
 name: tests
 
-# A matrix, because the suites start the real bridge and talk to it over
+# A matrix because the suites start the real bridge and talk to it over
 # loopback: socket behaviour, path spelling, temp-dir aliasing (macOS resolves
-# /var to /private/var) and process teardown all differ per platform, and all
-# four are load-bearing here.
-#
-# The bridge and the CLI are stdlib-only on purpose. The MCP server is the one
-# part with dependencies, so the matrix installs the package and its mcp extra
-# rather than letting that suite skip.
+# /var to /private/var) and process teardown differ per platform.
+# The bridge and CLI are stdlib-only; the MCP server is the one part with
+# dependencies, so the matrix installs the mcp extra rather than let that
+# suite skip.
 
 on:
   push:
-    # main only. A branch pushed while a pull request is open would run
-    # this a second time against the same SHA, and a branch with no pull
-    # request open is not a tree anyone is reviewing.
+    # main only: a branch pushed with a pull request open would rerun this
+    # on the same SHA.
     branches: [main]
-    # Ratchet commits change only this data; audit still gates those pushes.
-    # The journey budget's counts, comment-share and size records join them,
-    # and test-ratchet's records commit writes the test times beside the
-    # thresholds: a ratchet commit changes only these files, and its ratchet
-    # already ran.
+    # A ratchet commit changes only these files and its ratchet already ran;
+    # audit still gates those pushes.
     paths-ignore:
       - '.github/ci-thresholds.json'
       - '.github/journey-budget.json'
       - '.github/comment-share.json'
       - '.github/size-baseline.json'
       - '.github/test-times.json'
-    # release.yml needs a run on the tagged SHA; audit remains unfiltered.
-    #
-    # Documentation-only runs are narrowed inside the workflow instead, by
-    # the classifier's docs_only output: one suite cell runs, and the
-    # required checks still report.
+    # release.yml needs a run on the tagged SHA. Documentation-only runs are
+    # narrowed inside the workflow by the classifier's docs_only output, so
+    # the required checks still report.
   # `pull_request`, never `pull_request_target`: journey-budget RUNS the
-  # proposed code; the latter runs it with a writable token and base secrets.
-  # BASE FILTER. A non-main base's green would survive a retarget to main.
+  # proposed code, and the latter would give it a writable token and secrets.
+  # Base filter: a non-main base's green would survive a retarget to main.
   pull_request:
     branches: [main]
   workflow_dispatch:
 
-# Read-only: without an explicit block a job inherits the
-# repository default, which can be write for the whole token.
-# Every checkout sets persist-credentials: false: nothing here pushes,
-# and a token left in .git/config is reusable by later steps in its job.
+# Without an explicit block a job inherits the repository default, which can
+# be write. Every checkout sets persist-credentials: false: nothing here
+# pushes, and a token left in .git/config is reusable by later steps.
 permissions:
   contents: read
 
-# Per-commit groups on push and workflow_dispatch: a landed main SHA's
-# verdict must complete, so neither a newer push nor a re-run of an older
-# SHA may cancel it — under github.ref every main push would share one
-# group and the newer run would cancel the incumbent. pull_request events
-# carry pull_request.number, so a PR keeps one group per number and a
-# superseded head push is still cancelled. Push and workflow_dispatch of
-# the same commit share that commit's group, and the later run supersedes
-# the earlier's verdict — a dispatch runs the full matrix even where a
-# docs-only push ran the reduced documentation matrix — no verdict is lost.
+# Push and workflow_dispatch group per commit: a landed main SHA's verdict
+# must complete, and under github.ref every main push would share a group
+# and cancel the incumbent. A PR keeps one group per number, so a superseded
+# head push is still cancelled. A dispatch of the same commit shares its
+# group and supersedes the earlier verdict (it runs the full matrix even
+# where a docs-only push ran the reduced one).
 concurrency:
   group: tests-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: true
 
 jobs:
-  # Documentation-only runs pay for one suite cell. The
-  # pull_request trigger has no path filter, so required checks still report;
-  # this job reads the changed paths and emits the suites matrix and a
-  # docs_only flag instead, and every fallback over-runs.
+  # Documentation-only runs pay for one suite cell. The pull_request trigger
+  # has no path filter, so this job reads the changed paths and emits the
+  # matrix and a docs_only flag instead; every fallback over-runs.
   changes:
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    # A job-level block replaces the workflow-level one rather than adding
-    # to it: the pulls/<n>/files read needs pull-requests, nothing more.
+    # A job-level block replaces the workflow-level one rather than adding.
     permissions:
       contents: read  # the checkout and the push compare read
-      pull-requests: read  # the pulls/<n>/files read
+      pull-requests: read
     outputs:
       matrix: ${{ steps.classify.outputs.matrix }}
       docs_only: ${{ steps.classify.outputs.docs_only }}
@@ -89,12 +75,9 @@ jobs:
           DAEDALUS_BEFORE_SHA: ${{ github.event.before }}
         run: python3 scripts/ci/classify_changes.py
 
-  # Two gates, one job each so a failure says which tool found it.
-  #
-  # Style opinions stay off (max-line-length = 10000 in setup.cfg, and
-  # .pylintrc disables the formatting and metric checks): these exist for
-  # real defects, not formatting preferences. Every disable in .pylintrc
-  # names the pattern it is there for.
+  # One job per gate so a failure says which tool found it. Style opinions
+  # are off (max-line-length = 10000 in setup.cfg; .pylintrc disables the
+  # formatting and metric checks): these exist for real defects.
   pycodestyle:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -108,12 +91,9 @@ jobs:
         with:
           python-version: "3.15"
 
-      # The pip cache is restored on every event and saved only from a push
-      # of main, as in the test job. `cache: pip` saves in
-      # a post-job step running after the pull-request checkout, the
-      # poisoning shape that job avoids. The key shares the test job's 3.15
-      # namespace: the cache holds fetched packages, so what one job warmed
-      # any of them reuses.
+      # Restored on every event, saved only from a push of main, as in the
+      # test job. The key shares the test job's 3.15 namespace: the cache
+      # holds fetched packages, so what one job warmed another reuses.
       - name: Restore the pip cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -132,10 +112,9 @@ jobs:
       - name: pycodestyle
         run: git ls-files '*.py' | xargs pycodestyle
 
-      # Only a push of main writes cross-run state, and a cancelled run
-      # never reaches this step; nothing between the install and here runs
-      # pip, so the position after the lint run decides who writes a cache,
-      # never what it holds.
+      # Only a push of main writes cross-run state. Nothing between the
+      # install and here runs pip, so the position decides who writes a
+      # cache, never what it holds.
       - name: Save the pip cache
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         if: ${{ !cancelled() && github.event_name == 'push'
@@ -160,7 +139,6 @@ jobs:
         with:
           python-version: "3.15"
 
-      # Restored as in the pycodestyle job, for the same reasons.
       - name: Restore the pip cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -172,12 +150,10 @@ jobs:
           restore-keys: |
             pip-${{ runner.os }}-3.15-
 
-      # The MCP server's dependencies are installed for the same reason as in
-      # the pyright job: pylint resolves imports, so without them every httpx,
-      # mcp, starlette and uvicorn line in daedalus_mcp/server.py (and httpx in
-      # scripts/mcp_probe.py) reports as import-error instead of being checked.
-      # The suites likewise import the pytest and PyYAML pinned in
-      # requirements-test.txt.
+      # pylint resolves imports: without the MCP dependencies every httpx,
+      # mcp, starlette and uvicorn line in daedalus_mcp/server.py (and httpx
+      # in scripts/mcp_probe.py) reports as import-error. The suites import
+      # the pytest and PyYAML pinned in requirements-test.txt.
       - name: Install linters and import dependencies
         run: |
           pip install -r requirements-dev.txt
@@ -187,7 +163,6 @@ jobs:
       - name: pylint
         run: git ls-files '*.py' | xargs pylint --rcfile=.pylintrc
 
-      # Saved as in the pycodestyle job, for the same reasons.
       - name: Save the pip cache
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         if: ${{ !cancelled() && github.event_name == 'push'
@@ -199,21 +174,16 @@ jobs:
             ~\AppData\Local\pip\Cache
           key: pip-${{ runner.os }}-3.15-${{ hashFiles('requirements-*.txt') }}
 
-  # pyright runs over two scopes. This job checks the bridge, the CLI and the
-  # scripts under pyrightconfig.json, which excludes the suites: they load
-  # their target by path and reach into module internals on purpose, which a
-  # type checker can only ever call an error. A second scope,
-  # pyrightconfig.tests.json, checks the suites themselves, and the type error
-  # ratchet below is what keeps that scope measured. A file belongs to exactly
-  # one: a suite in the second, everything else in the first.
-  #
+  # Two pyright scopes. pyrightconfig.json covers the bridge, the CLI and the
+  # scripts and excludes the suites, which load their target by path and
+  # reach into module internals on purpose. pyrightconfig.tests.json covers
+  # the suites, and the type error ratchet below keeps that scope measured.
+  # A file belongs to exactly one.
   # pythonPlatform is "All" rather than the runner's: the bridge branches on
-  # platform at runtime, and those branches should be checked wherever this
-  # runs.
-  #
-  # The `mcp` extra is installed for one reason: daedalus_mcp/server.py imports
-  # httpx, starlette and the MCP SDK, and without them every line that touches
-  # them reads as an unresolved import rather than as code anyone checked.
+  # platform at runtime.
+  # The `mcp` extra is installed because daedalus_mcp/server.py imports
+  # httpx, starlette and the MCP SDK; without them those lines read as
+  # unresolved imports.
   pyright:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -236,7 +206,6 @@ jobs:
           DAEDALUS_BEFORE: ${{ github.event.before }}
         run: python scripts/ci/threshold_base.py
 
-      # Restored as in the pycodestyle job, for the same reasons.
       - name: Restore the pip cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -250,8 +219,7 @@ jobs:
 
       - name: Install the type checker and the dependencies it resolves
         # The suites' scope imports the pytest and PyYAML pinned in
-        # requirements-test.txt, so those pins belong here as well as in the
-        # job that runs them. An unresolved import is a type error.
+        # requirements-test.txt; an unresolved import is a type error.
         run: |
           pip install -r requirements-dev.txt
           pip install -r requirements-test.txt --only-binary=:all: --no-binary=PyYAML
@@ -263,7 +231,6 @@ jobs:
       - name: type error ratchet
         run: python3 scripts/ci/type_error_baseline.py
 
-      # Saved as in the pycodestyle job, for the same reasons.
       - name: Save the pip cache
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         if: ${{ !cancelled() && github.event_name == 'push'
@@ -275,38 +242,27 @@ jobs:
             ~\AppData\Local\pip\Cache
           key: pip-${{ runner.os }}-3.15-${{ hashFiles('requirements-*.txt') }}
 
-  # pycodestyle and pylint run over *.py and pyright checks types; this job
-  # gives the extension service worker, the page relay and the dashboard
-  # modules static analysis of their own.
-  #
-  # The value here is no-undef and no-unused-vars — a typo'd identifier in
-  # the service worker should be found by CI rather than by a user whose
-  # browser silently stopped relaying. Stylistic rules stay off, consistent
-  # with the Python gate, which turns its formatting checks off for the same
-  # reason.
-  #
-  # There is deliberately NO package.json: the versions are pinned right here
-  # and installed with --no-save, so the repository does not read as having
-  # adopted a build step it does not have. The job also checks every pin
-  # against its own registry: an out-of-date major fails the job, so no pin
-  # can silently rot.
-  #
-  # examples/ is NOT linted, and that is a real gap rather than an oversight.
-  # Those files are snippets the bridge wraps in an async function before
-  # running, so they carry top-level `return` AND top-level `await` together.
-  # No espree sourceType describes that shape: `script` rejects the await,
-  # `module` rejects the return. They are excluded in eslint.config.js so a
-  # local run agrees with this one, and the file list below excludes them too
-  # so the run is silent rather than six ignore warnings deep.
+  # Static analysis for the extension service worker, the page relay and the
+  # dashboard modules. The value is no-undef and no-unused-vars: a typo'd
+  # identifier in the service worker should fail CI, not silently stop a
+  # user's relaying. Stylistic rules stay off, as in the Python gate.
+  # There is deliberately NO package.json: the versions are pinned here and
+  # installed with --no-save, so the repository does not read as having a
+  # build step. Every pin is checked against its registry, so none rots.
+  # examples/ is NOT linted, a real gap: those snippets are wrapped in an
+  # async function before running, so they carry top-level `return` AND
+  # `await`, and no espree sourceType accepts both. They are excluded in
+  # eslint.config.js so a local run agrees, and in the file list below so
+  # the run is silent.
   eslint:
     runs-on: ubuntu-latest
     timeout-minutes: 10
 
     env:
-      # One copy of each pin, read by the install step and by the currency
-      # check, so the installed version and the checked version cannot
-      # diverge. @eslint/js carries the recommended rules and globals the
-      # browser/serviceworker environments; eslint itself depends on neither.
+      # One copy of each pin, read by the install and the currency check, so
+      # the two cannot diverge. @eslint/js carries the recommended rules and
+      # globals the browser/serviceworker environments; eslint depends on
+      # neither.
       DAEDALUS_ESLINT_VERSION: "10.16.0"
       DAEDALUS_ESLINT_JS_VERSION: "10.0.1"
       DAEDALUS_GLOBALS_VERSION: "17.14.0"
@@ -323,27 +279,19 @@ jobs:
 
       - name: Install eslint (pinned, no package.json, no build step)
         # zizmor: ignore[adhoc-packages]
-        # The finding is "installs packages outside of a lockfile", and the
-        # absence of a lockfile is the deliberate design documented above: a
-        # package.json here would read as this repository having adopted a
-        # build step, which it has not. Every package in this command is
-        # pinned to an exact version; what stays unpinned is their transitive
-        # graph, and that residual drift is accepted -- the currency check
-        # below exists because the top-level pin itself is what rots.
+        # No lockfile is the deliberate design above. Every package here is
+        # pinned exactly; their transitive graph stays unpinned and that
+        # drift is accepted, since the top-level pin is what rots.
         run: >-
           npm install --no-save --no-package-lock --no-audit --no-fund
           "eslint@${DAEDALUS_ESLINT_VERSION}"
           "@eslint/js@${DAEDALUS_ESLINT_JS_VERSION}"
           "globals@${DAEDALUS_GLOBALS_VERSION}"
 
-      # Three pins ride one install command, so one of them rotting is
-      # enough to break the job: each is compared here with its own
-      # registry's latest stable major, a pin that has drifted away fails
-      # the job instead of passing an error it swallowed, and a query that
-      # cannot answer fails the job rather than passing a pin it never
-      # saw. Compare majors, not patch versions: staying current within a
-      # major is npm's business between runs, while a new major is the
-      # maintainer's call.
+      # Each pin is compared with its registry's latest stable major; a
+      # query that cannot answer fails the job rather than passing a pin it
+      # never saw. Majors only: staying current within a major is npm's
+      # business between runs, while a new major is the maintainer's call.
       - name: Check the pins against the registries' latest majors
         run: |
           stale=0
@@ -388,10 +336,9 @@ jobs:
           fi
 
       - name: eslint
-        # git ls-files, so the list is the tracked tree rather than a glob
-        # someone has to remember to widen. The pathspec excludes examples/
-        # for the reason above, and the emptiness check keeps a list that
-        # matched nothing from reading as a clean lint.
+        # git ls-files, so the list is the tracked tree. The pathspec
+        # excludes examples/ for the reason above, and the emptiness check
+        # keeps a list that matched nothing from reading as a clean lint.
         run: |
           mapfile -t sources < <(git ls-files '*.js' ':!:examples/*')
           if [ "${#sources[@]}" -eq 0 ]; then
@@ -579,9 +526,8 @@ jobs:
     strategy:
       fail-fast: false
       # The os/python lists live in FULL_MATRIX in
-      # scripts/ci/classify_changes.py, which the changes job renders:
-      # one cell for a documentation-only run, all six otherwise. Each
-      # cell runs every shard plan lists.
+      # scripts/ci/classify_changes.py: one cell for a documentation-only
+      # run, all six otherwise. Each cell runs every shard.
       matrix:
         os: ${{ fromJSON(needs.changes.outputs.matrix).os }}
         python: ${{ fromJSON(needs.changes.outputs.matrix).python }}
@@ -593,9 +539,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          # A depth-1 checkout resolves neither origin/main nor a local
-          # main, so tests that read the MERGE BASE's own definitions
-          # refuse there and the property they check is never evaluated.
+          # A depth-1 checkout resolves neither origin/main nor a local main,
+          # so tests that read the MERGE BASE's definitions refuse there.
           # tests/test_workflow_job_timeouts.py pins this.
           fetch-depth: 0
 
@@ -611,22 +556,19 @@ jobs:
           DAEDALUS_BEFORE: ${{ github.event.before }}
         run: python scripts/ci/threshold_base.py
 
-      # The suites this job runs skip on node, so it declares node rather
-      # than inheriting whatever the hosted image happens to carry; a
-      # job that reaches the suites and does not say so is the shape
-      # test_ci_tool_declarations.py's declaration control refuses, and it reads
-      # ORDER, so this step has to stay above the first suite-running one.
-      # No package-manager cache: this job has no lockfile, and a cache
-      # written here is cross-run state no gate on this event reaches.
+      # The suites skip without node, so the job declares it rather than
+      # inherit the hosted image's. test_ci_tool_declarations.py's declaration
+      # control reads ORDER, so this step must stay above the first
+      # suite-running one. No package-manager cache: there is no lockfile,
+      # and a cache written here is cross-run state no gate reaches.
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "24.22.3"
           package-manager-cache: false
 
-      # The pip cache is restored on every event and saved only from a push of
-      # main. Restore and save are separate steps so the event gate can sit
-      # between them: `cache: pip` saves in a post-job step that runs after the
-      # job has checked out and executed the code under test, so a pull-request
+      # Restored on every event, saved only from a push of main. Separate
+      # steps let the event gate sit between them: `cache: pip` saves in a
+      # post-job step after the code under test has run, so a pull-request
       # run could write what a later main run restores.
       - name: Restore the pip cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -639,27 +581,24 @@ jobs:
           restore-keys: |
             pip-${{ runner.os }}-${{ matrix.python }}-
 
-      # Without the MCP extra that suite skips. requirements-test.txt goes
-      # into the interpreter the run step below installs its own toolchain
-      # into, before it, so the pins it holds are the ones the suites see.
+      # Without the MCP extra that suite skips. requirements-test.txt is
+      # installed before the run step's own toolchain, so its pins are the
+      # ones the suites see.
       - name: Install the test dependencies and project
         run: |
           python -m pip install . ".[mcp]"
           python -m pip install -r requirements-test.txt --only-binary=:all: --no-binary=PyYAML
 
-      # The suites drive real binaries, and a suite that finds one missing
-      # SKIPS — on every leg, silently, so a job can be green having verified
-      # nothing. This is the step that turns those skips into runs. It runs
-      # after the install above so both tools are first on PATH: this step
-      # installs each of them itself, at the pins that install names, so
-      # what the suites find is what this step put there rather than what
-      # the job happened to bring or what the runner image happened to ship.
+      # A suite that finds a real binary missing SKIPS silently on every leg,
+      # so a job can be green having verified nothing; this step turns those
+      # skips into runs. It runs after the install above so both tools are
+      # first on PATH, at the pins this step installs rather than whatever
+      # the runner image ships.
       - name: Install the lint tools the suites drive
         run: python scripts/ci/install_lint_tools.py
 
-      # `javascript` names the shipped JavaScript the floor was measured
-      # on, and `javascript-all-files` keeps a file no test loads in it at
-      # 0 hits.
+      # `javascript` names the shipped JavaScript the floor was measured on;
+      # `javascript-all-files` keeps a file no test loads in it at 0 hits.
       - name: Run the shard's suites
         uses: Nitjsefnie-Actions/test-ratchet/run@354168e8c20173a302f443d91beab146594b5c78 # v2.5.2
         env:
@@ -675,11 +614,9 @@ jobs:
           javascript-any-character: 'true'
           javascript-all-files: 'true'
 
-      # The gate is the answer to the cache-poisoning findings: an untrusted
-      # event never writes cross-run state, and a push of main is the one
-      # trigger whose checkout this repository produced. The save's position
-      # does not change WHAT the cache holds, only who writes one: a run
-      # cancelled during the suites never reaches this step.
+      # The gate answers the cache-poisoning findings: an untrusted event
+      # never writes cross-run state, and a push of main is the one trigger
+      # whose checkout this repository produced.
       - name: Save the pip cache
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         if: ${{ !cancelled() && github.event_name == 'push'
@@ -692,7 +629,7 @@ jobs:
           key: pip-${{ runner.os }}-${{ matrix.python }}-${{ hashFiles('requirements-*.txt') }}
 
   # Every suite once more in one process per cell, which test-ratchet's
-  # `-n auto` run never does. Its steps are test's, for the same reasons.
+  # `-n auto` run never does.
   serial:
     needs:
       - changes
@@ -767,11 +704,10 @@ jobs:
           key: pip-${{ runner.os }}-${{ matrix.python }}-${{ hashFiles('requirements-*.txt') }}
 
   wheel:
-    # Proves the published artifacts, not just the checkout: an import that
+    # Proves the published artifacts, not the checkout: an import that
     # resolves only because the source tree is on sys.path would pass the
-    # suites above and still ship a wheel whose commands do not exist, or a
-    # tarball whose file list is whatever setuptools inferred. twine renders
-    # the metadata of both formats before either of them is installed.
+    # suites and still ship a wheel whose commands do not exist, or a tarball
+    # whose file list is whatever setuptools inferred.
     needs:
       - changes
       - pycodestyle
@@ -816,16 +752,10 @@ jobs:
           cd "$RUNNER_TEMP"
           "$RUNNER_TEMP/probe-sdist/bin/daedalus" --version
 
-      # Uploaded only when a smoke test above did NOT pass. This job exists to
-      # prove both published formats install and expose their entry point, and
-      # it has proved that once the steps before this one succeed; keeping the
-      # artifacts after that would retain a distributable wheel and sdist per
-      # push, per pull request and per manual run, 90 days each.
-      # Durable copies belong to releases, which release.yml publishes with
-      # checksums.
-      #
-      # An artifact whose smoke test failed is the one worth having: it is the
-      # copy you need to reproduce the failure, and it is rare.
+      # Uploaded only when a smoke test above failed: that copy reproduces
+      # the failure, while keeping artifacts of passing runs would retain a
+      # distributable wheel and sdist per push, pull request and manual run
+      # for 90 days. Durable copies belong to releases (release.yml).
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ failure() }}
         with:
@@ -836,15 +766,14 @@ jobs:
           retention-days: 14
 
   # Runs after every test job, also when one failed, and is skipped with
-  # them. Its job token comments on a pull request; it checks out the tree
-  # only for the floors and runs nothing from it.
+  # them. It comments on a pull request and runs nothing from the tree.
   report:
     needs: test
     if: ${{ !cancelled() && needs.test.result != 'skipped' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     # The branch policy refuses other refs; an empty name binds no
-    # environment, so pull requests can still run these checks.
+    # environment, so pull requests still run this.
     environment: ${{ github.event_name == 'push'
       && github.ref == 'refs/heads/main' && 'main-push' || '' }}
     permissions:
@@ -866,15 +795,15 @@ jobs:
           push-key: ${{ secrets.MASTER_PUSH_DEPLOY_KEY }}
 
   # The ratchets test-ratchet does not cover, read off the gated cell's
-  # JavaScript reports: the per-module uncovered-line counts, and on a push
-  # of main the long-line and per-module baselines following a file down.
+  # JavaScript reports: per-module uncovered-line counts, and on a push of
+  # main the long-line and per-module baselines following a file down.
   ratchets:
     needs: test
     if: ${{ !cancelled() && !failure() }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     # The branch policy refuses other refs; an empty name binds no
-    # environment, so pull requests can still run these checks.
+    # environment, so pull requests still run this.
     environment: ${{ github.event_name == 'push'
       && github.ref == 'refs/heads/main' && 'main-push' || '' }}
 
@@ -946,12 +875,10 @@ jobs:
           fi
 
       - name: Commit the tighten
-        # A deploy key, not the built-in token: a commit pushed from here
-        # has no green checks yet, so a ruleset requiring them refuses the
-        # built-in token's push. GitHub Actions cannot be added as a bypass
-        # actor either; a deploy key can, it is scoped to this one
-        # repository rather than to an account, and revoking it is deleting
-        # one key.
+        # A deploy key, not the built-in token: this commit has no green
+        # checks yet, so a ruleset requiring them refuses the token's push,
+        # and GitHub Actions cannot be a bypass actor. A deploy key can, and
+        # it is scoped to this repository.
         if: ${{ !cancelled() && steps.ratchet.outputs.changed == 'true' }}
         env:
           DAEDALUS_MASTER_PUSH_DEPLOY_KEY: >-
@@ -962,32 +889,23 @@ jobs:
             'ci: update CI ratchets'
 
   # What seven real user journeys cost, counted in instructions rather than
-  # in the wall clock a test function happened to take.
-  #
-  # It measures the TREE, not a verdict about it, so it names no `needs:` and
-  # no `if:` — it runs on a documentation-only change, on a manual dispatch,
-  # and on a tree whose correctness gates are red, because a number nobody
-  # asked for is still a number worth having. It carries no `name:`: the job
-  # id IS the check-run name, and a `name:` here would be the one that
-  # renames it.
+  # wall clock. It measures the TREE, not a verdict about it, so it names no
+  # `needs:` or `if:` and runs even on a docs-only change or red gates. No
+  # `name:`: the job id IS the check-run name, and a `name:` would rename it.
   journey-budget:
     runs-on: ubuntu-latest
-    # Headroom over a measured run, not a figure derived from one. All
-    # seven journeys finished this job in 9m06s (run 36968752929), and a
-    # three-journey run took 5m13s, so seven journeys cost less than twice
-    # what three cost and 60 is several times what the measured run needs —
-    # room for a slower runner, which is what a ceiling is for.
+    # Headroom for a slower runner: all seven journeys finished this job in
+    # 9m06s (run 36968752929).
     timeout-minutes: 60
     # The branch policy refuses other refs; an empty name binds no
-    # environment, so pull requests can still run these checks.
+    # environment, so pull requests still run this.
     environment: ${{ github.event_name == 'push'
       && github.ref == 'refs/heads/main' && 'main-push' || '' }}
     env:
-      # How many rounds the measurement takes. One is the steady state:
-      # these counts are deterministic, so a discarded warm-up round buys
-      # nothing. A higher value exists to derive a tolerance from a spread,
-      # once, and is not what every run should pay for — three is how each
-      # baseline's tolerance is measured, on the per-journey number.
+      # Measurement rounds. The counts are deterministic, so one is the
+      # steady state; a higher value is for deriving a tolerance from a
+      # spread, once. Three is how each baseline's tolerance is measured, on
+      # the per-journey number.
       DAEDALUS_JOURNEY_ROUNDS: "1"
 
     steps:
@@ -999,23 +917,21 @@ jobs:
         with:
           python-version: "3.15"
 
-      # The MCP journey loads the real MCP front end, and the front end's own
-      # dependencies are what a bare interpreter cannot import.
+      # The MCP journey loads the real MCP front end, whose dependencies a
+      # bare interpreter cannot import.
       - name: Install the test dependencies and project
         run: |
           python -m pip install . ".[mcp]"
           python -m pip install -r requirements-test.txt --only-binary=:all: --no-binary=PyYAML
           python -m pip install -r requirements-dev.txt
 
-      # perf is NOT installable here and must not be asked for again.
-      # `perf_event_paranoid` is 4 on the hosted image, so `perf stat` is
-      # refused without CAP_PERFMON, CAP_SYS_PTRACE or CAP_SYS_ADMIN — none
-      # of which a hosted runner grants, and none of which apt can supply.
-      # callgrind is userspace, so the same runner CAN count instructions
-      # once valgrind is on it. That is the fallback this installs, and it
-      # is why the counter is found by measurement below rather than named
-      # here: a runner where the install silently failed must still report
-      # what it found, not what this step intended.
+      # perf is NOT installable here: `perf_event_paranoid` is 4 on the
+      # hosted image, so `perf stat` needs CAP_PERFMON, CAP_SYS_PTRACE or
+      # CAP_SYS_ADMIN, which a hosted runner does not grant and apt cannot
+      # supply. callgrind is userspace, so once valgrind is installed the
+      # runner CAN count instructions. The counter is found by measurement
+      # below, not named here, so a runner where the install silently failed
+      # reports what it found.
       # Candidate version bumps rotate the resolved-set key automatically.
       # Apt's hash check ignores stale fallback debs; the candidate governs.
       - name: Settle apt and name the valgrind package set
@@ -1056,17 +972,11 @@ jobs:
           key: ${{ steps.vgset.outputs.key }}
 
       # A valgrind client request is `asm volatile` inside a GNU statement
-      # expression, so pure Python cannot issue one and the counted boundary
-      # is a helper this job compiles from the committed source -- which is
-      # why it is a file in the repository and not a heredoc here. The
-      # source is committed beside the measurement's own tooling and is not
-      # part of the package; nothing outside this job builds or loads it.
-      #
-      # The path is ABSOLUTE and goes out through `$GITHUB_ENV`, because every
-      # `run:` is a fresh shell with its own working directory: a relative
-      # name would resolve against whatever the measuring step's cwd is, and
-      # the child this names reads the variable through the environment it
-      # inherits rather than through anything on disk.
+      # expression, so pure Python cannot issue one: the counted boundary is
+      # a helper compiled here from committed source, outside the package.
+      # The path is ABSOLUTE and goes out through `$GITHUB_ENV` because every
+      # `run:` is a fresh shell, and the measured child reads it from its
+      # inherited environment.
       - name: Build the counted-boundary helper
         run: |
           cc -shared -fPIC -O2 \
@@ -1074,33 +984,23 @@ jobs:
             scripts/ci/callgrind_boundary.c
           echo "DAEDALUS_CALLGRIND_BOUNDARY=${RUNNER_TEMP}/callgrind_boundary.so" >> "$GITHUB_ENV"
 
-      # What this runner actually allows, decided by measurement, and asked
-      # AFTER the install above so the answer is about this runner as it will
-      # measure. A counter it reports as unavailable is a counter the check
-      # refuses to compare, not one it reads as "nothing over budget".
-      # `--summary` writes that block ONLY where no counter is usable, so a
-      # healthy runner prints an empty summary here by design.
+      # Asked AFTER the install so the answer is about this runner as it will
+      # measure. An unavailable counter is refused by the check, not read as
+      # "nothing over budget". `--summary` writes only where no counter is
+      # usable, so a healthy runner prints an empty summary by design.
       - name: Probe the counters
         env:
           PYTHONDONTWRITEBYTECODE: "1"
         run: python3 scripts/ci/journey_budget.py probe --summary
 
-      # The rounds are the job's `DAEDALUS_JOURNEY_ROUNDS`, and the committed
-      # default is one: these counts are deterministic, so a discarded
-      # warm-up round
-      # buys nothing. More than one round is for deriving the tolerance from
-      # a spread, once.
+      # Rounds come from the job's `DAEDALUS_JOURNEY_ROUNDS`.
       - name: Measure the journeys
         id: measure
-        # Step-level, because the step that reads the value is the step
-        # that sets it: `journey_thread_rows.enabled()` is consulted by this
-        # step's own process, after valgrind has exited, and no counted
-        # child consults it — so the variable is inert to every child
-        # whichever level it is set at, and this is where its scope sits
-        # beside the step that uses it. The flag records each counted
-        # thread's own total beside the sum, so a run whose counts moved can
-        # say which thread moved them; the function flag is the same deal
-        # one level deeper, which function inside a kept thread it was.
+        # Step-level because only this step's own process, after valgrind
+        # exits, reads `journey_thread_rows.enabled()`; no counted child does.
+        # The thread flag records each counted thread's total beside the sum,
+        # so a run whose counts moved can say which thread moved them; the
+        # function flag does the same one level deeper.
         env:
           PYTHONDONTWRITEBYTECODE: "1"
           DAEDALUS_JOURNEY_THREAD_ROWS: "1"
@@ -1111,10 +1011,8 @@ jobs:
             --rounds "${DAEDALUS_JOURNEY_ROUNDS:-1}" --out "$DAEDALUS_COUNTS"
 
       # A re-baseline raises a recorded count, so it stays a reviewed commit.
-      # What the refusal below prints is one command over THIS run's own
-      # measurement, which is what travels with the run: a pasted block is a
-      # reader copying numbers out of a table, and the copy is what goes
-      # wrong.
+      # The refusal below prints one command over THIS run's measurement,
+      # which travels with the run, not numbers a reader copies from a table.
       - name: Upload the measured counts
         if: ${{ !cancelled() && steps.measure.conclusion == 'success' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -1123,8 +1021,7 @@ jobs:
           path: ${{ runner.temp }}/journey-counts.json
           if-no-files-found: error
 
-      # The one verdict: over budget is a regression, and nothing below this
-      # step runs when it is one.
+      # The one verdict: nothing below runs when over budget.
       - name: Check the journeys against the budget
         id: check
         env:
@@ -1134,17 +1031,13 @@ jobs:
           python3 scripts/ci/journey_budget.py check --root . \
             --measurements "$DAEDALUS_COUNTS" --summary
 
-      # The budget must follow a journey down on its own, or it sits at old
-      # high counts until somebody remembers to lower them and a later
-      # regression up to those counts passes. Down only: a run with a rise
-      # writes nothing, and the check above must have concluded success, so
-      # the run that found a regression writes nothing.
-      #
-      # A run where NO COUNT WAS COMPARED writes nothing too, and succeeds:
-      # a recorded gate that moved — most often the runner image — means no
-      # journey was checked, not that one regressed. Both say so in the step
-      # summary, so a green run with no commit is that case rather than a
-      # green that recorded something. Re-recording is `rebaseline`.
+      # The budget must follow a journey down on its own, or a later
+      # regression up to the old counts passes. Down only: a run with a rise
+      # writes nothing, and the check above must have succeeded.
+      # A run where NO COUNT WAS COMPARED writes nothing and succeeds: a
+      # moved recorded gate (most often the runner image) means no journey
+      # was checked, not that one regressed. Both say so in the step summary.
+      # Re-recording is `rebaseline`.
       - name: Follow the journeys that got cheaper
         id: tighten
         if: ${{ !cancelled() && steps.check.conclusion == 'success'
@@ -1162,10 +1055,9 @@ jobs:
             echo "changed=true" >> "$GITHUB_OUTPUT"
           fi
 
-      # One script, both jobs. `scripts/ci/ratchet_push.py` holds the deploy
-      # key, the pinned host key and the discrimination between a refused
-      # push and a concurrent one, so a second copy of a write credential
-      # cannot exist here to drift from the ratchets job's.
+      # `scripts/ci/ratchet_push.py` holds the deploy key, the pinned host
+      # key and the refused-versus-concurrent push discrimination, shared with
+      # the ratchets job so no second copy of a write credential can drift.
       - name: Commit the tighten
         if: ${{ !cancelled() && steps.tighten.outputs.changed == 'true' }}
         env:
@@ -1185,8 +1077,8 @@ jobs:
 
   # secrets.yml's threshold direction guard, run here so `Aggregate workflow
   # checks` requires it on each pull request into main; secrets.yml still runs
-  # it on the threshold-only pushes this workflow ignores. A superseded head's
-  # cancel loses nothing: the guard judges the whole merge-base..head range.
+  # it on the threshold-only pushes this workflow ignores. A cancelled
+  # superseded head loses nothing: the guard judges the whole range.
   thresholds:
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -1237,25 +1129,22 @@ jobs:
       - size-baseline
       - thresholds
     runs-on: ubuntu-latest
-    # Two numbers, and the gap between them is the reason for both. The poll
+    # The poll
     # bound (DAEDALUS_SECRETS_POLL_BOUND_S below) IS the gitleaks job's own
-    # 10-minute backstop: no queueing is left in it, so a scan unreported by
-    # then is refused rather than waited on.
-    #
-    # A superseded cancellation makes two reads before the scan wait, without
-    # reading its own jobs. The deadline-straddling poll and the scan's jobs
-    # read add two read ceilings after the wait. Ten minutes plus four
-    # two-minute read ceilings reserves 18 of these 20; poll-sleep overshoot,
-    # reporting and the freshness step use the rest. A non-superseded
-    # cancellation makes three reads and returns red, without the scan poll.
+    # 10-minute backstop, so a scan unreported by then is refused, not waited
+    # on. A superseded cancellation makes two reads before the
+    # scan wait; the deadline-straddling poll and the scan's jobs read add
+    # two after it. Ten minutes plus four two-minute read ceilings reserves
+    # 18 of these 20; poll-sleep overshoot, reporting and the freshness step
+    # use the rest. A non-superseded cancellation makes three reads and
+    # returns red without the scan poll.
     timeout-minutes: 20
-    # A job-level block replaces the workflow-level one rather than adding
-    # to it: contents read pays for the checkout, actions read is what lets
-    # GITHUB_TOKEN list workflow runs for the supersession check and the
-    # secrets verdict.
+    # A job-level block replaces the workflow-level one rather than adding.
+    # actions read lets GITHUB_TOKEN list workflow runs for the supersession
+    # check and the secrets verdict.
     permissions:
-      contents: read  # the checkout
-      actions: read  # the workflow-run reads
+      contents: read
+      actions: read
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -1263,23 +1152,19 @@ jobs:
           persist-credentials: false
 
       - name: Check no tracked file carries a merge-conflict marker
-        # A conflict marker is text that looks like prose in a Markdown file,
-        # so only a mechanical check can see it. git grep reads the tracked
-        # files out of the working tree, which on a clean checkout is what the
-        # repository ships, and -I keeps a binary from being reported as a
-        # match. The three markers are matched in the shapes git writes them:
-        # `<<<<<<< ` and `>>>>>>> ` carry the label after seven characters, and
-        # the separator is exactly seven `=`; diff3's extra `||||||| base` line
-        # changes nothing, because the other three are still written.
+        # A conflict marker looks like prose in a Markdown file, so only a
+        # mechanical check sees it; -I keeps a binary from matching. The
+        # markers are matched as git writes them: `<<<<<<< ` and `>>>>>>> `
+        # carry a label after seven characters, the separator is exactly
+        # seven `=`, and diff3's `||||||| base` line changes nothing.
         # In this job, not a new one: a new job is a new required status
-        # context (a ruleset edit), and `Aggregate workflow checks` reports on
-        # each pull request into main whatever the docs-only classifier says
-        # (`if: always()`) — doc-only commits are where a marker lands. Ahead
-        # of the verdict step so a marker never waits out its poll bound.
-        # Explicit `shell: bash`: the explicit form adds --noprofile --norc,
-        # and pipefail is its only operative delta — the body already guards
-        # `git grep` with `|| found=$?`, so no pipe here can turn "no match"
-        # into a failure the implicit shell would not have.
+        # context (a ruleset edit), and this job reports on every pull
+        # request into main (`if: always()`), doc-only ones included, which is
+        # where a marker lands. Ahead of the verdict step so a marker never
+        # waits out its poll bound.
+        # Explicit `shell: bash` adds --noprofile --norc and pipefail; the
+        # body guards `git grep` with `|| found=$?`, so no pipe turns "no
+        # match" into a failure.
         shell: bash
         run: |
           # git grep exits 1 for "no match" and above 1 for an error it could
@@ -1298,20 +1183,15 @@ jobs:
 
       # scripts/ci/aggregate_gate.py owns the verdict, including the
       # superseded-cancel rule: a cancelled dependency whose run a strictly
-      # newer run of this workflow replaced gates nothing, while a deliberate
-      # cancel stays a failure.
-      #
+      # newer run replaced gates nothing, while a deliberate cancel fails.
       # It also requires the `secrets` workflow's gitleaks job on this head
-      # SHA. That job is in no `needs:` set and no required context of this
-      # repository, so `needs:` cannot reach it and a pull request whose scan
-      # is red would otherwise merge green.
-      #
-      # No event skips it, workflow_dispatch included: a dispatch publishes its
-      # check run on the SHA it ran against, and GitHub reads required contexts
-      # off the check runs on the pull request head whatever event produced
-      # them — a skip here would be a bypass. The cost is that a manual run at
-      # a SHA with no `secrets` run goes red once the bound expires, which is
-      # what `gh workflow run secrets.yml --ref <branch>` is for.
+      # SHA: that job is in no `needs:` set or required context, so a pull
+      # request whose scan is red would otherwise merge green.
+      # No event skips it, workflow_dispatch included: GitHub reads required
+      # contexts off the check runs on the pull request head whatever event
+      # produced them, so a skip would be a bypass. A manual run at a SHA with
+      # no `secrets` run goes red once the bound expires; run
+      # `gh workflow run secrets.yml --ref <branch>` for it.
       - name: Check dependency results
         env:
           GH_TOKEN: ${{ github.token }}

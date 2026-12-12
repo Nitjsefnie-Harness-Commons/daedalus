@@ -206,13 +206,8 @@ def test_exemptions_fail_closed_on_unreadable_base_document(tmp):
 
 
 def test_exemptions_survive_a_base_member_this_loader_retired(tmp):
-    """The base read carries the retired-member tolerance load_base gives.
-
-    exempt_paths reads the base revision's document, which a family
-    retirement leaves carrying members the current loader refuses;
-    swallowing that refusal returns an empty exemption set and silently
-    fails the declared removal on the adoption range.
-    """
+    # The base document may carry members of a retired family; refusing them
+    # would return an empty set and fail the declared removal.
     base = _document()
     base['retired_baseline'] = {'backend/kept.py': 9}
     base['long_line_baseline'] = {'backend/kept.py': 9}

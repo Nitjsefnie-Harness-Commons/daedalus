@@ -1,8 +1,5 @@
 #!/usr/bin/env python3
-"""The MCP transport: credentials, URL precedence, ext_cmd's wait, and closing.
-
-Absorbs tests/test_mcp_transport_close.py.
-"""
+"""The MCP transport: credentials, URL order, ext_cmd's wait, closing."""
 import asyncio
 import importlib.util
 import os
@@ -35,7 +32,6 @@ def _session(transport, token='mcptok', url='http://127.0.0.1:18001'):
 
 
 def _capture(coroutine):
-    """Run one coroutine; with `transport`, close the run's real clients."""
     try:
         return asyncio.run(coroutine)
     except Exception as failure:  # noqa: BLE001
@@ -100,17 +96,9 @@ def test_url_resolution_preserves_the_full_precedence_order(tmp):
 
 
 def test_an_extension_command_answers_on_the_terms_its_wait_set(tmp):
-    """Both sides of `wait`, against the real `ext_cmd`.
-
-    The probe the pinned table drives replaces this method wholesale, so a
-    case written there cannot see a change to it — and this is what the
-    table's own no-wait cases lean on. Unwaited it reports the command and
-    neither polls nor checks a timeout it would never use, because
-    `checked_timeout` exists to refuse a wait that cannot wait BEFORE the
-    browser is handed the command. Waited it answers the polled body
-    unchanged: `result.result`, the `roundtrip_ms` graft only when asked
-    for, and the empty default for a body with no result.
-    """
+    # The pinned-table probe replaces `ext_cmd` wholesale, so only this test
+    # sees a change to the real method. Unwaited it must not check a timeout
+    # it never uses.
     del tmp
     transport = _transport()
     session = _session(transport)
@@ -159,9 +147,7 @@ def test_an_extension_command_answers_on_the_terms_its_wait_set(tmp):
 
 
 class ClosingClient:
-    """A cached client whose clean close yields before it records. A
-    raising close never yields: the test can only see an early propagation
-    while the raiser stays ahead of the clean close."""
+    """A clean close yields before recording; a raising one never yields."""
 
     def __init__(self, base_url, failure=None, closed=None, **_kwargs):
         self.base_url = base_url
@@ -191,9 +177,8 @@ def _close_registered_clients(transport, failures):
                     base_url, factories[base_url], closed, **kw)):
             for url in urls:
                 transport.BridgeTransport(url).client()
-        # CancelledError is what gather hands back for a cancelled close,
-        # so it is admitted by name; a bare BaseException catch would also
-        # swallow a runner abort.
+        # CancelledError is what gather hands back for a cancelled close; a
+        # bare BaseException catch would also swallow a runner abort.
         try:
             await transport.BridgeTransport.close_current_loop_clients()
         except (Exception, asyncio.CancelledError) as failure:  # noqa: BLE001
@@ -221,7 +206,7 @@ def test_closing_reports_the_first_client_close_failure_after_closing_all(
 
 
 def test_closing_reports_a_cancelled_client_close(tmp):
-    """gather hands back a fresh CancelledError, which is no Exception."""
+    # gather hands back a fresh CancelledError, which is no Exception.
     del tmp
     transport = _transport()
     closed, raised, entry_kept, urls = _close_registered_clients(
@@ -242,7 +227,6 @@ def test_closing_every_client_cleanly_returns_normally(tmp):
 
 
 def test_mcp_lifespan_closes_loop_clients(tmp):
-    """The MCP app closes bridge clients when its own lifespan shuts down."""
     del tmp
     _mcp_load._need_deps()
     mod = _mcp_load._load_mcp_at_port('http://127.0.0.1:1', 0)

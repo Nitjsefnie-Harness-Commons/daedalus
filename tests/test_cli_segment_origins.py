@@ -1,11 +1,5 @@
 #!/usr/bin/env python3
-"""The CLI's segment-origin subcommands, against a faked extension.
-
-Each handler runs through the real parser and the real DISPATCH entry with
-`ext_cmd` faked to record what it was asked to send, so the command id, the
-wire type and the fields are pinned exactly as the extension receives them,
-and each printed line is pinned exactly as an operator reads it.
-"""
+"""The CLI's segment-origin subcommands, against a faked extension."""
 import contextlib
 import io
 import sys
@@ -106,7 +100,6 @@ def test_parser_refuses_a_missing_origin(tmp):
 
 
 def refuse_missing_origin(argv):
-    """argparse rejects the bare command before any command is sent."""
     err = io.StringIO()
     try:
         with contextlib.redirect_stderr(err):

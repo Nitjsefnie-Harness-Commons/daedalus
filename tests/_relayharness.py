@@ -1,12 +1,4 @@
-"""The Node VM harness the eval-relay tests run the shipped scripts in.
-
-Not a suite itself — pytest only collects `test_*.py`.
-
-The background, content and page scripts are loaded into one VM with a fake
-browser under them, so an evaluation can be watched all the way through:
-which channel took the source, what the page was able to answer with, and
-which invocation each result belonged to.
-"""
+"""The Node VM harness the eval-relay tests run the shipped scripts in."""
 import json
 import sys
 from pathlib import Path
@@ -589,11 +581,8 @@ run().then((result) => {
 
 
 def _observe(plan, *args):
-    """Drive one relay mode under a plan and read back its answer.
-
-    No wall bound: the child bounds itself by attempt counts, so a genuine
-    deadlock surfaces as a hung job under the runner's own suite ceiling.
-    """
+    # No wall bound: the child bounds itself by attempt counts, so a real
+    # deadlock hangs until the runner's suite ceiling.
     outcome = run_inline_gate(
         require_node(), _EVAL_RELAY_OVERLAP_HARNESS, list(args),
         cwd=ROOT, plan=plan)
@@ -608,11 +597,8 @@ def _observe(plan, *args):
 
 
 def _one_result(count=1):
-    """The recording every single-result relay mode makes.
-
-    Boot opens the stream (503), syncs the tab list and registers the tab;
-    each dispatched eval posts one result.
-    """
+    # Boot opens the stream (503), syncs the tab list and registers the tab;
+    # each dispatched eval posts one result.
     return {'planned': [SYNC, REGISTER] + [RESULT] * count, 'statuses': [503]}
 
 
@@ -649,7 +635,6 @@ def run_eval_with_poisoned_page_globals(cdp_available):
 
 
 def run_timed_relay(flag, forge=None):
-    """One page-relay eval, delivered as an SSE frame under clock doubles."""
     return _observe(_one_result(1), *_BRIDGE,
                     '[]' if forge is None else json.dumps(forge),
                     'timing-' + flag, 'relay.test', '')

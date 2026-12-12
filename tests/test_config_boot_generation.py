@@ -1,24 +1,5 @@
 #!/usr/bin/env python3
-"""Boot's loadConfig runs at most one generation at a time.
-
-Boot and a restart's heartbeat alarm can both reach loadConfig while the
-first is parked on its first storage read (config.token is still ''), so on a
-fresh install two independent generations would each auto-generate a token and
-churn the credential. loadConfig memoizes the generation: a second caller joins
-the first one's result instead of starting a second.
-
-The harness holds boot's FIRST config read open, fires the daemon-heartbeat
-alarm into that window, and records what the code DID — how many generations
-ran (one config get each), how many tokens were minted and written, and which
-token the shared config ends up holding. No wall-clock margin: the interleaving
-is driven by releasing the held read and draining microtasks, never a timeout.
-
-The assertions are exact counts and exact list contents (with their lengths),
-so none of them can pass vacuously over an empty collection. Every scenario
-declares the bridge requests it makes and the shared gate refuses anything
-else, so a request the worker invents is recorded and fails the scenario
-rather than answering 200 to nobody.
-"""
+"""Boot's loadConfig runs at most one generation at a time."""
 import sys
 from pathlib import Path
 
@@ -315,11 +296,8 @@ run().then((result) => {
 });
 """).replace('__BRIDGE__', BRIDGE)
 
-# Each scenario's declared bridge requests, from a recording of the shipped
-# worker: a boot that gets past its config read opens the stream and syncs
-# the tab list, and a scenario whose config read fails (or is held, so boot's
-# continuation never runs) makes no bridge request at all — those declare
-# none, and the gate proves no request of any kind was made.
+# Declared bridge requests per scenario: a boot past its config read opens
+# the stream and syncs tabs; a failed or held read makes no request at all.
 SCENARIO_PLANS = {
     'boot-generation': ((), ()),
     'config-retry': ((), ()),
@@ -330,7 +308,6 @@ SCENARIO_PLANS = {
 
 
 def _run(plan):
-    """Drive the worker under Node with one plan and read back."""
     planned, planned_stream = SCENARIO_PLANS[plan['scenario']]
     outcome = run_gate(
         require_node(), _HARNESS,
@@ -346,58 +323,31 @@ def _run(plan):
 
 
 def test_a_heartbeat_alarm_during_the_config_read_joins_boot(tmp):
-    """The alarm's loadConfig joins boot's in-flight generation.
-
-    On a worker restart the alarm survives the MV3 kill and reaches loadConfig
-    while boot's generation is parked on its first storage read (config.token
-    still ''). loadConfig runs at most ONE generation. Held on the CONFIG
-    read and on a fresh install (no stored token, so the auto-generate branch
-    is reachable). Observations are exact counts — a generation count, a
-    storage-write count, the distinct minted token, and the surviving
-    credential — never a wall-clock margin.
-    """
+    # On a worker restart the alarm survives the MV3 kill and reaches
+    # loadConfig while boot's generation is parked on its first storage read.
     del tmp
     outcome = _run({'scenario': 'boot-generation', 'holdConfig': True,
                     'noToken': True})
-    # One generation: exactly one config get ran, and the alarm's call joined
-    # it rather than issuing a second.
     assert outcome['configGets'] == 1, outcome
-    # One generation auto-generates and writes a token exactly once.
     assert outcome['mintedTokens'] == ['relay-1'], outcome
     assert outcome['tokenWrites'] == 1, outcome
     assert outcome['finalToken'] == 'relay-1', outcome
 
 
 def test_a_failed_config_generation_does_not_poison_a_later_caller(tmp):
-    """A rejected generation must not wedge the worker's memo.
-
-    Boot's first config read fails, so the generation rejects. Caching that
-    rejected promise forever would leave every later caller joining a failure
-    that can never be retried. The memo must clear on rejection: a later
-    loadConfig starts a fresh generation, which succeeds and auto-generates a
-    token. Both callers already waiting on the failed generation still share
-    that one failure — they await the same promise, which is what the join
-    guarantees.
-    """
+    # A cached rejected promise would leave every later caller joining a
+    # failure that can never be retried: the memo must clear on rejection.
     del tmp
     outcome = _run({'scenario': 'config-retry', 'failConfigFirst': True,
                     'noToken': True})
-    # A fresh generation ran after the failure (a new config get), rather
-    # than the later caller joining the cached rejection.
     assert outcome['getsAfterFailed'] == 1, outcome
     assert outcome['tokenWrites'] == 1, outcome
     assert outcome['finalToken'] == 'relay-1', outcome
 
 
 def test_a_failed_boot_config_read_still_arms_the_heartbeat(tmp):
-    """A rejected boot config read must not leave the worker with no retry.
-
-    Boot's first config read fails. The heartbeat alarm is the only thing
-    that re-reads config on a later tick, so if the alarm's create sits only
-    on boot's success path, one failed read leaves no stream, no registered
-    tabs and no retry path until the worker is killed and revived. The alarm
-    must be armed regardless of whether the read resolved.
-    """
+    # The heartbeat alarm is the only retry path, so it must be armed even
+    # when boot's read fails.
     del tmp
     outcome = _run({'scenario': 'config-retry', 'failConfigFirst': True,
                     'noToken': True})
@@ -406,33 +356,19 @@ def test_a_failed_boot_config_read_still_arms_the_heartbeat(tmp):
 
 
 def test_a_failed_heartbeat_config_read_is_reported_and_skips_the_tick(tmp):
-    """The heartbeat's config read must not escape the alarm listener.
-
-    Boot's read failed and its finally armed the alarm, so a restart tick
-    reaches the listener with no token and a cleared memo: the listener's own
-    loadConfig starts a fresh generation, which fails too. Chrome discards
-    what an onAlarm listener returns, so an unhandled rejection here abandons
-    the tick and surfaces only as service-worker console noise. The failure
-    must be reported once and the tick skipped; the next tick retries, which
-    it already does.
-    """
+    # Chrome discards an onAlarm listener's return value, so an unhandled
+    # rejection would only surface as service-worker console noise.
     del tmp
     outcome = _run({'scenario': 'heartbeat-failed-read',
                     'failConfigFirst': True, 'failConfigAlways': True})
-    # The listener ran its OWN generation: boot's failed read (1) plus the
-    # heartbeat's fresh read (2). A failed read never reaches the token
-    # branch, so nothing was minted and no credential was written.
+    # Boot's failed read plus the heartbeat's own fresh read.
     assert outcome['configGets'] == 2, outcome
     assert outcome['uuidCalls'] == 0, outcome
     assert outcome['finalToken'] == '', outcome
-    # The tick was skipped: the only alarm is boot's. An empty keep-alive list
-    # is the one assertion here that could read as vacuous, so it is the one
-    # with a recorded mutant behind it — a catch that falls through instead
-    # of returning arms it, and the mutant fails.
+    # A catch that falls through instead of returning would arm keep-alive.
     assert outcome['createdAlarms'] == [
         {'name': 'daedalus-heartbeat', 'periodInMinutes': 0.5}], outcome
     assert outcome['keepAliveArms'] == [], outcome
-    # Reported once per failed read: boot's and the heartbeat's, one line each.
     assert outcome['warnings'] == [
         '[Daedalus] boot config read failed; heartbeat will retry',
         '[Daedalus] heartbeat config read failed; next tick will retry',
@@ -440,53 +376,24 @@ def test_a_failed_heartbeat_config_read_is_reported_and_skips_the_tick(tmp):
 
 
 def test_a_cleared_token_stays_cleared_and_is_not_re_minted(tmp):
-    """A token the operator cleared must stay cleared.
-
-    The options page writes whatever is in its trimmed token field, and an
-    emptied field renders as "Not configured": clearing is a deliberate
-    operator action, not an accidental erase. So after the clear the memo
-    must keep serving boot's resolved generation to the heartbeat tick that
-    arrives with an empty token — a fresh generation here would re-read the
-    empty token and auto-generate a fresh browser-control credential behind
-    the operator, the base's behaviour. This test is the control that
-    forbids it: it fails the moment anything clears the memo on success or
-    on a token change.
-    """
+    # Clearing is a deliberate operator action: a fresh generation on the
+    # next tick would mint a new browser-control credential behind them.
     del tmp
     outcome = _run({'scenario': 'token-cleared', 'holdIfNotHeld': True})
-    # The clear reached both stores: what the options page wrote is what the
-    # worker holds, so the "not configured" state is a fact here, not an
-    # inference.
     assert outcome['storedToken'] == '', outcome
     assert outcome['finalToken'] == '', outcome
-    # The tick's loadConfig joined the memo: it was called exactly once
-    # (boot's own call predates the wrap, so this count is the tick's alone,
-    # and the absence below is not vacuous) and no config read ran after the
-    # clear. A generation started instead would be counted here, even held
-    # mid-read.
+    # Boot's own call predates the wrap, so the count is the tick's alone.
     assert outcome['loadConfigCalls'] == 1, outcome
     assert outcome['getsAfterClear'] == 0, outcome
-    # Nothing was minted after the clear. The list is exact, so its length
-    # is pinned with it: exactly the one token boot generated before the
-    # clear, and no replacement.
     assert outcome['mintedTokens'] == ['relay-1'], outcome
 
 
 def test_a_successful_boot_arms_the_heartbeat(tmp):
-    """A normal, resolved boot must still arm the heartbeat alarm.
-
-    Arming in boot's .finally (so a failed read still leaves a retry path) also
-    arms on the success path, and that preserved arming is what restarts the
-    stream after the worker is killed — the common case, which nothing else
-    in the suite pins. Arming only in the .catch survives every other test
-    here; this one does not. The alarm must be created with its name and its
-    period.
-    """
+    # Arming in boot's .finally also covers the success path, which restarts
+    # the stream after a worker kill; arming only in .catch passes the rest.
     del tmp
     outcome = _run({'scenario': 'boot-success', 'noToken': True})
-    # The alarm exists, by name and period — kills the catch-only arming.
     assert outcome['createdAlarms'] == [
         {'name': 'daedalus-heartbeat', 'periodInMinutes': 0.5}], outcome
-    # The success path itself ran: the fresh install minted its token, so the
-    # arming is observed on a resolved read, never a rejected one.
+    # Minted on a resolved read, never a rejected one.
     assert outcome['mintedTokens'] == ['relay-1'], outcome

@@ -1,12 +1,6 @@
 #!/usr/bin/env python3
-"""What the FIXED BACKGROUND costs, and that each journey's own work is
-what is left of its count.
-
-One bridge measured once, read once per journey through that journey's own
-exclusion list, and subtracted from every raw total — with a journey whose
-own work is smaller than the constant it shares refusing rather than
-reporting a clamped zero.
-"""
+"""The fixed background is measured once and subtracted from each journey's raw
+count; a negative residual refuses."""
 import contextlib
 import io
 import json
@@ -25,24 +19,10 @@ from _journey_contract import (  # noqa: E402
 
 def _profile_counter(counters, journey_main, bridge_main, request=2_000,
                      imported=3_000, served=5_000, startup=None):
-    """A counter that answers every name the way the callgrind leaf does.
-
-    Every name, `startup-only` included, gets rows the real
-    `journey_threads.total_for` sorts. A double that special-cased the
-    startup run to answer a bare number hid the shape the real leaf has
-    always returned for that name, which is the whole of what the control
-    below exists to pin. The startup child is one thread that started and
-    left — it has no bridge, so there is nothing for it to exclude.
-
-    `startup` defaults to HALF the bridge-only child's own main thread, and
-    that default is the point: `startup-only` is the same interpreter
-    running the same module with no bridge, so it cannot cost more than a
-    child that went on to start one. A fixture that gave it more is a
-    profile no counter can produce — measured on the preserved runs it kept
-    1,028,521,011 instructions against the bridge-only child's
-    1,176,058,614 — and an impossible profile is a subtraction nothing
-    constrains, which is how subtracting the startup twice survived.
-    """
+    # Every name, `startup-only` included, answers rows as the real leaf
+    # does. `startup` defaults to half the bridge-only main thread: that
+    # child runs the same interpreter without a bridge, so it cannot cost
+    # more (measured: 1,028,521,011 against 1,176,058,614 instructions).
     startup = bridge_main // 2 if startup is None else startup
 
     def answering(name, root, workdir):
@@ -58,7 +38,6 @@ def _profile_counter(counters, journey_main, bridge_main, request=2_000,
 
 
 def _measured(counters, answering, childed=True):
-    """`measure` over one planted counter, and that counter's row."""
     with planting(counters,
                   shapes=lambda names, root, rounds: (
                       {name: ['s'] for name in names}, None),
@@ -70,17 +49,8 @@ def _measured(counters, answering, childed=True):
 
 
 def test_the_baseline_is_read_through_each_journeys_own_exclusions(tmp):
-    """One measured profile, and a different answer per journey.
-
-    Every journey's exclusion list is its own, so the constant subtracted
-    is the journey's too: the journeys that drop both background roles, the
-    ones that keep the serve role beside the bootstrap, and `net-capture`,
-    which keeps the bridge's own per-connection work and so drops only the
-    bootstrap, read one profile to three different answers. Reading the
-    baseline once with one journey's list and handing that number to the rest
-    would net a journey a thread it excluded, which is the defect this whole
-    measurement is for.
-    """
+    """One bridge-only profile reads to a different baseline per journey
+    exclusion list."""
     del tmp
     counters = _journey_contract.counters()
     report, row = _measured(
@@ -93,39 +63,24 @@ def test_the_baseline_is_read_through_each_journeys_own_exclusions(tmp):
                                   'cdp-result': 97_000,
                                   'net-capture': 97_000}, row
     assert row['startup_only'] == 45_000, row
-    # 107,000 is mcp-exec's own KEPT total — its own two threads, the
-    # bridge's serve threads still in it — and the 8,000 the bridge-only
-    # child keeps through mcp-exec's own list comes off it ONCE. The
-    # 4,500 of the startup-only child is not subtracted as well: that child
-    # is inside the 8,000's own baseline, so subtracting it again would
-    # take the interpreter's start off twice.
+    # 107,000 is mcp-exec's kept total; the bridge-only 97,000 comes off it
+    # once. The startup-only child is inside that baseline, so it is not
+    # subtracted again.
     assert row['journeys']['mcp-exec']['raw'] == [1_007_000], row
     assert row['journeys']['mcp-exec']['net'] == [910_000], row
-    # The baseline is not a journey, so it is in neither recorded map: a
-    # report naming it there is a check that refuses on every run.
+    # The baseline is not a journey, so neither recorded map names it.
     assert 'bridge-only' not in report['shas'], report['shas']
     assert 'bridge-only' not in report['excluded_threads']
 
 
 def test_a_baselines_refusal_is_not_swallowed_by_the_next_journey(tmp):
-    """One journey's refusal is the counter's, and the next journey's
-    answer must not overwrite it.
-
-    The baseline is read once per journey through that journey's OWN
-    exclusion list, so a bridge-only profile that never ran the server loop
-    refuses every journey whose own list excludes one, and answers the rest.
-    `command-round-trip` is first in the real set, so the loop that reads
-    them stops at its refusal. Carrying on lets the next journey's `None`
-    erase it, and a half-filled baseline is then subtracted from counts
-    that cannot be read: a journey's measurement lost, nothing saying so.
-    """
+    """One journey's baseline refusal is the counter's and a later journey's
+    `None` must not erase it."""
     del tmp
     counters = _journey_contract.counters()
     policy = _journey_contract.threads()
     names = _journey_contract.journeys().NAMES
-    # A bridge whose front end initialised and whose server loop never ran:
-    # `served` left at zero omits that thread, which is what a profile that
-    # did not start one looks.
+    # `served` left at zero omits the server-loop thread.
     bridge = {'rows': _journey_contract.bridge_profile(
         main=30_000, imported=3_000), 'unread': None}
 
@@ -140,8 +95,7 @@ def test_a_baselines_refusal_is_not_swallowed_by_the_next_journey(tmp):
             main=100_000, request=2_000, imported=3_000, served=5_000),
             'unread': None}, None
 
-    # ONE profile answers both ways, which is what makes overwriting the
-    # refusal possible at all.
+    # One profile refuses one journey and answers another.
     refusing = names[0]
     kept, why = counters.kept_for(bridge, refusing)
     assert kept is None and why is not None, (kept, why)
@@ -151,38 +105,21 @@ def test_a_baselines_refusal_is_not_swallowed_by_the_next_journey(tmp):
     assert why is None, why
 
     _report, row = _measured(counters, answering)
-    # Nothing measured is reported beside the refusal: a partial set of
-    # counts is the shape a gate cannot compare in.
+    # A partial set of counts is not reported beside the refusal.
     assert row.keys() == {'available', 'why'}, row
     assert row['available'] is False, row
     assert refusing in row['why'] and policy.SERVE in row['why'], row
 
 
 def test_a_journey_whose_own_work_is_under_the_bridge_refuses_and_says_so(tmp):
-    """A negative residual refuses THAT JOURNEY, and names its four numbers.
-
-    Clamping to zero would report a journey as costing nothing when what it
-    measured is that its own work is smaller than the run-to-run wobble of
-    the threads it shares — the exact condition the baseline exists to
-    surface. So the four numbers the sentence depends on are the journey's
-    kept total, the startup, the bridge total and the residual, and it
-    carries each of them.
-
-    And it refuses ONE journey, which is the other half of this: the six
-    beside it separated fine, and a counter that marked itself unavailable
-    over the one that did not threw away every count in the run. The counter
-    stays available, the separable journeys keep their rows, and only the
-    refused one is absent from them.
-    """
+    """A negative residual refuses that journey alone, naming its numbers; the
+    counter stays available."""
     del tmp
     counters = _journey_contract.counters()
     names = _journey_contract.journeys().NAMES
-    # One journey whose own work is smaller than the bridge-only child's;
-    # the rest well clear of it, so the run has both a refusal and a count
-    # to show it lost neither. The shape is the one measured on real
-    # profiles: `command-round-trip`'s harness child cost 1,125,085,258
-    # instructions and `bridge-only`'s cost 1,176,058,614, so the baseline
-    # was the larger of the two and the residual came out negative.
+    # Measured on real profiles: `command-round-trip`'s harness child cost
+    # 1,125,085,258 instructions and `bridge-only`'s 1,176,058,614, so the
+    # residual came out negative.
     tiny = names[0]
 
     def answering(name, root, workdir):
@@ -210,21 +147,16 @@ def test_a_journey_whose_own_work_is_under_the_bridge_refuses_and_says_so(tmp):
                for value in row['journeys'].values()), row['journeys']
     why = row['refused'][tiny]
     assert tiny in why, why
-    # The kept total, the bridge total this journey's own exclusion list
-    # leaves, and the negative residual between them. The startup-only
-    # child is NOT among them: it is inside the baseline, and naming it
-    # beside the total it is not subtracted from would be a sentence
-    # describing the arithmetic this change removed.
+    # The kept total, the bridge total and the residual; startup-only is
+    # inside the baseline and is not named.
     for number in ('1000', '101000', '-100000'):
         assert number in why, (number, why)
     assert 'startup-only' not in why, why
 
 
 def test_a_counter_that_cannot_count_a_child_subtracts_neither_baseline(tmp):
-    """`childed` decides what is subtracted, exactly as it did for the
-    startup baseline: a counter that cannot see the bridge child has no
-    bridge-only total to take off, and reporting one would be a number
-    nobody measured."""
+    """A counter that cannot see the bridge child has no bridge-only total to
+    subtract."""
     del tmp
     counters = _journey_contract.counters()
     _report, row = _measured(
@@ -236,15 +168,8 @@ def test_a_counter_that_cannot_count_a_child_subtracts_neither_baseline(tmp):
 
 
 def test_bridge_only_spawns_the_bridge_and_is_not_a_journey(tmp):
-    """The baseline is a measurement, and the journey set never sees it.
-
-    It is spawned exactly as a journey is — the same credential, the same
-    temporary data root, the same `await_mcp=True` readiness — because a
-    constant taken from a bridge that started differently is a different
-    constant. And it is in no journey set: `journey_budget` walks
-    `journey_names()`, so a name that reached it would be carried into
-    every gate, the recorded maps and the artefact alike.
-    """
+    """The baseline bridge starts as a journey's does, and no journey set
+    contains it."""
     del tmp
     journeys = _journey_contract.journeys()
     entered = []
@@ -263,8 +188,6 @@ def test_bridge_only_spawns_the_bridge_and_is_not_a_journey(tmp):
     assert rendering == {'journey': 'bridge-only'}, rendering
     assert entered == [({'DAEDALUS_TOKEN': journeys.BRIDGE_TOKEN,
                          'DAEDALUS_TOKEN_OVERRIDE': ''}, True)] * 2, entered
-    # Nothing printed, the way `startup-only` prints nothing: this run is a
-    # constant to subtract, not a journey whose rendering anyone compares.
     assert journeys.RECORD_MARKER not in printed.getvalue(), printed.getvalue()
     assert journeys.BRIDGE_ONLY not in journeys.JOURNEYS
     assert journeys.BRIDGE_ONLY not in journeys.NAMES
@@ -278,16 +201,10 @@ def test_bridge_only_spawns_the_bridge_and_is_not_a_journey(tmp):
 
 
 def test_the_startup_baseline_is_read_through_the_same_reader(tmp):
-    """`startup-only` is measured by the REAL leaf, so its row is a number.
+    """`startup-only` goes through the real leaf, so its row is a number.
 
-    The callgrind leaf answers rows for every name it is given, the startup
-    baseline is measured by that same leaf, and a leaf whose answer is taken
-    raw puts a mapping where a count belongs. `journey_budget` catches no
-    `TypeError`, so that mapping aborts `measure` and leaves the gate with no
-    counts at all, on the one counter this artefact is denominated in.
-
-    Only the launcher is planted. The leaf, `journey_threads.read`, the
-    classification and the whole subtraction are the shipped code.
+    Only the launcher is planted. `journey_budget` catches no `TypeError`, so a
+    raw mapping where a count belongs would abort `measure`.
     """
     del tmp
     counters = _journey_contract.counters()
@@ -298,17 +215,14 @@ def test_the_startup_baseline_is_read_through_the_same_reader(tmp):
             '--callgrind-out-file=')).split('=', 1)[1]).parent
         name = argv[argv.index('--journey') + 1]
         asked.append(name)
-        # Every role is present whatever the name, because a journey that
-        # excludes a role no thread carries is a refusal. Only the main
-        # thread's total differs: the startup child starts and leaves, and
-        # the bridge child has no journey's work on top of its background.
+        # Every role is present, since excluding an absent role is a
+        # refusal; only the main thread's total differs.
         profile = _journey_contract.bridge_profile(
             main={counters.STARTUP_NAME: 7_000,
                   counters.BRIDGE_NAME: 30_000}.get(name, 100_000),
             request=2_000, imported=3_000, served=5_000)
-        # Two processes, because the classifier reads the PROCESS before it
-        # reads a symbol: a fixture that gave the bridge's threads the
-        # harness's command line would make them the journey's own work.
+        # The classifier reads the process before the symbol, so the bridge
+        # threads need their own command line.
         for slot, row in enumerate(profile):
             _journey_contract.callgrind_profile(
                 str(directory), name, slot, row['thread'], row['ir'],
@@ -328,24 +242,18 @@ def test_the_startup_baseline_is_read_through_the_same_reader(tmp):
     row = report['counters']['valgrind-callgrind']
     assert row['available'] is True, row
     assert asked[:2] == [counters.STARTUP_NAME, counters.BRIDGE_NAME], asked
-    # The WHOLE profile, 7,000 on the main thread and 10,000 on the three
-    # beside it: `startup-only` excludes no role, so every thread that
-    # child ran is its own cost. A count taken raw from the leaf would be
-    # the mapping, and a reader that kept only the main thread would say
-    # 7,000.
+    # 7,000 on the main thread plus 10,000 on the three beside it:
+    # `startup-only` excludes no role.
     assert row['startup_only'] == 17_000, row
     assert row['bridge_only']['mcp-exec'] == 37_000, row
-    # Once, not twice: the bridge-only child's own 37,000 already contains
-    # the interpreter start the 17,000 measured.
+    # The bridge-only 37,000 already contains the 17,000 interpreter start.
     assert row['journeys']['mcp-exec']['net'] == [70_000], row
 
 
 def _measured_file(path, medians, nets=None, shas=None, toolchain=None,
                    selected=None, exclusions=None, planted=None):
-    """One `measure --out` file, spelled for what one arm varies: rows
-    carry the `median`; `nets` names the pool's per-round `net` lists; the
-    rest move or split the identity, or plant a row verbatim.
-    """
+    # `nets` gives the pool's per-round `net` lists; the other arguments
+    # change the identity or plant a row verbatim.
     report = _journey_contract.fixture_report()
     rows = report['counters']['valgrind-callgrind']['journeys']
     for name, row in rows.items():
@@ -367,7 +275,6 @@ def _measured_file(path, medians, nets=None, shas=None, toolchain=None,
 
 
 def _rebaseline(artifact, measurements, draws):
-    """The real command over several files, both streams back."""
     argv = ['rebaseline', '--artifact', str(artifact)]
     for source in measurements:
         argv += ['--measurements', str(source)]
@@ -380,11 +287,8 @@ def _rebaseline(artifact, measurements, draws):
 
 
 def test_a_rebaseline_records_the_median_of_files_and_the_span_of_draws(tmp):
-    """Recording from several files, and what a `--draws` pool re-binds.
-
-    The recorded count is the median of the files' own medians, and the
-    pool re-binds a journey it names to the span of its draws.
-    """
+    """The recorded count is the median of the files' medians; a `--draws` pool
+    re-binds a journey it names to the span of its draws."""
     policy = _journey_contract.policy()
     first, second = _journey_contract.journeys().NAMES[:2]
     artifact = Path(tmp) / 'journey-budget.json'
@@ -400,19 +304,16 @@ def test_a_rebaseline_records_the_median_of_files_and_the_span_of_draws(tmp):
 
     code, out, err = _rebaseline(artifact, counts, draws)
     assert code == 0, err
-    # A no-op pool is visible in the output, not a silent success.
     assert f'derived the tolerance for {first}: 20.0' in out, out
     written = policy.load(artifact)
     assert written['journeys'][first] == 1000, written['journeys']
     assert written['journeys'][second] == 950, written['journeys']
-    # (120 - 100) / 100 over the pool, in the units tolerances are
-    # denominated in. The pool does not name `second`, which carries 25.0.
+    # (120 - 100) / 100 over the pool, in percent; `second` is not in the pool.
     assert written['tolerances'] == {first: 20.0, second: 25.0}, (
         written.get('tolerances'))
     assert written['tolerance_pct'] == 10, written['tolerance_pct']
 
-    # What the refusals must leave: the success arm's own bytes, not the
-    # artefact this run started from.
+    # The refusals must leave the success arm's bytes.
     before = artifact.read_bytes()
     splits = (
         (lambda source: _measured_file(
@@ -433,9 +334,8 @@ def test_a_rebaseline_records_the_median_of_files_and_the_span_of_draws(tmp):
 
 
 def test_files_that_disagree_on_identity_are_refused_before_any_write(tmp):
-    """A counter or an exclusion map the files do not share stops the run:
-    a median over two different quantities is a number nothing measured.
-    """
+    """Files that disagree on counter or exclusion map are refused: their
+    median measures nothing."""
     policy = _journey_contract.policy()
     artifact = Path(tmp) / 'journey-budget.json'
     artifact.write_bytes(policy.render(_journey_contract.recorded_document()))
@@ -459,7 +359,6 @@ def test_files_that_disagree_on_identity_are_refused_before_any_write(tmp):
 
 
 def test_a_pool_of_another_counter_or_a_nonpositive_floor_is_refused(tmp):
-    """The pool refuses another counter's counts and a zero floor."""
     policy = _journey_contract.policy()
     artifact = Path(tmp) / 'journey-budget.json'
     artifact.write_bytes(policy.render(_journey_contract.recorded_document()))
@@ -482,9 +381,8 @@ def test_a_pool_of_another_counter_or_a_nonpositive_floor_is_refused(tmp):
 
 
 def test_a_median_across_two_files_lands_on_the_count_it_reaches(tmp):
-    """An even file count records the count its median lands on: two equal
-    files arrive at the float `statistics.median` returns, which the schema
-    refuses; medians straddling a half-instruction refuse instead."""
+    """Two equal files record an int although `statistics.median` returns a
+    float; a half-instruction median refuses."""
     policy = _journey_contract.policy()
     first = _journey_contract.journeys().NAMES[0]
     artifact = Path(tmp) / 'journey-budget.json'
@@ -511,11 +409,8 @@ def test_a_median_across_two_files_lands_on_the_count_it_reaches(tmp):
 
 
 def test_the_pool_reads_the_row_the_residual_builder_wrote(tmp):
-    """The draws reader and the row builder share one spelling of a round.
-
-    The pool files are built through the builder itself, so a rename on
-    either side lands here; `bridge` is nonzero so `raw` and `net` differ.
-    """
+    # Pool files come from the builder itself; `bridge` is nonzero so `raw` and
+    # `net` differ.
     residual = _journey_contract.residual()
     policy = _journey_contract.policy()
     first = _journey_contract.journeys().NAMES[0]
@@ -534,17 +429,12 @@ def test_the_pool_reads_the_row_the_residual_builder_wrote(tmp):
     code, _out, err = _rebaseline(artifact, [counts], draws)
     assert code == 0, err
     written = policy.load(artifact)
-    # (120 - 100) / 100 over the pool the builder's own `net` lists compose.
+    # (120 - 100) / 100 over the builder's `net` lists.
     assert written['tolerances'][first] == 20.0, written.get('tolerances')
 
 
 def test_a_pool_file_must_match_the_measurements_quantity_identity(tmp):
-    """Pool files measure the same quantity, not the same rendering.
-
-    The render sha is deliberately not required: a pool spans heads by
-    design, and a sha check would empty the pool it exists to fill. The
-    default is a floor: a narrower pool writes no entry.
-    """
+    # The render sha is not required: a pool spans heads by design.
     policy = _journey_contract.policy()
     first, second, third = _journey_contract.journeys().NAMES[:3]
     artifact = Path(tmp) / 'journey-budget.json'
@@ -585,9 +475,8 @@ def test_a_pool_file_must_match_the_measurements_quantity_identity(tmp):
     assert code == 0, err
     assert 'derived no bound' in out, out
 
-    # The default is a floor: a pool narrower than tolerance_pct writes no
-    # entry — for a journey with no entry (the fallback) AND for one whose
-    # pre-existing entry the carried block would otherwise shield.
+    # A pool narrower than tolerance_pct writes no entry, whether the journey
+    # had none or had one the carried block would otherwise shield.
     narrow = Path(tmp) / 'draws-narrow.json'
     _measured_file(narrow, {}, nets={second: [100, 101],
                                      third: [100, 101]})
@@ -595,11 +484,9 @@ def test_a_pool_file_must_match_the_measurements_quantity_identity(tmp):
     assert code == 0, err
     assert 'derived the tolerance' not in out, out
     written = policy.load(artifact)
-    # The pool governs both journeys it named: no entry for either. The
-    # journey it does not name keeps the bound it carried.
+    # The journey the pool does not name keeps its bound.
     assert written['tolerances'] == {first: 40.0}, written['tolerances']
-    # The narrow run legitimately stripped `third`, so the bytes the
-    # shape refusal must leave are the narrow run's own.
+    # The narrow run stripped `third`, so the refusal must leave its bytes.
     before = artifact.read_bytes()
 
     broken = Path(tmp) / 'draws-broken.json'
