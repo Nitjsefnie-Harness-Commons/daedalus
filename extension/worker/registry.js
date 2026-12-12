@@ -64,14 +64,20 @@ chrome.tabs.onCreated.addListener((tab) => {
 
 chrome.tabs.onRemoved.addListener((tabId) => {
   if (configured()) {
+    // Immediate removal + full sync to ensure clean state
     registryPost('/unregister', { token: config.token, tabId: String(tabId) });
     scheduleRegisterAllTabs();
   }
 });
 
-// Coalesces burst syncs: each is a full tab-list POST, and N opened tabs fire
-// onCreated N times. The 30s heartbeat re-syncs, so a sync lost to worker
-// shutdown self-corrects.
+// ─── Register all tabs ───
+
+// Coalesce burst syncs. Opening N tabs fires onCreated N times, and each sync
+// is a chrome.tabs.query plus a POST carrying the ENTIRE tab list: a
+// 10-url open_tabs would otherwise make 10 full-registry uploads racing the
+// result POST on the same service-worker event loop. The 30s heartbeat
+// re-syncs anyway, so losing a coalesced trailing sync to a worker shutdown
+// is self-correcting.
 let _syncTimer = null;
 function scheduleRegisterAllTabs() {
   if (_syncTimer) return;
