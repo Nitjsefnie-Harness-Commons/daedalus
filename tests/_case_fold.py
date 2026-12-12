@@ -7,8 +7,8 @@ import _util
 
 
 def folds(root):
-    # None means the parent will not take a probe file; callers skip on it.
-    # The name needs letters: `probe1` and `probe2` differ on a folding parent.
+    # None means the parent will not take a probe file; callers skip on it. The
+    # name needs letters: `probe1` and `probe2` differ on a folding parent.
     stem = f'daedalus-fold-probe-aa{os.getpid()}'
     probe = Path(root) / stem
     try:

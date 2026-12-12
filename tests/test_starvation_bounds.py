@@ -209,8 +209,8 @@ def test_a_cdp_settlement_needing_one_turn_after_a_freeze_still_settles(
 
 
 def test_a_cdp_guard_rejects_only_once_serviced_for_its_budget(tmp):
-    # The late response a rejected race abandons is released by the
-    # `timedOut` flip on serviced expiry.
+    # The late response a rejected race abandons is released by the `timedOut`
+    # flip on serviced expiry.
     del tmp
     outcome = _starve_run('serviced')
     assert outcome['outcome'] == (

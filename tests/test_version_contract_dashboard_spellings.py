@@ -20,10 +20,9 @@ _RAIL = 'dashboard rail footer'
 _STATUS = 'dashboard status line'
 
 # `uppercase_tag` and `uppercase_attribute` pin each scoped `(?i:...)` flag on
-# its own; the
-# `unquoted_*` rows combine the unquoted value with a further axis so an
-# intersection
-# cannot break silently behind the single-axis row it shares an arm with.
+# its own; the `unquoted_*` rows combine the unquoted value with a further axis
+# so an intersection cannot break silently behind the single-axis row it shares
+# an arm with.
 _RAIL_SPELLINGS = {
     'unquoted': '<div class=rail-foot>v9.9.9</div>',
     'uppercase_names': "<DIV CLASS='rail-foot'>v9.9.9</DIV>",

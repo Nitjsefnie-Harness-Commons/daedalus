@@ -16,12 +16,11 @@ run_cli_exit = _cli_dispatch.run_cli_exit
 
 # Scope forwarding and the list-hotfixes columns are pinned in
 # tests/test_cli_hotfixes.py; segment origins in
-# tests/test_cli_segment_origins.py.
-# `--match ''` must be sent so the extension can refuse it: a truthiness test
-# would drop it, and every front end would report a fix stored unscoped.
-# `''` is the only value that tells that test from a presence test.
-# do_list_hotfixes rows go through `time.strftime` on a local timestamp, so
-# only the empty listing is pinned here.
+# tests/test_cli_segment_origins.py. `--match ''` must be sent so the extension
+# can refuse it: a truthiness test would drop it, and every front end would
+# report a fix stored unscoped. `''` is the only value that tells that test
+# from a presence test. do_list_hotfixes rows go through `time.strftime` on a
+# local timestamp, so only the empty listing is pinned here.
 TOK = 'clitok'
 SCOPE = '*://*.example.com/*'
 CODE = 'console.log(1)'

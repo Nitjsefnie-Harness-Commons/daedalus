@@ -21,8 +21,7 @@ def _output_markers():
 def configure_stdio():
     """Terminals keep their encoding; pipes and files get UTF-8.
     PYTHONIOENCODING is an explicit operator choice and wins; replacement
-    errors keep unencodable caller data from aborting output.
-    """
+    errors keep unencodable caller data from aborting output. """
     pinned = bool(os.environ.get('PYTHONIOENCODING'))
     for stream in (sys.stdout, sys.stderr):
         reconfigure = getattr(stream, 'reconfigure', None)

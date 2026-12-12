@@ -40,11 +40,9 @@ def _answer_one_ext_command(base, docroot, argv, result, env):
     """Run one subcommand and answer the command it enqueues.
 
     Returns (returncode, stdout, stderr, the payload the bridge received); the
-    payload pins the `type` and fields the extension reads.
-    """
+    payload pins the `type` and fields the extension reads. """
     # No extension drains this queue, so earlier commands may remain: exclude
-    # them
-    # so the file waited for is this case's own.
+    # them so the file waited for is this case's own.
     qdir = Path(docroot) / 'commands' / f'{TOK}_extension'
     ignored_names = clear_command_queue(qdir)
     proc = subprocess.Popen(

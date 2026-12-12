@@ -20,25 +20,23 @@ def drain_dashboard(qdir, token, killed_event, *, command_ttl,
                     frame_writer, secret=''):
     """Fan one dashboard stream out to this connection.
 
-    Every window on a token gets every event, so unlike `drain_queue` an
-    entry is unlinked only once every live subscription's cursor is at or
-    past it (cursor and registry queries live in `stream_service`), or the
-    TTL takes it. Returns the number of events handed to `frame_writer`.
+    Every window on a token gets every event, so unlike `drain_queue` an entry
+    is unlinked only once every live subscription's cursor is at or past it
+    (cursor and registry queries live in `stream_service`), or the TTL takes
+    it. Returns the number of events handed to `frame_writer`.
 
-    The drain delivers a prefix and never advances its cursor past an entry
-    it did not consume. The first unresolved entry (claim held, refused or
-    unparseable) stops the scan: passing it would strand it below the
-    cursor, where the join unlinks it -- a lost event, a refused object
-    removed outside the registry's retire path, or an unparseable file
-    dropped before its TTL.
+    The drain delivers a prefix and never advances its cursor past an entry it
+    did not consume. The first unresolved entry (claim held, refused or
+    unparseable) stops the scan: passing it would strand it below the cursor,
+    where the join unlinks it -- a lost event, a refused object removed outside
+    the registry's retire path, or an unparseable file dropped before its TTL.
 
-    The stall is bounded by the head's shape. A contended claim clears when
-    the holder releases it. An unparseable head clears by the drain's own
-    age check within the command TTL. A refused head (e.g. a symlink) is
-    never opened, so only `command_queue.remove_expired`, run by `gc_loop`,
-    can vacate it: the command TTL plus up to one sweep interval, about
-    120 s at the 90 s / 30 s defaults.
-    """
+    The stall is bounded by the head's shape. A contended claim clears when the
+    holder releases it. An unparseable head clears by the drain's own age check
+    within the command TTL. A refused head (e.g. a symlink) is never opened, so
+    only `command_queue.remove_expired`, run by `gc_loop`, can vacate it: the
+    command TTL plus up to one sweep interval, about 120 s at the 90 s / 30 s
+    defaults. """
     if not qdir.is_dir():
         return 0
     try:

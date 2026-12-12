@@ -37,11 +37,9 @@ def accept_result(res_dir, cmd_dir, token, body, max_delivery_results):
         f'[RESULT] tab={tab_id[:8] if tab_id else "none"} '
         f'id={log_safe(body.get("id", ""))}', flush=True)
     # _did's leading ms is the clamped order-mark, so after a backwards clock
-    # step it runs
-    # ahead of the wall clock and roundtrip_ms below can be negative. _did
-    # stays internal on
-    # the extension wire; it is surfaced as deliveryId so waiters can
-    # correlate.
+    # step it runs ahead of the wall clock and roundtrip_ms below can be
+    # negative. _did stays internal on the extension wire; it is surfaced as
+    # deliveryId so waiters can correlate.
     did = body.pop('_did', '')
     # A non-string id cannot be a dedup-record key and would raise there.
     if not isinstance(did, str):
@@ -76,17 +74,15 @@ def accept_result(res_dir, cmd_dir, token, body, max_delivery_results):
         if delivery_dir is not None:
             assert delivery_file is not None
             # Created before the stripe is chosen: a directory that is absent
-            # has no stripe,
-            # and the first delivery for a target would run without mutual
-            # exclusion.
+            # has no stripe, and the first delivery for a target would run
+            # without mutual exclusion.
             delivery_dir.mkdir(parents=True, exist_ok=True)
             stripe = result_store.delivery_lock_for(delivery_dir)
             if stripe is None:
                 # The directory was just created, so a missing stripe is a
-                # failed stat
-                # (permissions, EIO, an outside deleter). Answer 500: an
-                # exception here
-                # would leave the client with no response.
+                # failed stat (permissions, EIO, an outside deleter). Answer
+                # 500: an exception here would leave the client with no
+                # response.
                 return 500, {'error': 'result storage failure'}
             with stripe:
                 with result_store.result_lock:
@@ -122,9 +118,8 @@ def accept_result(res_dir, cmd_dir, token, body, max_delivery_results):
                                     max_delivery_results)
                             except OSError:
                                 # The result is stored; a failed trim must not
-                                # drop it, and
-                                # the next write to this target evicts what
-                                # this missed.
+                                # drop it, and the next write to this target
+                                # evicts what this missed.
                                 pass
         else:
             with result_store.result_lock:
@@ -137,8 +132,7 @@ def accept_result(res_dir, cmd_dir, token, body, max_delivery_results):
         return 500, {'error': 'result storage failure'}
     if duplicate:
         # A retry of a stored delivery: 200 stops the extension retrying, while
-        # rewriting
-        # the slots would lose a newer result.
+        # rewriting the slots would lose a newer result.
         return 200, {'ok': True, 'duplicate': True}
     command_queue.notify_dashboard(cmd_dir, token, {
         'type': 'result',
@@ -180,9 +174,8 @@ def fetch_result(res_dir, token, params):
             stripe = result_store.delivery_lock_for(delivery_dir)
             if stripe is None:
                 # No directory means no file to read or consume; pending is
-                # what an absent
-                # file answers, and a later delivery under this id belongs to
-                # the next request.
+                # what an absent file answers, and a later delivery under this
+                # id belongs to the next request.
                 return 200, {'pending': True}
             with stripe:
                 with result_store.result_lock:
@@ -249,8 +242,7 @@ def fetch_result(res_dir, token, params):
                 stripe = result_store.delivery_lock_for(candidate_dir)
                 if stripe is None:
                     # No directory, so no delivery copy; the generation-checked
-                    # slot consume
-                    # below needs no stripe.
+                    # slot consume below needs no stripe.
                     with result_store.result_lock:
                         response, _result_delivery = (
                             result_store.read_result_file(
@@ -284,10 +276,8 @@ def fetch_result(res_dir, token, params):
                     break
             else:
                 # The delivery id kept changing: consume on the caller's terms
-                # and leave the
-                # mirrored copy for eviction (that cleanup is best effort, the
-                # generation
-                # precondition is not).
+                # and leave the mirrored copy for eviction (that cleanup is
+                # best effort, the generation precondition is not).
                 with result_store.result_lock:
                     response, _ = result_store.read_result_file(
                         res_file, True, expected)

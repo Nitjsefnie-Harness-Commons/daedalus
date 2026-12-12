@@ -26,8 +26,8 @@ _COMMENT = r'(?:\s+#\s*(.*))?'
 _INLINE = re.compile(
     r'("[^"]*"|\'[^\']*\'|[^\s"\'#>|]\S*)' + _COMMENT + '$')
 _BLOCK_HEADER = re.compile(r'([>|]-)' + _COMMENT + '$')
-# Any path under actions/cache is a reference to account for, not only
-# the three actions.
+# Any path under actions/cache is a reference to account for, not only the
+# three actions.
 _REFERENCE = re.compile(
     r'(?<![A-Za-z0-9_./-])actions/cache(?:/[^\s@]*)?@', re.IGNORECASE)
 _COMMIT = re.compile(r'[0-9a-f]{40}')

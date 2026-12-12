@@ -20,13 +20,13 @@ _stream_ids = itertools.count(1)
 _stream_lock = threading.Lock()
 _last_delivery_ts = 0.0
 
-# Refused candidates are retained, so without this record the same object
-# would log on every drain pass. Key: the candidate's logical name plus the
-# refused object's incarnation (device, inode, change-time): the TTL sweep
-# vacates names without an alias check, so a different object taking the name
-# logs again, and an outside `utime`/`chmod` bumping the change time re-logs
-# once (a duplicate log line only). Bounded like result_store's delivery
-# record: past the bound the oldest entry is forgotten and logs again.
+# Refused candidates are retained, so without this record the same object would
+# log on every drain pass. Key: the candidate's logical name plus the refused
+# object's incarnation (device, inode, change-time): the TTL sweep vacates
+# names without an alias check, so a different object taking the name logs
+# again, and an outside `utime`/`chmod` bumping the change time re-logs once (a
+# duplicate log line only). Bounded like result_store's delivery record: past
+# the bound the oldest entry is forgotten and logs again.
 _refused_candidates = {}
 _REFUSED_CANDIDATE_LIMIT = 4096
 _refused_lock = threading.Lock()
@@ -60,8 +60,7 @@ def register(token, tab):
     dashboard, exact target name only) fans out and neither replaces nor is
     replaced; a tabless stream is never replaced. The kind is recorded so the
     dashboard drain can find a token's subscribers and cursors. The caller
-    passes both returned values to `unregister`.
-    """
+    passes both returned values to `unregister`. """
     key = (token, tab) if tab else None
     subscription = tab == command_queue.DASHBOARD_TAB
     killed_event = threading.Event()
@@ -119,12 +118,11 @@ def drain_queue(qdir, chrome_tab, killed_event, *, command_ttl,
 
     TTL-expired and non-object entries are removed; unreadable or invalid-JSON
     entries stay, since a non-atomic publisher may still be writing them.
-    Candidates are read through a descriptor checked against the name they
-    were found under, so an aliased entry is never delivered. The write
-    precedes unlink, so a failed write leaves the command queued and
-    propagates. `secret` names the queue directory and is cut to 8 characters
-    in printed lines.
-    """
+    Candidates are read through a descriptor checked against the name they were
+    found under, so an aliased entry is never delivered. The write precedes
+    unlink, so a failed write leaves the command queued and propagates.
+    `secret` names the queue directory and is cut to 8 characters in printed
+    lines. """
     if not qdir.is_dir():
         return 0
     count = 0
@@ -201,11 +199,10 @@ def drain_queue(qdir, chrome_tab, killed_event, *, command_ttl,
 def subscription_cursor(killed_event):
     """None when the connection is not a live dashboard subscription.
 
-    The cursor is the name of the last entry consumed; the first call seeds
-    it to the empty string, before every event name, so a window opening now
+    The cursor is the name of the last entry consumed; the first call seeds it
+    to the empty string, before every event name, so a window opening now
     receives the events already queued. It lives in the registry entry because
-    the unlink decision must see every live subscriber's position.
-    """
+    the unlink decision must see every live subscriber's position. """
     with _stream_lock:
         for entry in _active_streams.values():
             if entry['killed'] is killed_event:
@@ -228,15 +225,13 @@ def every_subscription_past(token, name):
 
     Lexicographic comparison orders these names because `notify_dashboard`
     publishes under the `<ms:013d>_<counter:020d>` stem that
-    `command_queue.next_seq` returns, which is publish-ordered: the counter
-    is monotonic, and the
-    millisecond prefix is clamped above every parseable survivor on disk, so a
-    backwards clock step never puts a later event below an earlier one, even
-    across a restart. A stem not so ordered would sort below a window's cursor
-    and be dropped as already consumed. A subscription registered but not yet
-    drained has no cursor and blocks (conservative); the TTL sweep backstops
-    one that never drains.
-    """
+    `command_queue.next_seq` returns, which is publish-ordered: the counter is
+    monotonic, and the millisecond prefix is clamped above every parseable
+    survivor on disk, so a backwards clock step never puts a later event below
+    an earlier one, even across a restart. A stem not so ordered would sort
+    below a window's cursor and be dropped as already consumed. A subscription
+    registered but not yet drained has no cursor and blocks (conservative); the
+    TTL sweep backstops one that never drains. """
     with _stream_lock:
         for entry in _active_streams.values():
             if not entry['subscription'] or entry['key'][0] != token:
@@ -289,8 +284,8 @@ def poll_legacy(cmd_dir, token):
                 try:
                     cmd_file.unlink()
                 except OSError:
-                    # At-least-once: the file stays and a later poll may
-                    # answer it again.
+                    # At-least-once: the file stays and a later poll may answer
+                    # it again.
                     pass
         return 200, data
 
@@ -302,8 +297,7 @@ def drain_legacy_file(path, chrome_tab, *, command_ttl, frame_writer,
     discard the writer's eventual command. The candidate is read through a
     descriptor checked against the name it was found under, so an aliased name
     is never delivered. `secret` names the file and is cut to 8 characters in
-    printed lines.
-    """
+    printed lines. """
     # Keyed on the filename as found, as in `drain_queue`.
     with command_queue.claimed(legacy_claim_key(path.name)) as owned:
         if not owned:
@@ -354,8 +348,7 @@ def drain_legacy_ext(cmd_dir, token, killed_event, *,
                      extension_legacy_name, command_ttl, frame_writer):
     """Each command carries its tab in `chromeTab`. The dashboard file and
     `extension_legacy_name` are skipped; the latter is delivered separately,
-    untagged.
-    """
+    untagged. """
     prefix = f'{token}_'
     count = 0
     for path in sorted(cmd_dir.iterdir()):

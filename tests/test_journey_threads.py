@@ -8,13 +8,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import _journey_contract  # noqa: E402
 
 # No literal of the front end's init symbol: `front_end_symbol()` derives it
-# from the
-# installed extension, since a second copy would move with a rename and still
-# agree.
+# from the installed extension, since a second copy would move with a rename
+# and still agree.
 FRONT_END_EXTENSION = 'pydantic_core._pydantic_core'
 # What any importing thread carries; the front end's import must be told apart
-# from it,
-# or journeys that exclude the import would drop their own request threads.
+# from it, or journeys that exclude the import would drop their own request
+# threads.
 GENERIC_IMPORT_SYMBOLS = ('_PyImport_RunModInitFunc', 'import_find_and_load')
 
 # The harness child a counter launched and the bridge that child started; the
@@ -89,8 +88,8 @@ def test_the_reader_collects_a_symbol_callgrind_declared_as_a_callee(tmp):
 
 def test_a_clone_of_the_front_ends_init_symbol_still_matches(tmp):
     # Two threads running one C function make callgrind write one as
-    # `PyInit__pydantic_core'2`;
-    # the clone is spelled out so deleting the folding fails this test.
+    # `PyInit__pydantic_core'2`; the clone is spelled out so deleting the
+    # folding fails this test.
     classifier = _journey_contract.threads()
     directory = Path(tmp)
     expected = front_end_symbol()
@@ -110,10 +109,9 @@ def test_a_clone_of_the_front_ends_init_symbol_still_matches(tmp):
 def test_a_thread_in_the_journeys_own_process_is_main_or_request_at_any_size(
         tmp):
     # A request thread measured 3,548,079 instructions, 2.82x under the
-    # serve-thread floor
-    # of a band read; a band-ordered classifier would call it background once
-    # it grew past.
-    # The role comes from the process, so no size moves it.
+    # serve-thread floor of a band read; a band-ordered classifier would call
+    # it background once it grew past. The role comes from the process, so no
+    # size moves it.
     del tmp
     classifier = _journey_contract.threads()
     for total in (999, 3_548_079, 1_311_350_558, 3_800_000_000):
@@ -146,9 +144,8 @@ def test_a_thread_outside_the_journeys_process_is_background(tmp):
 def test_a_request_thread_that_imports_one_module_is_still_a_request_thread(
         tmp):
     # The signature names the front end, not imports: otherwise a request
-    # thread that imported
-    # anything would be silently dropped. The process is read before the
-    # signature.
+    # thread that imported anything would be silently dropped. The process is
+    # read before the signature.
     del tmp
     classifier = _journey_contract.threads()
     rows = [row(1, 400_000_000, HARNESS),
@@ -170,9 +167,8 @@ def test_an_extension_that_is_not_installed_is_a_refusal_naming_it(tmp):
 
     def fileless(_name):
         # What `find_spec` really answers for a namespace portion; a stand-in
-        # with only a
-        # falsy `.origin` would leave the `is not None` half of the guard
-        # undriven.
+        # with only a falsy `.origin` would leave the `is not None` half of the
+        # guard undriven.
         return None
 
     for planted, why in ((unimportable, 'cannot be imported'),
@@ -192,8 +188,7 @@ def test_an_extension_that_is_not_installed_is_a_refusal_naming_it(tmp):
 def test_the_installed_extensions_init_symbol_is_the_one_that_was_measured(
         tmp):
     # The oracle checks the spelling against the installed file; this checks it
-    # against what a
-    # callgrind profile recorded, which the oracle cannot.
+    # against what a callgrind profile recorded, which the oracle cannot.
     del tmp
     classifier = _journey_contract.threads()
     measured = (front_end_symbol(),)
@@ -206,9 +201,8 @@ def test_the_installed_extensions_init_symbol_is_the_one_that_was_measured(
 
 def test_a_refusal_names_a_role_that_has_no_symbol_of_its_own(tmp):
     # `main` and `request` have no symbol, and the artefact's validator refuses
-    # both in an
-    # exclusion list, so the refusal wording is reached by planting the table
-    # entry directly.
+    # both in an exclusion list, so the refusal wording is reached by planting
+    # the table entry directly.
     del tmp
     threads = _journey_contract.threads()
     planted = {**threads.EXCLUDED, 'planted-journey': (threads.MAIN,)}
@@ -289,8 +283,7 @@ def test_one_thread_in_a_role_nobody_excludes_just_counts(tmp):
 
 def test_a_profiles_threads_are_read_from_files_callgrind_writes(tmp):
     # A slot is not a thread: callgrind reuses one when a thread exits. The
-    # empty file is
-    # what a process that cost nothing writes, with no summary.
+    # empty file is what a process that cost nothing writes, with no summary.
     thread_classifier = _journey_contract.threads()
     directory = Path(tmp)
     (directory / 'cg.1').write_text('', encoding='utf-8')
@@ -361,9 +354,8 @@ def test_a_profile_with_cost_lines_but_no_summary_is_named(tmp):
 
 def test_every_journey_says_which_roles_it_stops_counting(tmp):
     # Nothing else asserts coverage: a journey added to `_journeys.NAMES` and
-    # forgotten here
-    # would otherwise surface only in CI. `main` and `request` are the
-    # journey's own process.
+    # forgotten here would otherwise surface only in CI. `main` and `request`
+    # are the journey's own process.
     del tmp
     threads = _journey_contract.threads()
     for name in _journey_contract.journeys().NAMES:
@@ -385,9 +377,8 @@ def test_every_journey_says_which_roles_it_stops_counting(tmp):
 
 def test_every_journey_drops_the_front_ends_bootstrap_import(tmp):
     # Derived from `NAMES`, not hand-listed. An absence assertion is green over
-    # an empty set,
-    # so the comprehension is also driven against a planted table that keeps
-    # the import.
+    # an empty set, so the comprehension is also driven against a planted table
+    # that keeps the import.
     del tmp
     threads = _journey_contract.threads()
     names = _journey_contract.journeys().NAMES
@@ -404,8 +395,7 @@ def test_every_journey_drops_the_front_ends_bootstrap_import(tmp):
 
 def test_the_artefact_records_the_signatures_that_decide_a_role(tmp):
     # Derived for the recorded python, not the running one: on another matrix
-    # leg the
-    # spellings differ and that is the check's toolchain-moved path.
+    # leg the spellings differ and that is the check's toolchain-moved path.
     del tmp
     threads = _journey_contract.threads()
     assert set(threads.SIGNATURES) == {threads.IMPORT}, threads.SIGNATURES
@@ -419,8 +409,7 @@ def test_the_artefact_records_the_signatures_that_decide_a_role(tmp):
 
 def test_the_artefact_is_the_table_it_was_recorded_under(tmp):
     # Other recorded-vs-measured comparisons build both arms from
-    # `excluded_for`, so none sets
-    # the committed map against the table by name.
+    # `excluded_for`, so none sets the committed map against the table by name.
     del tmp
     threads = _journey_contract.threads()
     artifact = _journey_contract.artifact()

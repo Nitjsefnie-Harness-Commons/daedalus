@@ -25,8 +25,7 @@ from _wfgraph import _tests_yml  # noqa: E402
 ROOT = _util.ROOT
 LINT_TOOLS_ENV = 'DAEDALUS_LINT_TOOLS'
 # Doors that name a fixed list of suites rather than finding them: a new suite
-# cannot enter
-# through one, so each entry owes only that its list stays true.
+# cannot enter through one, so each entry owes only that its list stays true.
 SUITE_DOORS: dict[tuple[str, str], str] = {
     ('size-baseline.yml', 'size-baseline'):
         'runs no suite: its only tests/ references are size-ratchet '
@@ -40,10 +39,8 @@ SUITE_DOORS: dict[tuple[str, str], str] = {
 
 def test_every_spelling_of_an_absence_guard_is_read_as_one_operation(tmp):
     # Driven through the derivation, not planted in `tests/`, where every shape
-    # would be a
-    # tracked change. `GUARDED_ON` is a list of witnesses, not a completeness
-    # claim: a shape
-    # nobody thought of fails nothing.
+    # would be a tracked change. `GUARDED_ON` is a list of witnesses, not a
+    # completeness claim: a shape nobody thought of fails nothing.
     del tmp
     for label, body in GUARDED_ON.items():
         skipped, present = _derive_tool_roles([_PREAMBLE + body + '\n'])
@@ -67,13 +64,10 @@ def test_an_asserted_tool_is_a_requirement_and_not_a_skip(tmp):
 
 def test_a_tool_the_tree_also_asserts_is_still_required(tmp):
     # The required set is not `skipped - present`: the derivation cannot tell
-    # an assert the
-    # tree always reaches from one behind a condition false on every ordinary
-    # run, so under
-    # that subtraction jq (asserted behind `needs_jq_stub`) would stay green
-    # with no job
-    # installing it. A FileNotFoundError skip would be read as a decided-absent
-    # tool.
+    # an assert the tree always reaches from one behind a condition false on
+    # every ordinary run, so under that subtraction jq (asserted behind
+    # `needs_jq_stub`) would stay green with no job installing it. A
+    # FileNotFoundError skip would be read as a decided-absent tool.
     del tmp
     for label, body in BOTH_ON.items():
         source = [_PREAMBLE + body + '\n']
@@ -96,9 +90,8 @@ def _require_resolvable(tools):
 def test_every_suite_running_job_installs_the_tools_its_suites_may_skip_on(
         tmp):
     # `needs:` shares no environment between jobs, so an installer step in one
-    # job leaves the
-    # others skipping silently. The job set is derived, not the two runner
-    # basenames.
+    # job leaves the others skipping silently. The job set is derived, not the
+    # two runner basenames.
     del tmp
     found = _runner_doors()
     # Guards against a vacuous enumeration.
@@ -154,12 +147,9 @@ def test_the_installer_declares_a_tool_and_the_suites_state_one(tmp):
 
 def test_no_job_reaches_the_suites_by_a_door_this_control_does_not_name(tmp):
     # `_door_jobs` cannot see a route whose reach lives outside this repository
-    # (a composite
-    # action, a container entry point). A `runner` door finds its suites and is
-    # held to the
-    # installer step by the control above; a `names` door runs a fixed list and
-    # owes only that
-    # the list stays true.
+    # (a composite action, a container entry point). A `runner` door finds its
+    # suites and is held to the installer step by the control above; a `names`
+    # door runs a fixed list and owes only that the list stays true.
     del tmp
     named_doors = {(source, job) for source, job, _runs, mechanism
                    in _door_jobs() if mechanism == NAMES}
@@ -177,10 +167,8 @@ def test_no_job_reaches_the_suites_by_a_door_this_control_does_not_name(tmp):
 
 def test_every_tool_the_installer_recorded_resolves_on_path(tmp):
     # Gated on the variable the installer writes, so it reaches only the `test`
-    # and `publish`
-    # jobs in `tests.yml` and `release.yml`. Off such a leg it is a skip with a
-    # reason, so a
-    # log tells "ran" from "did not run".
+    # and `publish` jobs in `tests.yml` and `release.yml`. Off such a leg it is
+    # a skip with a reason, so a log tells "ran" from "did not run".
     del tmp
     recorded = os.environ.get(LINT_TOOLS_ENV)
     if recorded is None:
@@ -209,9 +197,8 @@ def test_a_recorded_tool_path_cannot_find_is_reported_as_a_failure(tmp):
 
 def test_the_installed_build_is_the_one_the_actionlint_job_pins(tmp):
     # The workflow-lint suites compare the job's pin against the installed
-    # binary and skip on
-    # a mismatch, and a skip counts as a pass, so a pin drift is silent
-    # anywhere but here.
+    # binary and skip on a mismatch, and a skip counts as a pass, so a pin
+    # drift is silent anywhere but here.
     del tmp
     installer = _util.load(INSTALLER_SOURCE, 'lint_installer_pins')
     job = _tests_yml()
@@ -226,15 +213,12 @@ def test_the_installed_build_is_the_one_the_actionlint_job_pins(tmp):
         'the two disagree, so a divergence here is a green run that linted '
         'nothing')
     # Compare the base on a non-comment line, exactly one: the run block is a
-    # `>-` scalar that
-    # keeps its `#` lines, so a comment quoting the old URL would satisfy a
-    # substring check.
-    # Reads lines, not shell: a base assembled from parts or split across a
-    # continuation is
-    # refused (over-refusal is the safe direction), and a step that fetches
-    # elsewhere through
-    # another variable is unseen, though the pinned sha256 still fails on
-    # foreign bytes.
+    # `>-` scalar that keeps its `#` lines, so a comment quoting the old URL
+    # would satisfy a substring check. Reads lines, not shell: a base assembled
+    # from parts or split across a continuation is refused (over-refusal is the
+    # safe direction), and a step that fetches elsewhere through another
+    # variable is unseen, though the pinned sha256 still fails on foreign
+    # bytes.
     downloaded = [line.strip() for line
                   in _actionlint_job_step('Install actionlint').splitlines()
                   if not line.lstrip().startswith('#')]
@@ -386,9 +370,8 @@ def test_a_4xx_is_asked_once_and_propagates(tmp):
 
 def test_a_retry_waits_the_window_the_status_asked_for(tmp):
     # `time.sleep` is recorded, so the value passed is asserted, not elapsed
-    # time. The transfers
-    # cover a Retry-After under the growth, between growth and ceiling, over
-    # the ceiling, and unparseable.
+    # time. The transfers cover a Retry-After under the growth, between growth
+    # and ceiling, over the ceiling, and unparseable.
     del tmp
     installer, transfer, name, asset = _installer_and_transfer(
         lambda i: [

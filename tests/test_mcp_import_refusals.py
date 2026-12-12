@@ -14,74 +14,74 @@ from _mcp_import_fixtures import (  # noqa: E402
 
 # (analyser site, label, the fixed part of its message, the site the refusal
 # names, the composition the arm refuses). The first column (enclosing
-# function, line) is the only key every table compares on; the leading
-# newline in every source puts the first real line on line 2.
+# function, line) is the only key every table compares on; the leading newline
+# in every source puts the first real line on line 2.
 ARMS = (
-    (('_alias', 219), 'a store binds the import-by-name operation to a name',
+    (('_alias', 125), 'a store binds the import-by-name operation to a name',
      'binds the import-by-name operation to a name this scan',
      6, '\nimport importlib\n\n\ndef load():\n'
         '    leak = importlib.import_module\n'),
-    (('_registry_alias', 224), 'a store binds the module registry to a name',
+    (('_registry_alias', 130), 'a store binds the module registry to a name',
      'binds the module registry to a name this scan',
      6, '\nimport sys\n\n\ndef load():\n    leak = sys\n'),
-    (('_code_eval_alias', 229),
+    (('_code_eval_alias', 135),
      'a store binds a code-evaluating builtin to a name',
      'binds a code-evaluating builtin to a name this',
      5, '\n\n\ndef load():\n    leak = eval\n'),
-    (('_rebind', 234), 'a store rebinds a name the map tracks',
+    (('_rebind', 140), 'a store rebinds a name the map tracks',
      "rebinds 'importlib', which this scan maps to the",
      3, '\nimport importlib\nimportlib = print\n'),
-    (('_refuse_default', 307), 'a parameter default hands away the operation',
+    (('_refuse_default', 201), 'a parameter default hands away the operation',
      'parameter op=importlib.import_module binds the import-by-name',
      5, '\nimport importlib\n\n\ndef load(op=importlib.import_module):\n'
         '    return op\n'),
-    (('_refuse_default', 307), 'a parameter default hands away the registry',
+    (('_refuse_default', 201), 'a parameter default hands away the registry',
      'parameter op=sys binds the module registry to',
      5, '\nimport sys\n\n\ndef load(op=sys):\n    return op\n'),
-    (('_refuse_default', 307),
+    (('_refuse_default', 201),
      'a parameter default hands away a code-evaluating builtin',
      'parameter op=eval binds a code-evaluating',
      4, '\n\n\ndef load(op=eval):\n    return op\n'),
-    (('_refused_string_reads', 558),
+    (('_refused_string_reads', 408),
      'a string names the import-by-name operation',
      "the string 'import_module' names the import-by-name operation",
      2, '\nSPELLING = "import_module"\n'),
-    (('_refused_string_reads', 561), 'a module is read out of the registry',
+    (('_refused_string_reads', 411), 'a module is read out of the registry',
      'a module is read out of the registry by',
      6, '\nimport sys\n\n\ndef load():\n'
         '    return sys.modules["pkg.leaf"]\n'),
-    (('_import_targets', 616),
+    (('_import_targets', 452),
      'a star import binds names the map cannot hold',
      'a star import binds names this scan cannot',
      2, '\nfrom os import *\n'),
-    (('_import_targets', 647),
+    (('_import_targets', 479),
      'the operation is called with a name the walk cannot read',
      'is called with a name this scan cannot read',
      6, '\nimport importlib\n\n\ndef load(name):\n'
         '    return importlib.import_module(name)\n'),
-    (('_import_targets', 652),
+    (('_import_targets', 484),
      'a callee reaches the operation through a value it cannot resolve',
      'reaches the import-by-name operation through a',
      6, '\nimport importlib\n\n\ndef load(i):\n'
         '    return (0, importlib.import_module)[i]("pkg.leaf")\n'),
-    (('_import_targets', 657), 'a lookup can hand out the operation',
+    (('_import_targets', 489), 'a lookup can hand out the operation',
      'can hand out the import-by-name operation through',
      6, '\nimport importlib\n\n\ndef load():\n'
         '    return getattr(importlib, "import_module")\n'),
     # No near miss: the walk resolves every constant program a code
     # evaluator is handed, so a weaker row here would pin nothing.
-    (('_import_targets', 666),
+    (('_import_targets', 498),
      'a constant program is handed to a code-evaluating builtin',
      'is handed to a code-evaluating builtin, which',
      5, '\n\n\ndef load():\n    return eval("importlib")\n'),
     # Parse ok past depth 2000; a frame per subscript level; no line named.
-    (('composition_scan_set', 124), 'a composition nested deeper '
+    (('composition_scan_set', 56), 'a composition nested deeper '
      'than the walk follows', 'is too deeply nested to follow', None,
      '\nimport importlib\n\n\ndef load():\n    return '
      '[[importlib.import_module]]' + '[0]' * 800 + '("pkg.leaf")\n'),
 )
-# (label, the arm whose near miss this is, the composition to leave alone).
-# A near miss is the arm's shape with the separating decision taken the other
+# (label, the arm whose near miss this is, the composition to leave alone). A
+# near miss is the arm's shape with the separating decision taken the other
 # way, so an over-reaching rule loses as visibly as an under-reaching one.
 NEAR_MISSES = (
     ('a name bound to the module, not the operation', ARMS[0][1],
@@ -120,30 +120,30 @@ NEAR_MISSES = (
 
 # Sites no composition drives: still arms, so omitting one loses a row.
 UNDRAWN = (
-    (('_refuse', 90), 'the raiser itself: every driven site reaches it, so '
+    (('_refuse', 36), 'the raiser itself: every driven site reaches it, so '
      'a composition names the SITE that called it rather than this one'),
-    (('_refused_bindings', 408), 'the dead-node gate: it forwards a detail it '
+    (('_refused_bindings', 298), 'the dead-node gate: it forwards a detail it '
      'did not spell and is where the arms behind a barrier are dropped'),
-    (('_import_targets', 607), 'the lambda that binds path and root for the '
+    (('_import_targets', 443), 'the lambda that binds path and root for the '
      'closure\'s own raiser'),
-    (('_import_targets', 674), 'the same lambda one function on, for the '
+    (('_import_targets', 506), 'the same lambda one function on, for the '
      'string reads'),
 )
 
 # Sites in the other two modules the walk's surface is built from, each with
 # the case that drives it.
 FLOOR_ARMS = (
-    (('_controlling_test', 196), 'test_mcp_guard_floor.py'
+    (('_controlling_test', 163), 'test_mcp_guard_floor.py'
      '::test_a_raise_under_a_match_case_is_refused'),
-    (('_module_guard_sites', 255), 'test_mcp_guard_floor.py'
+    (('_module_guard_sites', 205), 'test_mcp_guard_floor.py'
      '::test_two_raises_on_one_line_are_refused'),
-    (('_module_guard_sites', 277), 'test_mcp_guard_floor.py'
+    (('_module_guard_sites', 227), 'test_mcp_guard_floor.py'
      '::test_two_sites_spelling_one_condition_are_refused'),
-    (('reachable_guards', 393), 'test_mcp_guard_floor.py'
+    (('reachable_guards', 325), 'test_mcp_guard_floor.py'
      '::test_a_reached_or_guard_is_refused'),
 )
 FIXTURE_ARMS = (
-    (('_assert_scan_refusal', 43), 'test_mcp_import_refusals.py drives '
+    (('_assert_scan_refusal', 26), 'test_mcp_import_refusals.py drives '
      'the reader this site is the last assertion of'),
 )
 
@@ -275,8 +275,8 @@ BARRIER_TREE = {'pkg/__init__.py': '', 'pkg/before.py': 'before = True\n',
                 'pkg/leaf.py': 'leaf = True\n'}
 BARRIER_NAMES = ['composition.py', 'pkg/__init__.py', 'pkg/before.py']
 
-# Carries the leaf iff the operation was resolved, telling a resolution from
-# a silence.
+# Carries the leaf iff the operation was resolved, telling a resolution from a
+# silence.
 LEAF_TREE = {'pkg/__init__.py': '', 'pkg/leaf.py': 'leaf = True\n'}
 
 BOOL_INDEX = (
@@ -429,9 +429,9 @@ def test_every_claimed_block_field_is_read_as_a_block(_tmp):
 
 
 def test_the_enumeration_covers_every_arm_the_analysers_spell(_tmp):
-    # Counts are compared too, because two wrong answers of one size satisfy
-    # an equality. The deep-chain arm drives the walk's own recursion limit
-    # (site `None`).
+    # Counts are compared too, because two wrong answers of one size satisfy an
+    # equality. The deep-chain arm drives the walk's own recursion limit (site
+    # `None`).
     del _tmp
     sources = {'control': CONTROL, 'control_leaf': CONTROL_LEAF}
     assert _mcp_arm_derivation.component(sources, 'control') \

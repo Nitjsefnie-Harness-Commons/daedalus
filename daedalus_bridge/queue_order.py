@@ -9,8 +9,7 @@ import time
 _COUNTER_WIDTH = 20
 
 # A 14-digit mark would sort below every 13-digit entry; the epoch stays 13
-# digits until
-# year 2286, so the width must not be narrowed.
+# digits until year 2286, so the width must not be narrowed.
 _MAX_MS = 10**13 - 1
 
 # `_ms_mark` is the highest millisecond seen; `_seq_counter` is rebased above
@@ -36,14 +35,10 @@ def _parse_stem(name):
 
 def _seed_from_disk(cmd_dir):
     # One-shot, before the first mint, because a restart resets in-process
-    # state. The mark
-    # lands one above every parseable survivor's millisecond, so a fresh entry
-    # wins on
-    # millisecond alone: at an equal millisecond a 20-digit zero-padded counter
-    # sorts below
-    # a narrower one with a nonzero leading digit. The counter is rebased only
-    # from
-    # same-width entries.
+    # state. The mark lands one above every parseable survivor's millisecond,
+    # so a fresh entry wins on millisecond alone: at an equal millisecond a
+    # 20-digit zero-padded counter sorts below a narrower one with a nonzero
+    # leading digit. The counter is rebased only from same-width entries.
     global _ms_mark, _seq_counter, _seeded
     highest_millisecond = 0
     highest_counter = 0
@@ -71,16 +66,12 @@ def _seed_from_disk(cmd_dir):
 
 def next_seq(cmd_dir):
     # Each mint takes max(now, _ms_mark), so a backwards clock step never mints
-    # below a
-    # stem already issued or surviving. The seed honours every survivor width,
-    # not only the
-    # current one, which is why it lands above their milliseconds instead of
-    # rebasing the
-    # counter alone. A survivor at exactly _MAX_MS can only be matched, then
-    # only the counter
-    # orders same-width entries; the counter orders correctly below 10**20,
-    # which
-    # itertools.count does not cap.
+    # below a stem already issued or surviving. The seed honours every survivor
+    # width, not only the current one, which is why it lands above their
+    # milliseconds instead of rebasing the counter alone. A survivor at exactly
+    # _MAX_MS can only be matched, then only the counter orders same-width
+    # entries; the counter orders correctly below 10**20, which itertools.count
+    # does not cap.
     global _ms_mark
     if not _seeded:
         _seed_from_disk(cmd_dir)

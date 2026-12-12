@@ -35,13 +35,12 @@ class BearerAuth(BaseHTTPMiddleware):
 async def _read_body(request, max_body_size):
     """Read a request body, refusing an undeclared one mid-read.
 
-    A declared body was already bounded by the early refusal. An undeclared
-    one is bounded by the stream: the read stops at the first chunk that
-    crosses the limit. No drain runs here, because the total size is unknown.
-    The manual request._body cache is load-bearing: Starlette's
+    A declared body was already bounded by the early refusal. An undeclared one
+    is bounded by the stream: the read stops at the first chunk that crosses
+    the limit. No drain runs here, because the total size is unknown. The
+    manual request._body cache is load-bearing: Starlette's
     _CachedRequest.wrapped_receive replays _body to the inner app, while
-    consuming request.stream() alone would hand it an empty body.
-    """
+    consuming request.stream() alone would hand it an empty body. """
     if request.headers.get('content-length') is not None:
         return await request.body()
     chunks = []
@@ -58,14 +57,13 @@ async def _read_body(request, max_body_size):
 class CarrierJSONObject(dict):
     """A parsed JSON object that keeps the pairs it was built from.
 
-    A duplicate key collapses into one dict entry, so the pair list is the
-    only record of it, and the repeated `job` argument check reads it. Equality
+    A duplicate key collapses into one dict entry, so the pair list is the only
+    record of it, and the repeated `job` argument check reads it. Equality
     includes the pairs for that reason; against a plain dict it is unchanged.
 
     `__ne__` is overridden too: dict defines its own, so `!=` would otherwise
     ignore the pairs. It checks for NotImplemented, which is truthy, rather
-    than negating it.
-    """
+    than negating it. """
 
     def __init__(self, pairs):
         super().__init__(pairs)

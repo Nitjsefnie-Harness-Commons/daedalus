@@ -18,10 +18,8 @@ from daedalus_bridge.log_safe import log_safe
 
 
 # ThreadingMixIn spawns a thread per request; glibc otherwise creates up to
-# 8*nproc arenas
-# and never returns their freed memory, which left RSS at a ~900MB high-water
-# mark.
-# Only trim after payloads larger than this.
+# 8*nproc arenas and never returns their freed memory, which left RSS at a
+# ~900MB high-water mark. Only trim after payloads larger than this.
 TRIM_THRESHOLD = 256 * 1024
 _TUNING_NOTE = None
 try:
@@ -53,13 +51,12 @@ UNDECLARED_BODY_DRAIN_SECONDS = 0.25
 
 class RequestMixin(BaseHTTPRequestHandler):
     # Derives from BaseHTTPRequestHandler so a type checker can verify the
-    # request state
-    # the methods read; it overrides nothing the framework defines.
+    # request state the methods read; it overrides nothing the framework
+    # defines.
 
     def _request_target(self):
         # An absolute-form target like `GET http://[ HTTP/1.1` makes urlparse
-        # raise; answer
-        # 400 instead of closing with no response bytes.
+        # raise; answer 400 instead of closing with no response bytes.
         try:
             return urlparse(self.path)
         except ValueError:
@@ -81,10 +78,8 @@ class RequestMixin(BaseHTTPRequestHandler):
 
     def _authorization_bearer(self):
         # Returns (present, token): `present` is whether an Authorization
-        # header was sent,
-        # and an empty Bearer value is a failing credential, not an absent one.
-        # None once
-        # answered.
+        # header was sent, and an empty Bearer value is a failing credential,
+        # not an absent one. None once answered.
         duplicate = ambiguous_request_carrier(
             name.encode('latin-1', 'replace')
             for name in self.headers.keys() if name.lower() == 'authorization')
@@ -101,11 +96,9 @@ class RequestMixin(BaseHTTPRequestHandler):
 
     def _bridge_token(self, params):
         # Request targets are kept by proxy logs and browser tooling, so a
-        # token in one is
-        # durably recorded; the header avoids that. The query form stays
-        # because removing it
-        # would break deployed callers. Using both requires agreement, as a
-        # body token does.
+        # token in one is durably recorded; the header avoids that. The query
+        # form stays because removing it would break deployed callers. Using
+        # both requires agreement, as a body token does.
         carrier = self._authorization_bearer()
         if carrier is None:
             return None
@@ -121,10 +114,8 @@ class RequestMixin(BaseHTTPRequestHandler):
 
     def _segment_capability(self, params):
         # A sig is as reusable as the bridge token for its job's lifetime, so
-        # it follows the
-        # same rules: header decides, both carriers must agree, and the query
-        # form stays
-        # because deployed relay scripts use it.
+        # it follows the same rules: header decides, both carriers must agree,
+        # and the query form stays because deployed relay scripts use it.
         duplicate = ambiguous_request_carrier(
             name.encode('latin-1', 'replace') for name in self.headers.keys()
             if name.lower() == SEGMENT_SIG_HEADER.lower())
@@ -158,14 +149,11 @@ class RequestMixin(BaseHTTPRequestHandler):
 
     def _authenticate_before_body(self, clen):
         # Returns the header-authenticated token, '' when there is no header
-        # and the body is
-        # small enough to decide it, or None once answered. A body token cannot
-        # be checked
-        # without reading the body, so the header settles it first and an
-        # unauthenticated
-        # body is never received and parsed on its way to a 401. The body-token
-        # form still
-        # works below MAX_UNAUTHENTICATED_BODY.
+        # and the body is small enough to decide it, or None once answered. A
+        # body token cannot be checked without reading the body, so the header
+        # settles it first and an unauthenticated body is never received and
+        # parsed on its way to a 401. The body-token form still works below
+        # MAX_UNAUTHENTICATED_BODY.
         carrier = self._authorization_bearer()
         if carrier is None:
             return None
@@ -181,8 +169,8 @@ class RequestMixin(BaseHTTPRequestHandler):
 
     def _body_token(self, body, authenticated):
         # A header-authenticated request need not repeat the token, so it is
-        # put back into
-        # the body for handlers that route on it; a repeated one must agree.
+        # put back into the body for handlers that route on it; a repeated one
+        # must agree.
         token = body.get('token', '')
         if authenticated:
             if token and token != authenticated:
@@ -194,11 +182,9 @@ class RequestMixin(BaseHTTPRequestHandler):
 
     def _drain_refused_body(self, clen):
         # Closing a socket with unread data sends RST, which discards the
-        # unread 413 at the
-        # client, so the refusal arrives as a connection reset. Bounded because
-        # the cap exists
-        # so a huge body is never read into this process; past the bound the
-        # early close stands.
+        # unread 413 at the client, so the refusal arrives as a connection
+        # reset. Bounded because the cap exists so a huge body is never read
+        # into this process; past the bound the early close stands.
         remaining = min(clen, REFUSED_BODY_DRAIN)
         try:
             while remaining > 0:
@@ -212,8 +198,7 @@ class RequestMixin(BaseHTTPRequestHandler):
 
     def _drain_undeclared_body(self):
         # Same RST hazard as _drain_refused_body; with no declared length the
-        # read is bounded
-        # by the byte cap and a short timeout.
+        # read is bounded by the byte cap and a short timeout.
         try:
             original = self.connection.gettimeout()
         except OSError:
@@ -233,12 +218,10 @@ class RequestMixin(BaseHTTPRequestHandler):
 
     def _declared_body_length(self):
         # Every verb that reads a body gates on this. Returns the byte count to
-        # read, or None
-        # once answered. 411 for no declaration: defaulting to zero stored an
-        # empty .ts on the
-        # raw segment route and answered success. 400 for a negative value:
-        # rfile.read(-1)
-        # reads to EOF. 413 over MAX_BODY_SIZE.
+        # read, or None once answered. 411 for no declaration: defaulting to
+        # zero stored an empty .ts on the raw segment route and answered
+        # success. 400 for a negative value: rfile.read(-1) reads to EOF. 413
+        # over MAX_BODY_SIZE.
         declared = self.headers.get('Content-Length')
         if declared is None:
             self._drain_undeclared_body()
@@ -256,11 +239,9 @@ class RequestMixin(BaseHTTPRequestHandler):
         if clen > MAX_BODY_SIZE:
             self._drain_refused_body(clen)
             # Bytes past the drain bound die with the socket. That holds only
-            # while
-            # protocol_version is the HTTP/1.0 default (close_connection true);
-            # with
-            # keep-alive the drain must become total or leftovers parse as the
-            # next request.
+            # while protocol_version is the HTTP/1.0 default (close_connection
+            # true); with keep-alive the drain must become total or leftovers
+            # parse as the next request.
             self._json(413, {'error': 'request body too large'})
             return None
         return clen
@@ -319,9 +300,8 @@ class RequestMixin(BaseHTTPRequestHandler):
 
     def answer(self, result):
         # A route returns a value and never touches the socket, so None is a
-        # bug refused here,
-        # not served as an empty 200.
-        # NamedTuples are tuples: these precede the tuple branch.
+        # bug refused here, not served as an empty 200. NamedTuples are tuples:
+        # these precede the tuple branch.
         if isinstance(result, FileAnswer):
             return self.send_file(result.path, result.mime)
         if isinstance(result, BytesAnswer):

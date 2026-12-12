@@ -4,12 +4,10 @@ __all__ = ['DOOR']
 
 
 # A refusal is a record plus a 599 RESPONSE, not a throw: the module's own
-# error path runs
-# and the child survives to write `UNPLANNED`, which is what puts the record in
-# front of
-# the assertion. `unplanned == []` claims nothing was invented. The 599 is
-# re-spelled here
-# so `_dashshell.py`'s `UNPLANNED_STATUS` can change without this following.
+# error path runs and the child survives to write `UNPLANNED`, which is what
+# puts the record in front of the assertion. `unplanned == []` claims nothing
+# was invented. The 599 is re-spelled here so `_dashshell.py`'s
+# `UNPLANNED_STATUS` can change without this following.
 DOOR = r"""
 const UNPLANNED = [];
 

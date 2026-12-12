@@ -318,8 +318,8 @@ def test_json_nests_deeper_than_ends_the_escape_before_the_quote(_tmp):
 
 
 def test_a_shallow_body_is_admitted_without_the_per_byte_walk(_tmp):
-    # The opener count bounds the true depth from above, so a total at or
-    # below the limit skips the walk.
+    # The opener count bounds the true depth from above, so a total at or below
+    # the limit skips the walk.
     assert hasattr(json_body, '_opens_past_limit'), 'the walk is not a name'
     with mock.patch.object(
             json_body, '_opens_past_limit', create=True) as walk:
@@ -367,8 +367,8 @@ def test_json_object_remembers_a_repeated_authority_carrier(_tmp):
     assert once.duplicate_carrier is None, once.duplicate_carrier
     assert twice.duplicate_carrier == 'token', twice.duplicate_carrier
     assert once != twice
-    # Identical items differ when one names the carrier twice; `!=` must
-    # agree with `==`, which an inherited dict.__ne__ would not.
+    # Identical items differ when one names the carrier twice; `!=` must agree
+    # with `==`, which an inherited dict.__ne__ would not.
     repeat = json_body.JSONObject(
         [('token', 'a'), ('id', 'x'), ('token', 'a')])
     assert not once == repeat

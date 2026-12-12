@@ -12,8 +12,7 @@ from _lint_tool_mechanisms import INSTALLER_SOURCE  # noqa: E402
 
 def _installer_module(name):
     # A fresh module per control keeps a patched constant from leaking into the
-    # next.
-    # Constants moved to scripts/ci/actionlint_asset.py sit in one shared
+    # next. Constants moved to scripts/ci/actionlint_asset.py sit in one shared
     # sys.modules entry: patch those there.
     return _util.load(INSTALLER_SOURCE, name)
 
@@ -100,8 +99,7 @@ def unreadable_requirements():
 
 def no_pin(tmp):
     # Names the package without pinning it, so the arm is reached and not an
-    # empty-file case.
-    # MUTANT: dropping `if not found` raises IndexError.
+    # empty-file case. MUTANT: dropping `if not found` raises IndexError.
     installer = _installer_module('lint_installer_no_pin')
     package = installer.SHELLCHECK_PACKAGE
     path = Path(tmp) / installer.REQUIREMENTS.name
@@ -115,8 +113,8 @@ def no_pin(tmp):
 
 def several_pins(tmp):
     # Spelled from the tree's own pin so the second line is one the file could
-    # carry.
-    # MUTANT: dropping `if len(found) > 1` returns the first pin silently.
+    # carry. MUTANT: dropping `if len(found) > 1` returns the first pin
+    # silently.
     installer = _installer_module('lint_installer_several_pins')
     package = installer.SHELLCHECK_PACKAGE
     tree = installer.REQUIREMENTS.read_text(encoding='utf-8')
@@ -135,8 +133,8 @@ def several_pins(tmp):
 
 def no_wheel(staging):
     # `--only-binary=:all:` rules out pip's sdist fallback, so an sdist means
-    # the pin resolved to no wheel.
-    # MUTANT: dropping `if not wheels` raises IndexError.
+    # the pin resolved to no wheel. MUTANT: dropping `if not wheels` raises
+    # IndexError.
     installer = _installer_module('lint_installer_no_wheel')
     version = installer.shellcheck_pin()
     brought = staging / f'{installer.SHELLCHECK_PACKAGE}-{version}.tar.gz'
@@ -170,9 +168,8 @@ def too_many_wheels(staging):
 
 def oversize_wheel(staging):
     # The ceiling is lowered to one byte under the real size so one byte
-    # decides.
-    # MUTANT: dropping `if size > MAX_TRANSFER` opens the file as a zip and
-    # raises the unreadable-wheel refusal.
+    # decides. MUTANT: dropping `if size > MAX_TRANSFER` opens the file as a
+    # zip and raises the unreadable-wheel refusal.
     installer = _installer_module('lint_installer_oversize')
     version = installer.shellcheck_pin()
     wheel = staging / _wheel_name(installer, version)
@@ -184,9 +181,8 @@ def oversize_wheel(staging):
 
 
 def unreadable_wheel(staging):
-    # The cause is chained so a reader gets zipfile's own words.
-    # MUTANT: dropping `except (OSError, BadZipFile)` lets BadZipFile
-    # propagate.
+    # The cause is chained so a reader gets zipfile's own words. MUTANT:
+    # dropping `except (OSError, BadZipFile)` lets BadZipFile propagate.
     installer = _installer_module('lint_installer_not_a_zip')
     version = installer.shellcheck_pin()
     wheel = staging / _wheel_name(installer, version)
@@ -200,8 +196,8 @@ def unreadable_wheel(staging):
 
 def recorded_outside_the_tool_dir(tmp):
     # repr() because the message interpolates a list: on Windows each backslash
-    # appears twice.
-    # MUTANT: dropping `if elsewhere` writes the record and prints it.
+    # appears twice. MUTANT: dropping `if elsewhere` writes the record and
+    # prints it.
     installer = _installer_module('lint_installer_recorded_outside')
     root = Path(tmp)
     tool_dir = root / 'daedalus-lint-tools'

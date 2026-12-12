@@ -13,8 +13,7 @@ from _yamlsteps import (  # noqa: E402
     workflow_mapping,
 )
 
-# The closed-issue and pull-request checks belong to the action, not this
-# job.
+# The closed-issue and pull-request checks belong to the action, not this job.
 CLAIM_PREFILTER = (
     "github.event.comment.user.type != 'Bot' "
     "&& (contains(github.event.comment.body, '/claim') "
@@ -95,8 +94,8 @@ def test_claim_keeps_its_serialization_and_runner_shape(tmp):
         'claim runner must keep its five-minute timeout')
     assert not re.search(r'^\s*(?:-\s+)?run:', workflow, re.MULTILINE), (
         'claim.yml must not contain a run block')
-    # A second `uses:` in a job scoped issues/pull-requests: write must be
-    # a named failure.
+    # A second `uses:` in a job scoped issues/pull-requests: write must be a
+    # named failure.
     steps = step_mappings(workflow, 'claim')
     assert steps is not None and len(steps) == 1, (
         'claim.yml must have exactly one action step')

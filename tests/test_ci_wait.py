@@ -100,9 +100,9 @@ def test_the_newest_run_decides_even_when_it_is_still_queued(tmp):
 
 
 def test_a_superseded_failure_beside_a_newer_green_run_is_acceptable(tmp):
-    """A close/reopen dispatches a second run against a new merge ref while
-    the first run's failure stays on the SHA; the required-check status
-    GitHub reports is the newest run's."""
+    """A close/reopen dispatches a second run against a new merge ref while the
+    first run's failure stays on the SHA; the required-check status GitHub
+    reports is the newest run's."""
     del tmp
     runs = [
         _run(1, 'failure', '2026-09-07T10:00:00Z', name='tests'),
@@ -277,8 +277,8 @@ def test_the_acceptable_line_names_the_failure_it_discarded(tmp):
 
 
 def test_the_discarded_count_agrees_with_the_runs_it_names(tmp):
-    """The count and the named lines derive from the filter's reported set.
-    One superseded run concluded acceptably, so a count of non-acceptable
+    """The count and the named lines derive from the filter's reported set. One
+    superseded run concluded acceptably, so a count of non-acceptable
     conclusions would match the lines only by luck."""
     del tmp
     mod = _ci_wait()
@@ -320,8 +320,8 @@ def test_the_grouping_is_by_workflow_and_not_by_run_name(tmp):
 def test_the_success_line_counts_judged_runs_only(tmp):
     del tmp
     mod = _ci_wait()
-    # One name for both runs of the workflow, as the producer emits; the
-    # matrix prints it twice, as on a head a re-run left two runs on.
+    # One name for both runs of the workflow, as the producer emits; the matrix
+    # prints it twice, as on a head a re-run left two runs on.
     runs = [
         _run(1, 'cancelled', '2026-09-07T10:00:00Z', name='tests'),
         _run(2, 'success', '2026-09-07T10:05:00Z', name='tests'),
@@ -480,9 +480,8 @@ def test_a_pause_that_ended_early_does_not_label_the_next_timeout(tmp):
 def _counting_watcher(mod, raised):
     """The real Watcher, counting WaitExpired raised by its poll loop.
 
-    Both exit-2 routes print the same line; only a raised WaitExpired tells
-    the handler route from the `remaining <= 0` exit.
-    """
+    Both exit-2 routes print the same line; only a raised WaitExpired tells the
+    handler route from the `remaining <= 0` exit. """
     real = mod.gh_client.Watcher
 
     class _Counting(real):
@@ -531,8 +530,8 @@ def test_a_poll_that_overruns_the_bound_reports_the_runs(tmp):
 
 
 def test_a_bound_before_the_first_poll_reports_from_empty_runs(tmp):
-    """main() refuses timeout <= 0, so only an in-process caller reaches
-    this; it pins that the no-runs line is a report, not a crash."""
+    """main() refuses timeout <= 0, so only an in-process caller reaches this;
+    it pins that the no-runs line is a report, not a crash."""
     del tmp
     mod = _ci_wait()
     clock = _Clock()

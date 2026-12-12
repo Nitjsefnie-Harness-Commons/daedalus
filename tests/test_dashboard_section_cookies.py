@@ -180,8 +180,8 @@ def test_an_empty_query_asks_the_bridge_for_nothing(_tmp):
 
 
 def test_a_removed_row_reloads_in_silence_and_a_failed_one_toasts(_tmp):
-    # On failure the listing is not refetched, so the row does not vanish
-    # under an error.
+    # On failure the listing is not refetched, so the row does not vanish under
+    # an error.
     ok = _run(_list_for('a.test')
               + 'const host = container.find("[data-role=table-host]");\n'
               'const del = button("remove", host);\n'

@@ -2,19 +2,19 @@
 import re
 import sys
 
-# Callgrind records no thread name (CPython 3.13 gives every OS thread the
-# comm `python3`; `--separate-threads=yes` only numbers the files), so a
-# thread is classified by the process it ran in, read from the out-file's
-# `cmd:`, and only then by symbols. What cannot be read is a refusal naming
-# the thread, never a silent inclusion.
+# Callgrind records no thread name (CPython 3.13 gives every OS thread the comm
+# `python3`; `--separate-threads=yes` only numbers the files), so a thread is
+# classified by the process it ran in, read from the out-file's `cmd:`, and
+# only then by symbols. What cannot be read is a refusal naming the thread,
+# never a silent inclusion.
 
 SUMMARY = re.compile(r'^summary:\s+(\d+)\s*$', re.M)
 PID = re.compile(r'^pid:\s+(\d+)\s*$', re.M)
 THREAD = re.compile(r'^thread:\s+(\d+)\s*$', re.M)
 CMD = re.compile(r'^cmd:\s*(.*)$', re.M)
-# Both `fn=` and `cfn=` declarations count: the same thread declares the
-# front end's import one way in one run and the other way in the next. A bare
-# `(id)` repeats an earlier name and is not matched.
+# Both `fn=` and `cfn=` declarations count: the same thread declares the front
+# end's import one way in one run and the other way in the next. A bare `(id)`
+# repeats an earlier name and is not matched.
 FN = re.compile(r'^(?:fn|cfn)=\(\d+\)[ \t]+(\S.*?)[ \t]*$', re.M)
 # Callgrind writes a clone of a symbol as the symbol followed by `'N`.
 CLONE = re.compile(r"'\d+$")
@@ -31,8 +31,8 @@ IMPORT = 'front-end-import'
 # Every background thread of the bridge that did not initialise the front end:
 # the accept loop, the front end's event-loop tick and the per-connection
 # request threads. Only the tick grows with journey length, so a journey whose
-# own work is not the bridge's keeps this role out of its list.
-# The string is recorded in `.github/journey-budget.json` (`excluded_threads`,
+# own work is not the bridge's keeps this role out of its list. The string is
+# recorded in `.github/journey-budget.json` (`excluded_threads`,
 # `thread_bands`); renaming it refuses that artefact until it is re-recorded.
 SERVE = 'uvicorn-serve'
 REQUEST = 'request'
@@ -43,8 +43,8 @@ ROLES = (IMPORT, SERVE, REQUEST, MAIN)
 def signatures_for(python=None):
     # `python` is a recorded toolchain string like `3.15.1 (main, ...)`. 3.15
     # enters an extension at `PyModExport_<leaf>` and never runs the
-    # `PyInit_<leaf>` it still exports (measured under callgrind), so the
-    # table follows the measurement's toolchain, not the running interpreter.
+    # `PyInit_<leaf>` it still exports (measured under callgrind), so the table
+    # follows the measurement's toolchain, not the running interpreter.
     version = (python or sys.version.split()[0]).split()[0]
     prefix = ('PyModExport_' if [int(part) for part in
                                  version.split('.')[:2]] >= [3, 15]
@@ -79,9 +79,9 @@ def read(directory, prefix):
         if not found:
             # Callgrind attributes every cost line to the nearest named
             # declaration, so a summary-less file with none is the empty
-            # profile of a process that cost nothing. One with a declaration
-            # is a torn write; skipping it would drop its instructions from
-            # every total unnamed.
+            # profile of a process that cost nothing. One with a declaration is
+            # a torn write; skipping it would drop its instructions from every
+            # total unnamed.
             if FN.search(text):
                 return rows, (
                     f'{path.name} carries a named fn=/cfn= declaration but '
@@ -112,18 +112,17 @@ def role_of(row):
     # The process decides; symbols only split the background set. A thread of
     # the journey's own process is `main` (thread 1) or `request` whatever it
     # ran and however big it got, so no exclusion list can reach a journey's
-    # own work (the artefact validator refuses `main` and `request` by name).
-    # A background thread carrying the import signature is the one-off
-    # bootstrap; no symbol separates the bridge's other populations (accept
-    # loop, tick, request threads): the handler path is pure Python, and
-    # `socket/recv.c` and `socket/send.c` appear on the tick and import
-    # threads too. Candidates found by widening the search were unresolved PLT
-    # stubs, which differ between runs.
-    # Limit: a subprocess a journey spawned has no `_journeys.py` in its cmd,
-    # so it is classified background and dropped silently. No journey spawns
-    # one today (they reach outside only through `_util.bridge()`), and an
-    # unrecognised process is not refused because the `ldconfig` grandchild is
-    # in every real profile.
+    # own work (the artefact validator refuses `main` and `request` by name). A
+    # background thread carrying the import signature is the one-off bootstrap;
+    # no symbol separates the bridge's other populations (accept loop, tick,
+    # request threads): the handler path is pure Python, and `socket/recv.c`
+    # and `socket/send.c` appear on the tick and import threads too. Candidates
+    # found by widening the search were unresolved PLT stubs, which differ
+    # between runs. Limit: a subprocess a journey spawned has no `_journeys.py`
+    # in its cmd, so it is classified background and dropped silently. No
+    # journey spawns one today (they reach outside only through
+    # `_util.bridge()`), and an unrecognised process is not refused because the
+    # `ldconfig` grandchild is in every real profile.
     if is_own_process(row['cmd']):
         return MAIN if row['thread'] == 1 else REQUEST
     if _carries(row['names'], MODULE_INIT_SIGNATURE):
@@ -208,8 +207,8 @@ EXCLUDED = {
     'cdp-result': (IMPORT,),
     # The bridge's per-connection request work IS the per-byte handling of the
     # capture this journey measures, so it keeps `serve` and drops only the
-    # import. The event-loop tick rides along as a named residual. Baseline
-    # and journey children pay the same startup, so the subtraction cancels it
-    # and leaves no wall-clock term.
+    # import. The event-loop tick rides along as a named residual. Baseline and
+    # journey children pay the same startup, so the subtraction cancels it and
+    # leaves no wall-clock term.
     'net-capture': (IMPORT,),
 }

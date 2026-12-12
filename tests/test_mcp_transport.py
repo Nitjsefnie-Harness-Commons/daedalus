@@ -97,8 +97,8 @@ def test_url_resolution_preserves_the_full_precedence_order(tmp):
 
 def test_an_extension_command_answers_on_the_terms_its_wait_set(tmp):
     # The pinned-table probe replaces `ext_cmd` wholesale, so only this test
-    # sees a change to the real method. Unwaited it must not check a timeout
-    # it never uses.
+    # sees a change to the real method. Unwaited it must not check a timeout it
+    # never uses.
     del tmp
     transport = _transport()
     session = _session(transport)

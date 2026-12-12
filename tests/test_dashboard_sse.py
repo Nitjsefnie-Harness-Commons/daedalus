@@ -37,8 +37,8 @@ _CLOSE = """
 })().catch(leave);
 """
 
-# The frame filter is not re-applied here: a subscriber that did would see
-# the same thing whether or not the module applies it.
+# The frame filter is not re-applied here: a subscriber that did would see the
+# same thing whether or not the module applies it.
 _SUBSCRIBE = r"""
 const seen = [];
 sse.subscribe((e) => seen.push([e.__internal === true, e.type,
@@ -166,9 +166,8 @@ def _run(body):
 def _bound():
     """Read `MAX_DISPATCHED_IDS` from sse.js; a literal pins today's number.
 
-    An unreadable declaration fails by name, never as a silent zero that
-    would make every id look ancient.
-    """
+    An unreadable declaration fails by name, never as a silent zero that would
+    make every id look ancient. """
     source = (ROOT / 'dashboard' / 'sse.js').read_text(encoding='utf-8')
     found = re.findall(
         r'const\s+MAX_DISPATCHED_IDS\s*=\s*(\d+)\s*;', source)
@@ -235,8 +234,7 @@ def test_the_last_event_at_reports_the_connect_and_the_frame_after_it(_tmp):
 
 def test_the_last_event_at_moves_on_to_a_further_frame(_tmp):
     """Two frames with distinct values tell per-frame stamping from
-    per-connection.
-    """
+    per-connection. """
     report = _run(_AFTER_FURTHER)
     assert report['onConnect'] > 0, report
     assert report['onFirst'] > report['onConnect'], report
@@ -251,8 +249,7 @@ def test_a_frame_the_module_never_dispatched_does_not_move_the_clock(_tmp):
 
     The real frame between the three discards shows the clock still moves.
     `errors` is the liveness of the first: a frame that never arrived would
-    leave the clock unmoved too.
-    """
+    leave the clock unmoved too. """
     report = _run(_DISCARDED)
     statuses = [[True, 'sse-status', None, None]] * 2
     assert report['onConnect'] > 0, report
@@ -280,9 +277,8 @@ def test_a_throwing_listener_neither_silences_the_rest_nor_escapes(_tmp):
     """Both halves are asserted, since either alone passes a dispatch that
     drops every listener on the first throw.
 
-    The recorder behind the thrower ran, and the reader loop is still
-    reading: an escaping throw is caught by `run` and ends the stream.
-    """
+    The recorder behind the thrower ran, and the reader loop is still reading:
+    an escaping throw is caught by `run` and ends the stream. """
     report = _run(_THROWING_LISTENER)
     assert report['heard'] == ['e1', 'e2'], report
     assert report['seen'] == [[False, 'result', 'event', 'e1'],
@@ -297,8 +293,7 @@ def test_a_throwing_listener_neither_silences_the_rest_nor_escapes(_tmp):
 
 def test_a_frame_without_its_own_kind_never_reaches_a_subscriber(_tmp):
     """Two directions, since a positive alone passes a module that dispatches
-    everything; the negative's frame is shown to have reached the reader.
-    """
+    everything; the negative's frame is shown to have reached the reader. """
     report = _run(_FRAME_KIND)
     statuses = [[True, 'sse-status', None, None]] * 2
     assert report['afterBroadcast'] == statuses, report
@@ -311,9 +306,8 @@ def test_a_frame_without_its_own_kind_never_reaches_a_subscriber(_tmp):
 
 
 def test_the_oldest_dispatched_id_is_forgotten_and_the_newest_is_not(_tmp):
-    """`fed` is the oracle: had the frames not all dispatched, the replay
-    would prove nothing.
-    """
+    """`fed` is the oracle: had the frames not all dispatched, the replay would
+    prove nothing. """
     count = _bound() + 1
     report = _run(_EVICT % count)
     fed = report['fed']
@@ -329,8 +323,7 @@ def test_nothing_is_forgotten_until_one_past_the_id_bound(_tmp):
     """At rest the set is documented to hold the whole bound, and a `>=`
     comparison leaves it one short; eviction and order hold either way.
 
-    `fed` is the liveness of both directions.
-    """
+    `fed` is the liveness of both directions. """
     bound = _bound()
     report = _run(_BOUNDARY)
     # A failure prints six numbers, not 500 chunks.
@@ -342,9 +335,8 @@ def test_nothing_is_forgotten_until_one_past_the_id_bound(_tmp):
 
 
 def test_a_storage_event_with_a_changed_token_restarts_the_client(_tmp):
-    """The second request carries the replacement token, which corroborates
-    the count.
-    """
+    """The second request carries the replacement token, which corroborates the
+    count. """
     report = _run(_UP + _CHANGED % (_OTHER_TOKEN, _OTHER_TOKEN))
     _assert_one_restart(report)
 
@@ -362,9 +354,8 @@ await bounded(settle(), 'unchanged-token storage event',
 def test_a_storage_event_on_another_key_does_not_restart(_tmp):
     """The value differs too, so the key is the only limb holding.
 
-    The event is delivered without the storage write a browser makes
-    first, which this listener never reads.
-    """
+    The event is delivered without the storage write a browser makes first,
+    which this listener never reads. """
     report = _run(_UP + r"""
 window.fire('storage', { key: 'daedalus-server', newValue: '%s' });
 await bounded(settle(), 'other-key storage event', _dashnodeStepTimeoutMs);

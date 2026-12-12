@@ -8,11 +8,11 @@ from pathlib import Path
 # Instrumentation only: rows are assembled in the parent after valgrind has
 # exited, and the report's count is the same whether or not the flag is set.
 # Only the exact string `'1'` enables it, as `journey_thread_rows.enabled`
-# does, so `0` turns it off.
-# A row is `pid`, `thread`, `cmd`, `functions` (`{fn, ir}` self totals, sorted
-# descending, ties by name, capped at BREAKDOWN_CAP). The cap is a breakdown
-# cap, not a partition: a row says nothing about the functions it left out.
-# The sibling is imported by name so a run from any directory resolves it.
+# does, so `0` turns it off. A row is `pid`, `thread`, `cmd`, `functions`
+# (`{fn, ir}` self totals, sorted descending, ties by name, capped at
+# BREAKDOWN_CAP). The cap is a breakdown cap, not a partition: a row says
+# nothing about the functions it left out. The sibling is imported by name so a
+# run from any directory resolves it.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import journey_thread_rows  # noqa: E402  pylint: disable=wrong-import-position
 import journey_threads  # noqa: E402  pylint: disable=wrong-import-position

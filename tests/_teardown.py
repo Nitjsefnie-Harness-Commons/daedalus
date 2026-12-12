@@ -60,8 +60,8 @@ def _disown(record):
 
 
 def reclaim_tempdirs(prefix, parent):
-    # Targets `prefix` + 8-character tempfile suffix dirs; one with no
-    # `.owner` record yet is removed only past the suite bound.
+    # Targets `prefix` + 8-character tempfile suffix dirs; one with no `.owner`
+    # record yet is removed only past the suite bound.
     name = re.compile(re.escape(prefix) + '[a-z0-9_]{8}')
     for entry in os.scandir(parent):
         if not (name.fullmatch(entry.name)

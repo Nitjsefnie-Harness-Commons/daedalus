@@ -18,9 +18,8 @@ MAX_COMPONENT_BYTES = 240
 
 def unsafe_component(value):
     # Dashboard event files and segment data names use fixed server-generated
-    # affixes and
-    # skip this check; segment record, marker and temp names are checked at job
-    # admission.
+    # affixes and skip this check; segment record, marker and temp names are
+    # checked at job admission.
     if not isinstance(value, str):
         return True
     invalid_codepoint = any(
@@ -43,14 +42,11 @@ _EXTENDED_UNC_PREFIX = '\\\\?\\UNC\\'
 
 def path_key(path):
     # On Windows `_getfinalpathname`'s `\\?\` prefix is stripped only when a
-    # second call
-    # agrees, and that call fails with a sharing violation while another thread
-    # replaces
-    # the file. The directory then comes back bare and the file prefixed, so a
-    # string
-    # comparison would say the file escaped its root. Case is folded because
-    # two
-    # spellings of one path are the same path on a case-insensitive filesystem.
+    # second call agrees, and that call fails with a sharing violation while
+    # another thread replaces the file. The directory then comes back bare and
+    # the file prefixed, so a string comparison would say the file escaped its
+    # root. Case is folded because two spellings of one path are the same path
+    # on a case-insensitive filesystem.
     text = os.fspath(path)
     if text.startswith(_EXTENDED_UNC_PREFIX):
         text = '\\\\' + text[len(_EXTENDED_UNC_PREFIX):]
@@ -80,17 +76,12 @@ def same_path(left, right, attempts=None):
 def same_entry(parent, name, other, deny_symlink=False):
     # The filesystem is asked because only it knows whether it folds case:
     # `posixpath.normcase` is the identity on POSIX, and a platform literal
-    # would make a tab
-    # named `Extension` indistinguishable from the extension's reserved name on
-    # a
-    # case-sensitive filesystem.
-    # `deny_symlink` asks whether the entry IS the one named, not whether two
-    # paths reach
-    # the same inode. It applies only when the spellings differ: a link reached
-    # under its
-    # own name resolves to that entry, or to a different parent that `under`
-    # refuses first.
-    # `test_path_safety`'s
+    # would make a tab named `Extension` indistinguishable from the extension's
+    # reserved name on a case-sensitive filesystem. `deny_symlink` asks whether
+    # the entry IS the one named, not whether two paths reach the same inode.
+    # It applies only when the spellings differ: a link reached under its own
+    # name resolves to that entry, or to a different parent that `under`
+    # refuses first. `test_path_safety`'s
     # `test_same_entry_answers_the_equal_spelling_before_the_symlink_check`
     # pins this order.
     if name == other:
@@ -116,8 +107,8 @@ def redacted(value, secret):
 
 def log_path_refusal(kind, root, parts, attempts, secret=''):
     # `secret` is shortened to the prefix the stream connect line already
-    # prints as
-    # token[:8]; that residual is by design (alert 125 dismissed, issue 890).
+    # prints as token[:8]; that residual is by design (alert 125 dismissed,
+    # issue 890).
     safe_parts = tuple(
         redacted(log_safe(part), secret) for part in parts)
     safe_attempts = tuple(
@@ -133,12 +124,9 @@ def log_path_refusal(kind, root, parts, attempts, secret=''):
 
 def under(root, *parts, secret=''):
     # Unlike `unsafe_component`, a shape check, this checks the built result: a
-    # symlink
-    # inside the root pointing out of it is made of harmless components. The
-    # resolved
-    # path is returned so the checked object is the one used. Raises
-    # ValueError, which
-    # routes answer 400.
+    # symlink inside the root pointing out of it is made of harmless
+    # components. The resolved path is returned so the checked object is the
+    # one used. Raises ValueError, which routes answer 400.
     attempts = []
     for _attempt in range(2):
         resolved_root = os.path.realpath(root)
@@ -155,10 +143,9 @@ def under(root, *parts, secret=''):
 
 def bad_token(token):
     # No dot, so a token cannot collide with `<token>.json`; no underscore,
-    # because per-tab
-    # paths are `<token>_<tab>` and token `victim_x` would name the same file
-    # as token
-    # `victim` with tab `x`. Tokens are UUIDs, which contain neither.
+    # because per-tab paths are `<token>_<tab>` and token `victim_x` would name
+    # the same file as token `victim` with tab `x`. Tokens are UUIDs, which
+    # contain neither.
     return (not token or unsafe_component(token)
             or '.' in token or '_' in token)
 

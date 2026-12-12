@@ -363,9 +363,9 @@ _OVERLAP_INNER_WAIT_S = 15
 # The shipped background's boot opens the stream once and syncs the tab list
 # twice (itself, then on the stream's connect); each dispatched command then
 # posts one result. The stream is answered `hang` (a connected 200 whose body
-# never yields), so the fetch count is stable and the stream loop parks
-# instead of reconnecting. Temporary workers the suites splice in make no
-# stream or sync call, so their callers declare `boot=False`.
+# never yields), so the fetch count is stable and the stream loop parks instead
+# of reconnecting. Temporary workers the suites splice in make no stream or
+# sync call, so their callers declare `boot=False`.
 BOOT = [SYNC, SYNC]
 
 
@@ -390,13 +390,12 @@ def overlap_child_timeout(order, wait_between,
                           inner_wait=_OVERLAP_INNER_WAIT_S, outer_slack=0):
     # Only the result POST wait has no bound of its own; this backstop bounds
     # it. It must outlast the bounded stages (config load, handler startup,
-    # each requested gap, dispatch settlement) with one inner interval of
-    # slack per result, so inner failures report first.
-    # The inner bounds expire on serviced event-loop time, not wall clock, so
-    # a CPU-starved child earns them more slowly; starvation deep enough to
-    # outlast them is reported by this backstop.
-    # Outer slack is added once, so a caller whose inner bounds shrank can
-    # keep its old backstop.
+    # each requested gap, dispatch settlement) with one inner interval of slack
+    # per result, so inner failures report first. The inner bounds expire on
+    # serviced event-loop time, not wall clock, so a CPU-starved child earns
+    # them more slowly; starvation deep enough to outlast them is reported by
+    # this backstop. Outer slack is added once, so a caller whose inner bounds
+    # shrank can keep its old backstop.
     waits = 3 + len(order) + (len(order) - 1 if wait_between else 0)
     return inner_wait * (waits + 1) + outer_slack
 

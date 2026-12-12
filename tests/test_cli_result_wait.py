@@ -170,8 +170,8 @@ def test_result_wait_requires_nonempty_exact_delivery_ids(tmp):
         # 0.5s budget depend on float accumulation from the stand-in's epoch.
         assert sleeps[:1] == [0.02], brief         # opens below interval
         assert set(sleeps[1:-1]) == {0.01}, brief  # saturates at interval
-        # The last lap is cut to the remaining budget. The slice guards turn
-        # an empty record into a named failure, not an IndexError.
+        # The last lap is cut to the remaining budget. The slice guards turn an
+        # empty record into a named failure, not an IndexError.
         assert sleeps[-1:] and 0 < sleeps[-1] < 0.01, brief
         # One peek per lap that left budget; now == deadline shows the loop
         # neither quit early nor overshot, whatever the lap count.
@@ -218,9 +218,9 @@ def test_the_result_wait_backs_off_while_the_result_stays_pending(tmp):
 
 
 def test_the_result_wait_expires_on_the_ramp_when_every_peek_fails(tmp):
-    # ConnectionFailed from _request is what a proxy cut produces at
-    # transport level. The virtual clock advances only by requested sleeps, so
-    # a loaded runner cannot change the counts below.
+    # ConnectionFailed from _request is what a proxy cut produces at transport
+    # level. The virtual clock advances only by requested sleeps, so a loaded
+    # runner cannot change the counts below.
     del tmp
     outcome = _scripted_wait(['cut'])
     sleeps = outcome['sleeps']
@@ -228,8 +228,8 @@ def test_the_result_wait_expires_on_the_ramp_when_every_peek_fails(tmp):
              'sleeps': sleeps}
     assert outcome['result'] == _unknown(
         1.0, 'Connection failed: cut off'), brief
-    # Five ramp laps spend 0.62s of 1.0s; the sixth is cut to the remainder,
-    # so the loop expires before a sixth peek.
+    # Five ramp laps spend 0.62s of 1.0s; the sixth is cut to the remainder, so
+    # the loop expires before a sixth peek.
     assert len(outcome['calls']) == 5, brief
     assert sleeps[:5] == [0.02, 0.04, 0.08, 0.16, 0.32], brief
     assert len(sleeps) == 6, brief
@@ -427,8 +427,8 @@ def test_two_same_id_clients_receive_only_their_own_results(tmp):
 
 
 def test_a_negative_timeout_is_refused_before_the_command_is_sent(tmp):
-    # A command PUT before the deadline check would report a timeout while
-    # the browser still runs it, and a retry would repeat the side effect.
+    # A command PUT before the deadline check would report a timeout while the
+    # browser still runs it, and a retry would repeat the side effect.
     with _util.bridge(tmp, env=BRIDGE_ENV) as (base, docroot):
         env = cli_env(DAEDALUS_URL=base, DAEDALUS_TOKEN=TOK)
         r = run_cli(['screenshot', '--timeout', '-1'], env)

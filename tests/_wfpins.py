@@ -126,9 +126,9 @@ def assert_every_dependabot_group_has_a_security_mirror():
 
 def assert_every_dependabot_group_family_covers_version_updates():
     """Each family a group names is grouped on the VERSION axis too."""
-    # The mirror check excludes security-scoped groups, so a family with only
-    # a security group passes it while its version bumps split per `uses:`
-    # line. Families come from the file's own patterns, not a remembered list.
+    # The mirror check excludes security-scoped groups, so a family with only a
+    # security group passes it while its version bumps split per `uses:` line.
+    # Families come from the file's own patterns, not a remembered list.
     groups = dependabot_groups()
     families = {pattern.rstrip('*')
                 for patterns, _ in groups.values() for pattern in patterns}
@@ -267,8 +267,8 @@ def assert_the_eslint_job_pins_exact_versions_behind_a_failing_gate():
     """Three exact pins ride one install, and the gate between reds."""
     # A renamed or deleted env pin resolves empty and the integer comparison
     # errors inside its own `if`, which reads as "not stale"; without the
-    # `drift` branch the job passes on a pin it never saw. Each flag's own
-    # `-ne 0` block must reach `exit 1`, not just set the flag.
+    # `drift` branch the job passes on a pin it never saw. Each flag's own `-ne
+    # 0` block must reach `exit 1`, not just set the flag.
     workflow = _tests_yml()
     env = job_mapping(workflow, 'eslint', 'env')
     install = step_scalar(workflow, 'eslint', _ESLINT_INSTALL, 'run')

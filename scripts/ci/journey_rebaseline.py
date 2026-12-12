@@ -12,12 +12,12 @@ import journey_threads  # noqa: E402  pylint: disable=wrong-import-position
 
 
 def document_from(reports, recorded, restore=(), drop=(), draws=()):
-    # Counts, shas, toolchain and excluded threads come only from `reports`:
-    # a check compares all of them or none, so a mix with the replaced
-    # document would never match and every later run would refuse it. The
-    # tolerance is the one field that stays (a person set it); a journey's own
-    # tolerance stays too, narrowed to the journeys carried. A `--draws` pool
-    # re-binds a journey it names to the span of its own draws.
+    # Counts, shas, toolchain and excluded threads come only from `reports`: a
+    # check compares all of them or none, so a mix with the replaced document
+    # would never match and every later run would refuse it. The tolerance is
+    # the one field that stays (a person set it); a journey's own tolerance
+    # stays too, narrowed to the journeys carried. A `--draws` pool re-binds a
+    # journey it names to the span of its own draws.
     #
     # A journey recorded at `null` that this measurement separates is a change
     # of fact: restoring it needs `--restore`, or it would stay `unrecorded`
@@ -72,9 +72,9 @@ def document_from(reports, recorded, restore=(), drop=(), draws=()):
                     toolchain=toolchain, exclusions=exclusions),
                 'toolchain': toolchain,
                 'excluded_threads': exclusions,
-                # `None` rather than absent: a document omitting a schema
-                # field is refused, and a null band table drops the field from
-                # the rendered document on the next re-baseline.
+                # `None` rather than absent: a document omitting a schema field
+                # is refused, and a null band table drops the field from the
+                # rendered document on the next re-baseline.
                 'thread_bands': None,
                 'thread_signatures': journey_threads.signatures_for(
                     toolchain.get('python')),
@@ -139,9 +139,9 @@ def _separating_row(reports, counter, name):
 
 
 def _dropped_now(drop, reports, counter):
-    # A `null` is written only when a person names the journey, never as a
-    # side effect of re-recording the rest. Refuses a journey any file can
-    # separate: a positive residual is the opposite of what a drop is for.
+    # A `null` is written only when a person names the journey, never as a side
+    # effect of re-recording the rest. Refuses a journey any file can separate:
+    # a positive residual is the opposite of what a drop is for.
     _named_journeys(drop, '--drop')
     for name in sorted(set(drop)):
         row = _separating_row(reports, counter, name)

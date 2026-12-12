@@ -12,11 +12,10 @@ def _log_safe(value):
     """Render a value safe to print: backslashreplace escapes surrogateescape
     bytes."""
     # Kept identical to daedalus_bridge.log_safe.log_safe; this script runs
-    # without the repo root on its import path.
-    # Every step is guarded: str(), encode() and decode() can raise on hostile
-    # values, and the fallback never interpolates the failed object.
-    # except Exception is deliberate: KeyboardInterrupt and SystemExit
-    # propagate.
+    # without the repo root on its import path. Every step is guarded: str(),
+    # encode() and decode() can raise on hostile values, and the fallback never
+    # interpolates the failed object. except Exception is deliberate:
+    # KeyboardInterrupt and SystemExit propagate.
     try:
         rendered = (str(value).encode('utf-8', 'backslashreplace')
                     .decode('utf-8'))
@@ -82,9 +81,8 @@ def _check_ignore(root, tracked):
 def derive(tracked):
     """The ignore-file text for exactly the tracked paths handed in."""
     # Pure: no process, file or clock. Main and tests/_gitignore_control.py
-    # both call it, so the rendering has one copy.
-    # The `*` deny rule is part of this output, so the control can check it
-    # independently.
+    # both call it, so the rendering has one copy. The `*` deny rule is part of
+    # this output, so the control can check it independently.
     by_dir = defaultdict(list)
     for path in sorted(tracked):
         by_dir[path.rsplit('/', 1)[0] if '/' in path else ''].append(path)

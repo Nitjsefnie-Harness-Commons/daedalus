@@ -14,8 +14,8 @@ import _util  # noqa: E402
 
 
 def test_the_guard_scan_reads_every_raise_shape_the_tools_use(_tmp):
-    # A shape resolving to nothing would leave the floor passing vacuously;
-    # the set equality also holds the fixture's `assert` spelled at no site.
+    # A shape resolving to nothing would leave the floor passing vacuously; the
+    # set equality also holds the fixture's `assert` spelled at no site.
     sites, _module = _mcp_guard_floor.guard_shape_probe(_tmp)
 
     assert set(_mcp_guard_floor.guard_keys(sites)) == (
@@ -232,8 +232,8 @@ def test_an_or_in_a_negated_test_still_refuses(_tmp):
     }, looped
 
 
-# Each raise is the direct child of its statement, so removing the entry
-# leaves the walk no other ancestor to read.
+# Each raise is the direct child of its statement, so removing the entry leaves
+# the walk no other ancestor to read.
 TRANSPARENT_SOURCES = {
     'AsyncFor': '''
 async def blocked(values):
@@ -423,8 +423,8 @@ def test_the_refusal_floor_refuses_a_stranded_guard(_tmp):
 
 
 def test_a_site_two_refusal_cases_witness_is_a_duplicate_gap(_tmp):
-    # A count above one means a case has no condition of its own to refuse,
-    # and deleting it would ship green.
+    # A count above one means a case has no condition of its own to refuse, and
+    # deleting it would ship green.
     del _tmp
     site, other = ('m', 'f', 'c'), ('m', 'f', 'd')
     gaps = _mcp_guard_floor.duplicate_witness_gaps

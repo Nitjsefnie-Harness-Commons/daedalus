@@ -257,8 +257,7 @@ def _capture(identifier):
 
 
 # The second capture answers `already` only while the first is live, which
-# separates
-# "the close released it" from "nothing was ever held".
+# separates "the close released it" from "nothing was ever held".
 def _capture_then_close():
     return _run_close_tab([
         _capture('cap-1'),

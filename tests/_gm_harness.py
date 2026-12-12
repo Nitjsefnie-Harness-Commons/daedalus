@@ -465,8 +465,8 @@ Promise.all(settled).then(() => {
 # on its first write, so nothing can hold the event loop open: the cost is a
 # fixed unit of work and the bound only has to catch a wedged child. Samples
 # are the slowest of the three harnesses, measured idle then busy, because a
-# wall-clock bound is two margins. Deadline = round(max(samples) * 5), about
-# 90 s.
+# wall-clock bound is two margins. Deadline = round(max(samples) * 5), about 90
+# s.
 #
 # The call site keeps its own `timeout=` instead of routing through
 # `tests/_noderun.py`, which would pull every module this one calls into that

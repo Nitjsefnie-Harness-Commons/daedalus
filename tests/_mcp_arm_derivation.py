@@ -10,8 +10,8 @@ import _mcp_selection_fold
 TESTS = Path(__file__).resolve().parent
 
 # Spelled here, not read out of the analysers: one module defines the raiser
-# and the other only calls it.
-# This module raises nothing, so it is absent from the derived set.
+# and the other only calls it. This module raises nothing, so it is absent from
+# the derived set.
 REFUSAL_RAISERS = frozenset({'_refuse', 'refuse', 'AssertionError'})
 
 # Named by the function it defines, not its path, so a rename carries the

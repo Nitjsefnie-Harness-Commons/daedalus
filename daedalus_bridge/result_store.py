@@ -11,18 +11,16 @@ from daedalus_bridge import path_safety
 DELIVERY_SUBDIR = 'deliveries'
 
 # POST replacement and conditional GET consumption share this lock so a newer
-# result
-# cannot land between the consumer's generation check and unlink.
+# result cannot land between the consumer's generation check and unlink.
 result_lock = threading.Lock()
 DELIVERY_LOCK_STRIPES = 64
 delivery_locks = tuple(
     threading.Lock() for _ in range(DELIVERY_LOCK_STRIPES))
 
-# A shared stripe is discoverable by timing, which is accepted: the keyed
-# mapping
-# (`delivery_stripes`) leaves nothing to compute offline, and a per-target lock
-# table
-# would be unbounded over attacker-controlled names.
+# Same-stripe writes serialize, so a write waits out another target's write
+# on its stripe. Discovering a shared stripe by that timing is accepted: the
+# keyed mapping (`delivery_stripes`) leaves nothing to compute offline, and a
+# per-target lock table would be unbounded over attacker-controlled names.
 
 
 def delivery_root(res_dir):
@@ -31,19 +29,13 @@ def delivery_root(res_dir):
 
 def delivery_stripe_key(target_dir):
     # Keyed on the directory's device and inode, not its name: `realpath` keeps
-    # the
-    # caller's spelling, so `Foo` and `foo` on a case-insensitive parent would
-    # take two
-    # locks and lose the serialization.
-    # None means no entry to stripe on. A name-keyed stripe for a missing
-    # directory is one
-    # the writer never takes (it creates the entry first), so a consume could
-    # destroy a
+    # the caller's spelling, so `Foo` and `foo` on a case-insensitive parent
+    # would take two locks and lose the serialization. None means no entry to
+    # stripe on. A name-keyed stripe for a missing directory is one the writer
+    # never takes (it creates the entry first), so a consume could destroy a
     # delivery a publish reported stored; the caller that gets None touches no
-    # delivery files.
-    # An existing entry with no inode number is keyed on its name:
-    # over-serialized, which a
-    # mutual-exclusion device may err toward.
+    # delivery files. An existing entry with no inode number is keyed on its
+    # name: over-serialized, which a mutual-exclusion device may err toward.
     if not isinstance(target_dir, os.PathLike):
         # A bare name resolves against the working directory, taking a stripe
         # nobody named.
@@ -93,8 +85,8 @@ def delivery_result_paths(res_dir, token, tab, did):
     key = path_safety.derived_component(result_key(token, tab))
     delivery_dir = path_safety.under(root, key, secret=token)
     # Refuse an alias: the resolved directory must be the entry this key names,
-    # under the
-    # filesystem's own spelling, not a name standing in for another entry.
+    # under the filesystem's own spelling, not a name standing in for another
+    # entry.
     alias_attempts = []
     parent_matches = path_safety.same_path(
         delivery_dir.parent, root, alias_attempts)
@@ -113,10 +105,8 @@ def delivery_result_paths(res_dir, token, tab, did):
 
 def _present(path):
     # Path.exists() re-raises a stat that failed for a reason other than
-    # absence (permission
-    # error, stale network handle), which would leave the caller with no
-    # response; "could
-    # not tell" reads as absent.
+    # absence (permission error, stale network handle), which would leave the
+    # caller with no response; "could not tell" reads as absent.
     try:
         return os.path.exists(path)
     except OSError:
@@ -232,19 +222,15 @@ def remove_matching_result_file(path, generation):
             path.unlink()
         except OSError:
             # Best effort: the response is already determined by the consumed
-            # copy, and
-            # FileNotFoundError is the ordinary case (another consume or an
-            # eviction got there).
+            # copy, and FileNotFoundError is the ordinary case (another consume
+            # or an eviction got there).
             pass
 
 
 # Accepted delivery ids, newest last. background.js retries a result POST whose
-# response
-# it never saw with the same delivery id, and without this the retry would
-# republish a
-# finished result over a newer one. Bounded because the bridge runs for weeks;
-# a forgotten
-# id's retries are long over.
+# response it never saw with the same delivery id, and without this the retry
+# would republish a finished result over a newer one. Bounded because the
+# bridge runs for weeks; a forgotten id's retries are long over.
 _accepted_deliveries = {}
 _ACCEPTED_DELIVERY_LIMIT = 4096
 
@@ -255,9 +241,8 @@ def delivery_recorded(did):
 
 def record_delivery(did):
     # Called only after both slots are written and under result_lock with the
-    # membership
-    # test, so a failed write never counts as stored and racing retries cannot
-    # both see it absent.
+    # membership test, so a failed write never counts as stored and racing
+    # retries cannot both see it absent.
     _accepted_deliveries[did] = None
     while len(_accepted_deliveries) > _ACCEPTED_DELIVERY_LIMIT:
         del _accepted_deliveries[next(iter(_accepted_deliveries))]

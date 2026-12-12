@@ -23,8 +23,8 @@ from _repo import ROOT  # noqa: E402
 # `tests/test_gitignore_generator.py` pins it as a literal.
 #
 # The tracked set is `git ls-files`, which reads the index, as the generator
-# does; the other side is the working-tree file, so an uncommitted
-# regeneration or hand edit is red.
+# does; the other side is the working-tree file, so an uncommitted regeneration
+# or hand edit is red.
 ARTIFACT = '.gitignore'
 REMEDY = 'python3 scripts/gen_gitignore.py .'
 PREFIX = '!/'
@@ -126,8 +126,8 @@ def _decide(root):
                   'nothing re-admits the tracked paths\n'
                   f'repair: {REMEDY}')
         return Verdict('red', detail, frozenset(tracked))
-    # surrogateescape: a UnicodeDecodeError would escape the entry point,
-    # which catches only OSError and SubprocessError.
+    # surrogateescape: a UnicodeDecodeError would escape the entry point, which
+    # catches only OSError and SubprocessError.
     actual = normalise(path.read_text(encoding='utf-8',
                                       errors='surrogateescape'))
     expected = generator().derive(tracked)

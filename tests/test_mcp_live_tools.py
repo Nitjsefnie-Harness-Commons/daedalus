@@ -184,8 +184,8 @@ def test_every_mcp_command_tool_sends_its_documented_command(tmp):
 
 
 def test_a_waited_eval_round_trip_reaches_the_extension(tmp):
-    # The harness sends unwaited, so this is the only live EVAL round trip:
-    # the pinned table answers through a double.
+    # The harness sends unwaited, so this is the only live EVAL round trip: the
+    # pinned table answers through a double.
     _need_deps()
     with _util.bridge(tmp, env=BRIDGE_ENV) as (base, docroot):
         mod = _load_mcp(base)
@@ -265,9 +265,9 @@ def test_an_image_returning_tool_reaches_the_caller_through_the_manager(tmp):
 
 
 def test_a_nonpositive_timeout_admits_no_command_on_either_send_path(tmp):
-    # `poll_result` evaluates the deadline only after the command is
-    # submitted, so a non-positive timeout would time out for a command the
-    # browser already has. `ext_cmd` validates on the same terms.
+    # `poll_result` evaluates the deadline only after the command is submitted,
+    # so a non-positive timeout would time out for a command the browser
+    # already has. `ext_cmd` validates on the same terms.
     _need_deps()
     with _util.bridge(tmp, env=BRIDGE_ENV) as (base, docroot):
         mod = _load_mcp(base)

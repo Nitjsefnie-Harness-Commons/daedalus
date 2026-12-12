@@ -3,21 +3,19 @@ import re
 
 # Multiline support depends on the entry point: mapping readers and complete
 # step mappings fold wrapped plain scalars; name/id fields, scalar lists and
-# step-name lookups refuse them.
-# Only `workflow_step_items` reads node properties, resolving aliases solely
-# to mapping values; anchors on sequence items, keys, flow members or step
-# nodes are refused. The document-wide scan hides scalar bodies and flow
-# collections, so a malformed block header can refuse an unrelated requested
-# step, naming the header's owner.
-# Mapping-value aliases follow `yaml.BaseLoader` and return strings, even for
-# numeric- or Boolean-shaped scalars. Duplicate anchors resolve to the last
-# earlier definition. YAML 1.2 permits `#` in anchor names; PyYAML 6.0.3
-# rejects it, an intentional divergence.
-# Only `!!str` is supported; `actionlint` remains the full YAML oracle.
-# The complete decoders read a bare-empty mapping value (`key:`) as `None`,
-# matching `yaml.safe_load` where `yaml.BaseLoader` gives `''`; `key: ''`
-# stays `''`, spelled nulls read as their spelling, and the step reader still
-# refuses an empty field.
+# step-name lookups refuse them. Only `workflow_step_items` reads node
+# properties, resolving aliases solely to mapping values; anchors on sequence
+# items, keys, flow members or step nodes are refused. The document-wide scan
+# hides scalar bodies and flow collections, so a malformed block header can
+# refuse an unrelated requested step, naming the header's owner. Mapping-value
+# aliases follow `yaml.BaseLoader` and return strings, even for numeric- or
+# Boolean-shaped scalars. Duplicate anchors resolve to the last earlier
+# definition. YAML 1.2 permits `#` in anchor names; PyYAML 6.0.3 rejects it, an
+# intentional divergence. Only `!!str` is supported; `actionlint` remains the
+# full YAML oracle. The complete decoders read a bare-empty mapping value
+# (`key:`) as `None`, matching `yaml.safe_load` where `yaml.BaseLoader` gives
+# `''`; `key: ''` stays `''`, spelled nulls read as their spelling, and the
+# step reader still refuses an empty field.
 
 
 class YAMLReadError(ValueError):
@@ -35,9 +33,9 @@ _DOUBLE_ESCAPES = {
 
 def _unquoted(text, owner='', flow=False):
     # Yields `(index, char, depth)` outside quotes. A quote opens only at node
-    # start (text start, or after `,` `[` `{` or a `: ` indicator), so
-    # `[a, 5 o'clock]` is two items. `flow` also enforces the flow grammar: no
-    # `,[]{}` in an unquoted scalar, and every bracket closes.
+    # start (text start, or after `,` `[` `{` or a `: ` indicator), so `[a, 5
+    # o'clock]` is two items. `flow` also enforces the flow grammar: no `,[]{}`
+    # in an unquoted scalar, and every bracket closes.
     quote = None
     depth = 0
     node_start = True

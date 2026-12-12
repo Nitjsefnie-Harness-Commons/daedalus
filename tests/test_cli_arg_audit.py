@@ -230,8 +230,8 @@ def _package_roots(tree):
 
 def audited_namespace_key():
     # The handler walk derives the name from each handler's own AST; a
-    # disagreement with this dispatch-table read is raised in the
-    # whole-tree test.
+    # disagreement with this dispatch-table read is raised in the whole-tree
+    # test.
     from daedalus_cli.cli import DISPATCH
     names = {next(iter(inspect.signature(handler).parameters))
              for handler in DISPATCH.values()}

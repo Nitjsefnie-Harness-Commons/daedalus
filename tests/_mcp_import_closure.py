@@ -39,8 +39,7 @@ def _refuse(path, root, node, detail):
 
 def composition_scan_set(composition, root):
     # A static walk to a fixed point: an import is collected wherever written,
-    # dead
-    # code included, while a call the runtime never makes draws no refusal
+    # dead code included, while a call the runtime never makes draws no refusal
     # (`_mcp_dead_code`). A target it cannot determine fails loudly.
     root = Path(root).resolve()
     composition = Path(composition).resolve()
@@ -52,8 +51,8 @@ def composition_scan_set(composition, root):
             targets = _import_targets(path, root)
         except RecursionError:
             # The handler runs with the frame popped, so it has the headroom
-            # the walk
-            # did not. No line to name: the tree never parsed far enough.
+            # the walk did not. No line to name: the tree never parsed far
+            # enough.
             raise AssertionError(
                 f'{dotted_module(path, root)} is too deeply nested to '
                 f'follow{CLOSURE_TAIL}') from None
@@ -67,11 +66,9 @@ def composition_scan_set(composition, root):
 
 def _dynamic_callees(tree):
     # An import binds its FIRST dotted component. The builtin `__import__` is
-    # bound
-    # before anything runs. `sys` binds the name whose `modules` attribute is
-    # the
-    # registry; `from sys import modules` and `import sys.modules` bind the
-    # registry.
+    # bound before anything runs. `sys` binds the name whose `modules`
+    # attribute is the registry; `from sys import modules` and `import
+    # sys.modules` bind the registry.
     bound = {'__import__': 'by name'}
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
@@ -115,10 +112,9 @@ def _store_leaves(target):
 
 class _BindingWalk(ast.NodeVisitor):
     # Reads stores, not statement kinds. An `except ... as` name binds the
-    # caught
-    # exception, so only the operation axis and the rebind apply to it. A
-    # tracked
-    # name is never allowed to be rebound, so the map stays a fixed point.
+    # caught exception, so only the operation axis and the rebind apply to it.
+    # A tracked name is never allowed to be rebound, so the map stays a fixed
+    # point.
 
     def __init__(self, bound, scopes, refuse):
         self.bound = bound
@@ -165,8 +161,7 @@ class _BindingWalk(ast.NodeVisitor):
 
     def _leaf(self, node, target, values):
         # A target the pairing could not read is offered every value, since any
-        # may
-        # land in any leaf.
+        # may land in any leaf.
         hidden = self._hidden(values)
         if hidden == 'operation':
             self._alias(node)
@@ -209,8 +204,7 @@ class _BindingWalk(ast.NodeVisitor):
 
     def _defaults(self, node, names, defaults):
         # A parameter with no default shadowing a tracked name leaves the map
-        # on the
-        # conservative side.
+        # on the conservative side.
         for name, default in zip(names, defaults):
             hidden = self._hidden([default])
             if hidden is not None:
@@ -319,8 +313,8 @@ def _looks_the_operation_up(node, bound):
 
 def _registry_mention(value, bound, stop_at_call=False):
     # Only a name bound to `sys` or the registry counts, so `importlib.modules`
-    # is
-    # not a mention. `stop_at_call` skips a call's result, for the base test.
+    # is not a mention. `stop_at_call` skips a call's result, for the base
+    # test.
     if stop_at_call and isinstance(value, ast.Call):
         return False
     if isinstance(value, ast.Name):
@@ -331,8 +325,8 @@ def _registry_mention(value, bound, stop_at_call=False):
 
 def _is_namespace(value, bound):
     # The base must BE a namespace, not merely mention a registry-carrying
-    # name:
-    # `sys.argv` and `sys.path` are ordinary attributes. A call is not crossed.
+    # name: `sys.argv` and `sys.path` are ordinary attributes. A call is not
+    # crossed.
     return isinstance(value, ast.Attribute) and value.attr == '__dict__' \
         and _registry_mention(value.value, bound, stop_at_call=True)
 
@@ -386,8 +380,7 @@ def _may_be_a_name(node):
 
 def _folded_string(node):
     # Folds literal concatenation and field-less f-strings; an interpolating
-    # one
-    # is unreadable.
+    # one is unreadable.
     if isinstance(node, ast.Constant) and isinstance(node.value, str):
         return node.value
     if isinstance(node, ast.JoinedStr) and all(
@@ -437,8 +430,7 @@ def _import_targets(path, root):
     #   - a string assembled at runtime (interpolated f-string, `''.join`,
     #     `.format()`, `%`, a concatenation with a name).
     # `test_mcp_import_refusals.py` enumerates this module's refusal sites from
-    # the
-    # source; `_refuse_default` alone spells three at one site.
+    # the source; `_refuse_default` alone spells three at one site.
     targets = set()
     source = path.read_text(encoding='utf-8')
     tree = ast.parse(source)
@@ -468,8 +460,8 @@ def _import_targets(path, root):
                     targets |= _resolve_name(name, base, root)
         elif node in dead:
             # The gate is here; the two branches above are deliberately
-            # ungated, since a
-            # static import is a declaration collected wherever it is written.
+            # ungated, since a static import is a declaration collected
+            # wherever it is written.
             pass
         elif isinstance(node, ast.Call) \
                 and _mcp_selection_fold.is_dynamic_import(

@@ -133,8 +133,8 @@ class BridgeSession:
         return r.json()
 
     async def get_raw(self, route: str, **params) -> bytes:
-        """Fetch one bridge route as raw bytes. Named `route`, not `path`, so
-        a caller can pass a `path` query parameter (the screenshot download
+        """Fetch one bridge route as raw bytes. Named `route`, not `path`, so a
+        caller can pass a `path` query parameter (the screenshot download
         does)."""
         r = await self.http_client().get(
             route, params=params, headers=self.auth())
@@ -145,8 +145,7 @@ class BridgeSession:
         """The poll loop's clock, injectable for tests.
 
         Monotonic: time.time() steps backwards under NTP and the wait would
-        outlive its timeout.
-        """
+        outlive its timeout. """
         return time.monotonic()
 
     async def pause(self, seconds: float) -> None:
@@ -172,9 +171,9 @@ class BridgeSession:
 
         The delivery id rejects stale results from an earlier invocation even
         when its command id is reused. The result generation makes peek then
-        consume safe when another caller replaces the shared slot between
-        those requests. An absent or empty delivery id never matches, so a
-        poll without an expectation always times out.
+        consume safe when another caller replaces the shared slot between those
+        requests. An absent or empty delivery id never matches, so a poll
+        without an expectation always times out.
 
         The wait ramps 20ms -> `interval`: most commands finish in tens of ms,
         and a fixed first sleep would add half a second to every tool call.
@@ -250,8 +249,7 @@ class BridgeSession:
 
         The command is PUT first, so a non-positive or non-finite timeout would
         poll zero times and report a timeout for a command the browser already
-        has; a retry would run its side effect twice.
-        """
+        has; a retry would run its side effect twice. """
         if not math.isfinite(timeout) or timeout <= 0:
             raise ValueError(
                 'timeout must be a finite positive number of seconds; '
@@ -270,8 +268,7 @@ class BridgeSession:
 
         `wait=False` returns `{'command': <the command the bridge enqueued>}`
         without validating `timeout`, polling, raising the bridge error or
-        grafting `roundtrip_ms`: there is no result to read.
-        """
+        grafting `roundtrip_ms`: there is no result to read. """
         if wait:
             self.checked_timeout(timeout)
         payload = {

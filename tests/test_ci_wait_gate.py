@@ -171,8 +171,8 @@ def test_a_conflicting_head_refuses_before_the_grace_elapses(tmp):
     assert '1122' in text, text
     assert 'tests' in text, text
     assert 'CONFLICTING' in text, text
-    # The grace not spent tells this refusal apart from the one that names
-    # no pull request.
+    # The grace not spent tells this refusal apart from the one that names no
+    # pull request.
     assert 'DIRTY' in text, text
     assert 'grace' not in text, text
 
@@ -441,8 +441,8 @@ def test_a_failed_pull_request_lookup_still_refuses_on_the_grace(tmp):
     setattr(mod, 'ci_on', lambda repo, s: _state([
         _run(1, 'success', '2026-09-20T10:00:00Z', name='gate freshness')]))
     # Patch the transport so the REAL head_pull_requests propagates the
-    # failure. A second wait on live `gh api graphql` also passed with `gh`
-    # off PATH, a false green.
+    # failure. A second wait on live `gh api graphql` also passed with `gh` off
+    # PATH, a false green.
     real = mod.gh_client.graphql
     setattr(mod.gh_client, 'graphql', _refuse)
     try:
@@ -494,8 +494,8 @@ def test_a_bound_shorter_than_the_grace_names_the_missing_gate(tmp):
     assert 'still open' not in text, text
     assert 'tests' in text, text
     assert '300s grace' in text, text
-    # No pull request named and no merge asserted: this path is reached with
-    # an open pull request, without one, and on main.
+    # No pull request named and no merge asserted: this path is reached with an
+    # open pull request, without one, and on main.
     assert 'pull request' not in text, text
     assert 'merge' not in text, text
 

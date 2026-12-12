@@ -261,8 +261,8 @@ const chrome = {
             .replace('__SEND_COMMAND__', send_command))
 
 
-# Page globals (`crypto`, the document) that both content.js and page.js use
-# at load. Only members those scripts read are here; `getAttribute` is absent
+# Page globals (`crypto`, the document) that both content.js and page.js use at
+# load. Only members those scripts read are here; `getAttribute` is absent
 # because only the hotfix harness's own document double reads it. The attribute
 # store is real: a documentElement that swallowed the write would let a control
 # pass against a page that planted nothing.

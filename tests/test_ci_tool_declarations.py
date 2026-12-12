@@ -26,10 +26,9 @@ def test_every_suite_running_job_declares_the_tools_it_does_not_install(tmp):
     """Declarations must precede the first step that reaches the suite tree.
 
     Even a `--help` probe reaches it, and the walk cannot tell that from a
-    suite run. A step behind `if:` declares nothing, so it is not counted.
-    The tool set is `_mechanism_share`'s, as in the installer control;
-    reading `DECLARED_BY` directly would ask a different question.
-    """
+    suite run. A step behind `if:` declares nothing, so it is not counted. The
+    tool set is `_mechanism_share`'s, as in the installer control; reading
+    `DECLARED_BY` directly would ask a different question. """
     del tmp
     for source, job, _runs, _mechanism in _runner_doors():
         workflow = _workflow_text(source)
@@ -77,8 +76,7 @@ def test_no_exempted_tool_has_a_setup_action_somewhere_in_the_tree(tmp):
     """An image exemption is legal only for a tool no action in the tree
     declares.
 
-    Derived, not asserted: the reason text on an entry is documentation.
-    """
+    Derived, not asserted: the reason text on an entry is documentation. """
     del tmp
     declared = _declared_tool_actions()
     forbidden = sorted(
@@ -102,8 +100,7 @@ def test_the_exemption_predicate_splits_a_name_into_the_words_it_sets_up(
 
     Read its last segment as one name and `node` leaves the derived set while
     every other control stays green. Names are fixed here rather than
-    re-derived with the same regex.
-    """
+    re-derived with the same regex. """
     del tmp
     declared = _declared_tool_actions()
     for action, words in (('actions/setup-node', ('setup', 'node')),
@@ -141,10 +138,9 @@ def test_the_exemption_predicate_splits_a_name_into_the_words_it_sets_up(
 def test_no_job_reaches_the_suites_through_a_file_the_walk_cannot_read(tmp):
     """A tracked shell wrapper reads as "not a runner" to the Python-only walk.
 
-    Refuse executable shapes (a manifest is fine) rather than teach the
-    walk shell. The universe is `_PATH_EXTENSIONS`; a file in any other
-    language is never resolved, and the refusal says so.
-    """
+    Refuse executable shapes (a manifest is fine) rather than teach the walk
+    shell. The universe is `_PATH_EXTENSIONS`; a file in any other language is
+    never resolved, and the refusal says so. """
     del tmp
     residue = _unclassifiable_steps()
     executable = sorted((source, job, index + 1, path.name)
@@ -199,8 +195,7 @@ def test_every_extension_the_walk_resolves_is_classified_exactly_once(tmp):
     """`_PATH_EXTENSIONS`, the path pattern and the classes agree.
 
     An extension resolved but unclassified would leave the residue control
-    silent about a file the walk can see.
-    """
+    silent about a file the walk can see. """
     del tmp
     resolved = {f'.{extension}' for extension in _PATH_EXTENSIONS}
     unresolvable = sorted(extension for extension in resolved
@@ -235,8 +230,7 @@ def test_every_skipped_tool_is_answered_by_exactly_one_mechanism(tmp):
 
     Installer, setup step or image exemption: a tool in none, in two, or an
     entry for a tool no suite skips on any more is refused. Modelled on the
-    door control in `tests/test_ci_lint_tools.py`.
-    """
+    door control in `tests/test_ci_lint_tools.py`. """
     del tmp
     residue, overlap, stale = _mechanism_residue()
     assert not residue and not overlap and not stale, (
@@ -254,8 +248,7 @@ def test_a_mechanisms_share_never_carries_a_tool_the_mechanism_lacks(tmp):
     """A share excludes the residue, so indexing its own table cannot KeyError.
 
     Unioned in, a planted skip on a binary nothing installs would raise
-    `KeyError: 'gojq'` in the declaration control instead of refusing.
-    """
+    `KeyError: 'gojq'` in the declaration control instead of refusing. """
     del tmp
     source = [_PREAMBLE + 'if not shutil.which(TOOL):\n'
               '    _util.skip("no parser")\n']

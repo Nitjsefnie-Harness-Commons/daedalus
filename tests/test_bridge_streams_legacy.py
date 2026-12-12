@@ -14,8 +14,8 @@ from _bridge import (  # noqa: E402
     prove_scan, put_command, stub_stream, stream_response)
 
 # A failed removal of a delivered file is swallowed, so the next scan
-# redelivers it.
-# Injected because whether a real unlink takes is platform-dependent.
+# redelivers it. Injected because whether a real unlink takes is
+# platform-dependent.
 _REFUSES_LEGACY_UNLINK = f'''\
 import pathlib
 
@@ -118,8 +118,7 @@ def test_the_reader_delivers_a_frame_the_extension_would_also_run(tmp):
 
     The bridge's id is device, inode and a generation that advances only when a
     removal succeeded, so one name can carry a new id; skipping it could lose a
-    command.
-    """
+    command. """
     del tmp
     frames = [
         _frame('kept', 'legacy-1-0'),
@@ -142,15 +141,11 @@ def test_a_legacy_file_the_bridge_cannot_remove_keeps_being_delivered(tmp):
     """A file the removal fault keeps is redelivered on every scan.
 
     Asserted by wire position, not by a count (a count misreads correct code on
-    a
-    loaded host): the last command enqueued is immediately followed by another
-    copy
-    of the file. The redelivery is read raw because the failed removal leaves
-    the
-    generation, and so `_did`, unchanged, and `frame_reader` skips repeated
-    `_did`s.
-    The id's stability is pinned by `test_stream_service_legacy_ids`.
-    """
+    a loaded host): the last command enqueued is immediately followed by
+    another copy of the file. The redelivery is read raw because the failed
+    removal leaves the generation, and so `_did`, unchanged, and `frame_reader`
+    skips repeated `_did`s. The id's stability is pinned by
+    `test_stream_service_legacy_ids`. """
     env = _refuses_legacy_unlink(tmp)
     served = []
     with _util.bridge(tmp, output=served, env=env) as (base, docroot):
@@ -174,8 +169,7 @@ def test_a_legacy_file_the_bridge_cannot_remove_keeps_being_delivered(tmp):
                 'the reader returned nothing after the repeats')
             raw = framer(response, served)
             # Liveness escape: `next_stream_data` bounds silence only, so a
-            # hunt
-            # for a command that never comes would spin.
+            # hunt for a command that never comes would spin.
             give_up_at = time.monotonic() + _REDELIVERY_BUDGET_SECONDS
             skipped = 0
             while True:

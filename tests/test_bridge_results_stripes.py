@@ -99,8 +99,7 @@ def test_delivery_post_waits_for_its_target_stripe_only(tmp):
     other_tab = 'stripe-other'
     gate_dir, env = _stripe_holder_setup(tmp, held_tab)
     # Compared on the directory, not a name; the case-folded spelling is pinned
-    # in
-    # test_case_fold_parent.
+    # in test_case_fold_parent.
     target_key = str(_target_dir(tmp, held_tab))
 
     def failure_message():

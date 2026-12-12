@@ -30,9 +30,9 @@ def _refusing_unlink(name):
         pathlib.Path.unlink = real_unlink
 
 
-# A failed removal is swallowed and the next scan redelivers (at-least-once).
-# A queued command carries the queue's `_did`; a legacy file carries none, so
-# the id is derived from the object the drain read.
+# A failed removal is swallowed and the next scan redelivers (at-least-once). A
+# queued command carries the queue's `_did`; a legacy file carries none, so the
+# id is derived from the object the drain read.
 def test_a_legacy_command_the_drain_cannot_remove_redelivers_one_id(tmp):
     # The generation stands still: it advances when the object at the name
     # changes or the drain vacates it, and a failed removal does neither.
@@ -73,8 +73,8 @@ def test_a_legacy_command_the_drain_cannot_remove_redelivers_one_id(tmp):
 
 
 def test_a_failed_removal_holds_the_generation_a_name_reached(tmp):
-    # At the first generation "held" and "reset" look the same, so the name
-    # has already changed hands once here. Its first generation is the value a
+    # At the first generation "held" and "reset" look the same, so the name has
+    # already changed hands once here. Its first generation is the value a
     # consumer most likely still holds.
     service = _load_service('stream_service_legacy_generation_held')
     legacy = Path(tmp) / 'tok.json'
@@ -129,8 +129,8 @@ def test_a_publisher_replacing_an_unremovable_file_gets_another_id(tmp):
 
 
 def test_sequential_drops_at_one_name_carry_distinct_ids(tmp):
-    # Published as `AGENTS.md` documents (sibling `.tmp`, then `os.replace`).
-    # A new file can get the vacated inode and its change time moves only with
+    # Published as `AGENTS.md` documents (sibling `.tmp`, then `os.replace`). A
+    # new file can get the vacated inode and its change time moves only with
     # the clock, so consecutive drops can look alike; an id the consumer's
     # ledger already holds is a command that never runs.
     service = _load_service('stream_service_legacy_sequential')
@@ -152,8 +152,8 @@ def test_sequential_drops_at_one_name_carry_distinct_ids(tmp):
 
 
 def test_the_untagged_legacy_frame_carries_a_delivery_id(tmp):
-    # `serve_stream`'s broadcast call sites pass no tab, so a stamp under
-    # `if chrome_tab is not None` would leave those frames with no id.
+    # `serve_stream`'s broadcast call sites pass no tab, so a stamp under `if
+    # chrome_tab is not None` would leave those frames with no id.
     service = _load_service('stream_service_legacy_untagged')
     legacy = Path(tmp) / 'tok.json'
     legacy.write_text('{"id":"broadcast","code":"1"}', encoding='utf-8')
@@ -167,8 +167,8 @@ def test_the_untagged_legacy_frame_carries_a_delivery_id(tmp):
 
 
 def test_two_identical_legacy_drops_carry_two_delivery_ids(tmp):
-    # An id taken from the payload would collapse two drops of one command,
-    # and the second would never be delivered.
+    # An id taken from the payload would collapse two drops of one command, and
+    # the second would never be delivered.
     service = _load_service('stream_service_legacy_distinct_ids')
     first = Path(tmp) / 'tok_42.json'
     second = Path(tmp) / 'tok_43.json'

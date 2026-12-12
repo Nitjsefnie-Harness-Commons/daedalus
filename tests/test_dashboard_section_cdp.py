@@ -27,9 +27,8 @@ TABS = ("const TABS = [{ tabId: 11, title: 'first tab',\n"
         "  { tabId: 22, title: '', url: 'https://two.example.com/two' }];\n"
         "drive.route('/tabs', { json: TABS });\n")
 
-# No `errorLabel` is passed to `bindTabSelector`, so both failure paths
-# (no token, `/tabs` answered with a status) return without touching the
-# select.
+# No `errorLabel` is passed to `bindTabSelector`, so both failure paths (no
+# token, `/tabs` answered with a status) return without touching the select.
 NO_TOKEN = "localStorage.removeItem('daedalus-token');\n"
 TABS_FAILING = ("const TABS = [{ tabId: 11, title: 'first tab',\n"
                 "  url: 'https://one.example.com/one' }];\n"
@@ -260,9 +259,9 @@ def test_an_object_answer_reaches_the_pane_indented(_tmp):
 
 def test_a_call_that_never_answers_gives_up_at_twenty_seconds(_tmp):
     # `cdp.js:70` passes `{ timeout: 20000 }`. The message names the budget
-    # exactly, so it is the pin; the poll count is only an upper bound
-    # because a slow runner reaches the deadline early. A fifteen-second
-    # default would fail the message but not the count.
+    # exactly, so it is the pin; the poll count is only an upper bound because
+    # a slow runner reaches the deadline early. A fifteen-second default would
+    # fail the message but not the count.
     report = _run(_press() + SETTLED
                   + 'sectionReport({ polls: polls(), pane: pane(),'
                     ' toasts: toasts() });\n',

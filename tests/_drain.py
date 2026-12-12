@@ -8,8 +8,8 @@ DRAIN_TIMEOUT_S = 10.0
 
 def kill_and_drain(process, drain_timeout=DRAIN_TIMEOUT_S):
     # communicate() returns when the pipes close, not when the process dies: a
-    # grandchild holding them open would block an unbounded drain forever.
-    # A timed-out drain returns bytes (or None) whatever the pipe mode, and is
+    # grandchild holding them open would block an unbounded drain forever. A
+    # timed-out drain returns bytes (or None) whatever the pipe mode, and is
     # reported on stderr, not raised, so a `finally` keeps its original
     # failure.
     process.kill()

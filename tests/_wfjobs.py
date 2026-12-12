@@ -68,8 +68,8 @@ _RUN_PATH_TOKEN = re.compile(r'^[A-Za-z0-9_./-]*$')
 
 def run_path_candidates(run_text):
     # Tokens stripped of edge `"'();,` are candidates when made only of
-    # letters, digits, `_./-`, with a `/`, not starting `./`, `../` or `/`
-    # and not ending with one. A green proves each path is tracked at a root
+    # letters, digits, `_./-`, with a `/`, not starting `./`, `../` or `/` and
+    # not ending with one. A green proves each path is tracked at a root
     # checkout's layout, not that the step executes; every job on main checks
     # out at the root (release.yml's one `working-directory: dist` step names
     # no candidates).

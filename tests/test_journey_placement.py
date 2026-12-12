@@ -41,8 +41,8 @@ def test_rendering_of_runs_a_journey_on_the_main_thread(tmp):
 
 def test_the_mcp_round_trip_runs_on_the_journeys_main_thread(tmp):
     del tmp
-    # `role_of` reads thread 1 as `MAIN`, so the round trip counts only if
-    # the journey makes its calls on the main thread. The stand-in refuses any
+    # `role_of` reads thread 1 as `MAIN`, so the round trip counts only if the
+    # journey makes its calls on the main thread. The stand-in refuses any
     # other payload, so a changed journey is told from a moved one.
     journeys = _journey_contract.journeys()
     seen = []

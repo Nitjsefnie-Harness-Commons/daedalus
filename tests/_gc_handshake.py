@@ -73,8 +73,8 @@ def _child_refusal_source(attempts):
 
 
 def _on_demand_command_gc(fault_dir, refusals=0):
-    # A wall-clock collector spends the TTL during test setup. The sweep
-    # record is filtered by name, not kind: a leftover namespace where a queue
+    # A wall-clock collector spends the TTL during test setup. The sweep record
+    # is filtered by name, not kind: a leftover namespace where a queue
     # directory was must show up in it.
     fault_dir.mkdir()
     (fault_dir / 'sitecustomize.py').write_text(
@@ -164,8 +164,8 @@ def _refusals_logged(log, side):
 @contextlib.contextmanager
 def _refuse_marker_operations(command_root, attempts):
     # Patches the real os/Path calls, not a stand-in, so the handshake meets
-    # the refusal the bridge must survive. Paths outside the marker prefix
-    # pass through.
+    # the refusal the bridge must survive. Paths outside the marker prefix pass
+    # through.
     real = {
         'replace': os.replace,
         'unlink': Path.unlink,
@@ -181,8 +181,8 @@ def _refuse_marker_operations(command_root, attempts):
         if spent[operation] > attempts:
             if os.path.basename(target) == _GC_TRIGGER:
                 # Re-arm on the trigger once its budget is spent, not at a
-                # sweep boundary. A first-attempt success would not re-arm,
-                # but that is unreachable; the count assertion catches a
+                # sweep boundary. A first-attempt success would not re-arm, but
+                # that is unreachable; the count assertion catches a
                 # regression.
                 spent.clear()
             return False

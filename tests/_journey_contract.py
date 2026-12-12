@@ -86,8 +86,8 @@ BRIDGE_CMD = 'python3 server.py'
 
 def bridge_profile(main, request=0, imported=0, served=0):
     # `main` and `request` are the journey's process; `imported` and `served`
-    # the bridge's. A zero role is omitted: a thread below `REQUEST_FROM` is
-    # a refusal about the profile's SHAPE, a different test.
+    # the bridge's. A zero role is omitted: a thread below `REQUEST_FROM` is a
+    # refusal about the profile's SHAPE, a different test.
     policy = threads()
     rows = [{'pid': 1, 'thread': 1, 'ir': main, 'cmd': HARNESS_CMD,
              'names': frozenset()}]
@@ -116,8 +116,8 @@ def budget_document(**overrides):
 
 
 def line_endings(data):
-    # No `.gitattributes`: a Windows runner's `core.autocrlf` yields CRLF
-    # while `render()` writes LF.
+    # No `.gitattributes`: a Windows runner's `core.autocrlf` yields CRLF while
+    # `render()` writes LF.
     return data.replace(b'\r\n', b'\n')
 
 
@@ -162,8 +162,8 @@ def recorded_document(**over):
 
 
 def recorded_maps():
-    # The fourth gate, the SIGNATURES, is derived from the measurement's
-    # own toolchain rather than carried.
+    # The fourth gate, the SIGNATURES, is derived from the measurement's own
+    # toolchain rather than carried.
     policy = threads()
     return {'shas': fixture_shas(),
             'toolchain': dict(IDENTITY),
@@ -172,8 +172,8 @@ def recorded_maps():
 
 
 def measured_report(counts, **maps):
-    # A journey absent from `counts` is what a runner whose counter refused
-    # it reports.
+    # A journey absent from `counts` is what a runner whose counter refused it
+    # reports.
     report = {'rounds': 3, 'python': sys.version, **recorded_maps(), **maps}
     report['counters'] = {'perf-instructions': {
         'available': True, 'startup_only': 0,
@@ -207,8 +207,8 @@ BOUNDARY_ENV = 'DAEDALUS_CALLGRIND_BOUNDARY'
 
 
 def boundary_loader(*, fails=False, **symbol):
-    # `served` and `zeroed` are separate records: pinning only the load
-    # passes a module that loads the helper and never zeroes anything.
+    # `served` and `zeroed` are separate records: pinning only the load passes
+    # a module that loads the helper and never zeroes anything.
     served, zeroed = [], []
 
     def load(path):
@@ -245,10 +245,10 @@ def _bridge_spy(spawned):
 
 
 def boundary_probe(boundary, loader, establish, call=None):
-    # Returns `(code, said, spawned)`. One record, so an absence assertion
-    # over the spawner is paired with proof the probe can reach it.
-    # `loader` is planted as the subject's own `CDLL`; `call` defaults to
-    # the boundary, and `main` drives the real call site.
+    # Returns `(code, said, spawned)`. One record, so an absence assertion over
+    # the spawner is paired with proof the probe can reach it. `loader` is
+    # planted as the subject's own `CDLL`; `call` defaults to the boundary, and
+    # `main` drives the real call site.
     spawned = []
     subject = sys.modules[establish.__module__]
     with contextlib.redirect_stderr(io.StringIO()) as said:
@@ -267,8 +267,8 @@ def boundary_probe(boundary, loader, establish, call=None):
 
 def counted_run(counters, name, root, workdir,
                 boundary: str | None = '/cgzero.so'):
-    # The spawn is answered, not performed: a real one is a whole journey
-    # under valgrind. `None` is the UNSET case the refusal exists for.
+    # The spawn is answered, not performed: a real one is a whole journey under
+    # valgrind. `None` is the UNSET case the refusal exists for.
     argv = []
     with environment(BOUNDARY_ENV, boundary), planting(
             counters,
@@ -355,9 +355,9 @@ def counter_facts():
 
 def launch_refusal(argv):
     # POSIX names the missing program (`No such file or directory:
-    # '<program>'`);
-    # Windows answers `[WinError 2] ...` and never names it. Returns None, not
-    # an assertion, when `argv` starts, so None == None cannot pass a control.
+    # '<program>'`); Windows answers `[WinError 2] ...` and never names it.
+    # Returns None, not an assertion, when `argv` starts, so None == None
+    # cannot pass a control.
     try:
         subprocess.run(argv, capture_output=True, text=True, check=False)
     except OSError as error:
@@ -418,9 +418,9 @@ def artifact_shapes():
          'repeats a role'),
         (over('excluded_threads', {name: ['no-such-role']}),
          'unknown excluded thread role'),
-        # `main` and `request` are the journey's OWN process: excluding
-        # either drops the work the count measures. The refusal names the
-        # journey because the document holds one list per journey.
+        # `main` and `request` are the journey's OWN process: excluding either
+        # drops the work the count measures. The refusal names the journey
+        # because the document holds one list per journey.
         (over('excluded_threads', {name: ['front-end-import',
                                           'uvicorn-serve', 'request']}),
          f'a journey may not exclude its own work: request for {name}'),
@@ -453,8 +453,8 @@ def artifact_shapes():
          '64 lowercase hex characters'),
         (over('counter', 'wall-clock'), 'unknown counter'),
         (over('tolerance_pct', -1), 'must be a nonnegative number'),
-        # Each refusal must name the JOURNEY: the document holds one bound
-        # per journey.
+        # Each refusal must name the JOURNEY: the document holds one bound per
+        # journey.
         (over('tolerances', 'wide'), 'tolerances must be an object'),
         (over('tolerances', {'no-such-journey': 1.0}),
          'tolerances names a journey with no count'),

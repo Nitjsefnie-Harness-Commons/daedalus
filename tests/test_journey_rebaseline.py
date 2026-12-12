@@ -114,8 +114,8 @@ def _separable():
 
 
 def _unresolved(name):
-    # `name` is the one journey the run could not resolve: a drop's case,
-    # not a shape failure's.
+    # `name` is the one journey the run could not resolve: a drop's case, not a
+    # shape failure's.
     report = _journey_contract.fixture_report()
     entry = report['counters']['valgrind-callgrind']
     entry['journeys'].pop(name)
@@ -222,9 +222,8 @@ def test_a_drop_succeeds_against_an_artefact_that_already_dropped_it(tmp):
     assert written['journeys'][dropped] is None, written['journeys']
     assert dropped in written['shas'], written['shas']
 
-    # The refusal that does fire must not print `None` where a number
-    # belongs: a journey this run resolved has a residual, a refused one has
-    # none.
+    # The refusal that does fire must not print `None` where a number belongs:
+    # a journey this run resolved has a residual, a refused one has none.
     resolved = Path(tmp) / 'resolved.json'
     resolved.write_bytes(policy.render(recorded_document()))
     code, _out, err = _rebaseline_over(

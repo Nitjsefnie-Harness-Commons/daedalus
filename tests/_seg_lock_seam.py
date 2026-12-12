@@ -1,8 +1,8 @@
 """The `sitecustomize.py` body `test_segment_lock_stripes.py` injects into the
 bridge child."""
 # Injected verbatim: the child resolves `daedalus_bridge` from its working
-# directory, hence its own import line. It stays a string constant, so edits
-# to comments inside it are invisible to the AST-based comment-only check.
+# directory, hence its own import line. It stays a string constant, so edits to
+# comments inside it are invisible to the AST-based comment-only check.
 SITE_CUSTOMIZE = r'''
 import os
 import pathlib

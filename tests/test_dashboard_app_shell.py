@@ -16,8 +16,8 @@ _SHORT = 'short-tokenx'
 _OVER = 'short-tokenxy'
 _ELLIPSIS = '…'
 _DASH = '—'
-# Truthy on an object literal but not callable, so the mount throws.
-# A null-prototype table or `Object.hasOwn` guard would send it down the
+# Truthy on an object literal but not callable, so the mount throws. A
+# null-prototype table or `Object.hasOwn` guard would send it down the
 # no-module path instead.
 _THROWS = '__proto__'
 
@@ -313,8 +313,8 @@ def test_a_saved_token_reads_the_same_in_the_bar_as_it_did_at_boot(_tmp):
 
 def test_the_settings_panel_does_not_import_the_entry_point(_tmp):
     # `app.js` imports the panel, so the reverse import is a cycle whose
-    # first-run order depends on load order. Specifiers are parsed so a
-    # comment mention cannot satisfy or break it.
+    # first-run order depends on load order. Specifiers are parsed so a comment
+    # mention cannot satisfy or break it.
     source = (ROOT / 'dashboard' / 'sections' / 'settings.js').read_text(
         encoding='utf-8')
     specifiers = re.findall(r"^import\s[^;]*?from\s+'([^']+)';", source, re.M)
@@ -409,8 +409,8 @@ report({ id, text: cell('[data-meta="last-event"]') });
 
 def test_the_observer_activates_the_intersecting_link_nearest_the_top(_tmp):
     # The `rootMargin` asserted below is disputed, not endorsed: -60% shrinks
-    # the root to the top 40%, so the last section may stop highlighting at
-    # the page bottom. The observer double never reads the margin.
+    # the root to the top 40%, so the last section may stop highlighting at the
+    # page bottom. The observer double never reads the margin.
     report = _run(_RAIL + _PLACE + _IMPORT + _FIRE + r"""
 const links = Array.from(document.querySelectorAll('.rail-list a'));
 const active = () => links.map((a) => a.classList.contains('active'));
@@ -534,8 +534,8 @@ report({ emitted, escaped, after: seen.slice(), offType: typeof offOne });
 
 
 def test_a_listener_added_during_a_dispatch_joins_it_in_app_js(_tmp):
-    # `bus.emit` iterates the `Set` itself, and a `Set` iterator visits
-    # entries added while it runs, so there is no snapshot.
+    # `bus.emit` iterates the `Set` itself, and a `Set` iterator visits entries
+    # added while it runs, so there is no snapshot.
     report = _run(_IMPORT_BUS + r"""
 const order = [];
 app.bus.on(() => {

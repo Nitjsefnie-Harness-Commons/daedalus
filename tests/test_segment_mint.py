@@ -23,8 +23,8 @@ SEGMENT = 'POST /segment-job'
 SYNC = 'POST /sync-tabs'
 RESULT = 'POST /result'
 # Recorded from the shipped worker: boot opens the stream and syncs tabs, then
-# the scenario posts.
-# With no stored bridge URL boot stops at config and makes no request.
+# the scenario posts. With no stored bridge URL boot stops at config and makes
+# no request.
 BOOT_STREAM = (503,)
 MINT_PLAN = [SYNC, SEGMENT]
 REFUSED_PLAN = [SYNC]
@@ -577,9 +577,8 @@ def test_two_allows_in_flight_at_once_both_land(tmp):
 
 def test_a_list_behind_an_in_flight_allow_sees_the_write(tmp):
     # The stream dispatches frames without awaiting; the fake parks the allow's
-    # write until
-    # both are in flight, so a list outside the lock would answer the old
-    # array.
+    # write until both are in flight, so a list outside the lock would answer
+    # the old array.
     del tmp
     outcome = _run_mint({
         'store': {},

@@ -57,8 +57,8 @@ def _configured_tree():
 
 
 def test_a_slot_refusal_redacts_the_credential(tmp):
-    # Drives the real print machinery with whatever secret the route threads
-    # to its slot resolution; dropping the secret shows the credential again.
+    # Drives the real print machinery with whatever secret the route threads to
+    # its slot resolution; dropping the secret shows the credential again.
     routes = _load('fixture_result_routes_fetch_redact')
     safety = routes.path_safety
     real_under = safety.under
@@ -282,8 +282,8 @@ def test_the_results_root_governs_where_a_delivery_lands(tmp):
 
 
 def test_the_results_root_governs_a_slot_read_and_its_cleanup(tmp):
-    # Both roots hold a slot for this token, so a read or consume resolved
-    # from configuration would hit the other tree's copy.
+    # Both roots hold a slot for this token, so a read or consume resolved from
+    # configuration would hit the other tree's copy.
     routes = _load('fixture_result_routes_slotroot')
     root = Path(tmp) / 'slot-results'
     root.mkdir(parents=True)

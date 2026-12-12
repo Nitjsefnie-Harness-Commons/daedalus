@@ -3,8 +3,7 @@ import subprocess
 
 
 # A grandchild can hold a killed client's pipes; the bound is its own constant
-# so
-# tuning another timeout cannot weaken it.
+# so tuning another timeout cannot weaken it.
 _KILLED_CLIENT_PIPE_RELEASE_S = 20
 
 
@@ -22,10 +21,9 @@ def client_states(processes, grace: float | None,
     """What each same-id client was doing when the harness gave up.
 
     `grace=None` waits unboundedly. A client still running at expiry is killed;
-    even a second drain timeout is recorded in its state, not raised.
-    A killed client records no `returncode`: the status read after the kill is
-    the kill's own (`TerminateProcess(handle, 1)` on Windows, -9 on POSIX).
-    """
+    even a second drain timeout is recorded in its state, not raised. A killed
+    client records no `returncode`: the status read after the kill is the
+    kill's own (`TerminateProcess(handle, 1)` on Windows, -9 on POSIX). """
     states = {}
     for owner, proc in processes.items():
         killed = False

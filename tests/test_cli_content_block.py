@@ -17,9 +17,8 @@ run_cli_exit = _cli_dispatch.run_cli_exit
 refused = _cli_parse.refused
 
 # `_positive_rule_id` runs at parse time, so it is reached through the real
-# parser's refusal.
-# `--rule-id 0` and `--chrome-tab 0` are pinned: both guards read `is not
-# None`, and an `if x:` would silently drop the field.
+# parser's refusal. `--rule-id 0` and `--chrome-tab 0` are pinned: both guards
+# read `is not None`, and an `if x:` would silently drop the field.
 TOK = 'clitok'
 PATTERN = '*.cdn.example.com/vod/*/seg-*'
 

@@ -77,8 +77,8 @@ class WaitExpired(RuntimeError):
 
 
 def _executable():
-    # DAEDALUS_GH puts a fake `gh` in front of a watcher in the suites, where
-    # a bare `gh` does not resolve.
+    # DAEDALUS_GH puts a fake `gh` in front of a watcher in the suites, where a
+    # bare `gh` does not resolve.
     return os.environ.get('DAEDALUS_GH') or 'gh'
 
 
@@ -103,8 +103,8 @@ def _end_inflight():
 
 
 def _parse(text):
-    # Line by line: a byte-pair split at the first blank line would cut
-    # inside a re-translated ending and put header lines in the body.
+    # Line by line: a byte-pair split at the first blank line would cut inside
+    # a re-translated ending and put header lines in the body.
     lines = text.split('\n')
     headers = {}
     status = 0
@@ -127,8 +127,8 @@ def _call(query, variables):
     # Payload on stdin keeps a GraphQL null a null (`-f` would send ''); `-i`
     # returns the headers, where the rate-limit reset lives. Both streams are
     # returned whole, as the evidence can be on either. Read as bytes: a
-    # text-mode read translates line endings a second time on a Windows
-    # relay and ends the header block early.
+    # text-mode read translates line endings a second time on a Windows relay
+    # and ends the header block early.
     global _INFLIGHT
     payload = json.dumps({'query': query,
                           'variables': variables or {}}).encode('utf-8')
@@ -273,9 +273,9 @@ def _check_run(node):
 
 
 def ci_state(owner, name, sha):
-    # Read through check suites; a run with no suite yet reads as no runs,
-    # a wait, never a pass. Check runs come from EVERY suite: dropping those
-    # with no workflow run hides a red gate.
+    # Read through check suites; a run with no suite yet reads as no runs, a
+    # wait, never a pass. Check runs come from EVERY suite: dropping those with
+    # no workflow run hides a red gate.
     pages = paginate(
         RUNS_QUERY,
         {'owner': owner, 'name': name, 'sha': sha, 'after': None},
@@ -298,8 +298,8 @@ def workflow_runs(owner, name, sha):
 
 
 def _exit_at_eof(descriptor):
-    # The lock is held across kill, reap and exit, so no child is ever
-    # between spawn and registration here.
+    # The lock is held across kill, reap and exit, so no child is ever between
+    # spawn and registration here.
     try:
         while os.read(descriptor, 1):
             pass
@@ -377,8 +377,8 @@ class Watcher:
         self.deadline = deadline
 
     def poll(self, call):
-        # The deadline is a liveness escape: once passed, the wait ends
-        # instead of buying one more request.
+        # The deadline is a liveness escape: once passed, the wait ends instead
+        # of buying one more request.
         paused = False
         while True:
             if (self.deadline is not None

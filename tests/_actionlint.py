@@ -12,10 +12,9 @@ from _wfgraph import _tests_yml
 from _yamlsteps import complete_job_mapping
 
 # actionlint reports nothing without shellcheck on PATH (exit 0 over a real
-# finding), so its presence is required and its absence is a skip.
-# No shellcheck version is pinned here.
-# The binary resolved on PATH and the job whose env carries the pin are two
-# facts that share a name.
+# finding), so its presence is required and its absence is a skip. No
+# shellcheck version is pinned here. The binary resolved on PATH and the job
+# whose env carries the pin are two facts that share a name.
 _ACTIONLINT = 'actionlint'
 _ACTIONLINT_JOB = 'actionlint'
 _SHELLCHECK = 'shellcheck'
@@ -28,8 +27,8 @@ _NO_WORKFLOWS = 'no-workflows'
 _UNLAUNCHABLE = 'actionlint-unlaunchable'
 
 # Appended to a real workflow; the finding differs per platform because Windows
-# runs with the shellcheck integration off.
-# POSIX: a shellcheck finding, SC2183.
+# runs with the shellcheck integration off. POSIX: a shellcheck finding,
+# SC2183.
 _PLANTED_SHELLCHECK_JOB = """
   planted-lint-finding:
     runs-on: ubuntu-latest
@@ -169,12 +168,12 @@ def _installed_actionlint_version(binary):
 
 def shellcheck_integration_flag():
     # Windows re-derives a verdict the POSIX legs already produce and pays for
-    # it: actionlint spawns one shellcheck per `run:` block, 78 here.
-    # Measured on POSIX over the twelve workflow files: 449 ms integrated, 28
-    # ms off, 75 ms with no shellcheck reachable.
-    # actionlint's own flag disables it ("if empty, shellcheck integration will
-    # be disabled"), rather than withholding the binary from PATH.
-    # `os.name` is the predicate because `shutil.which` branches on it.
+    # it: actionlint spawns one shellcheck per `run:` block, 78 here. Measured
+    # on POSIX over the twelve workflow files: 449 ms integrated, 28 ms off, 75
+    # ms with no shellcheck reachable. actionlint's own flag disables it ("if
+    # empty, shellcheck integration will be disabled"), rather than withholding
+    # the binary from PATH. `os.name` is the predicate because `shutil.which`
+    # branches on it.
     return ['-shellcheck='] if os.name == 'nt' else []
 
 
@@ -247,9 +246,9 @@ def assert_lint_step_covers_both_extensions():
 
 def _run_actionlint(binary, shellcheck, files):
     # No arguments is not a run (actionlint lints its working directory), nor
-    # is a run without shellcheck.
-    # `binary` is resolved here so a bare name is refused rather than raising
-    # FileNotFoundError, which a runner counts as a failure.
+    # is a run without shellcheck. `binary` is resolved here so a bare name is
+    # refused rather than raising FileNotFoundError, which a runner counts as a
+    # failure.
     resolved = shutil.which(binary) if binary else None
     if not resolved or not shellcheck or not files:
         return None

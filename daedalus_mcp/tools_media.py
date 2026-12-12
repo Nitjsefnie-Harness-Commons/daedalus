@@ -54,8 +54,8 @@ def register(mcp, bridge):
                 'size': result_blob.get('size', 0)}
         if not include_image:
             return meta
-        # A reused id selects the last capture to finish; the path selects
-        # this invocation's file.
+        # A reused id selects the last capture to finish; the path selects this
+        # invocation's file.
         selector = {'path': path} if path else {'id': cmd_id}
         img_bytes = await bridge.get_raw('/screenshot', **selector)
         return [meta, Image(data=img_bytes, format=format)]

@@ -3,15 +3,12 @@
 from _worker_sources import TEXT_NODE_STUB
 
 # `_dashnode.py` owns the process boundary and imports this, so consumers keep
-# writing
-# `_dashnode.DOM`. `phase`, `bounded`, `leave` and `clicks` come from the
-# PRELUDE there;
-# `textNode` is spliced in from `_worker_sources.TEXT_NODE_STUB`, shared with
-# the other
-# dashboard document. `El` is permissive: an absent member answers `undefined`
-# where a
-# browser answers a node, so a section that reads one gets a wrong answer, not
-# a refusal.
+# writing `_dashnode.DOM`. `phase`, `bounded`, `leave` and `clicks` come from
+# the PRELUDE there; `textNode` is spliced in from
+# `_worker_sources.TEXT_NODE_STUB`, shared with the other dashboard document.
+# `El` is permissive: an absent member answers `undefined` where a browser
+# answers a node, so a section that reads one gets a wrong answer, not a
+# refusal.
 DOM = TEXT_NODE_STUB + r"""
 import { pathToFileURL } from 'node:url';
 phase('dashboard harness started');

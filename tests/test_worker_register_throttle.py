@@ -14,8 +14,8 @@ from _worker_sources import (  # noqa: E402
 REGISTER = 'POST /register'
 SYNC = 'POST /sync-tabs'
 BOOT_STREAM = (503,)
-# Recordings per scenario: boot syncs the tab list, then one register post
-# per fired timer.
+# Recordings per scenario: boot syncs the tab list, then one register post per
+# fired timer.
 ONE = [SYNC, REGISTER]
 TWO = [SYNC, REGISTER, REGISTER]
 

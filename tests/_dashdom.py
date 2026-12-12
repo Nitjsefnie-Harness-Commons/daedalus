@@ -3,16 +3,12 @@
 from _worker_sources import TEXT_NODE_STUB
 
 # `_dashshell.SHELL` is this string followed by the transport/driver/report
-# half; both
-# share one child module scope (the transport half reads PARKED, OBSERVERS,
-# STORAGE, CLICKS).
-# An unmodelled surface fails by name rather than answering: app.js behaves
-# differently
-# for "nothing matched" and "the scaffold did not understand". This is a
-# JavaScript
-# string, so it obeys `_dashnode`'s bound-count rules (no slash token outside a
-# string or
-# comment, no template expression), which is why selectors are parsed by hand.
+# half; both share one child module scope (the transport half reads PARKED,
+# OBSERVERS, STORAGE, CLICKS). An unmodelled surface fails by name rather than
+# answering: app.js behaves differently for "nothing matched" and "the scaffold
+# did not understand". This is a JavaScript string, so it obeys `_dashnode`'s
+# bound-count rules (no slash token outside a string or comment, no template
+# expression), which is why selectors are parsed by hand.
 DOM = TEXT_NODE_STUB + r"""
 // A document whose queries walk the live tree, a class set, a parked
 // clock, and an observer that refuses a member it does not model.

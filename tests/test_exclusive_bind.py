@@ -322,8 +322,8 @@ def test_the_serve_loop_parks_on_one_wait_and_arms_no_timer(tmp):
 
 
 def test_the_timer_recorder_sees_a_timer_when_one_is_armed(tmp):
-    # Positive control: without it the idle assertion passes against a
-    # recorder that records nothing.
+    # Positive control: without it the idle assertion passes against a recorder
+    # that records nothing.
     del tmp
 
     async def drive(_armed):
@@ -334,8 +334,8 @@ def test_the_timer_recorder_sees_a_timer_when_one_is_armed(tmp):
 
 
 def test_a_request_refreshes_the_date_header_the_cycle_already_holds(tmp):
-    # Protocols concatenate the list they captured when the response starts,
-    # so a refresh that rebinds never reaches it.
+    # Protocols concatenate the list they captured when the response starts, so
+    # a refresh that rebinds never reaches it.
     del tmp
     from starlette.applications import Starlette
     mod = _idle_front_end()
@@ -484,8 +484,8 @@ def test_the_serve_loop_runs_the_configured_callback_notify(tmp):
 
 
 def test_startup_populates_the_headers_a_below_asgi_refusal_sends(tmp):
-    # A request uvicorn refuses below ASGI never reaches the middleware, so
-    # the cache must be filled at startup.
+    # A request uvicorn refuses below ASGI never reaches the middleware, so the
+    # cache must be filled at startup.
     del tmp
     import uvicorn
     mod = _idle_front_end()

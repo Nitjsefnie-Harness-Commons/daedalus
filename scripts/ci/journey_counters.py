@@ -74,9 +74,9 @@ def journey_names():
 
 
 def _run(argv):
-    # No wall-clock bound: a hang surfaces as the suite's or CI job's bound,
-    # a better failure than a margin measured on a loaded runner.
-    # MEASURED_ENV reaches every traced child, the bridge included.
+    # No wall-clock bound: a hang surfaces as the suite's or CI job's bound, a
+    # better failure than a margin measured on a loaded runner. MEASURED_ENV
+    # reaches every traced child, the bridge included.
     environment = {**os.environ, **journey_child_env.MEASURED_ENV}
     try:
         done = subprocess.run(argv, capture_output=True, text=True,
@@ -315,8 +315,8 @@ def measure(root=ROOT, rounds=ROUNDS_DEFAULT, found=None):
                     if why is not None:
                         break
             rows = {}
-            # Each round is kept as the pair both row sets read, but only
-            # when a run will emit rows.
+            # Each round is kept as the pair both row sets read, but only when
+            # a run will emit rows.
             samples = {} if journey_function_rows.retaining() else None
             if why is None:
                 for name in names:
@@ -361,8 +361,8 @@ def measure(root=ROOT, rounds=ROUNDS_DEFAULT, found=None):
                 'available': True,
                 'gated': counter in GATE_CANDIDATES,
                 'startup_only': startup if childed else None,
-                # Per journey, because the exclusion list the baseline is
-                # read through is the journey's own.
+                # Per journey, because the exclusion list the baseline is read
+                # through is the journey's own.
                 'bridge_only': baselines if childed else None,
                 'journeys': verdicts,
                 # Per journey, so a check can tell one it cannot measure from

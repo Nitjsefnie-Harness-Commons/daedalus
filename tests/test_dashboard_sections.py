@@ -90,8 +90,7 @@ def test_uploads_carry_the_token_in_a_header_and_never_in_a_link(_tmp):
     """Files go through the header-authenticated object-URL path.
 
     No href or request target names the token. The preview anchor and image
-    render only once the preview fetch settles, so they are read then.
-    """
+    render only once the preview fetch settles, so they are read then. """
     result = _dashnode.run_dashboard_node(_UPLOADS_HARNESS)
     seen = json.loads(result.stdout)
     # Every faked route is an exact target, never a prefix, so an empty
@@ -199,9 +198,8 @@ phase('dashboard harness finished');
 def test_a_stale_fetch_rejecting_leaves_the_newer_entry_held(_tmp):
     """A stale rejection must not delete the replacement cache entry.
 
-    The second fetch's object URL is created outside the cache, so deleting
-    its entry would leave that URL never revoked.
-    """
+    The second fetch's object URL is created outside the cache, so deleting its
+    entry would leave that URL never revoked. """
     result = _dashnode.run_dashboard_node(_LIFECYCLE_HARNESS)
     seen = json.loads(result.stdout)
     assert seen['unplanned'] == [], seen
@@ -299,9 +297,8 @@ def test_a_refresh_that_removes_the_rows_revokes_their_object_urls(_tmp):
 def test_a_delete_that_shrinks_total_clamps_the_pager_to_the_last_page(_tmp):
     """Deleting the last page's file lands on the last valid page.
 
-    The over-range frame must not exist even transiently between the
-    listing round-trips.
-    """
+    The over-range frame must not exist even transiently between the listing
+    round-trips. """
     result = _dashnode.run_dashboard_node(_dashpager._PAGER_CLAMP_HARNESS)
     seen = json.loads(result.stdout)
     assert seen['unplanned'] == [], seen
@@ -323,8 +320,7 @@ def test_a_delete_that_shrinks_total_clamps_the_pager_to_the_last_page(_tmp):
 
 def test_an_emptied_list_reads_zero_slash_zero(_tmp):
     """A negative clamped offset would leave prev enabled over an impossible
-    page.
-    """
+    page. """
     result = _dashnode.run_dashboard_node(_dashpager._PAGER_EMPTY_HARNESS)
     seen = json.loads(result.stdout)
     assert seen['unplanned'] == [], seen

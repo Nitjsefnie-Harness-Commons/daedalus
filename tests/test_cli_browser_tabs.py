@@ -16,9 +16,9 @@ run_cli = _cli_dispatch.run_cli
 run_cli_exit = _cli_dispatch.run_cli_exit
 
 # Glyphs are spelled out, not read from daedalus_cli.output: an expected value
-# taken from the module under test pins nothing.
-# A flag-only field is pinned both ways: only the bare arm catches a handler
-# that always sends `active` or `pinned`.
+# taken from the module under test pins nothing. A flag-only field is pinned
+# both ways: only the bare arm catches a handler that always sends `active` or
+# `pinned`.
 OUT = '→'
 TOK = 'clitok'
 

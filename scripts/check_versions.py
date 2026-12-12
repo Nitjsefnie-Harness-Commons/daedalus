@@ -53,8 +53,8 @@ def spelling_error(version):
 # exactly that group.
 #
 # Every value class is star-quantified: with one-or-more, an empty value
-# matched nothing, so a second assignment carrying '' was invisible (#324).
-# The anchors keep `*` from matching zero-width on its own.
+# matched nothing, so a second assignment carrying '' was invisible (#324). The
+# anchors keep `*` from matching zero-width on its own.
 SITES = [
     ('extension/manifest.json', 'manifest version',
      r'"version"\s*:\s*"(?P<v>[^"]*)"'),

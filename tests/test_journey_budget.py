@@ -47,8 +47,8 @@ def test_the_artefact_names_exactly_the_journeys_that_exist(tmp):
         'the budget and the journey set disagree: '
         f'{sorted(document["journeys"])} against {sorted(names)}')
     assert policy.stale(document, names) == []
-    # Recorded whole or not at all: a journey with no count beside counted
-    # ones is a false green, since the gate never compares it.
+    # Recorded whole or not at all: a journey with no count beside counted ones
+    # is a false green, since the gate never compares it.
     missing = policy.unrecorded(document, names)
     if missing:
         assert len(missing) == len(names), (
@@ -84,8 +84,8 @@ def test_the_artefact_is_its_own_file_and_a_tracked_one(tmp):
 
 def test_the_contributing_row_names_the_counter_the_artefact_records(tmp):
     # The documented window is callgrind's alone: perf counts the child from
-    # `exec`, and a runner granting `CAP_PERFMON` would make `_selected`
-    # prefer perf.
+    # `exec`, and a runner granting `CAP_PERFMON` would make `_selected` prefer
+    # perf.
     del tmp
     policy = _journey_contract.policy()
     recorded = policy.load(ARTIFACT)['counter']
@@ -244,8 +244,8 @@ def test_every_shape_the_schema_refuses_is_still_refused(tmp):
 
 
 def test_a_budget_that_names_no_counter_says_no_count_was_compared(tmp):
-    # Every journey is unmeasured, which refuses; only the missing-counter
-    # line prints, never the missing-tolerance one.
+    # Every journey is unmeasured, which refuses; only the missing-counter line
+    # prints, never the missing-tolerance one.
     policy = _journey_contract.policy()
     names = journeys().NAMES
     document = recorded_document()
@@ -314,8 +314,8 @@ def test_a_budget_with_no_tolerance_compares_against_the_recorded_count(tmp):
 
 
 def test_a_journey_may_be_held_to_a_tolerance_of_its_own(tmp):
-    # Driven through the command, not `budget_of`: a field the gate never
-    # reads would pass a `budget_of` check.
+    # Driven through the command, not `budget_of`: a field the gate never reads
+    # would pass a `budget_of` check.
     policy = _journey_contract.policy()
     names = journeys().NAMES
     own, defaulted = names[0], names[1]
@@ -355,8 +355,8 @@ def test_a_journey_may_be_held_to_a_tolerance_of_its_own(tmp):
 
 
 def test_a_journey_the_budget_does_not_hold_is_compared_against_nothing(tmp):
-    # A null count is reported as unrecorded and never compared, even against
-    # a measured count far above the default tolerance.
+    # A null count is reported as unrecorded and never compared, even against a
+    # measured count far above the default tolerance.
     policy = _journey_contract.policy()
     names = journeys().NAMES
     dropped = names[0]

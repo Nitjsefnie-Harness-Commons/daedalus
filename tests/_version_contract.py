@@ -52,8 +52,8 @@ def _break_one_site(copy_root, replacement='0.0.0-drift', quote='"'):
 def _duplicate_the_package_version(copy_root, second_value='0.22.0.2',
                                    quote="'"):
     # Valid, unremarkable shape (#228): a checker that reports the first regex
-    # match misses that the file now binds another value; `quote` adds the
-    # #319 spelling.
+    # match misses that the file now binds another value; `quote` adds the #319
+    # spelling.
     init_copy = copy_root / 'daedalus_cli' / '__init__.py'
     text = init_copy.read_text(encoding='utf-8')
     assignment = f'\n__version__ = {quote}{second_value}{quote}\n'

@@ -422,8 +422,8 @@ def test_a_refused_tab_creation_answers_an_error(tmp):
 
 
 def test_a_non_string_url_is_refused_before_tab_creation(tmp):
-    # `new URL` stringifies its argument, so a one-element array would pass
-    # the protocol gate; the real API then throws a synchronous TypeError.
+    # `new URL` stringifies its argument, so a one-element array would pass the
+    # protocol gate; the real API then throws a synchronous TypeError.
     del tmp
     outcome = _run_relay_authority('open-guard')
     array_shape, object_shape = outcome['outcomes'][:2]

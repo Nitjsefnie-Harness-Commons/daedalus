@@ -306,9 +306,8 @@ TOOL_COMMANDS = {
          [_ext('_list_rules', 'list-block-rules', wait=False)]),
     ],
 
-    # tools_hotfixes
-    # An unstated `permanent` is not sent: the extension keeps a re-stored
-    # fix's flag only when the field is absent.
+    # tools_hotfixes An unstated `permanent` is not sent: the extension keeps a
+    # re-stored fix's flag only when the field is absent.
     'store_hotfix': [
         ({}, [_ext('_store_hf', 'store-hotfix', fixId='fix', code='1 + 1',
                    wait=True)]),

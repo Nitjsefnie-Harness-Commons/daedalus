@@ -10,16 +10,16 @@ from _wfgraph import _job_names  # noqa: E402
 from _yamlsteps import complete_job_mapping  # noqa: E402
 
 # Not a predicate over the sanctioned runners' basenames: a third runner, a
-# `.yaml` workflow, a `uses:` step or a shell loop over `tests/*.py` would
-# slip past it. `_suite_step` reads a step's resolved inputs and follows the
-# tracked file it runs. Two limits are bounds on the walk: a step that merely
-# NAMES a runner (a `--help` probe) counts as reaching the tree, and a step
-# running a file the walk cannot read (a shell wrapper) reaches nothing, which
+# `.yaml` workflow, a `uses:` step or a shell loop over `tests/*.py` would slip
+# past it. `_suite_step` reads a step's resolved inputs and follows the tracked
+# file it runs. Two limits are bounds on the walk: a step that merely NAMES a
+# runner (a `--help` probe) counts as reaching the tree, and a step running a
+# file the walk cannot read (a shell wrapper) reaches nothing, which
 # `_unclassifiable_steps` surfaces instead of fixing.
 ROOT = _util.ROOT
 WORKFLOW_DIR = ROOT / '.github' / 'workflows'
-# A job whose suites it FINDS: a suite added tomorrow walks through it, so
-# it has to install what the suites skip on.
+# A job whose suites it FINDS: a suite added tomorrow walks through it, so it
+# has to install what the suites skip on.
 RUNNER = 'runner'
 # A job whose suites it NAMES: a new suite cannot reach it, so the only
 # obligation is keeping the list.
@@ -78,9 +78,9 @@ def _pytest_finds_suites(text):
 
 
 def _tracked(token):
-    # Leading components are dropped because a job may check its tree out
-    # under a prefix that exists only on the runner; the first tracked file
-    # wins, so `tests/test_x.py` never resolves to a top-level `test_x.py`.
+    # Leading components are dropped because a job may check its tree out under
+    # a prefix that exists only on the runner; the first tracked file wins, so
+    # `tests/test_x.py` never resolves to a top-level `test_x.py`.
     parts = [part for part in token.lstrip('./').split('/') if part]
     while parts:
         candidate = ROOT.joinpath(*parts)
@@ -148,8 +148,7 @@ def _suite_step(workflow, job):
     The index matters: a `setup-node` after `python -m pytest` declares
     nothing, so every ordering question asks here rather than re-walking the
     steps. Blind to reach decided outside the repository (a remote `uses:`
-    composite action, a container image's entry point).
-    """
+    composite action, a container image's entry point). """
     for index, step in enumerate(_job_steps(workflow, job)):
         inputs = _step_inputs(step)
         if _pytest_finds_suites(inputs):
@@ -162,15 +161,15 @@ def _suite_step(workflow, job):
 
 
 def _action_name(step):
-    # The ref is dropped so a pin bump does not touch a second control;
-    # `''` for a step that runs a command.
+    # The ref is dropped so a pin bump does not touch a second control; `''`
+    # for a step that runs a command.
     uses = str(step.get('uses') or '').strip()
     return uses.split('@', 1)[0] if uses else ''
 
 
 def _declarations_before(workflow, job, index):
-    # The step's `if:` (or '') rides along: a step guarded by
-    # `if: matrix.python == '3.99'` names an action that runs on no cell.
+    # The step's `if:` (or '') rides along: a step guarded by `if:
+    # matrix.python == '3.99'` names an action that runs on no cell.
     return [(_action_name(step), str(step.get('if') or ''))
             for step in _job_steps(workflow, job)[:index]
             if _action_name(step)]
@@ -193,8 +192,8 @@ def _readable(path):
     return True
 
 
-# Files an interpreter RUNS: a step naming one may reach the suites, which
-# this walk cannot tell; a step naming a manifest is inert.
+# Files an interpreter RUNS: a step naming one may reach the suites, which this
+# walk cannot tell; a step naming a manifest is inert.
 _SCRIPT_SHAPES = ('.sh', '.bash', '.mk', '.ps1', '.bat', '.cmd')
 # The rest of `_PATH_EXTENSIONS`; a control holds the two sets and `.py` to
 # partitioning it.
@@ -208,9 +207,8 @@ def _executable_shape(path):
 def _unclassifiable_steps():
     """`(source, job, step, path)` for each step naming an unreadable file.
 
-    Right for a data file, silent for a shell wrapper that runs suites; the
-    set is returned whole so a control can hold the difference.
-    """
+    Right for a data file, silent for a shell wrapper that runs suites; the set
+    is returned whole so a control can hold the difference. """
     found = []
     for source in sorted(WORKFLOW_DIR.glob('*.yml')) + sorted(
             WORKFLOW_DIR.glob('*.yaml')):

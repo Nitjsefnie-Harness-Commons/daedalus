@@ -19,10 +19,10 @@ from _journey_contract import (  # noqa: E402
 
 def _profile_counter(counters, journey_main, bridge_main, request=2_000,
                      imported=3_000, served=5_000, startup=None):
-    # Every name, `startup-only` included, answers rows as the real leaf
-    # does. `startup` defaults to half the bridge-only main thread: that
-    # child runs the same interpreter without a bridge, so it cannot cost
-    # more (measured: 1,028,521,011 against 1,176,058,614 instructions).
+    # Every name, `startup-only` included, answers rows as the real leaf does.
+    # `startup` defaults to half the bridge-only main thread: that child runs
+    # the same interpreter without a bridge, so it cannot cost more (measured:
+    # 1,028,521,011 against 1,176,058,614 instructions).
     startup = bridge_main // 2 if startup is None else startup
 
     def answering(name, root, workdir):
@@ -147,8 +147,8 @@ def test_a_journey_whose_own_work_is_under_the_bridge_refuses_and_says_so(tmp):
                for value in row['journeys'].values()), row['journeys']
     why = row['refused'][tiny]
     assert tiny in why, why
-    # The kept total, the bridge total and the residual; startup-only is
-    # inside the baseline and is not named.
+    # The kept total, the bridge total and the residual; startup-only is inside
+    # the baseline and is not named.
     for number in ('1000', '101000', '-100000'):
         assert number in why, (number, why)
     assert 'startup-only' not in why, why
@@ -204,8 +204,7 @@ def test_the_startup_baseline_is_read_through_the_same_reader(tmp):
     """`startup-only` goes through the real leaf, so its row is a number.
 
     Only the launcher is planted. `journey_budget` catches no `TypeError`, so a
-    raw mapping where a count belongs would abort `measure`.
-    """
+    raw mapping where a count belongs would abort `measure`. """
     del tmp
     counters = _journey_contract.counters()
     asked = []
@@ -215,8 +214,8 @@ def test_the_startup_baseline_is_read_through_the_same_reader(tmp):
             '--callgrind-out-file=')).split('=', 1)[1]).parent
         name = argv[argv.index('--journey') + 1]
         asked.append(name)
-        # Every role is present, since excluding an absent role is a
-        # refusal; only the main thread's total differs.
+        # Every role is present, since excluding an absent role is a refusal;
+        # only the main thread's total differs.
         profile = _journey_contract.bridge_profile(
             main={counters.STARTUP_NAME: 7_000,
                   counters.BRIDGE_NAME: 30_000}.get(name, 100_000),
@@ -252,8 +251,8 @@ def test_the_startup_baseline_is_read_through_the_same_reader(tmp):
 
 def _measured_file(path, medians, nets=None, shas=None, toolchain=None,
                    selected=None, exclusions=None, planted=None):
-    # `nets` gives the pool's per-round `net` lists; the other arguments
-    # change the identity or plant a row verbatim.
+    # `nets` gives the pool's per-round `net` lists; the other arguments change
+    # the identity or plant a row verbatim.
     report = _journey_contract.fixture_report()
     rows = report['counters']['valgrind-callgrind']['journeys']
     for name, row in rows.items():

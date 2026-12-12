@@ -7,13 +7,12 @@ def row(name, raw_values, bridge):
     # already paid the startup child's cost, so subtracting `startup` too
     # removes it twice. Measured (CPython 3.13.14, valgrind 3.24.0) for
     # `command-round-trip`: startup-only 1,028,521,011, bridge-only
-    # 1,624,572,928, raw 1,577,825,117; three operands give -1,075,268,822,
-    # two give -46,747,811.
-    # Raw and net are both reported, but only net is the budget: raw carries
-    # the interpreter start and bridge every child pays, so a ratchet on it
-    # would go red on a dependency bump.
-    # A negative residual is a refusal, never a clamp: clamping to zero would
-    # absorb the condition the subtraction exists to detect.
+    # 1,624,572,928, raw 1,577,825,117; three operands give -1,075,268,822, two
+    # give -46,747,811. Raw and net are both reported, but only net is the
+    # budget: raw carries the interpreter start and bridge every child pays, so
+    # a ratchet on it would go red on a dependency bump. A negative residual is
+    # a refusal, never a clamp: clamping to zero would absorb the condition the
+    # subtraction exists to detect.
     net = [value - bridge for value in raw_values]
     if any(value < 0 for value in net):
         return None, (

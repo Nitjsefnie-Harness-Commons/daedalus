@@ -296,8 +296,8 @@ run().then((result) => {
 });
 """).replace('__BRIDGE__', BRIDGE)
 
-# Declared bridge requests per scenario: a boot past its config read opens
-# the stream and syncs tabs; a failed or held read makes no request at all.
+# Declared bridge requests per scenario: a boot past its config read opens the
+# stream and syncs tabs; a failed or held read makes no request at all.
 SCENARIO_PLANS = {
     'boot-generation': ((), ()),
     'config-retry': ((), ()),
@@ -346,8 +346,8 @@ def test_a_failed_config_generation_does_not_poison_a_later_caller(tmp):
 
 
 def test_a_failed_boot_config_read_still_arms_the_heartbeat(tmp):
-    # The heartbeat alarm is the only retry path, so it must be armed even
-    # when boot's read fails.
+    # The heartbeat alarm is the only retry path, so it must be armed even when
+    # boot's read fails.
     del tmp
     outcome = _run({'scenario': 'config-retry', 'failConfigFirst': True,
                     'noToken': True})
@@ -376,8 +376,8 @@ def test_a_failed_heartbeat_config_read_is_reported_and_skips_the_tick(tmp):
 
 
 def test_a_cleared_token_stays_cleared_and_is_not_re_minted(tmp):
-    # Clearing is a deliberate operator action: a fresh generation on the
-    # next tick would mint a new browser-control credential behind them.
+    # Clearing is a deliberate operator action: a fresh generation on the next
+    # tick would mint a new browser-control credential behind them.
     del tmp
     outcome = _run({'scenario': 'token-cleared', 'holdIfNotHeld': True})
     assert outcome['storedToken'] == '', outcome

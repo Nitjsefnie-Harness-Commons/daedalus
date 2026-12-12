@@ -162,8 +162,8 @@ def test_a_narrow_counter_survivor_raises_the_mark(tmp):
 
 def test_a_survivor_at_the_millisecond_ceiling_does_not_overflow_the_field(
         tmp):
-    # `{ms:013d}` is a minimum width: an unclamped 9999999999999 + 1 prints
-    # as 14 digits and sorts below every 13-digit entry.
+    # `{ms:013d}` is a minimum width: an unclamped 9999999999999 + 1 prints as
+    # 14 digits and sorts below every 13-digit entry.
     cmd_dir = Path(tmp) / 'commands'
     qdir = cmd_dir / f'{TOKEN}_{TAB}'
     qdir.mkdir(parents=True)

@@ -47,8 +47,8 @@ def test_legacy_segment_job_migrates_with_existing_usage(tmp):
 
         status, body = mint_job(base, TOK, job)
         assert status == 200 and body['sig'] == sig, (status, body)
-        # Exact equality: the migration adds only what it needs, and seeds
-        # the totals so the first write need not recount.
+        # Exact equality: the migration adds only what it needs, and seeds the
+        # totals so the first write need not recount.
         assert json.loads(record_path.read_text(encoding='utf-8')) == {
             'token': TOK,
             'sig': sig,
@@ -287,8 +287,8 @@ def test_segment_write_failure_removes_temp_and_answers(tmp):
 
 
 def test_a_stale_temp_never_enters_the_accounting_and_is_swept_on_resume(tmp):
-    # Sweeping on the write path would cost a full directory scan per
-    # segment; the guarantee is that a temp is never charged to the budget.
+    # Sweeping on the write path would cost a full directory scan per segment;
+    # the guarantee is that a temp is never charged to the budget.
     env = {
         **BRIDGE_ENV,
         'DAEDALUS_MAX_SEGMENT_INDEX': '10',
@@ -303,8 +303,8 @@ def test_a_stale_temp_never_enters_the_accounting_and_is_swept_on_resume(tmp):
         stale = seg_dir / '.000001.ts.tmp'
         stale.write_bytes(b'stale bytes outside finalized accounting')
 
-        # 39 stale bytes against a 3-byte budget are admitted anyway; the
-        # write path does not scan, so the temp stays.
+        # 39 stale bytes against a 3-byte budget are admitted anyway; the write
+        # path does not scan, so the temp stays.
         status, body = post_segment(base, job, sig, '0', payload=b'abc')
         assert status == 200, (status, body)
         assert (seg_dir / '000000.ts').read_bytes() == b'abc'
@@ -421,8 +421,8 @@ def test_a_failing_accounting_write_still_leaves_the_quota_enforced(tmp):
 
 
 def test_a_write_that_cannot_mark_itself_dirty_is_refused_not_published(tmp):
-    # An unmarked write that then also failed to update the record would
-    # leave neither a trace nor a correct total.
+    # An unmarked write that then also failed to update the record would leave
+    # neither a trace nor a correct total.
     fault_dir = Path(tmp) / 'fault-injection'
     fault_dir.mkdir()
     (fault_dir / 'sitecustomize.py').write_text(
@@ -487,8 +487,8 @@ def test_a_recount_reconciles_and_clears_the_mark_before_a_rejection(tmp):
 
 
 def _await_lines(proc, drained, probe, what):
-    # No deadline, by choice: one would fail loaded machines and prove
-    # nothing on fast ones. A regression surfaces as a hung job.
+    # No deadline, by choice: one would fail loaded machines and prove nothing
+    # on fast ones. A regression surfaces as a hung job.
     while True:
         value = probe()
         if value:
@@ -539,9 +539,9 @@ def test_a_segment_write_reports_one_timing_line_per_write_when_enabled(tmp):
 
 @isolated_env
 def test_two_writes_under_a_passed_root_never_count_the_directory(tmp):
-    # Resolving the record or mark from configuration would find neither
-    # under a passed root, so every write would recount. The first recounts
-    # on purpose, proving the counter is live.
+    # Resolving the record or mark from configuration would find neither under
+    # a passed root, so every write would recount. The first recounts on
+    # purpose, proving the counter is live.
     jobs, routes, configured, passed = alt(tmp, 'recount')
     job = 'recount-job'
     status, minted = jobs.mint_job(

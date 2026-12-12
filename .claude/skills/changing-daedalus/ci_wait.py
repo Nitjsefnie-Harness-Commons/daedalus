@@ -132,8 +132,8 @@ ACCEPTABLE = ci_gate.ACCEPTABLE
 # Public names: --required adds to it here and replaces it for another
 # repository.
 REQUIRED_WORKFLOWS = ci_gate.REQUIRED_WORKFLOWS
-# Written by this repository's publisher as check runs, which a run-shaped
-# read cannot see. No flag states them.
+# Written by this repository's publisher as check runs, which a run-shaped read
+# cannot see. No flag states them.
 PUBLISHED_CHECKS = ci_gate.PUBLISHED_CHECKS
 SHA_RE = re.compile(r'[0-9a-fA-F]{40}\Z')
 
@@ -173,10 +173,10 @@ def _print_note(note, out):
 
 def verdict(runs, checks=(), *, required=REQUIRED_WORKFLOWS,
             required_checks=PUBLISHED_CHECKS):
-    # Conclusions are judged before the set is: a present, red required gate
-    # is a failure (1), never an incomplete set (4), even when `tests` has no
-    # run. Zero runs is waiting, not success. Offenders are runs or checks,
-    # never both, with the same keys.
+    # Conclusions are judged before the set is: a present, red required gate is
+    # a failure (1), never an incomplete set (4), even when `tests` has no run.
+    # Zero runs is waiting, not success. Offenders are runs or checks, never
+    # both, with the same keys.
     runs = judged(runs)
     if not runs:
         return 'waiting', []
@@ -189,8 +189,8 @@ def verdict(runs, checks=(), *, required=REQUIRED_WORKFLOWS,
     offenders = ci_gate.red_published(checks, required=required_checks)
     if offenders:
         return 'unacceptable', offenders
-    # A required check that has not concluded is a wait. Below the red limb
-    # so a red check beside a running one of the same name still fails.
+    # A required check that has not concluded is a wait. Below the red limb so
+    # a red check beside a running one of the same name still fails.
     if any(check.get('status') != 'completed'
            for check in checks
            if check.get('name') in required_checks):
@@ -216,8 +216,8 @@ def _print_states(label, entries, out):
 
 def _timeout_report(runs, checks, timeout, sha, out, missing=None,
                     grace=None, note='', required_checks=PUBLISHED_CHECKS):
-    # `missing` is its own line because every run has concluded then, so
-    # "still open:" would name nothing.
+    # `missing` is its own line because every run has concluded then, so "still
+    # open:" would name nothing.
     if not runs:
         print(f'wait exceeded {timeout}s on {sha[:12]}: no workflow '
               'run ever appeared', file=out, flush=True)
@@ -228,8 +228,8 @@ def _timeout_report(runs, checks, timeout, sha, out, missing=None,
               'elapsed, so this head is not certified', file=out, flush=True)
         _print_note(note, out)
         return
-    # A required check that has not concluded is a third thing the bound
-    # can expire on.
+    # A required check that has not concluded is a third thing the bound can
+    # expire on.
     open_entries = [f'{run.get("name")} ({run.get("status")})'
                     for run in runs if run.get('status') != 'completed']
     open_entries += [f'{check.get("name")} ({check.get("status")})'
@@ -258,8 +258,8 @@ def _conflict_report(missing, pull, sha, out, note=''):
 
 
 def _grace_report(missing, runs, grace, sha, out, note=''):
-    # Says nothing of a merge: reached with a pull request, without one and
-    # on a branch of its own.
+    # Says nothing of a merge: reached with a pull request, without one and on
+    # a branch of its own.
     present = ', '.join(str(run.get('name')) for run in runs)
     print(f'{" and ".join(missing)} on {sha[:12]} after the {grace}s grace, '
           f'so this head is not certified: the {len(runs)} run(s) on this '
@@ -270,9 +270,8 @@ def _grace_report(missing, runs, grace, sha, out, note=''):
 def wait(repo, sha, interval, timeout, out, *, grace=DEFAULT_GRACE,
          required=REQUIRED_WORKFLOWS, required_checks=PUBLISHED_CHECKS,
          note=''):
-    # Returns the exit code. Only a bound reached on the wake from a
-    # rate-limit pause reports the rate limit; one reached between polls
-    # reports the runs.
+    # Returns the exit code. Only a bound reached on the wake from a rate-limit
+    # pause reports the rate limit; one reached between polls reports the runs.
     deadline = time.monotonic() + timeout
     watcher = gh_client.Watcher('ci_wait', out=sys.stderr,
                                 deadline=deadline)

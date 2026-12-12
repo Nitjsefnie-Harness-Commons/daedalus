@@ -71,8 +71,8 @@ def assert_same_file(resolved, written, what):
 
 
 def _pinned_to(installer, payload):
-    # `_asset_name` lowercases the machine, so the key is asked for: a raw
-    # pair would patch an entry the installer never reads.
+    # `_asset_name` lowercases the machine, so the key is asked for: a raw pair
+    # would patch an entry the installer never reads.
     _asset, key = installer._asset_name()
     return mock.patch.dict(
         installer.ACTIONLINT_SHA256,
@@ -327,8 +327,8 @@ def _wheel(directory, members, name=None, scheme=None):
 
 
 def _downloaded(members, name=None, scheme=None):
-    # Stubs `pip download` with a real wheel; the command is asserted so
-    # losing `--only-binary` or `--no-deps` shows.
+    # Stubs `pip download` with a real wheel; the command is asserted so losing
+    # `--only-binary` or `--no-deps` shows.
     def run(command, **kwargs):
         assert kwargs.get('check') is True, 'a pip failure must fail the step'
         assert '--only-binary=:all:' in command, (
@@ -485,8 +485,8 @@ def test_a_wheel_that_carries_the_wrong_binary_is_refused(tmp):
     }
     for label, (members, expected) in cases.items():
         tools = tmp / label.replace(' ', '-')
-        # No member under the scripts scheme at all, as against a wrongly
-        # named one, is a different refusal.
+        # No member under the scripts scheme at all, as against a wrongly named
+        # one, is a different refusal.
         scheme = (SCRIPTS.replace('scripts', 'purelib')
                   if label == 'no scripts member' else None)
         with _installing(installer, members, scheme=scheme), \

@@ -51,11 +51,11 @@ WINDOWS_COMMAND_TOO_LONG = 206
 # Hang detectors for the two children bounded here; the browser itself
 # (`_start_browser`) has no timeout. Neither child can reach outside the suite,
 # so a bound is for a WEDGED child, never a slow one: SITE_HANG_MULTIPLE times
-# the slowest sample, measured with the machine busy. The bare 10 these
-# replace sat under the minimal spawn it guarded: at three processes per core
-# on a 12-core host that child reached 15.9s. The minimal-spawn site is
-# reached only after an E2BIG launch failure that no kept suite triggers, so
-# nothing waits its full bound.
+# the slowest sample, measured with the machine busy. The bare 10 these replace
+# sat under the minimal spawn it guarded: at three processes per core on a
+# 12-core host that child reached 15.9s. The minimal-spawn site is reached only
+# after an E2BIG launch failure that no kept suite triggers, so nothing waits
+# its full bound.
 NODE_PROBE_SAMPLES_S = (0.654, 0.300, 0.173, 0.379,
                         2.944, 0.846, 1.899, 0.984)
 NODE_PROBE_SLOWEST_S = max(NODE_PROBE_SAMPLES_S)
@@ -80,8 +80,8 @@ def _raise_start_failure(label, executable, why):
         raise AssertionError(
             f'{label} command was too large to start: {executable}') from why
     if why.errno == errno.E2BIG:
-        # E2BIG covers argv plus environment; a minimal spawn shows whether
-        # the environment alone crosses the limit.
+        # E2BIG covers argv plus environment; a minimal spawn shows whether the
+        # environment alone crosses the limit.
         try:
             minimal = subprocess.run(
                 [sys.executable, '-c', ''], cwd=ROOT, capture_output=True,
@@ -97,8 +97,8 @@ def _raise_start_failure(label, executable, why):
                 'the cause is undetermined because a minimal spawn failed'
             ) from minimal_failure
         except subprocess.TimeoutExpired as minimal_failure:
-            # Before the `SubprocessError` arm: `TimeoutExpired` is a
-            # subclass, and a known deadline is reported as such.
+            # Before the `SubprocessError` arm: `TimeoutExpired` is a subclass,
+            # and a known deadline is reported as such.
             raise node_bound_expiry(
                 minimal_failure, MINIMAL_SPAWN_DEADLINE_S,
                 f' while diagnosing {label}: {executable}') from why
@@ -247,8 +247,8 @@ def _launch_and_reach(node, browser, loaded, profile, worker_script,
     except CDPTimeout as why:
         request_arrived = _fixture_request_arrived(
             page_url, request_marker)
-        # Arrival cannot tell whether the browser, CDP transport or
-        # repository withheld the reply.
+        # Arrival cannot tell whether the browser, CDP transport or repository
+        # withheld the reply.
         raise FirstNavigationTimeout(
             page_url, request_arrived) from why
     worker_target = _reached_worker(
@@ -270,8 +270,7 @@ def real_extension_page(tmp, bridge_url, token, page_url,
     (__evalPageReady included, its script is ours) are hard; a timeout in the
     first navigation stays undetermined (FirstNavigationTimeout). The ready
     waits default to production deadlines; a test pinning a classification
-    passes smaller values.
-    """
+    passes smaller values. """
     node, browser = browser_requirements()
     extension = (extension_root or EXTENSION_ROOT).resolve()
     worker_script = declared_worker(extension)
@@ -327,10 +326,10 @@ def real_extension_page(tmp, bridge_url, token, page_url,
 
 def _reached_worker(node, browser, workers, devtools_port, worker_script,
                     patience=30.0):
-    # Two clocks: until a worker answers, the machine question stays open
-    # and keeps a fixed 30 s (deliberately not a parameter, so a cold runner
-    # is not read as a broken extension); after the first answer the
-    # extension's own boot gets `patience` seconds.
+    # Two clocks: until a worker answers, the machine question stays open and
+    # keeps a fixed 30 s (deliberately not a parameter, so a cold runner is not
+    # read as a broken extension); after the first answer the extension's own
+    # boot gets `patience` seconds.
     never_answered_deadline = time.time() + 30
     answered_deadline = None
     last_error = 'no evaluation was attempted'
@@ -372,10 +371,10 @@ def _configured_fixture(node, bridge_url, token, worker_target,
         'daedalus-server': bridge_url,
     })
     # loadConfig() is memoized, so a storage write reaches `config` only via
-    # onChanged. Awaiting loadConfig() first settles any in-flight boot, so
-    # the write is the last writer; the other order lets a slow boot read
-    # clobber `config` for good (storage already holds the target, so
-    # onChanged never re-fires).
+    # onChanged. Awaiting loadConfig() first settles any in-flight boot, so the
+    # write is the last writer; the other order lets a slow boot read clobber
+    # `config` for good (storage already holds the target, so onChanged never
+    # re-fires).
     configure = (
         '(async () => { await loadConfig(); '
         + 'await chrome.storage.local.set(' + storage

@@ -22,8 +22,8 @@ TABS_FAILING = ("drive.route('/tabs',"
                 " { status: 500, json: { error: 'tabs unavailable' } });\n")
 
 # The page's status line is outside the section's container
-# (`dashboard/index.html:115`). A selector the grammar declines is refused
-# and the refusal swallowed, leaving the cell on its markup's `0`.
+# (`dashboard/index.html:115`). A selector the grammar declines is refused and
+# the refusal swallowed, leaving the cell on its markup's `0`.
 STATUS_LINE = ("const statusLine = new El('div');\n"
                "const statusCells = (count) => {\n"
                "  const made = [];\n"
@@ -86,8 +86,7 @@ def test_the_mount_shows_the_placeholder_over_two_zeroed_clocks(_tmp):
 
 def test_the_mount_writes_the_tab_count_onto_the_stat_and_the_meta_bar(_tmp):
     """The status line starts on its markup's `0`, so the `2` is the section's
-    write.
-    """
+    write. """
     report = _run('sectionReport({ tabs: stat("tabs").textContent,\n'
                   '  meta: meta.textContent,\n'
                   '  targets: REQUESTS.map((r) => r.target) });\n')
@@ -99,8 +98,7 @@ def test_the_mount_writes_the_tab_count_onto_the_stat_and_the_meta_bar(_tmp):
 
 def test_without_a_token_the_refresh_writes_the_dash_and_asks_nothing(_tmp):
     """The stat holds the mount's count, so the dash is this write, not the
-    default.
-    """
+    default. """
     report = _run('const before = { tabs: stat("tabs").textContent,\n'
                   '  meta: meta.textContent, targets: REQUESTS.length };\n'
                   'localStorage.removeItem("daedalus-token");\n'
@@ -123,8 +121,7 @@ def test_without_a_token_the_refresh_writes_the_dash_and_asks_nothing(_tmp):
 def test_a_refused_tab_list_writes_the_dash_and_leaves_the_meta_bar_alone(
         _tmp):
     """The meta-bar query sits below the `await` that threw, so the status line
-    keeps the event's count. Rendered, not logged, hence the recorder.
-    """
+    keeps the event's count. Rendered, not logged, hence the recorder. """
     report = _run('const before = { tabs: stat("tabs").textContent,\n'
                   '  meta: meta.textContent, targets: REQUESTS.length };\n'
                   'bus.emit({ type: "tabs-synced", count: 4 });\n'
@@ -149,8 +146,7 @@ def test_a_refused_tab_list_writes_the_dash_and_leaves_the_meta_bar_alone(
 
 def test_a_result_names_its_channel_its_ids_and_whether_it_failed(_tmp):
     """A falsy `tabId` or `resultId`, zero included, is a placeholder; an
-    unknown world passes through.
-    """
+    unknown world passes through. """
     report = _run('bus.emit({ type: "result", world: "cdp", ok: true,\n'
                   '  tabId: 5, resultId: "r-9" });\n'
                   'bus.emit({ type: "result", ok: false });\n'
@@ -199,8 +195,7 @@ def test_a_tab_update_names_its_title_then_its_url_then_neither(_tmp):
 def test_the_first_event_clears_the_placeholder_and_stacks_newest_first(
         _tmp):
     """An unnamed type falls through to `JSON.stringify`, which keeps a later
-    bus section readable here first.
-    """
+    bus section readable here first. """
     report = _run('const before = { rows: logEl.children.length,\n'
                   '  text: logEl.textContent };\n'
                   'bus.emit({ type: "tab-unregistered", tabId: 4 });\n'
@@ -229,8 +224,7 @@ def test_the_first_event_clears_the_placeholder_and_stacks_newest_first(
 def test_the_log_keeps_two_hundred_rows_while_the_rate_keeps_all_of_them(
         _tmp):
     """A cap shared with the rate would read `200ev/min`; one applied at push
-    time would leave the sixth event, not the 205th.
-    """
+    time would leave the sixth event, not the 205th. """
     report = _run('for (let i = 1; i <= 205; i += 1) {\n'
                   '  bus.emit({ type: "tab-updated", tabId: i,\n'
                   '    title: "tab " + i });\n'
@@ -247,8 +241,7 @@ def test_the_log_keeps_two_hundred_rows_while_the_rate_keeps_all_of_them(
 
 def test_the_clear_button_empties_the_log_and_leaves_the_rate_alone(_tmp):
     """The rate window is a separate array and survives the clear; the
-    `hasEvents` reset lets the next event remove the `cleared.` row.
-    """
+    `hasEvents` reset lets the next event remove the `cleared.` row. """
     report = _run('bus.emit({ type: "tab-unregistered", tabId: 4 });\n'
                   'bus.emit({ type: "tab-unregistered", tabId: 5 });\n'
                   'const filled = { rows: logEl.children.length,\n'
@@ -273,8 +266,7 @@ def test_the_clear_button_empties_the_log_and_leaves_the_rate_alone(_tmp):
 
 def test_an_internal_event_is_dropped_whole_and_the_next_one_is_not(_tmp):
     """The `tabs-synced` branch is the arm a shallow assertion misses: it would
-    overwrite the tab count the mount spent a fetch on.
-    """
+    overwrite the tab count the mount spent a fetch on. """
     report = _run('bus.emit({ type: "tab-updated", tabId: 1,\n'
                   '  title: "hidden", __internal: true });\n'
                   'const afterInternal = { rows: logEl.children.length,\n'
@@ -325,8 +317,7 @@ def test_the_rate_window_evicts_on_a_new_event_and_on_its_own_trim(_tmp):
     """The window is filtered in two places: the late event at t+70s reaches
     only `bumpRate`'s filter, and only the trims reach the interval's.
 
-    The 59/60 pairs are the boundary, reached by driving the clock.
-    """
+    The 59/60 pairs are the boundary, reached by driving the clock. """
     report = _run('Date.now = () => 1750000000000;\n'
                   'bus.emit({ type: "tab-updated", tabId: 1,\n'
                   '  title: "one" });\n'
@@ -363,8 +354,7 @@ def test_the_rate_window_evicts_on_a_new_event_and_on_its_own_trim(_tmp):
 def test_the_mount_parks_exactly_the_three_intervals_it_names(_tmp):
     """The periods are asserted because the interval id carries none.
 
-    3725 s renders `62:05`, which a clock wrapped at an hour would not.
-    """
+    3725 s renders `62:05`, which a clock wrapped at an hour would not. """
     report = _run('const before = { tabs: stat("tabs").textContent,\n'
                   '  session: stat("session").textContent,\n'
                   '  rate: stat("rate").textContent,\n'
@@ -416,6 +406,5 @@ def test_a_row_stamps_the_clock_the_event_arrived_on(_tmp):
 
 def _stamp(ms):
     """`fmtTime` renders in the host's zone, so the expectation is computed in
-    it.
-    """
+    it. """
     return time.strftime('%H:%M:%S', time.localtime(ms / 1000))

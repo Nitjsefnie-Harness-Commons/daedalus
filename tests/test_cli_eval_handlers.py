@@ -177,8 +177,8 @@ def test_do_put_strips_the_code_it_read_from_a_file(tmp):
 
 
 def test_do_put_refuses_a_file_that_is_not_there(tmp):
-    # `run_cli_exit` also returns what was printed, so a handler that printed
-    # a row and then refused fails.
+    # `run_cli_exit` also returns what was printed, so a handler that printed a
+    # row and then refused fails.
     missing = str(Path(tmp) / 'absent.js')
     code, out = run_cli_exit(['put', 'job1', missing, '--no-result'], [],
                              module=commands_eval, plan=[], token=TOK)
@@ -188,8 +188,8 @@ def test_do_put_refuses_a_file_that_is_not_there(tmp):
 
 
 def test_do_put_waits_the_default_fifteen_seconds_and_not_the_zero(tmp):
-    # `-t 0` must read as unset: passing the zero on would report
-    # `Timeout (0s)` for a command the browser then runs.
+    # `-t 0` must read as unset: passing the zero on would report `Timeout
+    # (0s)` for a command the browser then runs.
     path = _source(tmp)
     body = {'token': TOK, 'id': 'job1', 'code': 'document.title',
             'tab': 'tab0'}

@@ -19,9 +19,8 @@ def _composition_names(_tmp, tree):
 
 def test_a_nullary_lambda_callee_of_the_operation_resolves_the_module(_tmp):
     # A lambda with a required parameter raises `TypeError` on the
-    # zero-argument call, so it
-    # resolves and refuses nothing. Without the call the row would hit the
-    # call-result limit.
+    # zero-argument call, so it resolves and refuses nothing. Without the call
+    # the row would hit the call-result limit.
     for callee in ('(lambda: importlib.import_module)()',
                    '(lambda *a: importlib.import_module)()',
                    '(lambda a=0: importlib.import_module)()',
@@ -167,9 +166,8 @@ def test_the_settled_callee_families_resolve_their_module(_tmp):
 
 def test_the_short_circuit_and_raise_positions_keep_the_leaf_out(_tmp):
     # Raise positions are clean, so a mutant restoring the base's decline flips
-    # them to a
-    # refusal; the store row stays refused because the store leaves the
-    # condition undecidable.
+    # them to a refusal; the store row stays refused because the store leaves
+    # the condition undecidable.
     wrong = []
     for label, source, spoken in BOUNDS:
         verdict, detail = _scan_verdict(

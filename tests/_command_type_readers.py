@@ -13,24 +13,19 @@ from _cmdqueue_faults import _callee_name  # noqa: E402
 from _repo import ROOT  # noqa: E402
 
 # The reader enumerates the identity of what it counts and refuses any shape it
-# cannot
-# enumerate. The string rule is blunt: on the dashboard it runs on RAW text, so
-# even a
-# comment quoting the helper name is refused (a dynamic lookup can only name
-# the helper
-# through a string). One definition spelling is modelled per language. A
-# COMPUTED helper
-# name (`getattr(bridge, 'ext' + '_cmd')`) is neither read nor refused; a
-# computed command
-# TYPE is refused by the plain-literal requirement.
+# cannot enumerate. The string rule is blunt: on the dashboard it runs on RAW
+# text, so even a comment quoting the helper name is refused (a dynamic lookup
+# can only name the helper through a string). One definition spelling is
+# modelled per language. A COMPUTED helper name (`getattr(bridge, 'ext' +
+# '_cmd')`) is neither read nor refused; a computed command TYPE is refused by
+# the plain-literal requirement.
 _DISPATCH = 'dispatchCommand'
 # One quote style, no escape, no interpolation: a template or computed value is
 # not read.
 _STRING_LITERAL = re.compile(r"'([^'\\\n]*)'|\"([^\"\\\n]*)\"")
 
 # Whose second parameter every proved-literal call site fills: a payload
-# forwarded from
-# any other file is refused at the end of `python_sent_types`.
+# forwarded from any other file is refused at the end of `python_sent_types`.
 FORWARDING_FILES = frozenset({
     'daedalus_cli/invoke.py',
     'daedalus_mcp/transport.py',
@@ -88,9 +83,8 @@ def _switch_body(source, mask, path):
 def served_types(source=None, path=None):
     """The case labels `dispatchCommand` dispatches on, in source order.
 
-    The arm count is taken raw and again blanked, so a case the masker hid
-    is a disagreement rather than an absent case.
-    """
+    The arm count is taken raw and again blanked, so a case the masker hid is a
+    disagreement rather than an absent case. """
     if source is None:
         read = ROOT / 'extension' / 'background.js'
         source = read.read_text(encoding='utf-8')
@@ -147,8 +141,7 @@ def _parameters_by_function(tree):
     """Parameter names keyed by the id of the function declaring them.
 
     Per function, not per file: a sibling's parameter name must not forward a
-    type.
-    """
+    type. """
     by_function = {}
     for node in ast.walk(tree):
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
@@ -174,8 +167,7 @@ def python_sent_types(paths, watched, callee_is_attribute):
     """The command types `watched` transmits, from every reference to it.
 
     The three censuses keep a rename that leaves this reader matching nothing
-    from reading as an empty sent set.
-    """
+    from reading as an empty sent set. """
     literals = set()
     forwardings = set()
     call_sites = 0
@@ -326,8 +318,7 @@ def dashboard_sent_types(paths=None):
 
     Scans the blanked source for the IDENTIFIER, so a binding or parenthesised
     reference is refused rather than skipped. `paths` is a seam for
-    synthetic-source controls.
-    """
+    synthetic-source controls. """
     if paths is None:
         paths = (ROOT / 'dashboard').rglob('*.js')
     literals = set()

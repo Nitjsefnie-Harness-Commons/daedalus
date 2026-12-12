@@ -241,9 +241,9 @@ def test_result_with_a_surrogate_id_is_answered_and_the_bridge_survives(tmp):
 
 
 def test_a_result_survives_a_data_root_read_under_any_locale(tmp):
-    # Results are written as UTF-8; a read in the process locale raises under
-    # a C locale and silently returns a different id under a Windows code
-    # page. Forcing the child's locale reproduces that on any runner.
+    # Results are written as UTF-8; a read in the process locale raises under a
+    # C locale and silently returns a different id under a Windows code page.
+    # Forcing the child's locale reproduces that on any runner.
     ascii_locale = {**BRIDGE_ENV, 'LC_ALL': 'C', 'LANG': 'C',
                     'PYTHONCOERCECLOCALE': '0', 'PYTHONUTF8': '0'}
     wanted = 'shot&branch#caf\u00e9 \u4e16\u754c'

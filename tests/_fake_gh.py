@@ -23,8 +23,7 @@ REASONS = {200: 'OK', 400: 'Bad Request', 403: 'Forbidden',
            500: 'Internal Server Error'}
 
 # A REST path arrives as the final argument, GraphQL on stdin; fragments match
-# either,
-# so one answers file serves this tree and a base commit's scripts.
+# either, so one answers file serves this tree and a base commit's scripts.
 GRAPHQL_MARK = 'graphql'
 
 # The variable a watcher publishes its poll index under, logged with every
@@ -40,18 +39,15 @@ RELEASES = 'DAEDALUS_FAKE_GH_RELEASES'
 
 def _hold():
     # Logged before this runs, so a reader can see a call entered and still
-    # open.
-    # No bound, by design: a bound would turn the hold into a guess expiring
-    # silently.
-    # The client's GH_TIMEOUT and the caller's `finally` open the gate; a
-    # caller
-    # SIGKILLed outright leaves the fake here for the life of the box.
+    # open. No bound, by design: a bound would turn the hold into a guess
+    # expiring silently. The client's GH_TIMEOUT and the caller's `finally`
+    # open the gate; a caller SIGKILLed outright leaves the fake here for the
+    # life of the box.
     path = os.environ.get(GATE)
     if path is None:
         return
     # Recorded once inside the wait: above the loop it would not prove the call
-    # is
-    # held, and per poll it would stop being a count.
+    # is held, and per poll it would stop being a count.
     entered = False
     while not os.path.exists(path):
         if not entered:
@@ -112,9 +108,8 @@ def _entries(log):
 
 def _fixture(answers, request):
     # A list answer is successive pages, consumed in order with the last
-    # repeated;
-    # counting logged calls needs no counter that could race between watcher
-    # processes. The count is taken before this call is logged.
+    # repeated; counting logged calls needs no counter that could race between
+    # watcher processes. The count is taken before this call is logged.
     for fragment, answer in answers.items():
         if fragment in request:
             if isinstance(answer, list):
@@ -185,9 +180,8 @@ def main(argv):
 
 def _respond(response, argv):
     # `gh` exits 1 on any error status and writes `gh: ... (HTTP NNN)` to
-    # stderr; a
-    # suite overrides that with `exit` and `stderr` because a throttled GraphQL
-    # query is a 200 that exits 1 over a limit.
+    # stderr; a suite overrides that with `exit` and `stderr` because a
+    # throttled GraphQL query is a 200 that exits 1 over a limit.
     spec = _response(response)
     status = spec['status']
     text = (spec['body'] if isinstance(spec['body'], str)
@@ -215,8 +209,7 @@ def _respond(response, argv):
 
 class FakeGh:
     # The launcher is proved executable at install, so a suite never learns
-    # about a
-    # platform difference from a watcher that could not start.
+    # about a platform difference from a watcher that could not start.
 
     def __init__(self, directory, answers=None, gate=False):
         self.dir = Path(directory)
@@ -228,9 +221,8 @@ class FakeGh:
         self.holding = bool(gate)
         if self.holding:
             # Only where a hold is asked for: truncating a record a live held
-            # process
-            # appends to is a reset, and instances that never hold need neither
-            # file.
+            # process appends to is a reset, and instances that never hold need
+            # neither file.
             self.gate_path.unlink(missing_ok=True)
             self.releases_path.write_text('', encoding='utf-8')
         self.launcher = self.dir / ('gh.bat' if WINDOWS else 'gh')
@@ -274,8 +266,7 @@ class FakeGh:
 
     def entered(self):
         # Counted apart from releases: a case that only counts releases reads
-        # the
-        # same whether the hold ran for it or not.
+        # the same whether the hold ran for it or not.
         return [entry for entry in self.stages()
                 if entry['stage'] == 'entered']
 

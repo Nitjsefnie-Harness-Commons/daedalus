@@ -167,20 +167,17 @@ def _names_subprocess(func, modules):
 
 def _lookup_target_names(statement, lookup):
     # An AnnAssign has `.target`, not `.targets`; a chained assignment gives
-    # one value to every target.
-    # A tuple target binds elementwise against a tuple value and nothing
-    # against any other value:
-    # `(a, b) = c = which(t)` is a ValueError at runtime, so it binds nothing
-    # on purpose.
+    # one value to every target. A tuple target binds elementwise against a
+    # tuple value and nothing against any other value: `(a, b) = c = which(t)`
+    # is a ValueError at runtime, so it binds nothing on purpose.
     if isinstance(statement, ast.AnnAssign):
         target, value = statement.target, statement.value
     elif isinstance(statement, ast.Assign) and len(statement.targets) == 1:
         target, value = statement.targets[0], statement.value
     elif isinstance(statement, ast.Assign):
         # `a = b, c = which(t), None` gives `a` the whole tuple and unpacks it
-        # into `b` and `c`:
-        # resolve each target against the value, or the tool is filed under
-        # `a`.
+        # into `b` and `c`: resolve each target against the value, or the tool
+        # is filed under `a`.
         return tuple(
             name for item in statement.targets
             for name in _one_target(item, statement.value, lookup))
@@ -234,9 +231,8 @@ def _scope(parent, node):
 
 def _role_of_binding(scope, name, tool, skipped, present):
     # Any spelling of "is it missing" counts; a bare truthiness test whose body
-    # skips counts too, and that errs toward a red build.
-    # The mention test runs first: a module holds hundreds of `if`s and few
-    # guard a lookup.
+    # skips counts too, and that errs toward a red build. The mention test runs
+    # first: a module holds hundreds of `if`s and few guard a lookup.
     if scope is None:
         return
     if any(_mentions(part.test, frozenset((name,)))
@@ -278,11 +274,11 @@ def _tool_roles():
 
 def _derive_tool_roles(sources=None):
     # `present` is no exemption from the required set: this cannot tell an
-    # assert the tree always reaches from one it never does.
-    # What needs no install is named in the control's SHIPPED_BY_THE_IMAGE.
-    # `sources` is a seam for driving the derivation over a synthetic module.
-    # Two passes, re-parsing in the second, so every tree is not held at once
-    # under a 4 GB cap.
+    # assert the tree always reaches from one it never does. What needs no
+    # install is named in the control's SHIPPED_BY_THE_IMAGE. `sources` is a
+    # seam for driving the derivation over a synthetic module. Two passes,
+    # re-parsing in the second, so every tree is not held at once under a 4 GB
+    # cap.
     if sources is None:
         sources = sorted((ROOT / 'tests').rglob('*.py'))
     candidates = set()
@@ -338,12 +334,11 @@ def _parents_of(tree):
 
 
 # One witness per way the recogniser's structure can fail, not an enumeration
-# of spellings: a change that drops an arm turns it red.
-# Shapes still unread: a `which` over a loop variable (the tool is never a
-# candidate), `os.popen`,
-# a string argv under `shell=True`, a skip helper named neither `skip*` nor
-# `*Skipped`.
-# `(a, b) = c = which(t)` is a ValueError at runtime, so it is not handled.
+# of spellings: a change that drops an arm turns it red. Shapes still unread: a
+# `which` over a loop variable (the tool is never a candidate), `os.popen`, a
+# string argv under `shell=True`, a skip helper named neither `skip*` nor
+# `*Skipped`. `(a, b) = c = which(t)` is a ValueError at runtime, so it is not
+# handled.
 GUARDED_ON = {
     'inline identity':
         'if shutil.which(TOOL) is None:\n    _util.skip("no parser")',

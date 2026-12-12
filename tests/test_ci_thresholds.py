@@ -203,8 +203,7 @@ def test_invalid_utf8_and_malformed_json_are_refused(tmp):
 
 def test_load_base_drops_members_this_loader_does_not_define(tmp):
     # The base document was written by the base revision's loader, so it may
-    # carry a retired
-    # member; the current document keeps the strict reading.
+    # carry a retired member; the current document keeps the strict reading.
     path = Path(tmp) / 'base.json'
     base = _valid()
     base['retired_baseline'] = {'tests/gone.py': 10}

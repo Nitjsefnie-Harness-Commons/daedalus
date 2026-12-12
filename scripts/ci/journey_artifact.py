@@ -17,9 +17,8 @@ ARTIFACT = ROOT / '.github' / 'journey-budget.json'
 
 # `thread_bands` is read by nothing and no re-baseline writes it; it stays in
 # the schema only so a document recorded before roles came from what a thread
-# executed still loads.
-# `tolerances` overrides `tolerance_pct` per journey: journeys differ by
-# orders of magnitude, so one number cannot suit both ends.
+# executed still loads. `tolerances` overrides `tolerance_pct` per journey:
+# journeys differ by orders of magnitude, so one number cannot suit both ends.
 FIELDS = ('schema_version', 'counter', 'tolerance_pct', 'tolerances',
           'toolchain', 'excluded_threads', 'thread_bands',
           'thread_signatures', 'shas', 'journeys')
@@ -137,8 +136,8 @@ def _validated_exclusions(value, journeys):
 
 
 def _validated_bands(value):
-    # Decides nothing; the shape is still checked so a half-written artefact
-    # is refused, not re-rendered.
+    # Decides nothing; the shape is still checked so a half-written artefact is
+    # refused, not re-rendered.
     if value is None:
         return None
     if not isinstance(value, dict):

@@ -298,9 +298,8 @@ SHELL = _DOM + _ELEMENTS + _TRANSPORT
 
 def section_runner(scenario, sections, *, plan, setup, by_type=None):
     # `setup`, `plan` and `by_type` are passed in because the six suites
-    # default them
-    # differently; `by_type` is added only when set, as some `scenario`s lack
-    # it.
+    # default them differently; `by_type` is added only when set, as some
+    # `scenario`s lack it.
     def _run(body, *, setup=setup, answers=(), plan=plan, by_type=by_type):
         extra = {} if by_type is None else {'by_type': by_type}
         return run_scenario(

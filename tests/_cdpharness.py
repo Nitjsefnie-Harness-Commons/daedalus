@@ -14,8 +14,8 @@ SYNC = 'POST /sync-tabs'
 RESULT = 'POST /result'
 
 # A `hang` stream never settles, so the stream loop retries and each connect
-# re-syncs: two `POST /sync-tabs`. The three results are the compile, throw
-# and reject evals.
+# re-syncs: two `POST /sync-tabs`. The three results are the compile, throw and
+# reject evals.
 _PLAN = {
     'planned': [SYNC, SYNC, RESULT, RESULT, RESULT],
     'statuses': ['hang'],

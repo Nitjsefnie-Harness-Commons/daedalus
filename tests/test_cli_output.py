@@ -39,8 +39,8 @@ def test_result_printer_labels_eval_world_as_a_channel(tmp):
 
 def test_the_printer_survives_a_console_that_cannot_encode_it(tmp):
     # Windows consoles default to cp1252, where `print` raises
-    # UnicodeEncodeError. Markers fall back to ASCII; caller data such as a
-    # tab title is replaced per character. Both are exercised.
+    # UnicodeEncodeError. Markers fall back to ASCII; caller data such as a tab
+    # title is replaced per character. Both are exercised.
     del tmp
     code = (
         'from daedalus_cli.output import print_result\n'

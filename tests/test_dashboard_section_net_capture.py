@@ -81,8 +81,8 @@ TABS = ("const TABS = [{ tabId: 11, title: 'first tab',\n"
         "  { tabId: 22, title: '', url: 'https://two.example.com/two' }];\n"
         "drive.route('/tabs', { json: TABS });\n")
 
-# Both `bindTabSelector` failure paths return without touching the select:
-# no token, and a `/tabs` answered with a status (`api.js:58` throws).
+# Both `bindTabSelector` failure paths return without touching the select: no
+# token, and a `/tabs` answered with a status (`api.js:58` throws).
 NO_TOKEN = "localStorage.removeItem('daedalus-token');\n"
 TABS_FAILING = ("const TABS = [{ tabId: 11, title: 'first tab',\n"
                 "  url: 'https://one.example.com/one' }];\n"
@@ -172,8 +172,7 @@ def _set(role, literal):
 
 def test_the_mount_lists_the_tabs_and_says_it_is_not_capturing(_tmp):
     """Nothing is sent: unlike the timings panel, this one has no automatic
-    command.
-    """
+    command. """
     report = _run('sectionReport({ options: container.find("[data-role=tab]")'
                   '.options.map((o) => o.textContent),\n'
                   '  status: said(), sent: sent().length });\n')
@@ -187,8 +186,7 @@ def test_the_mount_lists_the_tabs_and_says_it_is_not_capturing(_tmp):
 
 def test_the_tab_list_says_nothing_when_there_is_no_token(_tmp):
     """No `errorLabel` is passed, so the select keeps its shipped option and
-    says nothing.
-    """
+    says nothing. """
     report = _run('sectionReport({ options: container.find("[data-role=tab]")'
                   '.options.map((o) => o.textContent),\n'
                   '  status: said() });\n', setup=TABS + NO_TOKEN)
@@ -200,8 +198,7 @@ def test_the_tab_list_says_nothing_when_there_is_no_token(_tmp):
 
 def test_the_tab_list_says_nothing_when_the_bridge_refuses_it(_tmp):
     """`_util.js:63` renders the error only given an `errorLabel`, so a 500
-    shows nowhere.
-    """
+    shows nowhere. """
     report = _run('sectionReport({ options: container.find("[data-role=tab]")'
                   '.options.map((o) => o.textContent),\n'
                   '  toasts: toasts() });\n', setup=TABS_FAILING)
@@ -228,8 +225,7 @@ def test_start_sends_the_max_and_neither_tab_nor_filter(_tmp):
 
 def test_an_empty_or_unreadable_max_input_becomes_one_thousand(_tmp):
     """`Number(maxInput.value) || 1000` is the whole guard; the control's `min`
-    and `max` are never enforced.
-    """
+    and `max` are never enforced. """
     empty = _run(_set('max', MAX_NONE) + _click('START')
                  + 'sectionReport({ sent: sent() });\n',
                  answers=(ANSWER_START,))
@@ -246,8 +242,7 @@ def test_an_empty_or_unreadable_max_input_becomes_one_thousand(_tmp):
 
 def test_a_chosen_tab_arrives_as_a_number_and_the_filter_is_trimmed(_tmp):
     """`cdp.js` sends the control's value as a string; this section sends a
-    number.
-    """
+    number. """
     report = _run(_set('tab', CHOSEN_TAB) + _set('filter', FILTER_PADDED)
                   + _click('START') + 'sectionReport({ sent: sent() });\n',
                   answers=(ANSWER_START,))
@@ -259,8 +254,7 @@ def test_a_chosen_tab_arrives_as_a_number_and_the_filter_is_trimmed(_tmp):
 
 def test_the_bodies_box_rides_on_start_poll_and_stop(_tmp):
     """Only `extension/worker/netcapture.js:128` and `:171` read `bodies`, not
-    `handleNetCapture`; this pins that `fields()` sends it.
-    """
+    `handleNetCapture`; this pins that `fields()` sends it. """
     report = _run(_set('bodies', BODIES_ON)
                   + _click('START') + _click('poll') + _click('STOP')
                   + 'sectionReport({ sent: sent() });\n',
@@ -273,8 +267,7 @@ def test_the_bodies_box_rides_on_start_poll_and_stop(_tmp):
 
 def test_the_max_is_on_the_start_command_and_on_nothing_else(_tmp):
     """`extension/worker/netcapture.js:82`, in `handleNetCapture`, is the only
-    read of `cmd.maxRequests`.
-    """
+    read of `cmd.maxRequests`. """
     report = _run(_click('START') + _click('poll') + _click('STOP')
                   + 'sectionReport({ sent: sent() });\n',
                   answers=(ANSWER_START, ANSWER_POLL, ANSWER_STOPPED))
@@ -286,8 +279,7 @@ def test_the_max_is_on_the_start_command_and_on_nothing_else(_tmp):
 
 def test_start_says_already_capturing_with_the_buffered_depth(_tmp):
     """The reported depth is the only record of what the previous capture
-    already holds.
-    """
+    already holds. """
     report = _run(_click('START') + 'sectionReport({ status: said() });\n',
                   answers=(ANSWER_ALREADY,))
     assert report['status'] == {
@@ -297,8 +289,7 @@ def test_start_says_already_capturing_with_the_buffered_depth(_tmp):
 
 def test_poll_says_the_count_and_renders_the_rows(_tmp):
     """The url cell is `truncate` at 140: `slice(0, 139)` plus an ellipsis; a
-    cap of 100 would show 40 fewer.
-    """
+    cap of 100 would show 40 fewer. """
     report = _run(_click('poll') + 'sectionReport({ status: said(),'
                   ' sub: sub.textContent, rows: rows() });\n',
                   answers=(ANSWER_POLL,))
@@ -314,8 +305,7 @@ def test_poll_says_the_count_and_renders_the_rows(_tmp):
 
 def test_a_poll_answer_without_a_count_says_undefined(_tmp):
     """`String(r.count)` has no fallback, so a missing count reads `undefined`
-    beside a non-empty table.
-    """
+    beside a non-empty table. """
     report = _run(_click('poll') + 'sectionReport({ status: said(),'
                   ' sub: sub.textContent });\n',
                   answers=(ANSWER_POLL_BARE,))
@@ -327,8 +317,7 @@ def test_a_poll_answer_without_a_count_says_undefined(_tmp):
 def test_stop_when_it_was_not_capturing_says_the_reason_and_renders_nothing(
         _tmp):
     """`if (!r.stopped)` returns above `render(...)`, so the previous table
-    stays.
-    """
+    stays. """
     report = _run(_click('poll') + _click('STOP')
                   + 'sectionReport({ status: said(), sub: sub.textContent,'
                     ' rows: rows().length });\n',
@@ -361,9 +350,8 @@ def test_stop_says_the_tab_and_what_it_captured(_tmp):
 def test_a_start_that_never_answers_gives_up_at_fifteen_seconds(_tmp):
     """No `opts` is passed: the budget is the `timeout = 15000` default.
 
-    The message names the budget exactly. The leg count is only an upper
-    bound: a slow runner reaches the deadline early.
-    """
+    The message names the budget exactly. The leg count is only an upper bound:
+    a slow runner reaches the deadline early. """
     report = _run(_click('START')
                   + 'sectionReport({ polls: legs(), status: said(),'
                     '  toasts: toasts() });\n',
@@ -378,8 +366,7 @@ def test_a_start_that_never_answers_gives_up_at_fifteen_seconds(_tmp):
 
 def test_a_poll_that_never_answers_gives_up_at_thirty_seconds(_tmp):
     """`net-capture.js:73` passes `{ timeout: 30000 }` itself; the leg count is
-    an upper bound.
-    """
+    an upper bound. """
     report = _run(_click('poll')
                   + 'sectionReport({ polls: legs(), status: said() });\n',
                   plan=NEVER_ANSWERED + shared.COMMAND, by_type=False)
@@ -391,8 +378,7 @@ def test_a_poll_that_never_answers_gives_up_at_thirty_seconds(_tmp):
 
 def test_a_stop_that_never_answers_gives_up_at_thirty_seconds(_tmp):
     """`net-capture.js:86` passes 30000 too; the stop reports a give-up by
-    toast, the poll inline.
-    """
+    toast, the poll inline. """
     report = _run(_click('STOP')
                   + 'sectionReport({ polls: legs(), status: said(),'
                     '  toasts: toasts() });\n',
@@ -417,8 +403,7 @@ def test_a_failed_poll_is_rendered_inline_in_red(_tmp):
 
 def test_a_failed_start_toasts_and_leaves_the_status_line_alone(_tmp):
     """The start toasts and never touches `statusEl`; the poll test above is
-    its discriminator.
-    """
+    its discriminator. """
     report = _run(_click('START') + 'sectionReport({ status: said(),'
                   ' toasts: toasts() });\n',
                   answers=(REFUSE_START,))
@@ -430,8 +415,7 @@ def test_a_failed_start_toasts_and_leaves_the_status_line_alone(_tmp):
 
 def test_a_failed_stop_toasts_and_leaves_the_status_line_alone(_tmp):
     """Same catch as the start, pinned apart because the stop also has a
-    `!r.stopped` branch.
-    """
+    `!r.stopped` branch. """
     report = _run(_click('poll') + _click('STOP')
                   + 'sectionReport({ status: said(), toasts: toasts(),'
                     ' rows: rows().length });\n',
@@ -446,8 +430,7 @@ def test_a_failed_stop_toasts_and_leaves_the_status_line_alone(_tmp):
 def test_the_status_cell_is_three_way_with_a_hyphen_for_nothing(_tmp):
     """The text is `String(r.status || '-')`; `fetch-timings` renders ''.
 
-    The 400 pins `>=` against `>`; the 301 reaches the middle branch.
-    """
+    The 400 pins `>=` against `>`; the 301 reaches the middle branch. """
     report = _run(_click('poll') + 'sectionReport({ rows: rows() });\n',
                   answers=(ANSWER_POLL,))
     assert [row[0] for row in report['rows']] == [
@@ -464,8 +447,7 @@ def test_the_status_cell_is_three_way_with_a_hyphen_for_nothing(_tmp):
 
 def test_a_poll_with_no_rows_says_so_and_still_counts(_tmp):
     """`render` writes the count before the empty check, so no stale count
-    stands.
-    """
+    stands. """
     report = _run(_click('poll') + 'sectionReport({ sub: sub.textContent,'
                   ' list: list().textContent,'
                   ' rows: rows().length });\n',
@@ -478,9 +460,8 @@ def test_a_poll_with_no_rows_says_so_and_still_counts(_tmp):
 def test_clicking_a_row_inserts_the_detail_just_below_it(_tmp):
     """`insertBefore(detail, tr.nextSibling)` lands at index 1; append is last.
 
-    The pane is `td[colspan=5] > pre.pane`; `requestHeaders` is the
-    request's `headers`.
-    """
+    The pane is `td[colspan=5] > pre.pane`; `requestHeaders` is the request's
+    `headers`. """
     report = _run(_click('poll') + 'body().children[0].click();\n'
                   + 'sectionReport({ open: detail().length,\n'
                     '  at: body().children.indexOf(detail()[0]),\n'
@@ -502,8 +483,7 @@ def test_clicking_a_row_inserts_the_detail_just_below_it(_tmp):
 
 def test_clicking_the_same_row_again_closes_the_detail(_tmp):
     """The toggle reads `tr.nextSibling`. The first row is clicked: on the last
-    row an append and an insert coincide.
-    """
+    row an append and an insert coincide. """
     report = _run(_click('poll')
                   + 'const row = body().children[0];\n'
                     'row.click();\n'
@@ -520,8 +500,7 @@ def test_clicking_the_same_row_again_closes_the_detail(_tmp):
 
 def test_a_body_of_exactly_two_thousand_characters_is_not_truncated(_tmp):
     """The comparison is `> 2000`; `>=` would note a truncation on an uncut
-    body.
-    """
+    body. """
     report = _run(_click('poll') + 'body().children[0].click();\n'
                   'sectionReport({ text: detailText() });\n',
                   setup=TABS + BODY_2000, answers=(ANSWER_ONE,))

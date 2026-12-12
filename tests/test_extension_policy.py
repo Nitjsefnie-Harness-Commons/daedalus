@@ -107,8 +107,8 @@ def test_every_capture_limit_boundary_agrees_on_one_range(tmp):
 
 
 def test_every_registry_call_checks_its_http_status(tmp):
-    # fetch resolves normally for 401, 413 and 500, so only the helper's
-    # status check tells a refusal from a registration.
+    # fetch resolves normally for 401, 413 and 500, so only the helper's status
+    # check tells a refusal from a registration.
     del tmp
     worker_sources = _worker_sources()
 

@@ -1,6 +1,6 @@
 """Terminate a child's whole process tree and report what the kill did."""
-# Separate from its callers (`tests/_noderun.py` imports it too): mutual
-# import would be a cycle.
+# Separate from its callers (`tests/_noderun.py` imports it too): mutual import
+# would be a cycle.
 import ctypes
 import os
 import signal
@@ -21,8 +21,8 @@ _STILL_ACTIVE = 259
 
 
 def process_is_gone(pid, settle_s=SETTLE_S):
-    # POSIX `os.kill(pid, 0)` sends no signal; Windows' form opens the
-    # process it asks about, so Windows asks the API instead.
+    # POSIX `os.kill(pid, 0)` sends no signal; Windows' form opens the process
+    # it asks about, so Windows asks the API instead.
     deadline = time.monotonic() + settle_s
     while True:
         if not _process_is_live(pid):
@@ -86,8 +86,8 @@ def _open_handle_says_live(kernel32, pid):
 
 
 def process_group(process):
-    # A caller cannot look this up later: a reaped pid has no entry. `None`
-    # off POSIX, checked first because Windows has no `os.getpgid`.
+    # A caller cannot look this up later: a reaped pid has no entry. `None` off
+    # POSIX, checked first because Windows has no `os.getpgid`.
     if sys.platform == 'win32':
         return None
     return os.getpgid(process.pid)
@@ -110,9 +110,9 @@ def _kill_tree(process, cleanup_timeout):
 
 
 def kill_process_tree(pid, cleanup_timeout):
-    # Takes a pid, not a `Popen`: reaping is `cleanup_process_tree`'s half.
-    # On Windows: `CTRL_BREAK_EVENT` to the `CREATE_NEW_PROCESS_GROUP` group,
-    # the `process_is_gone` bound as grace, then `taskkill /F /T` regardless.
+    # Takes a pid, not a `Popen`: reaping is `cleanup_process_tree`'s half. On
+    # Windows: `CTRL_BREAK_EVENT` to the `CREATE_NEW_PROCESS_GROUP` group, the
+    # `process_is_gone` bound as grace, then `taskkill /F /T` regardless.
     if sys.platform == 'win32':
         return _ask_and_insist_windows(pid, cleanup_timeout)
     try:

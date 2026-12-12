@@ -418,8 +418,7 @@ def test_stream_survives_an_undecodable_byte_in_a_dropped_name(tmp):
     """A raw-dropped name with an undecodable byte must not kill the stream.
 
     iterdir() decodes raw bytes with surrogateescape; the forced strict stdout
-    must still carry the name.
-    """
+    must still carry the name. """
     _util.require_undecodable_names(tmp)
     strict = {**BRIDGE_ENV, 'PYTHONIOENCODING': 'utf-8:strict'}
     # The bridge's DELIVERED log lines are the only direct evidence the drain

@@ -16,9 +16,9 @@ run_cli = _cli_dispatch.run_cli
 run_cli_exit = _cli_dispatch.run_cli_exit
 
 # Every flag-added field is pinned both present and absent, so a flag that
-# stops working turns a test red.
-# The shared harness plans each request; the older private run_cli copy in
-# tests/test_fetch_timings_count.py would pass an undeclared body.
+# stops working turns a test red. The shared harness plans each request; the
+# older private run_cli copy in tests/test_fetch_timings_count.py would pass an
+# undeclared body.
 TOK = 'clitok'
 
 

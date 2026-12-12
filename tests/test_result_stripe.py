@@ -35,13 +35,12 @@ def _delivery(res_dir, token, tab, did):
 
 
 def test_a_consume_never_takes_a_stripe_the_writer_will_not(tmp):
-    # A consume for a target directory that does not exist yet, arriving
-    # while a POST publishes into it. A stripe keyed on a missing directory's
-    # name is one the writer never takes, so the consume would take a
-    # delivery the POST reported as stored, and the retry is answered
-    # `duplicate: True` and never re-publishes.
-    # The interleaving is forced: the reader's `stat` reports the entry
-    # absent and the writer runs to completion inside that call.
+    # A consume for a target directory that does not exist yet, arriving while
+    # a POST publishes into it. A stripe keyed on a missing directory's name is
+    # one the writer never takes, so the consume would take a delivery the POST
+    # reported as stored, and the retry is answered `duplicate: True` and never
+    # re-publishes. The interleaving is forced: the reader's `stat` reports the
+    # entry absent and the writer runs to completion inside that call.
     routes = _load('stripe_transition_consume')
     res_dir, cmd_dir = _roots(tmp)
     token, did = 'transitiontok', '1700000000000_t'
@@ -111,15 +110,15 @@ def test_a_compat_consume_of_an_absent_delivery_takes_no_stripe(tmp):
     assert not _slot(res_dir, token).exists(), 'the slot was not consumed'
     assert not delivery_file.exists()
     # The scan found no owner, so the stripe is asked for the token's own
-    # broadcast target, also absent and so refused. This records the
-    # selector's answer; it is not a control on the branch that reads it. It
-    # does catch an absent entry being keyed by name instead of refused.
+    # broadcast target, also absent and so refused. This records the selector's
+    # answer; it is not a control on the branch that reads it. It does catch an
+    # absent entry being keyed by name instead of refused.
     assert stripes == [(token, 'refused')], stripes
 
 
 def test_the_post_creates_the_directory_before_it_asks_for_the_stripe(tmp):
-    # `accept_result` must create the directory before asking for the stripe:
-    # a POST that asked first would be refused one, leaving the first delivery
+    # `accept_result` must create the directory before asking for the stripe: a
+    # POST that asked first would be refused one, leaving the first delivery
     # with no mutual exclusion. On a case-sensitive parent the consequence is
     # not observable, so this records the order itself.
     routes = _load('stripe_transition_post_ordering')
@@ -186,8 +185,8 @@ def test_the_post_hands_the_stripe_a_directory_not_a_name(tmp):
 
 
 def _stat_failure_routes(routes, tmp, errno, exc):
-    # A POST has work to refuse and a read has none, so the routes answer
-    # the same event differently.
+    # A POST has work to refuse and a read has none, so the routes answer the
+    # same event differently.
     res_dir, cmd_dir = _roots(tmp)
     # The accepted-delivery record is process-wide, so each case needs its own
     # delivery id or the second case's setup POST reads as a duplicate.

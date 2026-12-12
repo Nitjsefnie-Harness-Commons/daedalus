@@ -154,8 +154,7 @@ def test_first_bridge_start_gets_cold_allowance_then_marks_warm(tmp):
 
     Read off what the fixture passes to the wait, through a recording stand-in;
     a tiny allowance that the real start must miss depends on the bridge being
-    slow.
-    """
+    slow. """
     assert hasattr(_util, '_bridge_started'), 'fixture has no start state'
     saved_started = _util._bridge_started
     real_await = _util.await_listening_line
@@ -209,8 +208,7 @@ def test_readiness_get_is_served_only_after_the_mcp_settle(tmp):
     """The readiness probe is issued only after the front end has settled.
 
     A probe served mid-import can land on a fresh callgrind thread id nobody
-    recycles. The order is the property, so nothing is timed.
-    """
+    recycles. The order is the property, so nothing is timed. """
     events = []
     real_get = _util.get
     real_await = _util._mcp_ready.await_mcp_ready
@@ -434,8 +432,7 @@ def test_startup_survives_an_undecodable_byte_in_the_data_root(tmp):
 
     The name arrives through surrogateescape; strict stdout (forced via
     PYTHONIOENCODING because C.UTF-8 stdio would mask it) would otherwise raise
-    UnicodeEncodeError and exit 1.
-    """
+    UnicodeEncodeError and exit 1. """
     _util.require_undecodable_names(tmp)
     bad_root = os.fsencode(tmp) + b'/\xffdocroot'
     os.mkdir(bad_root)
@@ -448,8 +445,7 @@ def test_startup_survives_an_undecodable_byte_in_the_data_root(tmp):
 
 def test_startup_reports_malloc_tuning_it_could_not_apply(tmp):
     """The message is held rather than printed at import, so only a real child
-    proves it
-    goes out before the readiness line."""
+    proves it goes out before the readiness line."""
     output = []
     env = {'PYTHONPATH': _noglibc.no_glibc_pythonpath(tmp)}
     with _util.bridge(tmp, env=env, output=output) as (base, _docroot):
@@ -539,9 +535,8 @@ def test_a_second_bridge_on_an_in_use_data_root_refuses(tmp):
 
 def test_shared_log_safe_never_raises_and_stays_useful(tmp):
     """str(value) must run inside the fallback too: a huge int raises
-    ValueError, a
-    failing __str__ propagates, and a str subclass can make .encode() raise or
-    .decode() return a non-string."""
+    ValueError, a failing __str__ propagates, and a str subclass can make
+    .encode() raise or .decode() return a non-string."""
     del tmp
     mod = _util.load(_util.ROOT / 'daedalus_bridge' / 'log_safe.py',
                      'shared_log_safe_contract')
@@ -571,8 +566,7 @@ def test_dashboard_static_serving(tmp):
 
 def test_dashboard_responses_refuse_cross_origin_framing(tmp):
     """/dashboard carries the bridge token, so a page that frames it can
-    overlay its
-    controls; every response must send both frame-ancestors and
+    overlay its controls; every response must send both frame-ancestors and
     X-Frame-Options."""
     with _util.bridge(tmp) as (base, _docroot):
         for path in ('/dashboard', '/dashboard/app.js'):

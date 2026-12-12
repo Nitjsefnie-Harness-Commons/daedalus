@@ -15,8 +15,7 @@ mcp_state = _child_ready.mcp_state
 
 def await_mcp_ready(proc, drained, observations, timeout=MCP_READY_TIMEOUT):
     # `observations` is the caller's failure renderer, passed in because
-    # `_util`
-    # imports this module.
+    # `_util` imports this module.
     started = time.monotonic()
     try:
         return _child_ready.await_state(proc, drained, timeout)

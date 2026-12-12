@@ -11,11 +11,11 @@ _Result = TypeVar('_Result')
 
 
 def _retrying(perform: Callable[[], _Result]) -> _Result:
-    # Windows refuses an open, write or replace while any handle is open on
-    # the file, even a scanner's, and it clears within milliseconds. Only
+    # Windows refuses an open, write or replace while any handle is open on the
+    # file, even a scanner's, and it clears within milliseconds. Only
     # PermissionError is retried: a read-only volume or full disk will not
-    # clear, and waiting would only delay the error that explains it.
-    # The sleeps run under the caller's locks, so the wait is bounded at
+    # clear, and waiting would only delay the error that explains it. The
+    # sleeps run under the caller's locks, so the wait is bounded at
     # (_RETRY_ATTEMPTS - 1) * _RETRY_DELAY (80 ms). The last attempt stands
     # outside the loop because a refusal to it is the answer.
     for _ in range(_RETRY_ATTEMPTS - 1):

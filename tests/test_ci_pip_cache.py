@@ -41,10 +41,9 @@ def test_the_cached_jobs_declare_no_pip_cache_on_setup_python(tmp):
 
 def test_the_cached_jobs_restore_the_pip_cache_before_they_install(tmp):
     # Restore is safe on every event. A prefix fallback can reuse an older
-    # dependency set's
-    # packages, so restore precedes install with no `if`. The cache inputs
-    # (path, key,
-    # restore-keys) are deliberately unread so a layout change can pass.
+    # dependency set's packages, so restore precedes install with no `if`. The
+    # cache inputs (path, key, restore-keys) are deliberately unread so a
+    # layout change can pass.
     del tmp
     workflow = _tests_yml()
     for job, _python, _save_after, install in _CACHE_JOBS:

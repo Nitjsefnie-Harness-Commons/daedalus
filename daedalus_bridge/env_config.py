@@ -7,9 +7,9 @@ import os
 # reaches this threshold.
 REFUSED_BODY_DRAIN = 65536
 
-# config.py exits without DAEDALUS_DIR and the journey harness does not set
-# it, so the shipped default lives here, which reads no environment until a
-# parser is called.
+# config.py exits without DAEDALUS_DIR and the journey harness does not set it,
+# so the shipped default lives here, which reads no environment until a parser
+# is called.
 CMD_TTL_DEFAULT = 90
 
 
@@ -30,8 +30,8 @@ def env_int(name, default, minimum, maximum=None):
     except ValueError:
         raise SystemExit(
             f'{name} must be {requirement}; got {raw!r}') from None
-    # A negative body size would make every Content-Length exceed the
-    # maximum and refuse every request.
+    # A negative body size would make every Content-Length exceed the maximum
+    # and refuse every request.
     if value < minimum or (maximum is not None and value > maximum):
         raise SystemExit(f'{name} must be {requirement}; got {raw!r}')
     return value

@@ -56,9 +56,8 @@ import subprocess
 import sys
 from pathlib import Path
 
-# Imported by name so a run from the root, from anywhere, or as
-# `python3 -m scripts.ci.journey_budget` all work; a relative import
-# serves only the last.
+# Imported by name so a run from the root, from anywhere, or as `python3 -m
+# scripts.ci.journey_budget` all work; a relative import serves only the last.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import journey_artifact  # noqa: E402  pylint: disable=wrong-import-position
 import journey_counters  # noqa: E402  pylint: disable=wrong-import-position
@@ -75,13 +74,12 @@ ROUNDS_DEFAULT = journey_counters.ROUNDS_DEFAULT
 COUNTERS = journey_artifact.COUNTERS
 
 # Two is the smallest number whose disagreement a run can see. In CI run
-# 37127310661 rounds one and two of one journey agreed to 27,121
-# instructions and round three came in at 51,478,842 against 99,551,275,
-# on unchanged code.
+# 37127310661 rounds one and two of one journey agreed to 27,121 instructions
+# and round three came in at 51,478,842 against 99,551,275, on unchanged code.
 ROUNDS_TO_RECORD = 2
 
-# Bound by name because the suites read the document through this module;
-# the shape itself lives in `journey_artifact`, off this file's ceiling.
+# Bound by name because the suites read the document through this module; the
+# shape itself lives in `journey_artifact`, off this file's ceiling.
 load = journey_artifact.load
 render = journey_artifact.render
 budget_of = journey_artifact.budget_of
@@ -105,8 +103,8 @@ SHA_REMEDY = journey_report.SHA_REMEDY
 THREADS_REMEDY = journey_report.THREADS_REMEDY
 REMEDY_FOR = journey_report.REMEDY_FOR
 
-# What decides lives in `journey_gates`, bound here because the suites read
-# the policy through this module.
+# What decides lives in `journey_gates`, bound here because the suites read the
+# policy through this module.
 toolchain_diff = journey_gates.toolchain_diff
 unrecorded = journey_gates.unrecorded
 stale = journey_gates.stale
@@ -255,8 +253,7 @@ def main(argv=None):
                 print(OVER_REMEDY, file=sys.stderr)
                 return 1
             # A refused journey and an uncounted one have different remedies,
-            # so
-            # each keeps its own sentence. `unresolved` holds the run's own
+            # so each keeps its own sentence. `unresolved` holds the run's own
             # sentence per journey, so its values are printed, not its keys.
             for kind, because, remedy, named in (
                     ('unresolved',

@@ -182,9 +182,8 @@ def test_the_function_switch_is_the_exact_string_one(tmp):
 
 def test_self_totals_sum_to_the_summary_and_calls_cost_lands_nowhere(tmp):
     # Callgrind format: cost lines after a `calls=` arc are the caller's self
-    # again; bare
-    # `fn=(id)` re-selects an earlier declaration; an undeclared id drops the
-    # whole file.
+    # again; bare `fn=(id)` re-selects an earlier declaration; an undeclared id
+    # drops the whole file.
     functions = functions_module()
     _profile_file(tmp, 'callgrind.x.torn', (
         'pid: 5\nthread: 1\ncmd: python3 x.py\nfn=(1) carried\n1 9\n'))
@@ -276,8 +275,7 @@ def test_self_totals_sum_to_the_summary_and_calls_cost_lands_nowhere(tmp):
 
 def test_every_preserved_profile_parses_whole(tmp):
     # The preserved excerpts carry no cost lines (no line of the 27 files
-    # starts with a
-    # digit), so the numeric control is the synthetic test above.
+    # starts with a digit), so the numeric control is the synthetic test above.
     del tmp
     functions = functions_module()
     threads = _journey_contract.threads()
@@ -335,9 +333,8 @@ def _writing(counting):
 
 def test_function_rows_are_wired_beside_the_count_only_when_on(tmp):
     # `syscalls` counts the tree whole and leaves the same stale callgrind
-    # files in the
-    # shared workdir, yet carries no function rows: the breakdown is the
-    # profile counter's.
+    # files in the shared workdir, yet carries no function rows: the breakdown
+    # is the profile counter's.
     writing = _writing(_stubbed(_even_counts()))
     with environment(FLAG, '1'):
         entry = _run_measure(None, writing, flag=FUNCTION_FLAG)[

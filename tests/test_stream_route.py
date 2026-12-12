@@ -65,8 +65,8 @@ class _FrameSink:
             self._cond.notify_all()
 
     def await_frames(self, count):
-        # Unbounded on purpose: a loop that neither delivers nor ends is a
-        # hung job, not a failure that depends on machine speed.
+        # Unbounded on purpose: a loop that neither delivers nor ends is a hung
+        # job, not a failure that depends on machine speed.
         with self._cond:
             while len(self.frames) < count and not self._ended:
                 self._cond.wait()
@@ -143,9 +143,8 @@ def test_the_loop_waits_on_the_registry_event_publication_sets(tmp):
     ev = Recording()
     with cq._cmd_events_lock:
         cq._cmd_events['waketok'] = ev
-    # The clock freezes once the loop waits on the registry event; a loop
-    # that never does ages out and fails the assertion below instead of
-    # hanging.
+    # The clock freezes once the loop waits on the registry event; a loop that
+    # never does ages out and fails the assertion below instead of hanging.
     steps = iter((0.0,) * 6)
     route._now = lambda: 0.0 if ev.waits else next(steps, 5000.0)
     sink = _FrameSink()
@@ -167,8 +166,8 @@ def test_the_loop_waits_on_the_registry_event_publication_sets(tmp):
     worker = threading.Thread(target=serve)
     worker.start()
     try:
-        # Publishing only after the loop waits makes the recorded wait a
-        # fact, not a race with the first scan.
+        # Publishing only after the loop waits makes the recorded wait a fact,
+        # not a race with the first scan.
         waited.wait()
         cq.enqueue(root, 'waketok', 'extension', {'id': 'x', 'code': '1'},
                    command_ttl=90)
@@ -230,9 +229,9 @@ def test_each_scan_is_preceded_by_its_own_clear_and_idle_waits(tmp):
 
 
 def test_the_extension_stream_delivers_every_queue_it_owns(tmp):
-    # `tok_dashboard` is exact on every host; a reserved set that lost it
-    # would hand the extension every dashboard event, tagged for a tab that
-    # does not exist.
+    # `tok_dashboard` is exact on every host; a reserved set that lost it would
+    # hand the extension every dashboard event, tagged for a tab that does not
+    # exist.
     route = _load_route('stream_route_extension_queues')
     cq = route.command_queue
     root = Path(tmp)

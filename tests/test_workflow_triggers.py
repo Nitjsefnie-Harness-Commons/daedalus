@@ -27,8 +27,8 @@ def _assert_no_workflow_gates_one_commit_twice(workflows):
         if 'pull_request' not in triggers or 'push' not in triggers:
             continue
         checked.append(path.name)
-        # The event's own keys: a `branches:` nested deeper filters
-        # something else.
+        # The event's own keys: a `branches:` nested deeper filters something
+        # else.
         assert 'branches' in _event_option_keys(
             triggers['push'], path.name), (
             f'{path.name} runs on every branch push AND on pull_request, so a '

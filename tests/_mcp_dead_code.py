@@ -6,8 +6,7 @@ _BARRIERS = (ast.Raise, ast.Return, ast.Break, ast.Continue)
 
 # A call that provably raises (`sys.exit()`) and a `return` inside a `finally`
 # are not barriers, so the code after them stays in the scan set; wrong only in
-# the
-# safe direction (keeping an unreachable position), upgrade if a case needs
+# the safe direction (keeping an unreachable position), upgrade if a case needs
 # them.
 
 
@@ -28,8 +27,8 @@ def _descend(node, dead):
 
 
 def _blocks(node):
-    # A block is any field list of only statements, whatever the node type
-    # (a `try`'s `handlers` are not statements, so they are not one).
+    # A block is any field list of only statements, whatever the node type (a
+    # `try`'s `handlers` are not statements, so they are not one).
     for _, value in ast.iter_fields(node):
         if isinstance(value, list) and all(
                 isinstance(child, ast.stmt) for child in value):
@@ -55,7 +54,6 @@ def _leaves(statement, dead):
         return (_leaves(statement.body[-1], dead)
                 and _leaves(statement.orelse[-1], dead))
     # `try`, `with`, loops and `match` may fall through (a handler catches,
-    # `__exit__`
-    # swallows, a loop runs zero times, no case matches), so they are not
-    # barriers.
+    # `__exit__` swallows, a loop runs zero times, no case matches), so they
+    # are not barriers.
     return False

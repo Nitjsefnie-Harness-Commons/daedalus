@@ -28,8 +28,7 @@ _STDLIB = os.path.dirname(os.path.abspath(os.__file__))
 def _escapee():
     """Where a refused call was made: `file:line in function`.
 
-    Skips this file by path, not by frame count, and the standard library.
-    """
+    Skips this file by path, not by frame count, and the standard library. """
     frame = sys._getframe(1)
     while frame is not None:
         path = os.path.abspath(frame.f_code.co_filename)
@@ -44,14 +43,11 @@ def _no_socket():
     """Refuse every outbound connection while a module is wired; restored
     unconditionally."""
     # Patch `connect`, not socket construction: a name bound before this ran
-    # (`from socket import socket`) still dials through the class.
-    # On CPython 3.13 `connect` is inherited from `_socket.socket`, so `del`
-    # removes
-    # our assignment; the `else` covers a prior patch (nested `wired`,
-    # monkeypatch).
-    # `del` is guarded because an AttributeError in `finally` would hide the
-    # failure
-    # being unwound.
+    # (`from socket import socket`) still dials through the class. On CPython
+    # 3.13 `connect` is inherited from `_socket.socket`, so `del` removes our
+    # assignment; the `else` covers a prior patch (nested `wired`,
+    # monkeypatch). `del` is guarded because an AttributeError in `finally`
+    # would hide the failure being unwound.
     inherited = socket.socket.__dict__.get('connect', _ABSENT)
 
     def refuse(*args):
@@ -82,8 +78,7 @@ class VirtualTime:
     """Fake clock for `do_ping` (ms round trip): `readings` are taken in order,
     the last repeats.
 
-    Other attributes fall through to the real `time` module.
-    """
+    Other attributes fall through to the real `time` module. """
 
     def __init__(self, readings=()):
         self.readings = list(readings)
@@ -140,10 +135,8 @@ class RecordingExtCmd:
 
     def api(self, method, path, body=None, timeout=30, headers=None):
         # `{}` and `None` headers are the same request on the wire, so
-        # `headers` is
-        # recorded only when sent. `timeout` is always recorded so a changed
-        # deadline
-        # fails a plan.
+        # `headers` is recorded only when sent. `timeout` is always recorded so
+        # a changed deadline fails a plan.
         entry = {'via': 'api', 'method': method, 'path': path, 'body': body,
                  'timeout': timeout}
         if headers:
@@ -269,8 +262,7 @@ def run_cli_exit(argv, answers, module=commands_content, plan=None,
 
     Stdout is returned too because the exit message goes to stderr, so the code
     alone cannot tell a handler that printed a row then exited from one that
-    printed nothing.
-    """
+    printed nothing. """
     _recorded, out, code = _dispatch(argv, answers, module, plan, **options)
     if code is None:
         raise AssertionError(

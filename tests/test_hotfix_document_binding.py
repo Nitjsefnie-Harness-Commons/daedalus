@@ -20,8 +20,8 @@ def test_a_cdp_routed_fix_does_not_reach_a_twin_document_in_the_same_tab(tmp):
     # D1. A prerender and the live document share one url, so the `location`
     # guard passes for both and only the page-planted token can refuse. The
     # token is page-readable and page-writable by design: a hostile page can
-    # suppress its own fix but cannot make one run in a document the
-    # evaluation does not read (it resolves to the tab's top frame).
+    # suppress its own fix but cannot make one run in a document the evaluation
+    # does not read (it resolves to the tab's top frame).
     del tmp
     outcome = run_hotfix_case({
         'documents': [SITE, SITE],
