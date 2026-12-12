@@ -30,8 +30,9 @@ import time
 from ctypes import CDLL
 from pathlib import Path
 
-# Suites import this with `tests/` on the path but not the root, which
-# `daedalus_bridge.env_config` needs.
+# Its own siblings, and the repository root above them: the command TTL's
+# default is read from `daedalus_bridge.env_config`, and this module is
+# imported by suites that put `tests/` on the path without the root.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.append(str(Path(__file__).resolve().parents[1]))
 import _bridge  # noqa: E402
@@ -42,8 +43,9 @@ import _teardown  # noqa: E402
 import _util  # noqa: E402
 from daedalus_bridge.env_config import CMD_TTL_DEFAULT  # noqa: E402
 
-# Each journey is measured in its own child, so no credential is shared between
-# two runs.
+# The journey whose own bridge spawn carries this credential. A bridge refuses
+# a data root a second process holds, and each journey is measured in its own
+# child, so nothing here is shared between two runs.
 COMMAND_TOKEN = 'journeycmd'
 DASHBOARD_TOKEN = 'journeydash'
 
@@ -62,35 +64,57 @@ MCP_COMMAND_ID = 'journey-mcp-1'
 MCP_CODE = '2 + 2'
 MCP_RESULT = {'answer': 4, 'label': 'journey-mcp'}
 
-# `journey_counters`' own constants. Pseudo-journeys: not in `NAMES`, no shape
-# sha, no recorded count.
+# `journey_counters`' own two constants; the reasoning that makes the
+# subtraction necessary is beside the constants there. Both are pseudo-
+# journeys: neither is in `NAMES`, neither produces a shape sha, and no count
+# is recorded for either.
 STARTUP_ONLY = 'startup-only'
 BRIDGE_ONLY = 'bridge-only'
 BRIDGE_TOKEN = 'journeybase'
 
-# A dashboard session. The extension re-POSTs every open tab to `/sync-tabs`
-# every 30 seconds, and each post publishes a `tabs-synced` event to every
-# dashboard window, so the fan-out scales with the session's length.
-# `scheduleRegisterAllTabs` in `extension/worker/registry.js` names "a 10-url
-# open_tabs" as the case its coalescing was written for.
+# The shape of a dashboard session, which is what the fan-out journey carries.
+#
+# Every tab the extension has open is re-POSTed to `/sync-tabs` in full every
+# 30 seconds, and every one of those posts publishes a `tabs-synced` event to
+# every connected dashboard window. So a window left open sees one
+# `tabs-synced` per heartbeat for as long as it is open, and the fan-out it
+# receives is a function of the SESSION's length rather than of one request.
 FANOUT_TABS = 10
-# `extension/background.js` arms a 0.5-minute heartbeat alarm whose
-# `registerAllTabs` posts the whole list: 20 syncs is ten minutes of an open
-# panel.
+# The extension's own figure for a session: the comment on
+# `scheduleRegisterAllTabs` in `extension/worker/registry.js` calls "a 10-url
+# open_tabs" the case its coalescing was written for. Each sync posts the
+# WHOLE list, so this is also what makes a `tabs-synced` event the size one
+# really is rather than a single-entry fixture.
 FANOUT_HEARTBEATS = 20
-# One `/register` on top: a changed tab publishes a `tab-updated`, the event
-# this journey reads its way to.
+# `chrome.alarms.create('daedalus-heartbeat', { periodInMinutes: 0.5 })` in
+# `extension/background.js` arms the heartbeat and its `registerAllTabs`
+# posts the entire tab list every time it fires: two syncs a minute, so the
+# count above is the ten minutes a panel is kept open while a task is driven
+# through it.
+#
+# One `/register` on top of those, because a tab whose url or title changed
+# publishes a `tab-updated` of its own, and that is the event this journey
+# has always read its way to.
 FANOUT_REGISTRATIONS = 1
-# `CMD_TTL_DEFAULT` is the product's command TTL, deliberately not overridden:
-# the harness must measure a bridge configured like every other.
+# `CMD_TTL_DEFAULT`, imported at the top of this file, is the command TTL's
+# default read from the product rather than written out here. It is a product
+# constant and this module does not set it — a harness that bought its own
+# headroom by overriding one would be measuring a bridge configured unlike
+# every other — so its default is the ceiling the budget below is measured
+# against. A literal here would drift apart from it the moment the default
+# moves, in a number that now chooses between two sentences rather than
+# decorating one.
 
-# The first drain pass delivers every event, since all are published before the
-# subscription opens. The read steps one frame past them at most.
+# The frames a run of this shape publishes, and how far past them the read
+# will step before calling a shape it has never seen a failure. Every event
+# above is published BEFORE the subscription opens, so the first pass of the
+# drain delivers all of them.
 FANOUT_EVENTS = FANOUT_HEARTBEATS + FANOUT_REGISTRATIONS
 FANOUT_MAX_FRAMES = FANOUT_EVENTS + 1
 
 
 def command_round_trip(base, docroot):
+    """A command enqueued, delivered, answered, and read back as a result."""
     del docroot
     status, raw = _bridge.put_command(base, {
         'token': COMMAND_TOKEN,
@@ -130,7 +154,9 @@ def command_round_trip(base, docroot):
                      'target': enqueued.get('target')},
         'frame': {key: frame[key] for key in ('type', 'id', 'code')
                   if key in frame},
-        # resultGeneration, roundtrip_ms and the delivery id are per-run.
+        # resultGeneration is a uuid and roundtrip_ms is a clock reading; the
+        # delivery id is excluded with them. What remains is the shape the
+        # round trip produced.
         'result': {key: slot[key] for key in
                    ('id', 'tabId', 'result', 'error', 'world', 'ts')
                    if key in slot},
@@ -138,9 +164,20 @@ def command_round_trip(base, docroot):
 
 
 def _load_front_end(base):
-    # The load must be off the main thread to be excludable: the classifier
-    # reads a main thread as main whatever it executed. The call itself is
-    # never excluded.
+    """The MCP front end, loaded on a thread of its own and waited for.
+
+    The bridge excludes its copy of the front end by WAITING for it — the
+    `mcp-bootstrap` thread finishes before the journey's first request — and
+    the client's copy is excluded the other way round, by having already paid
+    it. Neither excludes the CALL: the `exec` round trip below is the work,
+    and it runs on the journey's main thread, which counts whatever it costs.
+
+    The load has to be off the main thread for it to be excludable at all: a
+    main thread is read as the main thread whatever it executed, so an
+    import on one is the journey's own work by every rule the profiler's
+    thread classifier applies. The asymmetry is harness-side — the module the
+    tool call reaches is the same one either way.
+    """
     box = {}
 
     def load():
@@ -158,15 +195,29 @@ def _load_front_end(base):
 
 
 def mcp_exec(base, docroot):
-    """Answer one MCP tool call on this thread as the extension would."""
-    # The round trip must stay on the MAIN thread: `journey_threads` reads
-    # `thread == 1` first whatever it executed, whereas a worker is read by
-    # what it ran. The import is the one thing that must not be counted, hence
-    # `_load_front_end`.
+    """One MCP tool call, answered by this thread as the extension would.
+
+    The send is unwaited, so the bridge's own answer hands this thread the
+    command's bytes and the answer goes out without polling the queue; the
+    result is then read back through the `result` tool, which is the read an
+    unwaited send leaves behind.
+
+    The round trip runs on the journey's MAIN thread, and that placement is
+    part of what this journey measures, not an accident. `journey_threads`
+    reads `thread == 1` FIRST and whatever it executed, so the round trip is
+    counted wherever the journey puts it. A worker is instead read by what it
+    ran — the front end's import, told by a symbol only that dependency
+    tree initialises, or an asyncio event loop — so this
+    journey's own work measured 1,311,350,558 could be moved out of the
+    count by nothing it does. The import is the one thing here that must NOT
+    be counted, which is why `_load_front_end` keeps it on a worker of its
+    own.
+    """
     del docroot
     mod = _load_front_end(base)
-    # The tools read the token from a ContextVar that
-    # daedalus_mcp.auth.BearerAuth sets; the journey bypasses that middleware.
+    # The token is a ContextVar the tools read per request; this is what
+    # daedalus_mcp.auth.BearerAuth does, and the journey does not pass
+    # through the auth middleware to have it set for it.
     mod._token.set(_mcp_load.TOK)
 
     async def round_trip():
@@ -194,8 +245,16 @@ def mcp_exec(base, docroot):
 
 
 def _read_all(response, wanted):
-    # Reading every frame rather than stopping at the first `tab-updated` is
-    # what measures the DRAIN, not the ordering of the first two.
+    """Every frame of a run of a known shape, and the one that was read for.
+
+    The fan-out subscription receives every event published while it is
+    connected, so a session of `FANOUT_EVENTS` events arrives as exactly that
+    many frames. Reading all of them rather than stepping over them to the
+    first `tab-updated` is what makes the journey a measurement of the
+    DRAIN — the per-connection cursor stepping over a session's events and
+    each one leaving only once every window has passed it — rather than of
+    the ordering of the first two.
+    """
     frames = []
     for _ in range(FANOUT_MAX_FRAMES):
         frame = _bridge.next_stream_data(response, timeout=30)
@@ -209,8 +268,13 @@ def _read_all(response, wanted):
 
 
 def _dashboard_tabs():
-    # The first tab carries the ids the assertions use; the rest are siblings
-    # that give each `/sync-tabs` a session's size.
+    """The tab list a heartbeat re-POSTs, at the size a session carries.
+
+    One tab is the journey's own and carries the ids the assertions below are
+    written against; the rest are the siblings a real window has open, and
+    they are what makes each `/sync-tabs` the size the extension's own
+    comment calls a session rather than a single-entry fixture.
+    """
     tabs = [{'tabId': DASHBOARD_TAB, 'url': DASHBOARD_URL,
              'title': DASHBOARD_TITLE}]
     for index in range(1, FANOUT_TABS):
@@ -221,13 +285,18 @@ def _dashboard_tabs():
 
 
 def dashboard_fanout(base, docroot):
+    """A session's fan-out: every event a dashboard window receives."""
     del docroot
     tabs = _dashboard_tabs()
     synced = []
-    # `monotonic`: a DURATION, and a wall clock can step.
+    # The clock the TTL runs on, read here so the refusal below can carry
+    # the evidence rather than assert a cause. `monotonic`, because this is
+    # a DURATION and a wall clock can step.
     started = time.monotonic()
-    # /register is update-only, so the syncs must have put the tab in the
-    # registry first.
+    # /register is update-only, so the registry has to hold the tab before it
+    # can publish anything, and every sync above publishes an event of its
+    # own — which is why a session is a RUN of syncs rather than one, sized
+    # by the two counts whose basis is stated above.
     for _ in range(FANOUT_HEARTBEATS):
         status, body = _util.post_json(base + '/sync-tabs', {
             'token': DASHBOARD_TOKEN, 'tabs': tabs,
@@ -235,18 +304,34 @@ def dashboard_fanout(base, docroot):
         assert status == 200, (status, body)
         synced.append(body)
 
-    # Every event is published BEFORE the subscription opens, for determinism:
-    # the stream loop delivers what is queued on its first pass and otherwise
-    # idles on a wall-clock tick, so a held-open stream would count a
-    # machine-speed-dependent number of idle passes. The bridge retains an
-    # event published with no window attached.
+    # EVERY event is published BEFORE the subscription opens, and that
+    # ordering is the determinism, not a convenience. The bridge's stream loop
+    # delivers whatever is queued on its first pass and otherwise idles on a
+    # wall-clock tick, so a stream held open across a client round-trip
+    # performs a number of idle passes that depends on how long the machine
+    # took — the same code and the same events counting different
+    # instructions, which is not a count a ratchet can compare. It is also the
+    # more honest journey: an event published with no window attached is
+    # retained for the next one, which is the fan-out property itself.
     #
-    # The retention has a ceiling: `command_queue.gc_loop` sweeps every
-    # `min(30, DAEDALUS_CMD_TTL)` seconds and `remove_expired` unlinks anything
-    # older than the TTL, subscription or not. So the window from the first
-    # publish to the read must finish inside `CMD_TTL_DEFAULT`; at
-    # FANOUT_EVENTS round trips under callgrind that can fail on a slow runner.
-    # Neither the TTL nor the event count is cut to fit it.
+    # THAT RETENTION HAS A CEILING, and the resize made it load-bearing.
+    # `command_queue.gc_loop` sweeps every `min(30, DAEDALUS_CMD_TTL)`
+    # seconds and `remove_expired` unlinks anything older than the TTL —
+    # regardless of a subscription, and before the fan-out drain ever sees
+    # it. So the precondition this journey now has is that the whole window
+    # above, from the FIRST publish to the read below, completes inside the
+    # TTL, whose default is `CMD_TTL_DEFAULT` — the product's own, read at
+    # the top of this file rather than written here. At two events that was
+    # free; at FANOUT_EVENTS round trips under callgrind it is a real
+    # budget, and it is the one thing that could make this journey fail
+    # on a slow runner.
+    #
+    # Neither side of it moves for this journey: the TTL keeps its product
+    # default for the reason stated above, and the event count is not cut to
+    # fit it, because a session sized to an infrastructure ceiling rather
+    # than to a product basis is the padding error this journey was resized
+    # to remove. So the ceiling is left visible and the shortfall is named
+    # in the assertion below, and whether it holds is a measurement.
     registered = None
     for _ in range(FANOUT_REGISTRATIONS):
         status, body = _util.post_json(base + '/register', {
@@ -266,8 +351,13 @@ def dashboard_fanout(base, docroot):
         response.close()
         connection.close()
 
-    # One clock read, so the printed figure and the branch agree at the
-    # boundary.
+    # ONE clock read, because the printed figure and the branch that decides
+    # between two sentences used to be two reads: at the boundary this run
+    # could print `89.9s` and then say it was over. The cause is in the
+    # message because it is otherwise an assertion this journey has not
+    # measured — whether this loop spent longer than the TTL is a fact only
+    # this run knows — so the reader is handed both numbers that decide it,
+    # the window the loop took and the ceiling it has to fit inside.
     elapsed = time.monotonic() - started
     assert len(syncs) == FANOUT_HEARTBEATS, (
         f'only {len(syncs)} of the {FANOUT_HEARTBEATS} syncs this session '
@@ -301,8 +391,13 @@ def dashboard_fanout(base, docroot):
 
 
 def bridge_only(base, docroot):
-    # The same bridge, credential and readiness wait a journey runs under, so
-    # this is the constant every journey pays.
+    """The bridge, spawned and idle: the fixed background, and no journey.
+
+    Nothing here performs a journey's work, and that is the whole of it. The
+    bridge is the same one, under the same credential and the same readiness
+    wait a journey is measured under, so the constant this measures is the
+    one every journey pays.
+    """
     del base, docroot
     return {'journey': BRIDGE_ONLY}
 
@@ -318,18 +413,27 @@ JOURNEYS = {
 }
 NAMES = tuple(JOURNEYS)
 
-# The bridge's output and any dependency's share the stream, so the reader
-# looks for the marker rather than the last line.
+# The marker the child prints its record behind. The bridge's own output and
+# whatever a dependency decides to print share this stream, so the reader
+# looks for the marker rather than taking the last line.
 RECORD_MARKER = '##JOURNEY## '
 
 
 def bridge_env(token):
+    """The child environment a journey's bridge is spawned with."""
     return {'DAEDALUS_TOKEN': token, 'DAEDALUS_TOKEN_OVERRIDE': ''}
 
 
 def _against_a_fresh_bridge(token, run):
-    # `await_mcp=True` makes the count comparable: readiness does not wait for
-    # the `mcp-bootstrap` import, so a round could carry a slice of it.
+    """`run(base, docroot)` against a bridge this call spawns and tears down.
+
+    `await_mcp=True` is what makes the count comparable: the bridge's
+    `mcp-bootstrap` thread imports the front end beside the journey and
+    readiness deliberately does not wait for it, so a round that started
+    while that import was mid-flight would carry whichever slice of it
+    happened to run alongside. The wait puts the import wholly inside every
+    round or wholly outside all of them.
+    """
     with _teardown.OwnedTemporaryDirectory('journey_') as directory:
         with _util.bridge(directory, env=bridge_env(token),
                           await_mcp=True) as fixture:
@@ -338,14 +442,22 @@ def _against_a_fresh_bridge(token, run):
 
 
 def rendering_of(name):
+    """Run one journey against a fresh bridge and return its rendering."""
     return _against_a_fresh_bridge(*JOURNEYS[name])
 
 
 def bridge_only_rendering():
+    """The fixed background, off a bridge that did no journey's work.
+
+    The same scaffolding a journey runs under, which is the point: a
+    constant measured from a bridge spawned any other way is a different
+    constant.
+    """
     return _against_a_fresh_bridge(BRIDGE_TOKEN, bridge_only)
 
 
 def canonical(rendering):
+    """The bytes a rendering is hashed as: sorted, no incidental spacing."""
     return json.dumps(rendering, sort_keys=True, separators=(',', ':'),
                       ensure_ascii=False).encode('utf-8')
 
@@ -362,15 +474,30 @@ def _print_record(name, rendering):
 
 
 def _establish_counted_boundary():
-    """Zero callgrind's counters before any journey work."""
-    # The counted region is this whole child from `exec`, interpreter startup
-    # and import closure included; this is the one point where that cost can
-    # leave the measurement. The bridge is instrumented from birth either way.
-    # A client request cannot be issued from pure Python (`asm volatile`), so
-    # the job compiles `scripts/ci/callgrind_boundary.c` and names it here.
-    # Inert when the variable is unset: a hand-run journey looks the same as a
-    # counted run whose helper failed to build, so the parent refuses
-    # (`journey_child_env.boundary_refusal`, read by the callgrind counter).
+    """Zero callgrind's counters at the one fixed point before journey work.
+
+    The counted region is this whole child from `exec`, so interpreter
+    startup and the compile of the whole import closure are inside it, on
+    this process's own thread, which no journey excludes. A counted child
+    reaches this line after that closure has run and before anything is
+    spawned, which is the one point where the interpreter's own cost can
+    leave the measurement: the bridge is spawned below and is instrumented
+    from birth either way, because the valgrind argv is unchanged and it
+    never issues a request of its own.
+
+    A client request cannot be issued from pure Python -- it is `asm
+    volatile` inside a GNU statement expression -- so the job compiles
+    `scripts/ci/callgrind_boundary.c` and names the result here.
+
+    Inert when the variable is unset, which is the one state this cannot
+    refuse: a developer running a journey by hand is in exactly the same
+    state as a counted run whose helper failed to build, and nothing in
+    the child tells the two apart. So the parent refuses instead --
+    `journey_child_env.boundary_refusal`, read by the callgrind counter
+    before it spawns -- and everything else here refuses with the cause
+    named, because a count that silently included the import again would
+    not be comparable with the one beside it.
+    """
     path = os.environ.get('DAEDALUS_CALLGRIND_BOUNDARY')
     if not path:
         return
@@ -380,8 +507,10 @@ def _establish_counted_boundary():
         raise SystemExit(3)
 
     try:
-        # Imported by name so a control's planted loader affects only this
-        # module, not every holder of `ctypes.CDLL`.
+        # `from ctypes import CDLL` rather than `ctypes.CDLL`: the name is
+        # bound HERE, so a control that plants a loader plants it on this
+        # module alone. Reaching through the stdlib would hand the double to
+        # every other holder of `ctypes.CDLL` in the process for the block.
         helper = CDLL(path)
     except OSError as failure:
         refuse(f'the helper does not load: {failure}')
@@ -392,7 +521,8 @@ def _establish_counted_boundary():
     try:
         zero()
     except Exception as failure:  # pylint: disable=broad-except
-        # A shared object's failure modes are not this module's to enumerate.
+        # The call crosses into a shared object, so its failure modes are
+        # whatever that object raises rather than this module's to enumerate.
         refuse(f'daedalus_cg_zero_stats did not issue: {failure}')
 
 
@@ -406,12 +536,14 @@ def _parser():
 
 
 def main(argv=None):
+    """Run one journey in this process and print its record."""
     _establish_counted_boundary()
     args = _parser().parse_args(argv)
     if args.journey == STARTUP_ONLY:
         return 0
     if args.journey == BRIDGE_ONLY:
-        # No record: a constant to subtract, not a journey.
+        # No record, and deliberately: this run is a constant to subtract,
+        # not a journey whose rendering anyone can compare.
         bridge_only_rendering()
         return 0
     if args.journey not in JOURNEYS:

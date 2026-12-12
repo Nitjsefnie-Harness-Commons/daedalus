@@ -1,22 +1,39 @@
 name: version
 
-# One public version identifies one distributable content set: if the version
-# moved only at release, commits between releases would build wheels (and an
-# extension) calling themselves the released version with different content.
-# The gate needs no history or diff: the tree's version must not already be
-# published.
-# After a release, bump by appending a fourth segment (0.22.0.1 after 0.22.0).
-# No letter suffix: Chrome's manifest version takes only dot-separated
-# integers, so a suffix would be spelled differently at that site and a
-# checker that translated it could not report it. A fourth segment sorts
-# AFTER its release and before the next.
-# The release commit itself passes, since it sets the version before the tag
-# exists; the first push after a release fails here until the bump lands.
+# One public version identifies one distributable content set.
+#
+# If the version moved only when a release is cut, every commit between
+# releases would build a wheel that calls itself the released version while
+# shipping different content — two artifacts with one name and different
+# digests, and no way to tell from the outside which one a machine has. The
+# extension carries the same string, so the same ambiguity would reach the
+# page.
+#
+# The rule this gate enforces is narrow and mechanical: the version in the
+# tree must not be one that has already been published. That is the whole
+# check — it needs no history and no diff, because a published version is
+# already claimed by the content that was released under it, and anything
+# else claiming it is the collision.
+#
+# In practice the discipline is: cut the release, then immediately bump the
+# canonical version by appending a fourth segment to the one just released —
+# 0.22.0.1 after releasing 0.22.0. No letter suffix: Chrome accepts only
+# dot-separated integers in a manifest version, so a suffixed version has to
+# be spelled differently at that one site, and a checker that translates the
+# difference away cannot report it. A fourth segment needs no translation,
+# and it sorts AFTER the release it follows and before the next one, which
+# is where post-release work belongs.
+#
+# The release commit itself is not caught: it sets the version before the tag
+# exists, so the gate passes, and the tag is published after. The first push
+# that follows a release fails here until the bump lands, which is exactly
+# when someone should be told.
 
 on:
   push:
-    # main only: a branch pushed with a pull request open would rerun this
-    # on the same SHA.
+    # main only. A branch pushed while a pull request is open would run
+    # this a second time against the same SHA, and a branch with no pull
+    # request open is not a tree anyone is reviewing.
     branches: [main]
     paths-ignore:
       - '**/*.md'
@@ -32,8 +49,9 @@ on:
 permissions:
   contents: read
 
-# Non-PR runs group by commit SHA, not ref, so a newer push cannot cancel a
-# landed main SHA's verdict. A pull request keeps one group per number.
+# The non-pull-request fallback is the commit SHA, not the ref, so a newer
+# push cannot cancel a landed main SHA's in-flight verdict.
+# A pull request keeps one group per number.
 concurrency:
   group: version-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: true
@@ -47,7 +65,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # Nothing here pushes, and a token left in .git/config is reusable
-          # by later steps.
+          # by every later step in the job.
           persist-credentials: false
 
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
@@ -58,10 +76,14 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           DAEDALUS_REPO: ${{ github.repository }}
-        # `--print` runs the cross-site consistency check first, reporting to
-        # stderr, so a tree whose six sites disagree fails here.
-        # The lookup branches on the EXIT CODE, never the output: `gh api`
-        # prints its JSON error body to stdout on a 404 and exits nonzero.
+        # `--print` runs the ordinary cross-site consistency check first and
+        # sends its report to stderr, so a tree whose six sites disagree
+        # fails here rather than handing one of them to the query below.
+        #
+        # The release lookup branches on the EXIT CODE, never on the output:
+        # `gh api` prints its JSON error body to stdout on a 404 and exits
+        # nonzero, so a test of the text would read a "not found" payload as
+        # a found release.
         run: |
           version="$(python3 scripts/check_versions.py --print)"
           echo "tree claims version $version"
