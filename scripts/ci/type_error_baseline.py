@@ -84,8 +84,8 @@ def _pyright_report(root):
 
 def _rel_key(raw, root):
     # `git ls-files` spells tracked paths with forward slashes on every host,
-    # so separators are normalised before relativising; raises ValueError for
-    # a path outside `root`.
+    # so separators are normalised before relativising; raises ValueError for a
+    # path outside `root`.
     posix = str(raw).replace('\\', '/')
     return Path(posix).relative_to(root).as_posix()
 

@@ -293,8 +293,8 @@ def test_an_unrelated_crash_naming_the_bind_text_is_not_retried(tmp):
 
 
 def _await_mcp_line(output, proc):
-    # No deadline: one would bound the front end's import, which readiness
-    # does not cover; only the child's exit ends the wait.
+    # No deadline: one would bound the front end's import, which readiness does
+    # not cover; only the child's exit ends the wait.
     seen = 0
     while True:
         pending = output[seen:]

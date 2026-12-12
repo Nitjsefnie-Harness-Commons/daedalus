@@ -301,8 +301,8 @@ print(json.dumps(out, sort_keys=True))
 
 
 def test_recount_answers_for_every_shape_a_job_directory_can_take(tmp):
-    # A job name may contain a dot, so one job's directory can be another
-    # job's record file; that must give None, not an exception.
+    # A job name may contain a dot, so one job's directory can be another job's
+    # record file; that must give None, not an exception.
     probe = Path(tmp) / 'symlink-probe'
     probe.mkdir()
     try:
@@ -462,8 +462,8 @@ def test_a_mark_that_cannot_be_written_is_reported_not_swallowed(tmp):
 
 
 def test_log_timing_reports_each_phase_under_the_mark_that_ends_it(tmp):
-    # Synthetic marks fix the whole line. A total printed beside the sum of
-    # the parts exposes gaps in the instrumentation.
+    # Synthetic marks fix the whole line. A total printed beside the sum of the
+    # parts exposes gaps in the instrumentation.
     _root, answer = _probe(
         tmp, _TIMING_PROBE, extra_env={'DAEDALUS_DEBUG_TIMING': '1'})
     assert answer == {

@@ -89,8 +89,8 @@ def violations(counts, document, names, refused=()):
 
 
 def tightened(counts, document, names):
-    # Lowers only, and only by a drop wider than the journey's own tolerance:
-    # a drop inside the band is run-to-run spread, and recording it would leave
+    # Lowers only, and only by a drop wider than the journey's own tolerance: a
+    # drop inside the band is run-to-run spread, and recording it would leave
     # the next unchanged run over the tightened budget. A journey whose name is
     # gone is dropped. The caller refuses a measurement with a rise, but the
     # property is kept here for a second caller without that guard.
@@ -146,8 +146,7 @@ def _recorded_gates(report):
 def _recorded_outcome(args, document, report, changed, gate):
     # Not a regression and not a pass: success, but both outputs say no count
     # was compared. A tighten gets the same answer and writes nothing, exiting
-    # 0
-    # so a push to main where nothing regressed does not red a required
+    # 0 so a push to main where nothing regressed does not red a required
     # context. The log names the cause as the summary does, since a green that
     # compared nothing is debugged from the log.
     subject, remedy = gate['subject'], gate['remedy']

@@ -17,8 +17,7 @@ UNSUBSCRIPTED = (ast.Set, ast.SetComp, ast.GeneratorExp)
 UNREACHABLE = object()
 
 # Not UNREACHABLE: a free name and a slice are unknown, and conflating them
-# would
-# refuse what the walk cannot decide.
+# would refuse what the walk cannot decide.
 UNREAD = object()
 
 # `REGISTRY_NAMES` are the tracked names that are NOT a mention of the
@@ -115,8 +114,7 @@ def _is_getattr(node) -> TypeGuard[ast.Call]:
 
 def _projected(node: ast.expr):
     # `X.__call__` and `getattr(X, '__call__')` project X. A key this walk
-    # cannot
-    # read is declined to the mention property.
+    # cannot read is declined to the mention property.
     if isinstance(node, ast.Attribute) and node.attr == '__call__':
         return node.value
     if not _is_getattr(node):
@@ -129,8 +127,7 @@ def _projected(node: ast.expr):
 
 def _carried_keys(node, bound, scopes):
     # Anything but a dict display is a runtime value: it supplies an unknown
-    # set of
-    # names, not none.
+    # set of names, not none.
     if not isinstance(node, ast.Dict):
         return None
     keys = {}
@@ -162,11 +159,9 @@ def _supplied(call, bound, scopes):
 
 def _fills(func: ast.Lambda, call: ast.Call, bound, scopes):
     # True when the call supplies what the signature requires, False when
-    # Python's
-    # own binding would raise (a second value for one parameter, an unknown
-    # name
-    # with no `**kwargs`, a name for a positional-only one), `UNREAD`
-    # otherwise.
+    # Python's own binding would raise (a second value for one parameter, an
+    # unknown name with no `**kwargs`, a name for a positional-only one),
+    # `UNREAD` otherwise.
     args = func.args
     params = args.posonlyargs + args.args
     at = {argument.arg: index for index, argument in enumerate(params)}
@@ -211,9 +206,8 @@ def _fills(func: ast.Lambda, call: ast.Call, bound, scopes):
         else:
             by_catch_all.add(name)
     # Defaults are on the tail, so the required parameters are the head;
-    # `*args`
-    # does not excuse an unfilled required one, since it takes what comes
-    # after.
+    # `*args` does not excuse an unfilled required one, since it takes what
+    # comes after.
     required = set(range(len(params) - len(args.defaults)))
     if not filled >= required:
         return False
@@ -222,8 +216,7 @@ def _fills(func: ast.Lambda, call: ast.Call, bound, scopes):
 
 def _expanded_elts(base):
     # Recurses because a star nests: `(*(*[op],),)`. None when a star carries
-    # an
-    # unreadable value, which puts the other positions out of reach.
+    # an unreadable value, which puts the other positions out of reach.
     elements = []
     for element in base.elts:
         if not isinstance(element, ast.Starred):
@@ -273,9 +266,8 @@ def _display_entries(base, bound, scopes):
 
 def _keyed(node, base, bound, scopes):
     # Last of two equal keys wins, with Python's equality (`1`, `1.0` and
-    # `True` are
-    # one entry). A `**` display the walk cannot read puts the keys out of
-    # reach.
+    # `True` are one entry). A `**` display the walk cannot read puts the keys
+    # out of reach.
     entries, raised = _display_entries(base, bound, scopes)
     if raised:
         return UNREACHABLE, True
@@ -342,16 +334,12 @@ def _decided_if_value(node, bound, scopes):
 
 def static_value(node, bound, scopes):
     # Returns (value, decided). Three answers: an expression this walk carries
-    # or
-    # computed; `UNREACHABLE`, a value the runtime cannot reach through (the
-    # call
-    # raises on the expression, so a mention it carries is not a finding); and
-    # undetermined (decided False), where the caller reads the mention property
-    # over
-    # the whole expression. A new form is a new arm here and nowhere else.
-    # A wrapper produces the value it wraps; a projection of something that
-    # cannot
-    # be called raises on the expression itself.
+    # or computed; `UNREACHABLE`, a value the runtime cannot reach through (the
+    # call raises on the expression, so a mention it carries is not a finding);
+    # and undetermined (decided False), where the caller reads the mention
+    # property over the whole expression. A new form is a new arm here and
+    # nowhere else. A wrapper produces the value it wraps; a projection of
+    # something that cannot be called raises on the expression itself.
     wrapped = _projected(node)
     if wrapped is not None:
         value, decided = static_value(wrapped, bound, scopes)
@@ -368,8 +356,8 @@ def static_value(node, bound, scopes):
         return _decided_if_value(node, bound, scopes)
     if isinstance(node, ast.Call):
         # A call's value is what its callee returns (the call-result limit),
-        # except
-        # a folded lambda the signature accepts, which produces its body.
+        # except a folded lambda the signature accepts, which produces its
+        # body.
         callee, decided = static_value(node.func, bound, scopes)
         if decided and isinstance(callee, ast.Lambda):
             return _called(callee, node, bound, scopes)
@@ -423,8 +411,7 @@ def unresolvable_callee(call, bound, scopes):
 
 def is_dynamic_import(func, bound, scopes):
     # Loading a module by path (`spec_from_file_location`, `SourceFileLoader`)
-    # is a
-    # different operation.
+    # is a different operation.
     if isinstance(func, ast.Name):
         return bound.get(func.id) == 'by name'
     if isinstance(func, ast.Attribute):
@@ -436,14 +423,11 @@ def is_dynamic_import(func, bound, scopes):
 
 def yields_the_operation(value, bound, scopes, delivered=False):
     # A tracked name anywhere in the subtree is a mention; every unlisted node
-    # type
-    # is read by its children. An attribute is the operation only when its own
-    # name
-    # is and its base mentions it; a call is the declared call-result limit.
-    # A lambda read in place is a function, not its body; delivered to a name,
-    # the
-    # body is read. A value the fold read is asked about instead of its
-    # spelling.
+    # type is read by its children. An attribute is the operation only when its
+    # own name is and its base mentions it; a call is the declared call-result
+    # limit. A lambda read in place is a function, not its body; delivered to a
+    # name, the body is read. A value the fold read is asked about instead of
+    # its spelling.
     wrapped = _projected(value)
     if wrapped is not None:
         return yields_the_operation(wrapped, bound, scopes, delivered)
@@ -457,8 +441,7 @@ def yields_the_operation(value, bound, scopes, delivered=False):
         return is_dynamic_import(value, bound, scopes)
     if isinstance(value, ast.Call):
         # A `getattr` with an unreadable key may be reading `__call__`, so it
-        # is
-        # asked about the value it reads off; a readable key is an ordinary
+        # is asked about the value it reads off; a readable key is an ordinary
         # attribute.
         if _is_getattr(value) and not isinstance(value.args[1], ast.Constant):
             return yields_the_operation(value.args[0], bound, scopes,

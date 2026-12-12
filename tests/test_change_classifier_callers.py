@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Callers of the classifier must not turn a matcher refusal into a
-safe-looking answer; each table pairs a supported pattern with an
-unsupported one in both orders."""
+safe-looking answer; each table pairs a supported pattern with an unsupported
+one in both orders."""
 import contextlib
 import io
 import os

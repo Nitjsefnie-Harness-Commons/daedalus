@@ -281,8 +281,8 @@ def _folded_and_exact(store, res_dir):
 
 
 def test_on_a_case_sensitive_parent_the_two_spellings_are_two_targets(tmp):
-    # Control for the folded verdict in test_case_fold_parent: with no
-    # emulated parent the two names stay two entries.
+    # Control for the folded verdict in test_case_fold_parent: with no emulated
+    # parent the two names stay two entries.
     _case_fold.require_case_sensitive(
         Path(tmp), 'two spellings of one tab are two targets',
         'test_case_fold_parent.test_the_guard_accepts_a_name_the_parent_folds')

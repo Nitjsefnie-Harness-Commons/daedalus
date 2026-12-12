@@ -1,6 +1,6 @@
 """Node VM harness for the MAIN-world settlement-bound controls; an empty
-stdout (JSONDecodeError) means the awaited event never happened, not a
-broken harness."""
+stdout (JSONDecodeError) means the awaited event never happened, not a broken
+harness."""
 import json
 import shutil
 import sys

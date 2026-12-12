@@ -91,8 +91,8 @@ def test_a_whitespace_only_body_is_still_no_answer(tmp):
 
 
 class _McpStubHandler(http.server.BaseHTTPRequestHandler):
-    # `notifications/initialized` is answered as mcp 2.1.1 does: without an
-    # id a 202 with an empty body, with an id a -32601 error frame.
+    # `notifications/initialized` is answered as mcp 2.1.1 does: without an id
+    # a 202 with an empty body, with an id a -32601 error frame.
 
     seen = []
     # Methods answered with 200 and no body, standing in for a front end that

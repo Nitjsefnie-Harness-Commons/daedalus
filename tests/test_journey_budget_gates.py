@@ -186,8 +186,8 @@ def test_a_tighten_writes_nothing_for_a_journey_it_measured_nothing(tmp):
     measurements = Path(tmp) / 'counts.json'
     measurements.write_text(json.dumps(measured_report(followed)),
                             encoding='utf-8')
-    # Driven through `tightened` directly: the command refuses this
-    # measurement before reaching it.
+    # Driven through `tightened` directly: the command refuses this measurement
+    # before reaching it.
     assert policy.tightened(followed, recorded, names) == dict(
         followed, **{unmeasured: kept}), (
         f'{unmeasured} was measured by nothing and must keep the count it '

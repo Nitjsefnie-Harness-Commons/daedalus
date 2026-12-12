@@ -67,9 +67,8 @@ def test_absent_family_is_valid_for_live_checks(tmp):
 
 def test_unrecorded_carries_its_own_remedy_naming_both_actions(tmp):
     # `unrecorded` has no entry to lower (`tightened()` iterates the record),
-    # so its remedy
-    # must name the reviewed hand edit, in its own constant apart from
-    # `grown`'s.
+    # so its remedy must name the reviewed hand edit, in its own constant apart
+    # from `grown`'s.
     del tmp
     policy = _policy()
     assert policy.REMEDY_FOR['unrecorded'] == policy.UNRECORDED_REMEDY
@@ -104,10 +103,9 @@ def test_the_counts_merge_every_shard_report_of_the_cell(tmp):
 
 def test_violations_reports_each_kind_and_nothing_on_a_clean_pair(tmp):
     # `ok.js` (covered completely, so it measures 0, with no record) is the
-    # only case that fails
-    # if the `count > 0` guard leaves the `unrecorded` filter; the real gate
-    # would then refuse
-    # all fifteen fully covered modules.
+    # only case that fails if the `count > 0` guard leaves the `unrecorded`
+    # filter; the real gate would then refuse all fifteen fully covered
+    # modules.
     del tmp
     policy = _policy()
     baseline = {'a.js': 2, 'b.js': 1, 'gone.js': 3, 'done.js': 1}
@@ -127,19 +125,14 @@ def test_violations_reports_each_kind_and_nothing_on_a_clean_pair(tmp):
 
 def test_every_tracked_module_satisfies_the_per_module_policy(tmp):
     # A suite run has no coverage report, so counts are read back from the
-    # record, with 0 for
-    # a file that has none. Over the real thirty-eight files this drives the
-    # fifteen fully
-    # covered modules through `unrecorded` as zero-count entries, which
-    # invented fixtures miss.
-    # It says nothing about the record's content: `counts` is the record
-    # unioned with the tracked
+    # record, with 0 for a file that has none. Over the real thirty-eight files
+    # this drives the fifteen fully covered modules through `unrecorded` as
+    # zero-count entries, which invented fixtures miss. It says nothing about
+    # the record's content: `counts` is the record unioned with the tracked
     # set, so nothing can be `missing` or `grown`, and `_baseline` refuses a
-    # zero count, so
-    # nothing can be `graduated`. Those still catch mutations of the filters
-    # (`>` vs `>=`). A wrong
-    # recorded count is only catchable in the tests job, where the reports
-    # exist.
+    # zero count, so nothing can be `graduated`. Those still catch mutations of
+    # the filters (`>` vs `>=`). A wrong recorded count is only catchable in
+    # the tests job, where the reports exist.
     del tmp
     policy = _policy()
     baseline = _thresholds().js_coverage_baseline(_document())

@@ -117,8 +117,8 @@ def test_an_empty_answer_whose_complaint_names_nothing_is_a_failure(tmp):
 def test_a_complaint_naming_a_limit_pauses_an_answer_that_did_not_deliver(
         tmp):
     # A throttled GraphQL query is answered 200 with complete data while gh
-    # exits 1 over a message naming the limit: the evidence is read before
-    # the exit code.
+    # exits 1 over a message naming the limit: the evidence is read before the
+    # exit code.
     client = _client()
     refusal = _paused(client, tmp, {
         'status': 200, 'exit': 1, 'headers': {}, 'stderr': (
@@ -170,8 +170,8 @@ def test_a_retry_after_the_reader_cannot_count_falls_to_the_reset(tmp):
 
 
 def test_a_reset_on_its_own_is_not_evidence(tmp):
-    # A reset says when the limit lifts, not that it applied: a 200 with exit
-    # 1 and only a reset is a failure.
+    # A reset says when the limit lifts, not that it applied: a 200 with exit 1
+    # and only a reset is a failure.
     client = _client()
     _undelivered(client, tmp, {
         'status': 200, 'exit': 1, 'headers': {'x-ratelimit-reset': '1900'},
@@ -234,9 +234,8 @@ def test_the_body_is_a_carrier_on_a_refusal_status_and_on_nothing_else(
 
 
 def test_the_statuses_a_body_is_read_on_are_exactly_three(tmp):
-    # Pins the set, not three members: an added status (422) passes every
-    # row above. `_client()` is loaded so the set read is the one the client
-    # holds.
+    # Pins the set, not three members: an added status (422) passes every row
+    # above. `_client()` is loaded so the set read is the one the client holds.
     del tmp
     _client()
     assert sys.modules['gh_rate_limit'].REFUSAL_STATUSES == frozenset(
@@ -244,8 +243,8 @@ def test_the_statuses_a_body_is_read_on_are_exactly_three(tmp):
 
 
 def test_a_delivered_200_carrying_a_limit_name_is_not_a_pause(tmp):
-    # `rateLimit` is a real GraphQL extension, so a successful body can
-    # contain the two words.
+    # `rateLimit` is a real GraphQL extension, so a successful body can contain
+    # the two words.
     client = _client()
     data = _the_data(client, tmp, {
         'status': 200, 'exit': 0, 'headers': {}, 'stderr': '',
@@ -255,8 +254,8 @@ def test_a_delivered_200_carrying_a_limit_name_is_not_a_pause(tmp):
 
 def test_a_delivered_200_with_a_limit_mention_on_stderr_is_not_a_pause(
         tmp):
-    # A delivered 200 with a stderr warning that mentions a limit is no
-    # pause; the same stderr beside exit 1 is. Delivery is the difference.
+    # A delivered 200 with a stderr warning that mentions a limit is no pause;
+    # the same stderr beside exit 1 is. Delivery is the difference.
     client = _client()
     data = _the_data(client, tmp, {
         'status': 200, 'exit': 0, 'headers': {}, 'body': runs_page([]),
@@ -265,9 +264,9 @@ def test_a_delivered_200_with_a_limit_mention_on_stderr_is_not_a_pause(
 
 
 def test_the_last_good_request_is_not_discarded_for_its_own_reset(tmp):
-    # The last good request before the window closes carries Remaining 0
-    # and a reset beside valid data: discarding it would wait on a limit that
-    # did not refuse it.
+    # The last good request before the window closes carries Remaining 0 and a
+    # reset beside valid data: discarding it would wait on a limit that did not
+    # refuse it.
     client = _client()
     data = _the_data(client, tmp, {
         'status': 200, 'exit': 0, 'stderr': '', 'body': runs_page([]),
@@ -292,8 +291,8 @@ def test_an_errors_entry_is_the_report_even_on_a_delivered_answer(tmp):
 
 
 def test_a_report_naming_a_retry_after_pauses_for_those_seconds(tmp):
-    # `retryAfter` is a count added to the clock; both extension placements
-    # are driven.
+    # `retryAfter` is a count added to the clock; both extension placements are
+    # driven.
     client = _client()
     for extensions in ({'rateLimit': {'retryAfter': 45}},
                        {'retryAfter': 45}):
@@ -307,8 +306,8 @@ def test_a_report_naming_a_retry_after_pauses_for_those_seconds(tmp):
 
 
 def test_a_reset_it_cannot_read_is_skipped_for_the_one_beside_it(tmp):
-    # A `resetAt` that is not a timestamp is stepped over for the retry
-    # beside it, not raised as `ValueError`.
+    # A `resetAt` that is not a timestamp is stepped over for the retry beside
+    # it, not raised as `ValueError`.
     client = _client()
     refusal = _paused(client, tmp, {
         'status': 200, 'exit': 0, 'headers': {}, 'stderr': '',
@@ -320,8 +319,8 @@ def test_a_reset_it_cannot_read_is_skipped_for_the_one_beside_it(tmp):
 
 
 def test_a_report_naming_no_instant_is_a_pause_with_no_instant(tmp):
-    # The captured shape is a `type` alone: a pause with no instant. A
-    # string `retryAfter` is not assumed to be a number.
+    # The captured shape is a `type` alone: a pause with no instant. A string
+    # `retryAfter` is not assumed to be a number.
     client = _client()
     refusal = _paused(client, tmp, {
         'status': 200, 'exit': 0, 'headers': {}, 'stderr': '',
@@ -354,8 +353,8 @@ def test_every_spelling_of_the_report_is_read_and_a_lookalike_is_not(tmp):
 
 
 def test_an_errors_entry_that_is_not_an_object_is_stepped_over(tmp):
-    # An `errors[]` entry that is not an object is stepped over, even a
-    # string spelling the two words; only `type` and `code` are read.
+    # An `errors[]` entry that is not an object is stepped over, even a string
+    # spelling the two words; only `type` and `code` are read.
     client = _client()
     data = _the_data(client, tmp, {
         'status': 200, 'exit': 0, 'headers': {}, 'stderr': '',

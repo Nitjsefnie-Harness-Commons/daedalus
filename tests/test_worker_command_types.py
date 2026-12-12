@@ -129,9 +129,8 @@ def test_every_served_type_is_sent_by_a_client_but_one(tmp):
 
 def _eval_path_observation():
     # A worker that stops deriving `eval` from `code` sends the command to the
-    # default arm, which
-    # posts an undeclared result, so the node child exits with no output and
-    # the harness raises.
+    # default arm, which posts an undeclared result, so the node child exits
+    # with no output and the harness raises.
     try:
         return run_extension_capability_routes([{
             'symbol': 'handleEval',
@@ -536,9 +535,8 @@ def test_a_python_payload_type_that_is_not_a_parameter_is_refused(tmp):
 
 def test_a_client_forwarding_a_payload_outside_the_helpers_is_refused(tmp):
     # Reaching it takes a literal call, to clear the call-site census, and a
-    # payload whose type
-    # is a parameter, so the reader classes it as forwarding rather than
-    # refusing.
+    # payload whose type is a parameter, so the reader classes it as forwarding
+    # rather than refusing.
     written = _python_source(tmp, 'commands_forward.py', (
         'from .invoke import ext_cmd\n\n'
         'def ext_cmd(cmd_id, cmd_type, **fields):\n'

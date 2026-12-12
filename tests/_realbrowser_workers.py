@@ -48,8 +48,8 @@ def cdp_eval(node, target, expression):
 
 
 def _browser_version(browser):
-    # Names the browser in skip messages: the fixture works on one Chromium
-    # and not on whatever a runner image ships.
+    # Names the browser in skip messages: the fixture works on one Chromium and
+    # not on whatever a runner image ships.
     try:
         reported = subprocess.run(
             [browser, '--version'], capture_output=True, text=True, timeout=15)

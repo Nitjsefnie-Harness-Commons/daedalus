@@ -27,9 +27,9 @@ SHELLCHECK_PACKAGE = 'shellcheck-py'
 SHELLCHECK_BINARY = 'shellcheck'
 SCRIPTS_SCHEME = '.data/scripts/'
 ACTIONLINT_VERSION = '1.7.12-queue.3'
-# sha256 of each release asset, from the release's own checksums.txt; bump
-# with the version. Keys are (platform.system(), platform.machine().lower()),
-# hence amd64 for Windows, not the x86_64 a POSIX host reports.
+# sha256 of each release asset, from the release's own checksums.txt; bump with
+# the version. Keys are (platform.system(), platform.machine().lower()), hence
+# amd64 for Windows, not the x86_64 a POSIX host reports.
 ACTIONLINT_SHA256 = {
     ('Linux', 'x86_64'):
         '56693f8e7182360d8ecb67cbfc39cc674cde5d1b510507fff562b158bb4fc7bc',
@@ -43,18 +43,18 @@ ACTIONLINT_SHA256 = {
 # A fork build: upstream 1.7.12 rejects `queue` under a workflow's
 # `concurrency:` section, a key GitHub documents, with a parse error no
 # directive can suppress. The build is upstream's v1.7.12 tag plus
-# rhysd/actionlint#654, #732 and #707 cherry-picked unchanged; its binaries
-# are not byte-identical to upstream's assets. When upstream ships all
-# three, move back to an upstream version, the rhysd URL and its checksums.
-# The checksum file beside an asset comes from whoever published the binary,
-# so what bounds a replaced asset is the table above, read at review time.
+# rhysd/actionlint#654, #732 and #707 cherry-picked unchanged; its binaries are
+# not byte-identical to upstream's assets. When upstream ships all three, move
+# back to an upstream version, the rhysd URL and its checksums. The checksum
+# file beside an asset comes from whoever published the binary, so what bounds
+# a replaced asset is the table above, read at review time.
 #
 # Two copies of this pin exist on purpose: the lint job's env pin is read by
-# the workflow-lint suites. If the two disagree, every test whose verdict
-# the pin decides skips and the run reports success having linted nothing.
-# Reading the job's pin here would make the file under test the oracle, so
-# the disagreement stays reachable and a failing control pins it instead.
-# Revisit if the pin moves somewhere both can read without parsing a workflow.
+# the workflow-lint suites. If the two disagree, every test whose verdict the
+# pin decides skips and the run reports success having linted nothing. Reading
+# the job's pin here would make the file under test the oracle, so the
+# disagreement stays reachable and a failing control pins it instead. Revisit
+# if the pin moves somewhere both can read without parsing a workflow.
 RELEASE = 'https://github.com/Nitjsefnie-OSC/actionlint/releases/download'
 # The release's architecture names, not Python's.
 ARCHITECTURES = {'x86_64': 'amd64', 'amd64': 'amd64', 'aarch64': 'arm64',
@@ -166,12 +166,12 @@ def install_shellcheck():
 
 def _wheel_for(staging, version):
     # pip picks the wheel: the release has five artifacts (two macOS, a
-    # manylinux, a Windows wheel and an sdist) and macos-latest is arm64, so
-    # a platform table here would be one more to keep right by hand.
-    # `--only-binary=:all:` forbids the sdist fallback, which would build
-    # from source on a runner.
-    # The transfer is pip's, so MAX_TRANSFER bounds what is accepted, not
-    # what is fetched; actionlint's path owns its URL and bounds the transfer.
+    # manylinux, a Windows wheel and an sdist) and macos-latest is arm64, so a
+    # platform table here would be one more to keep right by hand.
+    # `--only-binary=:all:` forbids the sdist fallback, which would build from
+    # source on a runner. The transfer is pip's, so MAX_TRANSFER bounds what is
+    # accepted, not what is fetched; actionlint's path owns its URL and bounds
+    # the transfer.
     requirement = f'{SHELLCHECK_PACKAGE}=={version}'
     subprocess.run(
         [sys.executable, '-m', 'pip', 'download', '--only-binary=:all:',
@@ -200,9 +200,9 @@ def _wheel_for(staging, version):
 
 def _place_scripts_member(wheel, version):
     # Each refused shape is a supply-chain question: no scripts member, more
-    # than one, a name other than the declared tool, a version other than
-    # the pin. Directory entries are skipped because the manylinux wheel
-    # carries a zero-byte `….data/scripts/` entry beside its binary.
+    # than one, a name other than the declared tool, a version other than the
+    # pin. Directory entries are skipped because the manylinux wheel carries a
+    # zero-byte `….data/scripts/` entry beside its binary.
     size = wheel.stat().st_size
     if size > MAX_TRANSFER:
         raise SystemExit(
@@ -256,8 +256,8 @@ def _publish():
 
 def _installed_here(path):
     # Compared by directory, not PATH order: published directories are
-    # prepended, so anything outside them answered from somewhere this
-    # script never wrote.
+    # prepended, so anything outside them answered from somewhere this script
+    # never wrote.
     resolved = Path(path)
     root = TOOL_DIR.resolve()
     try:
@@ -269,8 +269,8 @@ def _installed_here(path):
 
 def _record():
     # A plain `shutil.which` is not enough: a hosted image's own shellcheck
-    # would satisfy it, so the pin would pass without being the version in
-    # use. Each tool must resolve inside the published directory; one found
+    # would satisfy it, so the pin would pass without being the version in use.
+    # Each tool must resolve inside the published directory; one found
     # elsewhere is reported with its path.
     resolved = {tool: shutil.which(tool) for tool in TOOLS}
     elsewhere = {tool: path for tool, path in resolved.items()

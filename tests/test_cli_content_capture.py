@@ -12,10 +12,9 @@ sys.path.insert(0, str(_util.ROOT))
 run_cli = _cli_dispatch.run_cli
 
 # Output is pinned as whole strings: rows differ only in spacing, which a
-# substring check would accept.
-# `--chrome-tab 0` separates `is not None` from a truthiness test.
-# The url column is cut at 120 characters while both dumps keep the whole
-# buffer, so each half is pinned separately.
+# substring check would accept. `--chrome-tab 0` separates `is not None` from a
+# truthiness test. The url column is cut at 120 characters while both dumps
+# keep the whole buffer, so each half is pinned separately.
 TOK = 'clitok'
 SHORT = 'https://a.example.com/one'
 LONG_URL = 'https://a.example.com/' + 'p' * 120

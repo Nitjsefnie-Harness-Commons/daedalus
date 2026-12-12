@@ -121,8 +121,8 @@ def test_store_hotfix_forwards_the_empty_pattern_it_cannot_swallow(_tmp):
                                 code='console.log(1)', match='', wait=True),
     ]
 
-    # Anti-vacuity: a real pattern and an unstated one differ from the
-    # empty one.
+    # Anti-vacuity: a real pattern and an unstated one differ from the empty
+    # one.
     composition.bridge.calls.clear()
     asyncio.run(registered['store_hotfix']('fix', 'console.log(1)',
                                            match=SCOPE))
@@ -166,8 +166,8 @@ def test_store_hotfix_carries_a_clear_out_and_refuses_a_contradiction(_tmp):
             'fix', 'console.log(1)', match=SCOPE, clear_scope=True))
     except ValueError:
         refused = True
-    # Anti-vacuity: the refusal is the pair, so the call without the clear
-    # is still forwarded.
+    # Anti-vacuity: the refusal is the pair, so the call without the clear is
+    # still forwarded.
     assert refused, 'clear_scope with a match was not refused'
     assert composition.bridge.calls == [], composition.bridge.calls
     asyncio.run(registered['store_hotfix']('fix', 'console.log(1)',

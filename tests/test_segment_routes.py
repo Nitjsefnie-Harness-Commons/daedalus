@@ -63,10 +63,10 @@ def _write_record(job, record):
 @contextlib.contextmanager
 def _refused(method, name):
     # Root ignores permission bits, so the call is refused by name instead.
-    # Matched on the final path component: `path_safety.under` returns
-    # resolved paths, and macOS (/var -> /private/var) or Windows (RUNNER~1)
-    # temp roots spell ancestors differently. Job names are unique per test.
-    # `fired` lets a test assert the injection happened.
+    # Matched on the final path component: `path_safety.under` returns resolved
+    # paths, and macOS (/var -> /private/var) or Windows (RUNNER~1) temp roots
+    # spell ancestors differently. Job names are unique per test. `fired` lets
+    # a test assert the injection happened.
     real = getattr(pathlib.Path, method)
     fired = []
 
@@ -216,8 +216,8 @@ def test_status_refuses_a_wrong_sig(tmp):
 
 
 def test_lookup_reports_an_absent_job_as_absent(tmp):
-    # The second half is the root control: a job the configured root holds
-    # is absent from the root this call names.
+    # The second half is the root control: a job the configured root holds is
+    # absent from the root this call names.
     jobs = _jobs('fixture_segment_jobs_lookup404')
     routes = _routes('fixture_segment_routes_lookup404')
     assert routes.lookup_job(
@@ -241,8 +241,8 @@ def test_mint_refuses_a_job_another_token_owns(_tmp):
 
 
 def test_admit_and_status_refuse_a_job_whose_directory_escapes_the_root(_tmp):
-    # `under` is the only check that sees the symlink; each route answers
-    # its own 400 rather than letting the record join raise.
+    # `under` is the only check that sees the symlink; each route answers its
+    # own 400 rather than letting the record join raise.
     routes = _routes('fixture_segment_routes_escape')
     outside = Path(_BASE) / 'outside'
     outside.mkdir(exist_ok=True)
@@ -480,8 +480,8 @@ def test_the_modules_need_no_configuration_of_their_own(_tmp):
 
 
 def test_the_segments_root_governs_the_whole_write_path(tmp):
-    # The control lists the whole configured tree: a wrong root leaks under
-    # any name, not only this job's.
+    # The control lists the whole configured tree: a wrong root leaks under any
+    # name, not only this job's.
     routes = _routes('fixture_segment_routes_altroot')
     jobs = _jobs('fixture_segment_jobs_altroot')
     before = sorted(path.name for path in SEG_DIR.iterdir())

@@ -164,8 +164,8 @@ def test_compatibility_consume_retries_are_bounded(tmp):
 
 
 def test_bounded_consume_fallback_still_honours_expected(tmp):
-    # The fallback after the retries run out must keep honouring `expected`,
-    # or the owner of a newer result loses it.
+    # The fallback after the retries run out must keep honouring `expected`, or
+    # the owner of a newer result loses it.
     patch_dir = Path(tmp) / 'spin-patch'
     patch_dir.mkdir()
     patch_gate = Path(tmp) / 'spin-gate'

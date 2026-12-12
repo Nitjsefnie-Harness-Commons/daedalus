@@ -326,10 +326,8 @@ def dashboard_module(name: str) -> Path:
 def build_harness(scenario: str, *, modules: tuple[str, ...] = ('app.js',),
                   shell: str | None = None) -> DashboardNodeHarness:
     # `shell` is a parameter because the section suites drive this boundary
-    # over a
-    # different prelude. Bounded steps are counted from the source so a
-    # scenario
-    # cannot disagree with its bound.
+    # over a different prelude. Bounded steps are counted from the source so a
+    # scenario cannot disagree with its bound.
     prelude = SHELL if shell is None else shell
     source = 'const MODULES = ' + json.dumps(list(modules)) + ';\n'
     source += 'const UNPLANNED_STATUS = ' + str(UNPLANNED_STATUS) + ';\n'

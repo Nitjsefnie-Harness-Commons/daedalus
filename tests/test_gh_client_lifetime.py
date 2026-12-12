@@ -20,8 +20,8 @@ from _watcher_fixtures import RUNS_QUERY, runs_page  # noqa: E402
 ROOT = _util.ROOT
 SKILL = ROOT / '.claude' / 'skills' / 'changing-daedalus'
 
-# `os.name` is never patched: that would claim a runtime this run is not. A
-# row measures the `nt` arms on Windows and the POSIX arms here. Some rows call
+# `os.name` is never patched: that would claim a runtime this run is not. A row
+# measures the `nt` arms on Windows and the POSIX arms here. Some rows call
 # module internals directly, where a stray `os._exit` takes the suite down.
 
 # A ceiling on a hang, not a margin on a result.
@@ -56,8 +56,8 @@ time.sleep(300)
 REPORT = ('import os, sys; sys.stdout.write('
           'os.environ.get("DAEDALUS_WATCH_PARENT_FD", ""))')
 
-# `regular` is opened by the child itself: this process's descriptor is not
-# its copy.
+# `regular` is opened by the child itself: this process's descriptor is not its
+# copy.
 REFUSER = '''import os, sys
 sys.path.insert(0, {skill!r})
 import gh_client
@@ -332,8 +332,8 @@ def _marked_poller_child(tmp):
 
 
 def _alive_on_windows(pid):
-    # `os.kill(pid, 0)` is no probe on Windows (signal 0 is CTRL_C_EVENT at
-    # the caller's console), so ask `OpenProcess`; an unopenable pid is gone.
+    # `os.kill(pid, 0)` is no probe on Windows (signal 0 is CTRL_C_EVENT at the
+    # caller's console), so ask `OpenProcess`; an unopenable pid is gone.
     import ctypes
     kernel32 = ctypes.windll.kernel32
     handle = kernel32.OpenProcess(0x1000, False, pid)

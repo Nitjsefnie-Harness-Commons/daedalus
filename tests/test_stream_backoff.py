@@ -19,8 +19,8 @@ TOKEN = 'tok-1'
 BRIDGE = 'https://bridge.example.com'
 NEW_TOKEN = 'tok-2'
 NEW_BRIDGE = 'https://other.example.com'
-# A CONNECTED stream re-registers the tab list (as do boot and the
-# heartbeat alarm), and a dispatched command posts its result.
+# A CONNECTED stream re-registers the tab list (as do boot and the heartbeat
+# alarm), and a dispatched command posts its result.
 SYNC = 'POST /sync-tabs'
 RESULT = 'POST /result'
 TWO = [SYNC, SYNC]

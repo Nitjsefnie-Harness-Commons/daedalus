@@ -26,9 +26,9 @@ SEEDED = TABS + (
 
 TABS_ONLY = TABS + "drive.route('/tabs', { json: TABS });\n"
 
-# No `errorLabel` is passed to `bindTabSelector`, so both failure paths
-# (no token, `/tabs` answered with a status that `api.js:58` throws on)
-# return without touching the select.
+# No `errorLabel` is passed to `bindTabSelector`, so both failure paths (no
+# token, `/tabs` answered with a status that `api.js:58` throws on) return
+# without touching the select.
 NO_TOKEN = "localStorage.removeItem('daedalus-token');\n"
 TABS_FAILING = ("const TABS = [{ tabId: 11, title: 'first tab',\n"
                 "  url: 'https://one.example.com/one' }];\n"
@@ -255,8 +255,8 @@ def test_a_failed_remove_leaves_the_session_store_alone(_tmp):
 
 
 def test_a_session_rows_remove_aims_at_what_the_row_recorded(_tmp):
-    # The row rebuilds its fields from the stored entry, not the form.
-    # The second click runs on the REBUILT tree, not a detached button.
+    # The row rebuilds its fields from the stored entry, not the form. The
+    # second click runs on the REBUILT tree, not a detached button.
     report = _run('container.all().filter(\n'
                   '  (el) => el.tag === "button" &&\n'
                   '    el.textContent === "remove")[0].click();\n' + SETTLED
@@ -537,10 +537,10 @@ def test_two_overlapping_injections_cannot_both_pass_the_cap_check(_tmp):
 
 
 def test_a_row_remove_finds_its_record_after_the_store_moves(_tmp):
-    # The record is found by content at click time, and a second window
-    # removes it between render and click. A missing `findIndex` is -1, which
-    # `splice` takes as LAST, so the `at < 0` guard and the content lookup both
-    # die here.
+    # The record is found by content at click time, and a second window removes
+    # it between render and click. A missing `findIndex` is -1, which `splice`
+    # takes as LAST, so the `at < 0` guard and the content lookup both die
+    # here.
     report = _store_after(
         'const KEY = "daedalus-dash-css-sessions";\n'
         'localStorage.setItem(KEY, JSON.stringify([\n'

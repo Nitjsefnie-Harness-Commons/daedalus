@@ -25,8 +25,8 @@ DEBUG_TIMING = debug_timing()
 # one stripe, or they lose mutual exclusion. Both are folded before hashing:
 # the record affix (`a`, `a.json`) and case plus normalisation (`Foo`/`foo`,
 # composed/decomposed). The bookkeeping names a job spends are refused at mint
-# (`reserved_bookkeeping_name`); nothing here touches a fifth kind of name.
-# The one equivalence the fold misses is named in `_job_chain_root`.
+# (`reserved_bookkeeping_name`); nothing here touches a fifth kind of name. The
+# one equivalence the fold misses is named in `_job_chain_root`.
 SEGMENT_LOCK_STRIPES = 64
 seg_locks = tuple(threading.Lock() for _ in range(SEGMENT_LOCK_STRIPES))
 
@@ -62,24 +62,22 @@ def _folded(name):
     A second normalisation would let the accepted `.a.json.DIRTY` through
     beside the refused `.a.json.dirty`: one directory on a case-insensitive
     filesystem, parked where `mark_dirty` must write, so every later write for
-    the owner answers 500.
-    """
+    the owner answers 500. """
     return unicodedata.normalize('NFKD', name).casefold()
 
 
 def reserved_bookkeeping_name(job):
     """Whether `job` is `.{K}.json.dirty` or `.{K}.json.tmp` for some job K.
 
-    A job K owns `K`, `K.json`, `.{K}.json.dirty` and `.{K}.json.tmp`.
-    Minting one of the last two as a job parks a directory where K's owner
-    must write a file, so every segment write for K answers 500.
+    A job K owns `K`, `K.json`, `.{K}.json.dirty` and `.{K}.json.tmp`. Minting
+    one of the last two as a job parks a directory where K's owner must write a
+    file, so every segment write for K answers 500.
 
     The test is the name's shape, not the disk: a disk lookup answers
     differently depending on which of the two jobs is minted first, and the
     shape needs no stat and cannot be raced.
 
-    `.json.dirty` and `.json.tmp` have no K and stay mintable.
-    """
+    `.json.dirty` and `.json.tmp` have no K and stay mintable. """
     # Same folded name as the lock key. The length test on the folded form
     # keeps every case variant of `.json.dirty` mintable.
     folded = _folded(job)
@@ -95,19 +93,18 @@ def _job_chain_root(job):
     The namespace is flat: job `a`'s record `a.json` is the directory of job
     `a.json`, so every chain member takes one stripe. Case and normalisation
     are folded before the strip because a case-insensitive or normalising
-    filesystem makes `Foo`/`foo` one entry (`os.path.normcase` cannot see
-    that) and `Foo.JSON` meets `foo.json`.
+    filesystem makes `Foo`/`foo` one entry (`os.path.normcase` cannot see that)
+    and `Foo.JSON` meets `foo.json`.
 
     The final `_folded` pass is redundant (0 non-fixpoints over all 1,114,112
     code points against four affix templates;
-    `test_the_chain_root_is_a_fixpoint` pins why) and kept because folding
-    more is the safe direction: a spurious shared stripe costs a wait, a
-    missed one loses mutual exclusion.
+    `test_the_chain_root_is_a_fixpoint` pins why) and kept because folding more
+    is the safe direction: a spurious shared stripe costs a wait, a missed one
+    loses mutual exclusion.
 
     Not covered: NTFS short-name (8.3) aliases. A job named `Abcdef~1` and the
     job whose long name generates that alias are one directory under two keys;
-    crafting that takes an authenticated caller.
-    """
+    crafting that takes an authenticated caller. """
     root = _folded(job)
     while root.endswith(_RECORD_AFFIX):
         root = root[:-len(_RECORD_AFFIX)]
@@ -117,17 +114,16 @@ def _job_chain_root(job):
 def seg_lock_for(job):
     """Return the lock that serializes one segment job's storage.
 
-    The only function that turns a job name into a lock: every caller must
-    pass the job name it was given, unchanged, or the sites stop agreeing.
-    `admit_segment` and `store_segment` take the lock from the admission,
-    which carries it. Callers take this one lock and nothing else, so there
-    is no acquisition order.
+    The only function that turns a job name into a lock: every caller must pass
+    the job name it was given, unchanged, or the sites stop agreeing.
+    `admit_segment` and `store_segment` take the lock from the admission, which
+    carries it. Callers take this one lock and nothing else, so there is no
+    acquisition order.
 
     The mapping is per-process (`delivery_stripes` seeds it from a secret at
     import), so exclusion holds only within one bridge. `server.py`'s
     `data_root_lock` refuses a second bridge over one data root; this module
-    relies on that and does not enforce it.
-    """
+    relies on that and does not enforce it. """
     index = delivery_stripes.stripe_index(
         _job_chain_root(job).encode('utf-8', 'surrogatepass'),
         SEGMENT_LOCK_STRIPES)
@@ -150,13 +146,12 @@ def load_record(seg_dir_root, job):
 
     An unreadable record raises instead: the mint reads None as "no such job
     yet" and would write a fresh owner and capability over it, destroying the
-    resume identity.
-    """
+    resume identity. """
     path = record_path(seg_dir_root, job)
     if not path.is_file():
         # Includes the dotted-name collision where this record path is another
-        # job's directory, which the mint answers as an unavailable name.
-        # Asked of the path, not by exception type: reading a directory raises
+        # job's directory, which the mint answers as an unavailable name. Asked
+        # of the path, not by exception type: reading a directory raises
         # IsADirectoryError on Linux and PermissionError on Windows.
         return None
     try:
@@ -230,8 +225,7 @@ def recount(seg_dir):
     and for the sweep of temps a crash left behind, never per segment.
 
     Returns None when the directory cannot be enumerated, so each caller
-    answers in its own terms.
-    """
+    answers in its own terms. """
     count = 0
     stored = 0
     try:
@@ -239,8 +233,8 @@ def recount(seg_dir):
     except FileNotFoundError:
         return 0, 0
     except OSError:
-        # A dotted job name can make this directory another job's record
-        # file; the caller's existing refusal answers it.
+        # A dotted job name can make this directory another job's record file;
+        # the caller's existing refusal answers it.
         return None
     for path in entries:
         if path.name.startswith('.') and path.name.endswith('.ts.tmp'):
@@ -286,8 +280,7 @@ def _dirty_path(seg_dir_root, job):
 def needs_recount(seg_dir_root, job):
     """The mark goes down before the write it guards, so it survives a failed
     write or a crash, both of which leave the old totals; `write_usage` clears
-    it once the replace has landed.
-    """
+    it once the replace has landed. """
     return _dirty_path(seg_dir_root, job).exists()
 
 
@@ -310,8 +303,7 @@ def write_usage(seg_dir_root, job, count, stored):
 
     Callers call `mark_dirty` themselves before the segment publish or recount
     that makes this update necessary; this only clears the mark, once the
-    record write has landed.
-    """
+    record write has landed. """
     try:
         record = load_record(seg_dir_root, job)
     except SegmentRecordError:

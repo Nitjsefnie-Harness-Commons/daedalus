@@ -65,9 +65,9 @@ def _quoted_regions(text, delimiters):
 
 
 # A `/` after one of these tokens is division, after anything else a regex
-# literal. The previous token alone decides, so
-# `obj.return / 2` is misread as a regex; a misreading costs one line, since
-# regexes and strings stop at a raw newline.
+# literal. The previous token alone decides, so `obj.return / 2` is misread as
+# a regex; a misreading costs one line, since regexes and strings stop at a raw
+# newline.
 _JS_DIVISION_BEFORE = frozenset({'value', 'end', ')', ']', '}'})
 _JS_OPERAND_KEYWORDS = frozenset({'await', 'case', 'delete', 'do', 'else',
                                   'in', 'instanceof', 'new', 'of', 'return',

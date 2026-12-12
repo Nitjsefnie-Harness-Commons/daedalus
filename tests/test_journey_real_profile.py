@@ -38,8 +38,8 @@ def _declared_as(journey):
 
 
 def test_every_journey_is_counted_on_every_preserved_run(tmp):
-    # A journey whose exclusion names a role no thread carries is refused, so
-    # a classifier that finds nothing refuses every journey.
+    # A journey whose exclusion names a role no thread carries is refused, so a
+    # classifier that finds nothing refuses every journey.
     for journey in sorted(_journey_profile_fixture.runs()):
         classifier, rows = _read(journey)
         for name in _journey_contract.journeys().NAMES:
@@ -73,10 +73,10 @@ def test_the_front_ends_import_is_one_thread_of_the_bridge_in_every_run(tmp):
 def test_the_journeys_own_mcp_client_thread_is_its_work_and_is_counted(tmp):
     del tmp
     # `mcp-exec`'s harness runs its own MCP client beside the bridge, and that
-    # thread declares every symbol the front end's import could be named
-    # from, so a signature-only classifier would drop the journey's own work
-    # with no refusal. The difference between an unexcluded journey's count
-    # and `mcp-exec`'s must be exactly the one front-end thread.
+    # thread declares every symbol the front end's import could be named from,
+    # so a signature-only classifier would drop the journey's own work with no
+    # refusal. The difference between an unexcluded journey's count and
+    # `mcp-exec`'s must be exactly the one front-end thread.
     classifier, rows = _read('mcp-exec')
     carried = [row for row in rows
                if classifier.is_own_process(row['cmd'])
@@ -99,8 +99,8 @@ def test_the_journeys_own_mcp_client_thread_is_its_work_and_is_counted(tmp):
 
 def test_the_front_ends_symbol_is_declared_two_ways_on_one_kind_of_thread(
         tmp):
-    # callgrind writes the same symbol `fn=` in one run and `cfn=` in
-    # another, a cost-attribution detail; the reader takes both.
+    # callgrind writes the same symbol `fn=` in one run and `cfn=` in another,
+    # a cost-attribution detail; the reader takes both.
     for journey in ('bridge-only', 'command-round-trip', 'mcp-exec'):
         assert _declared_as(journey), journey
     assert _declared_as('bridge-only') == {'fn'}, _declared_as('bridge-only')

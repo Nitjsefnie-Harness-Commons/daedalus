@@ -107,8 +107,8 @@ def test_main_world_transport_failure_and_genuine_null_are_distinct(tmp):
 
 
 def test_a_worker_that_loads_broken_is_a_failure_not_a_skip(tmp):
-    # The Node tests run the source against fakes with no chrome.runtime.id,
-    # so a fault conditioned on a real worker is invisible there. A worker that
+    # The Node tests run the source against fakes with no chrome.runtime.id, so
+    # a fault conditioned on a real worker is invisible there. A worker that
     # answers fails; an unreachable one skips only if the control extension
     # fails to load too.
     with _util.bridge(

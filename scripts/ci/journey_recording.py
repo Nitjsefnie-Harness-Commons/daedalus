@@ -49,8 +49,8 @@ def agreed_exclusions(reports):
 
 def recorded_median(measured):
     # An even file count averages the middle two into a float, but the schema
-    # records an integer. A non-integral median stays a float and the
-    # schema's validator refuses it.
+    # records an integer. A non-integral median stays a float and the schema's
+    # validator refuses it.
     value = statistics.median(measured)
     return int(value) if value == int(value) else value
 
@@ -60,8 +60,8 @@ def carried_tolerances(recorded, counted, draws=(), counter=None,
     # Absent stays absent, so an artefact without per-journey tolerances still
     # round-trips. `counted` is the journeys with a count, not the whole set: a
     # tolerance kept beside a `--drop` null is refused by
-    # `_validated_tolerances`. A `--draws` pool governs every journey it
-    # names; the carried block covers only the rest.
+    # `_validated_tolerances`. A `--draws` pool governs every journey it names;
+    # the carried block covers only the rest.
     own = recorded.get('tolerances')
     named = pool_named(draws, counter)
     carried = None if own is None else {name: value for name, value
@@ -95,9 +95,9 @@ def derived_tolerances(draws, counter, counted, toolchain, exclusions,
     # pool. An entry exists only where the spread strictly exceeds `default`
     # (tolerance_pct): the default is a floor, and a sub-default band over an
     # unseen tail is the next false failure. Each pool file must match the
-    # measurements' counter, toolchain and exclusion map. The render sha is
-    # not checked: a tolerance pool spans heads by design, and requiring
-    # agreement would empty it.
+    # measurements' counter, toolchain and exclusion map. The render sha is not
+    # checked: a tolerance pool spans heads by design, and requiring agreement
+    # would empty it.
     pool = {}
     for report in draws:
         selected = report.get('selected_counter')

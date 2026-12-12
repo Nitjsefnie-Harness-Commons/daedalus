@@ -95,8 +95,7 @@ def field_association_failures(seen):
     is the pass.
 
     Returns messages rather than asserting, so a suite can hand it a planted
-    defect.
-    """
+    defect. """
     failures = []
     # `styled`: the added `for` must survive alongside the caller's own
     # attributes.

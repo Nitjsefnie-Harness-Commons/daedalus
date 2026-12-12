@@ -24,8 +24,8 @@ def _selectors(tree):
 
 
 def _imports_both_arms(own, selector):
-    # Relative imports resolve against the module's own package:
-    # `from .yamlanchor import ...` in `scripts.ci.workflow_yaml` names
+    # Relative imports resolve against the module's own package: `from
+    # .yamlanchor import ...` in `scripts.ci.workflow_yaml` names
     # `scripts.ci.yamlanchor`.
     names = set()
     for arm in (selector.body, selector.orelse):

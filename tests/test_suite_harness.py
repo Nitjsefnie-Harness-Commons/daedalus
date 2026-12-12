@@ -291,10 +291,8 @@ def test_a_file_past_its_bound_fails_and_a_hang_ends_the_run(tmp):
 
 def test_each_test_starts_at_root_with_process_state_restored(tmp):
     # Each file must see the config root it loaded itself, never a sibling's: a
-    # at import,
-    # b in narrowed_suite after a session fixture loaded another, d at import
-    # with a
-    # scope whose exit raises, c only in its test.
+    # at import, b in narrowed_suite after a session fixture loaded another, d
+    # at import with a scope whose exit raises, c only in its test.
     load = '''
         import contextlib, os, sys, pytest, _util, _daedalus_env
         from unittest import mock

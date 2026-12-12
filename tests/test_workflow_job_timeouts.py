@@ -308,8 +308,8 @@ def test_the_numeric_bound_spellings_are_acceptances(tmp):
 
 
 def _planted(tmp):
-    # The bound is read from the real workflow, not copied here, so changing
-    # it does not fail a dozen tests; the reader supplies the spelling too.
+    # The bound is read from the real workflow, not copied here, so changing it
+    # does not fail a dozen tests; the reader supplies the spelling too.
     root = Path(tmp) / '.github' / 'workflows'
     root.mkdir(parents=True, exist_ok=True)
     source = _REAL.read_text(encoding='utf-8')
@@ -401,8 +401,8 @@ def _positive_literal(bound, where):
     # refusal. Residual divergence: a block scalar's field line carries only
     # the `>` or `|` indicator (strip forms yield a bare number the gate
     # accepts, clip forms are refused only by their trailing newline), and a
-    # job inside a flow collection's continuation has no field line. There
-    # the decoded value decides, and actionlint refuses the workflow.
+    # job inside a flow collection's continuation has no field line. There the
+    # decoded value decides, and actionlint refuses the workflow.
     if not isinstance(bound, str) or not _NUMBER.fullmatch(bound):
         return f'{where}: timeout-minutes {bound!r} does not bound the job'
     digits = re.sub(r'(?<=[0-9])_(?=[0-9])', '', bound.lstrip('+'))

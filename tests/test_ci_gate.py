@@ -37,10 +37,9 @@ def _published_check(conclusion='success'):
 
 
 # Which call anchored each stamp, in parse order. `replace(tzinfo=utc)` anchors
-# a zone-less
-# stamp to UTC and `astimezone()` converts it to the runner's zone; on UTC
-# runners (all
-# GitHub-hosted ones) the verdict cannot tell them apart, hence this record.
+# a zone-less stamp to UTC and `astimezone()` converts it to the runner's zone;
+# on UTC runners (all GitHub-hosted ones) the verdict cannot tell them apart,
+# hence this record.
 _ANCHORS = []
 
 
@@ -149,8 +148,8 @@ def _is_an_alias(node):
 
 def test_the_expectation_has_exactly_one_definition(tmp):
     # Import identity cannot catch a value-identical copy, so definitions are
-    # enumerated from
-    # source with `symtable`: an import would collapse what is being counted.
+    # enumerated from source with `symtable`: an import would collapse what is
+    # being counted.
     del tmp
     skill = _util.ROOT / '.claude' / 'skills' / 'changing-daedalus'
     watched = frozenset({'REQUIRED_WORKFLOWS', 'missing_required'})
@@ -186,9 +185,8 @@ def _module_names(path):
 
 def _module_declarations(path, watched, *, always=()):
     # Shared with the filter control below so two readings cannot disagree.
-    # `always` names
-    # bindings no exemption reaches; a binding form `_is_an_alias` misses is
-    # not exempt.
+    # `always` names bindings no exemption reaches; a binding form
+    # `_is_an_alias` misses is not exempt.
     source = path.read_text(encoding='utf-8')
     table = symtable.symtable(source, str(path), 'exec')
     names = set(table.get_identifiers())
@@ -210,9 +208,8 @@ def _module_declarations(path, watched, *, always=()):
 
 def _module_assigns(statements):
     # Recursion stops at def and class: a class-body alias must not exempt a
-    # module-scope
-    # definition. `ast.Lambda` is absent because a walrus in a lambda is a
-    # `NamedExpr`.
+    # module-scope definition. `ast.Lambda` is absent because a walrus in a
+    # lambda is a `NamedExpr`.
     scopes = (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)
     for node in statements:
         if isinstance(node, ast.Assign):
@@ -289,12 +286,10 @@ def _refusing_wait(caller, runs):
 
 def test_every_reader_answers_over_the_judged_set(tmp):
     # Two runs of one workflow, the older named `tests`, the newer named
-    # otherwise: the rule is
-    # that a superseded run's name must not satisfy the gate, so a green matrix
-    # cannot hide an
-    # absent gating workflow. The producer does not emit this shape today, so
-    # this guard is
-    # proven only by planting the defect in ci_gate.py.
+    # otherwise: the rule is that a superseded run's name must not satisfy the
+    # gate, so a green matrix cannot hide an absent gating workflow. The
+    # producer does not emit this shape today, so this guard is proven only by
+    # planting the defect in ci_gate.py.
     del tmp
     skill = _util.ROOT / '.claude' / 'skills' / 'changing-daedalus'
     mod = _util.load(skill / 'ci_gate.py', 'ci_gate_one_judged_set')
@@ -323,14 +318,11 @@ FILTER_NAMES = frozenset(
 
 def test_no_caller_declares_a_filter_of_its_own(tmp):
     # Limits: scans only `*.py` beside `ci_gate.py`
-    # (`scripts/ci/aggregate_gate.py` is outside
-    # it); does not check that a caller reaches the filter (a deleted import
-    # with dangling call
-    # sites is green here, since `getattr`'s default hides an unbound name); a
-    # copy under
-    # another name is missed. A walrus alias is refused; an import-form alias
-    # is caught only in
-    # `ci_wait.py`, by the second half.
+    # (`scripts/ci/aggregate_gate.py` is outside it); does not check that a
+    # caller reaches the filter (a deleted import with dangling call sites is
+    # green here, since `getattr`'s default hides an unbound name); a copy
+    # under another name is missed. A walrus alias is refused; an import-form
+    # alias is caught only in `ci_wait.py`, by the second half.
     del tmp
     skill = _util.ROOT / '.claude' / 'skills' / 'changing-daedalus'
     wait = _util.load(skill / 'ci_wait.py', 'ci_wait_one_filter')
@@ -352,9 +344,8 @@ def test_no_caller_declares_a_filter_of_its_own(tmp):
 
 def test_an_unreadable_timestamp_ranks_as_the_absent_one(tmp):
     # A garbled stamp must read as the same instant as an absent one, so the id
-    # alone decides.
-    # Asked of `superseded`, since the judged set keeps the higher id either
-    # way.
+    # alone decides. Asked of `superseded`, since the judged set keeps the
+    # higher id either way.
     del tmp
     mod = _ci_gate()
     garbled = _run(10, 'cancelled', 'not a timestamp')
@@ -369,10 +360,9 @@ def test_an_unreadable_timestamp_ranks_as_the_absent_one(tmp):
 
 def test_a_naive_timestamp_is_read_as_utc(tmp):
     # A zone-less stamp equals the same stamp with `Z`; comparing naive with
-    # aware is a
-    # `TypeError`. The second pair needs a UTC read, not the runner's zone, but
-    # on a UTC runner
-    # it cannot tell them apart, so the recorded anchors are asserted too.
+    # aware is a `TypeError`. The second pair needs a UTC read, not the
+    # runner's zone, but on a UTC runner it cannot tell them apart, so the
+    # recorded anchors are asserted too.
     del tmp
     mod = _ci_gate()
     naive = _run(9, 'cancelled', '2026-09-20T10:00:00')

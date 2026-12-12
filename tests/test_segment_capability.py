@@ -175,9 +175,9 @@ def test_segment_job_rejects_duplicate_job_before_minting(tmp):
 
 
 def test_segment_routes_accept_a_capability_header(tmp):
-    # `sig` authorizes every write and status read for its job until the job
-    # is gone, so it should stay out of the request target, where logs retain
-    # it with no expiry.
+    # `sig` authorizes every write and status read for its job until the job is
+    # gone, so it should stay out of the request target, where logs retain it
+    # with no expiry.
     job = seg_job()
     with _util.bridge(tmp, env=BRIDGE_ENV) as (base, docroot):
         sig = minted_sig(base, job)
@@ -251,8 +251,8 @@ CARRIERS = (('job', JOB_HEADER), ('seg', SEG_HEADER),
 
 
 def test_a_segment_upload_takes_its_parameters_from_headers(tmp):
-    # The fixed `/segment` target lets a browser reuse a preflight. Values
-    # are percent-encoded UTF-8: a header cannot carry a non-ASCII job.
+    # The fixed `/segment` target lets a browser reuse a preflight. Values are
+    # percent-encoded UTF-8: a header cannot carry a non-ASCII job.
     with _util.bridge(tmp, env=BRIDGE_ENV) as (base, docroot):
         for job in (seg_job(), seg_job() + '-caf\u00e9'):
             sig = minted_sig(base, job)

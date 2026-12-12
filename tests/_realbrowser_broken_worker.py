@@ -30,8 +30,8 @@ def broken_worker_extension(tmp):
 
 def assert_broken_worker_is_a_failure(tmp, bridge_url, pages):
     # An unreachable worker is decided by the control extension: the machine
-    # skips only when the control fails to load too; any other skip is a
-    # broken extension reported as a broken machine.
+    # skips only when the control fails to load too; any other skip is a broken
+    # extension reported as a broken machine.
     browser_requirements()  # skips honestly where no browser exists
     reported = None
     try:

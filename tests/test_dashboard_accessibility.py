@@ -15,8 +15,8 @@ _CONTROL_TAGS = ('input', 'select', 'textarea')
 
 
 def _js_call_stack(text, pos):
-    # Comments are blanked by the caller. Regex literals are not modelled:
-    # the balance check turns a misparse into a failure.
+    # Comments are blanked by the caller. Regex literals are not modelled: the
+    # balance check turns a misparse into a failure.
     stack = []
     i, end = 0, len(text)
     while i < end:
@@ -213,9 +213,9 @@ def test_dashboard_text_colours_meet_wcag_contrast(tmp):
 
 
 def test_every_status_line_cell_is_styled_like_the_version_cell(tmp):
-    # The contrast test reads custom properties, so it cannot see a cell
-    # whose class no rule styles: dropping `sl-meta` from `.sl-v, .sl-meta`
-    # leaves four cells uncoloured and it stays green.
+    # The contrast test reads custom properties, so it cannot see a cell whose
+    # class no rule styles: dropping `sl-meta` from `.sl-v, .sl-meta` leaves
+    # four cells uncoloured and it stays green.
     del tmp
     markup = (ROOT / 'dashboard' / 'index.html').read_text(encoding='utf-8')
     footer = re.search(

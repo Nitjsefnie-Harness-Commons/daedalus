@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Caller-supplied values must never become path components unchecked."""
-# A handler can answer 400 and still have written the file, so tests also
-# check the filesystem outside the docroot.
+# A handler can answer 400 and still have written the file, so tests also check
+# the filesystem outside the docroot.
 import contextlib
 import io
 import json

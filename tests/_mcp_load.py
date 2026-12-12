@@ -28,8 +28,7 @@ BRIDGE_ENV = {'DAEDALUS_TOKEN': TOK, 'DAEDALUS_TOKEN_OVERRIDE': TOK}
 
 def token_env():
     # Requests resolve credentials after load isolation ends; a nonempty
-    # override
-    # keeps a legacy shell alias from replacing TOK.
+    # override keeps a legacy shell alias from replacing TOK.
     return mock.patch.dict(os.environ, BRIDGE_ENV)
 
 
@@ -77,8 +76,7 @@ class _FakeUvicornServer:
 
 class _FakeConfig:
     # `date_header` and `encoded_headers` are what the tick reads to rebuild
-    # the
-    # cached headers.
+    # the cached headers.
 
     def __init__(self, app, **settings):
         self.app = app
@@ -106,8 +104,7 @@ class _FakeProtocol:
 
 def _serve_with_fake_uvicorn(mod):
     # Returns (handed sockets, banner text, built Servers); the caller closes
-    # any
-    # real socket in the first.
+    # any real socket in the first.
     handed, built, banner = [], [], io.StringIO()
     names = {'Config': _FakeConfig,
              'Server': type('Server', (_FakeUvicornServer,),
@@ -196,9 +193,8 @@ def _load_mcp_at_port(base_url, port, max_body_size=None):
 
 def _start_mcp_in_process(base, max_body_size=None, diagnostics=None):
     # `diagnostics`, when given, receives the captured (stdout, stderr).
-    # Neither is
-    # raced: the banner precedes the first accepted request and the crash print
-    # precedes the serve thread's exit.
+    # Neither is raced: the banner precedes the first accepted request and the
+    # crash print precedes the serve thread's exit.
     out, err = io.StringIO(), io.StringIO()
     with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
         mod = _load_mcp_at_port(base, 0, max_body_size=max_body_size)
@@ -306,10 +302,9 @@ def surface_responder_errors(thread, errors, timeout, stop=None):
 
 def _answer_mcp_command(base, docroot, mod, call, result, tab='extension'):
     # `call` runs with `wait=False`, so the bridge returns the enqueued command
-    # and
-    # nothing blocks or polls. Returns (tool result, payload the bridge got).
-    # `docroot` is unused; it stays so call sites passing the fixture keep
-    # working.
+    # and nothing blocks or polls. Returns (tool result, payload the bridge
+    # got). `docroot` is unused; it stays so call sites passing the fixture
+    # keep working.
     del docroot
     # The token is a ContextVar, as BearerAuth sets it per request.
     mod._token.set(TOK)

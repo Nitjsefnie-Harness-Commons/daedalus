@@ -111,9 +111,8 @@ def _reason(why):
     # reason, the journey name, and the toolchain table's cells: the recorded
     # count is bounded by `journey_artifact`, but names and measured-side
     # values are not. `journey_counters` records stderr verbatim, so a newline
-    # and a pipe arrive on the failure path this exists to explain.
-    # A reason is a sentence or a `{returncode, stderr}` dict; never `str()`
-    # it.
+    # and a pipe arrive on the failure path this exists to explain. A reason is
+    # a sentence or a `{returncode, stderr}` dict; never `str()` it.
     # Backslashes are doubled before pipes are escaped: a renderer consumes
     # `\|` into `|`, so escaping the pipe alone beside a backslash the tool
     # wrote would show something other than what it printed. The doubled run is
@@ -145,8 +144,8 @@ def verdict_lines(document, counts, found, why=None):
     for name in sorted(document['journeys']):
         # `journey_artifact` bounds the recorded count, never the name.
         shown = _reason(name)
-        # `None` is a journey named but with no count yet; `_validated`
-        # admits it and `violations()` and `tightened()` skip it.
+        # `None` is a journey named but with no count yet; `_validated` admits
+        # it and `violations()` and `tightened()` skip it.
         limit = journey_artifact.budget_of(document, name)
         budget = f'{limit:.0f}' if limit is not None else '—'
         measured = counts.get(name)
@@ -251,8 +250,7 @@ def toolchain_lines(document, report, changed, remedy,
         # validation, and `field` is a journey name unless the subject is the
         # toolchain, so every cell is escaped. Plain cells, not code spans: a
         # renderer consumes `\|` outside a span but not inside, so a value
-        # shown
-        # verbatim would read doubled between backticks.
+        # shown verbatim would read doubled between backticks.
         for field, (was, now) in sorted(changed.items()):
             lines.append(f'| {_reason(field)} | {_reason(str(was))} | '
                          f'{_reason(str(now))} |')

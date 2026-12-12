@@ -27,8 +27,8 @@ def test_a_retried_put_answers_the_original_delivery_as_duplicate(tmp):
         assert len(published) == 1, published
         stored = json.loads(published[0].read_text(encoding='utf-8'))
         assert stored == {'id': 'same-id', 'code': '1', '_did': first['did']}
-        # The coalesced answer names the live file too: its `did` is the
-        # file's name.
+        # The coalesced answer names the live file too: its `did` is the file's
+        # name.
         assert first['command'] == stored, (first, stored)
         assert second['command'] == stored, (second, stored)
 

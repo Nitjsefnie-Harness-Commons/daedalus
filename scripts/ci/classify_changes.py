@@ -21,12 +21,12 @@ DOCUMENTATION_MATRIX = {'os': ['ubuntu-latest'], 'python': ['3.15']}
 
 _HEX40 = frozenset('0123456789abcdef')
 
-# The compare endpoint caps `files` at 300 entries; a truncated list can
-# read as documentation-only.
+# The compare endpoint caps `files` at 300 entries; a truncated list can read
+# as documentation-only.
 COMPARE_FILES_CAP = 300
 
-# The pulls files endpoint hard-caps the collection at 3000 files; a code
-# file can sort beyond the cutoff unseen.
+# The pulls files endpoint hard-caps the collection at 3000 files; a code file
+# can sort beyond the cutoff unseen.
 PULL_REQUEST_FILES_CAP = 3000
 
 
@@ -35,9 +35,9 @@ def matches(pattern, path):
         # GitHub's `*` does not cross a `/`.
         return fnmatch.fnmatchcase(path.rsplit('/', 1)[-1], pattern[3:])
     if not any(char in pattern for char in '*?['):
-        # Filter patterns are rooted: LICENSE never selects sub/LICENSE.
-        # `?` and bracket classes are not implemented and fall through to
-        # the refusal below.
+        # Filter patterns are rooted: LICENSE never selects sub/LICENSE. `?`
+        # and bracket classes are not implemented and fall through to the
+        # refusal below.
         return pattern == path
     if (pattern.endswith('/**') and pattern[:-3]
             and not any(char in pattern[:-3] for char in '*?[]')):

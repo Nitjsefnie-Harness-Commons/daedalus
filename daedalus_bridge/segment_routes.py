@@ -1,6 +1,6 @@
 """The `/segment` and `/segment-status` routes and job lookup; `admit_segment`
-returns an `Admission` (a tuple), so the handler must tell it from a
-`(status, payload)` refusal with `isinstance`."""
+returns an `Admission` (a tuple), so the handler must tell it from a `(status,
+payload)` refusal with `isinstance`."""
 import hmac
 import pathlib
 import threading
@@ -28,8 +28,7 @@ class Admission(NamedTuple):
     seg_dir: pathlib.Path
     seg_dir_root: pathlib.Path
     # Chosen once at admission: the usage read, quota check and record write
-    # must hold ONE
-    # lock, and a second lookup could name a different stripe.
+    # must hold ONE lock, and a second lookup could name a different stripe.
     lock: threading.Lock
     # The write refuses a record that no longer holds this sig.
     sig: str
@@ -37,8 +36,7 @@ class Admission(NamedTuple):
 
 def header_params(headers, params):
     # Header values are percent-encoded UTF-8. A repeat, or a header beside its
-    # query twin,
-    # is refused. Returns the merged params, or a refusal.
+    # query twin, is refused. Returns the merged params, or a refusal.
     names = [name.lower() for name in headers.keys()]
     merged = dict(params)
     for key, header in SEGMENT_PARAM_HEADERS:
@@ -54,12 +52,10 @@ def header_params(headers, params):
 
 def admit_segment(seg_dir_root, params, sig):
     # The poster is page JavaScript in a hostile page's MAIN world, so it holds
-    # the
-    # job-scoped `sig` minted by POST /segment-job, never the bridge token. The
-    # quota
-    # travels in the Admission because a record's limits are fixed at mint, so
-    # re-reading
-    # them under the write lock would cost a file read and settle nothing.
+    # the job-scoped `sig` minted by POST /segment-job, never the bridge token.
+    # The quota travels in the Admission because a record's limits are fixed at
+    # mint, so re-reading them under the write lock would cost a file read and
+    # settle nothing.
     job = params.get('job', [''])[0]
     seg = params.get('seg', [''])[0]
     total = params.get('total', [''])[0]
@@ -85,10 +81,8 @@ def admit_segment(seg_dir_root, params, sig):
     try:
         seg_dir = path_safety.under(seg_dir_root, job)
         # Holds the lock because a legacy record has no `max_*` fields until
-        # the next mint
-        # writes them; a read in that window would get no quota and answer `403
-        # bad sig`
-        # for a valid capability.
+        # the next mint writes them; a read in that window would get no quota
+        # and answer `403 bad sig` for a valid capability.
         lock = segment_store.seg_lock_for(job)
         with lock:
             record = segment_store.record_for_sig(seg_dir_root, job, sig)
@@ -114,10 +108,8 @@ def _holds(record, sig):
 
 def store_segment(raw, admission):
     # Admission settled the capability, shapes and quota. The listing, byte sum
-    # and write
-    # are atomic under this job's own stripe, so two segments cannot both spend
-    # the same
-    # remaining bytes.
+    # and write are atomic under this job's own stripe, so two segments cannot
+    # both spend the same remaining bytes.
     job, segment_index, quota, seg_dir, seg_dir_root, lock, sig = admission
     _, max_count, max_bytes = quota
     marks = segment_store.timing_marks()
@@ -144,15 +136,14 @@ def store_segment(raw, admission):
             usage = segment_store.usage(record) if trusted else None
             if usage is None:
                 # A job minted before totals were kept, or whose last
-                # write_usage never confirmed
-                # landing: the record is untrusted and this is the path's only
-                # scan.
+                # write_usage never confirmed landing: the record is untrusted
+                # and this is the path's only scan.
                 usage = segment_store.recount(seg_dir)
                 if usage is None:
                     return 500, {'error': 'segment storage failure'}
                 # Persisted even if this write is rejected: a rejection skips
-                # the write_usage
-                # below, so every later one would repeat the full scan.
+                # the write_usage below, so every later one would repeat the
+                # full scan.
                 segment_store.write_usage(seg_dir_root, job, *usage)
             stored_count, stored_bytes = usage
             if marks is not None:
@@ -171,10 +162,9 @@ def store_segment(raw, admission):
             if stored_bytes - replaced_bytes + len(raw) > max_bytes:
                 return 413, {'error': 'job byte limit exceeded'}
             # Marked before publishing: once the .ts lands, storage can
-            # disagree with the
-            # record, and a crash before write_usage must leave a trace. If the
-            # mark cannot
-            # be made the write is refused rather than let through unaccounted.
+            # disagree with the record, and a crash before write_usage must
+            # leave a trace. If the mark cannot be made the write is refused
+            # rather than let through unaccounted.
             if not segment_store.mark_dirty(seg_dir_root, job):
                 return 500, {'error': 'segment storage failure'}
             try:
@@ -227,11 +217,9 @@ def segment_status(seg_dir_root, params, sig):
 
 def lookup_job(seg_dir_root, token, params):
     # Unlike POST this never mints, so a typo cannot leave a permanent record.
-    # It takes the
-    # bridge token, so an absent job is reported as absent; GET /segment-status
-    # must
-    # conflate "no such job" with "wrong sig" to avoid being an existence
-    # oracle.
+    # It takes the bridge token, so an absent job is reported as absent; GET
+    # /segment-status must conflate "no such job" with "wrong sig" to avoid
+    # being an existence oracle.
     job = params.get('job', [''])[0]
     if not job or segment_store.unsafe_job_name(job):
         return 400, {'error': 'bad job'}

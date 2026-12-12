@@ -141,8 +141,8 @@ def test_notify_dashboard_publishes_an_event_and_wakes_the_token(tmp):
 
 
 def test_notify_dashboard_publishes_no_final_name_before_the_replace(tmp):
-    # The SSE drain delivers by name: filling `<stem>.json` in place would
-    # hand the stream a torn frame, so only the dot-prefixed temp may exist.
+    # The SSE drain delivers by name: filling `<stem>.json` in place would hand
+    # the stream a torn frame, so only the dot-prefixed temp may exist.
     for event_type, forged in (
             ('tabs-synced', {}),
             ('result', {'id': 'forged-id', 'kind': 'not-an-event'})):
@@ -183,9 +183,8 @@ def test_notify_dashboard_publishes_no_final_name_before_the_replace(tmp):
 
 
 def test_the_notify_failure_line_redacts_the_credential(tmp):
-    # An OSError str() includes the path, and the queue directory is named
-    # from the token, so the [DASH-NOTIFY-FAIL] line could spell the
-    # credential.
+    # An OSError str() includes the path, and the queue directory is named from
+    # the token, so the [DASH-NOTIFY-FAIL] line could spell the credential.
     queue = _load_queue('command_queue_notify_redact')
     cmd_dir = Path(tmp) / 'commands'
     cmd_dir.mkdir()
@@ -481,9 +480,9 @@ def test_hidden_and_temp_entries_are_not_live_duplicates(tmp):
 
 
 def test_a_refused_entry_is_not_a_live_duplicate(tmp):
-    # A symlinked queue name is never delivered, so its identical payload
-    # must not absorb a retry. `open_command_candidate` refuses it via
-    # `O_NOFOLLOW` or, without that, its identity check.
+    # A symlinked queue name is never delivered, so its identical payload must
+    # not absorb a retry. `open_command_candidate` refuses it via `O_NOFOLLOW`
+    # or, without that, its identity check.
     queue = _load_queue('command_queue_dedup_refused')
     cmd_dir = Path(tmp) / 'commands'
     qdir = cmd_dir / 'tok_tab'

@@ -291,8 +291,8 @@ def run_inline_gate(node, program, arguments, *, cwd, plan):
 
 def assert_gate_clean(*, contract_faults, records, refused, bad_origins,
                       stream_answered, planned, planned_stream):
-    # Whole-list comparisons, so an extra, missing or undeclared request
-    # fails by count and route. A missing `response` leaves `status` null.
+    # Whole-list comparisons, so an extra, missing or undeclared request fails
+    # by count and route. A missing `response` leaves `status` null.
     assert contract_faults == [], (
         'gate contract name(s) missing or wrong-typed:', contract_faults)
     assert bad_origins == [], (

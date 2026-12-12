@@ -28,8 +28,7 @@ def _assert_scan_refusal(_tmp, source, site, phrase):
 
 def _scan_verdict(_tmp, files):
     # `names` are repo-local files relative to the tree, so a resolved module
-    # is
-    # told apart from a silence.
+    # is told apart from a silence.
     _write_tree(Path(_tmp), files)
     try:
         scanned = _mcp_import_closure.composition_scan_set(

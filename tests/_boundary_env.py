@@ -33,9 +33,8 @@ def _blob(chunks):
 
 
 # Each scenario's gate declaration, recorded from the shipped worker (five
-# stable runs each).
-# A restarted context repeats boot's stream and sync, so a restart scenario
-# declares two of each.
+# stable runs each). A restarted context repeats boot's stream and sync, so a
+# restart scenario declares two of each.
 SCENARIO_PLANS = {
     'worker-sources': {'planned': [SYNC], 'planned_stream': [503]},
     # A stub background makes no bridge request; a caller observing the shipped

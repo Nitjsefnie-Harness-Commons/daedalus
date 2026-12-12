@@ -29,9 +29,9 @@ def _run(scenario, background_path=None, payload=None):
         result.returncode, result.stdout, result.stderr)
     outcome = json.loads(result.stdout)
     # The real harness emits {result, gate}; the argv and temp-file controls
-    # substitute a stub that emits something else.
-    # `result` is read by index because `.get` would type it Optional and break
-    # every scenario that subscripts it.
+    # substitute a stub that emits something else. `result` is read by index
+    # because `.get` would type it Optional and break every scenario that
+    # subscripts it.
     if isinstance(outcome, dict) and 'gate' in outcome:
         _assert_scenario_gate(scenario, outcome['gate'])
         return outcome['result']
@@ -72,10 +72,10 @@ def run_extension_hotfix_quota(plan):
             cwd=ROOT, payload=json.dumps(plan))
     except ChildDeadlineExceeded as failure:
         # A promise that never resolves drains node's event loop, so the child
-        # exits with empty stdout (asserted below).
-        # A worker stuck in a loop never exits; the launcher's detector killed
-        # it, and without this branch the launcher's ceiling would end the
-        # whole suite tree without naming the worker.
+        # exits with empty stdout (asserted below). A worker stuck in a loop
+        # never exits; the launcher's detector killed it, and without this
+        # branch the launcher's ceiling would end the whole suite tree without
+        # naming the worker.
         raise AssertionError(
             'the hotfix-quota scenario never finished: the worker stopped '
             'answering a command it had been given') from failure

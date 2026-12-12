@@ -30,14 +30,13 @@ def _high_entropy(size, seed):
 SHOT_CHROME_TAB = '1458'
 SHOT_ID = 'journey-shot-1'
 SHOT_FILE = 'capture.png'
-# Bytes of image. extension/worker/capture.js (`captureVisibleTab`) posts a
-# PNG of the active tab, and a 1280x720 page is a PNG in the low hundreds of
-# KiB; 192 KiB sits inside that band, and the recorded count is measured
-# against it.
+# Bytes of image. extension/worker/capture.js (`captureVisibleTab`) posts a PNG
+# of the active tab, and a 1280x720 page is a PNG in the low hundreds of KiB;
+# 192 KiB sits inside that band, and the recorded count is measured against it.
 SHOT_CAPTURE_BYTES = 196608
 # Base64 makes the envelope 4/3 of this: 256 KiB, four times
-# `DAEDALUS_MAX_UNAUTHENTICATED_BODY`, so the upload carries its credential
-# in a header (a body-carried one is answered 401 unread at this size).
+# `DAEDALUS_MAX_UNAUTHENTICATED_BODY`, so the upload carries its credential in
+# a header (a body-carried one is answered 401 unread at this size).
 SHOT_CAPTURE_B64 = base64.b64encode(
     _high_entropy(SHOT_CAPTURE_BYTES, 0x5EEDC0DE)).decode('ascii')
 # Past `request`'s 10 s default on a loaded runner.
@@ -66,14 +65,13 @@ NET_BODY_CHARS = 1200
 SEG_TOKEN = 'journeyseg'
 SEG_JOB = 'journeyseg'
 SEG_COUNT = 5
-# One HLS segment, in bytes: a typical encode is within an order of
-# magnitude of a megabyte. It sits under `DAEDALUS_MAX_BODY_SIZE` (64 MiB,
-# 64x), and the journey's five segments are under
-# `DAEDALUS_MAX_SEGMENTS_PER_JOB` (10000, 2000x) and
-# `DAEDALUS_MAX_SEGMENT_JOB_SIZE` (4 GiB, 800x).
+# One HLS segment, in bytes: a typical encode is within an order of magnitude
+# of a megabyte. It sits under `DAEDALUS_MAX_BODY_SIZE` (64 MiB, 64x), and the
+# journey's five segments are under `DAEDALUS_MAX_SEGMENTS_PER_JOB` (10000,
+# 2000x) and `DAEDALUS_MAX_SEGMENT_JOB_SIZE` (4 GiB, 800x).
 SEG_BODY_BYTES = 1048576
-# ONE body posted per segment: regenerating it would put harness work into
-# the count. Nothing behind `POST /segment` reads content, only length.
+# ONE body posted per segment: regenerating it would put harness work into the
+# count. Nothing behind `POST /segment` reads content, only length.
 SEG_BODY = _high_entropy(SEG_BODY_BYTES, 0x5EC7A1)
 # Five MiB of POST is past `request`'s 10 s default on a loaded runner.
 SEG_TIMEOUT = 300
@@ -82,14 +80,13 @@ SEG_TIMEOUT = 300
 def screenshot(base, docroot):
     """Store a capture the way the extension does, and read it back."""
     # The `filename` form pins the `path`; the route would otherwise mint
-    # `<ms>_<counter>.<fmt>` from a clock and counter. The credential goes in
-    # a header because of the capture's size (see `SHOT_CAPTURE_BYTES`).
-    # The recorded budget is an order of magnitude above
-    # `command-round-trip`'s: only the front end's import is excluded, so the
-    # uvicorn serve loop is counted (87M instructions against 6.6M on the
-    # request thread, on a developer box about 12.7% hot against the runner).
-    # No journey excludes `request`, because `classify` refuses two threads
-    # of an excluded role.
+    # `<ms>_<counter>.<fmt>` from a clock and counter. The credential goes in a
+    # header because of the capture's size (see `SHOT_CAPTURE_BYTES`). The
+    # recorded budget is an order of magnitude above `command-round-trip`'s:
+    # only the front end's import is excluded, so the uvicorn serve loop is
+    # counted (87M instructions against 6.6M on the request thread, on a
+    # developer box about 12.7% hot against the runner). No journey excludes
+    # `request`, because `classify` refuses two threads of an excluded role.
     del docroot
     status, raw = _bridge.put_command(base, {
         'token': SHOT_TOKEN,
@@ -185,11 +182,10 @@ def _cdp_response():
 
 
 def cdp_result(base, docroot):
-    # The bridge dispatches nothing: `tab` only chooses the queue, so
-    # `method` and `params` matter to the rendering, not the route.
-    # The recorded budget is near a billion instructions because the
-    # bridge's constant serve loop is counted and only the front end's
-    # import is excluded.
+    # The bridge dispatches nothing: `tab` only chooses the queue, so `method`
+    # and `params` matter to the rendering, not the route. The recorded budget
+    # is near a billion instructions because the bridge's constant serve loop
+    # is counted and only the front end's import is excluded.
     del docroot
     status, raw = _bridge.put_command(base, {
         'token': CDP_TOKEN,
@@ -254,8 +250,8 @@ def cdp_result(base, docroot):
 
 
 def _net_capture_buffer():
-    # The large case: a per-byte regression a typical result hides shows
-    # here. Every entry is a fixed formula over the index.
+    # The large case: a per-byte regression a typical result hides shows here.
+    # Every entry is a fixed formula over the index.
     entries = []
     for index in range(NET_REQUESTS):
         seed = f'request-{index:06d}-body-'
@@ -301,9 +297,9 @@ def net_capture(base, docroot):
     """Answer a capture buffer at the size the service worker holds it."""
     # The credential goes in a header: a body-carried token is accepted only
     # within `DAEDALUS_MAX_UNAUTHENTICATED_BODY` (64 KiB by default), and a
-    # larger body without one is answered 401 unread.
-    # Why the front-end import is excluded but not the request slot is stated
-    # beside `EXCLUDED` in `scripts/ci/journey_threads.py`.
+    # larger body without one is answered 401 unread. Why the front-end import
+    # is excluded but not the request slot is stated beside `EXCLUDED` in
+    # `scripts/ci/journey_threads.py`.
     del docroot
     status, raw = _bridge.put_command(base, {
         'token': NET_TOKEN,
@@ -365,9 +361,9 @@ def segment_relay(base, docroot):
     # Page-facing routes: nothing goes through the command queue; the page
     # never holds the bridge token. `sig` is `secrets.token_urlsafe(32)`, so
     # only `ok` is rendered. A tiny segment would leave no thread above the
-    # shared background and the count would measure harness plumbing.
-    # The recorded budget is an order of magnitude above
-    # `command-round-trip`'s for the reason `screenshot`'s is.
+    # shared background and the count would measure harness plumbing. The
+    # recorded budget is an order of magnitude above `command-round-trip`'s for
+    # the reason `screenshot`'s is.
     status, minted = _util.post_json(base + '/segment-job', {
         'token': SEG_TOKEN, 'job': SEG_JOB,
     })
@@ -376,8 +372,8 @@ def segment_relay(base, docroot):
     sig = minted.get('sig')
     assert isinstance(sig, str) and sig, minted
 
-    # The header form, not `&sig=`: a query string lands in proxy access
-    # logs. The body is raw, so the content type is not the JSON default.
+    # The header form, not `&sig=`: a query string lands in proxy access logs.
+    # The body is raw, so the content type is not the JSON default.
     auth = {'X-Daedalus-Segment-Sig': sig}
     written = []
     for index in range(SEG_COUNT):
@@ -387,8 +383,8 @@ def segment_relay(base, docroot):
             payload, headers={**auth, 'Content-Type':
                               'application/octet-stream',
                               }, timeout=SEG_TIMEOUT)
-        # `post_json` parses the body, so a non-JSON refusal would raise
-        # before the status is named.
+        # `post_json` parses the body, so a non-JSON refusal would raise before
+        # the status is named.
         assert status == 200, (status, body)
         written.append({'seg': index, 'status': status, 'ok': body.get('ok'),
                         'bytes': len(payload)})

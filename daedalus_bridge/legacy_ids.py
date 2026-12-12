@@ -3,10 +3,8 @@ of this drain's removals of the name."""
 import threading
 
 # st_ctime_ns is no component: reading a file moves it on macOS. The generation
-# is the only
-# way a new file can reuse a name's inode. It resets on restart and past the
-# bound
-# (see `stream_service`'s docstring); {name: generation}.
+# is the only way a new file can reuse a name's inode. It resets on restart and
+# past the bound (see `stream_service`'s docstring); {name: generation}.
 _generations = {}
 _GENERATION_LIMIT = 4096
 _lock = threading.Lock()
@@ -19,8 +17,7 @@ def _trim():
 
 def stamp(data, name, ident):
     # A publisher's non-empty string `_did` is kept (the extension tests `_did`
-    # for truth).
-    # The id uses only characters the delivery-result path accepts.
+    # for truth). The id uses only characters the delivery-result path accepts.
     if isinstance(data.get('_did'), str) and data['_did']:
         return
     device, inode = ident[0], ident[1]

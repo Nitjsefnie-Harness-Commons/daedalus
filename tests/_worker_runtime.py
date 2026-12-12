@@ -310,8 +310,8 @@ def observe_worker_runtime(source_details, background_path=None, plan=None):
         'contractFaults': [], 'records': [], 'refused': [],
         'badOrigins': [], 'streamAnswered': [],
     }
-    # Default plan is zero, so the shipped background without a plan fails
-    # here on its boot stream fetch.
+    # Default plan is zero, so the shipped background without a plan fails here
+    # on its boot stream fetch.
     effective = plan or {'planned': [], 'planned_stream': []}
     assert_gate_clean(
         contract_faults=gate['contractFaults'],

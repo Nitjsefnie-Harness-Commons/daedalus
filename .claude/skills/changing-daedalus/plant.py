@@ -48,10 +48,9 @@ def _head_state(path):
 
 
 def _publish(target, payload):
-    # `os.replace` needs the directory's write permission, not the file's,
-    # so a read-only target still restores.
-    # Replacing a symlink itself would leave the file behind it holding the
-    # planted bytes.
+    # `os.replace` needs the directory's write permission, not the file's, so a
+    # read-only target still restores. Replacing a symlink itself would leave
+    # the file behind it holding the planted bytes.
     target = os.path.realpath(target)
     temp = os.path.join(
         os.path.dirname(target),
@@ -107,8 +106,8 @@ def _recorded_state(entry):
     return _vouched_state(_recorded_field(entry, 'head-state'))
 
 
-# Keyed by `_differs_from`'s polarity: True differs, False does not, None is
-# no comparison.
+# Keyed by `_differs_from`'s polarity: True differs, False does not, None is no
+# comparison.
 _WHAT_PUBLISHED = {
     True: 'the file did not already hold these bytes',
     False: 'the file already held these bytes',
@@ -127,8 +126,8 @@ def _published_note(state, changed):
 
 
 def _stored_matches(path, entry):
-    # None when either side is unreadable: a store that will not open its
-    # bytes is no evidence that the file moved on.
+    # None when either side is unreadable: a store that will not open its bytes
+    # is no evidence that the file moved on.
     try:
         with open(os.path.join(entry, 'bytes'), 'rb') as handle:
             stored = handle.read()
@@ -172,8 +171,8 @@ def _remove_entry(entry, restored=None):
     try:
         shutil.rmtree(entry)
     except FileNotFoundError:
-        # Already gone satisfies the post-condition (a race with the
-        # caller's check).
+        # Already gone satisfies the post-condition (a race with the caller's
+        # check).
         return 0
     except OSError as why:
         done = f'{restored} was restored and ' if restored else ''
@@ -220,8 +219,8 @@ def save(path, store):
         _publish(os.path.join(entry, 'head-state'),
                  f'{state}\n'.encode('ascii'))
     except OSError as why:
-        # Only an entry this attempt created is removed: a raced save that
-        # lost at makedirs must not delete the first save's copy.
+        # Only an entry this attempt created is removed: a raced save that lost
+        # at makedirs must not delete the first save's copy.
         if created and _remove_entry(entry):
             return _refuse(f'cannot save {path}: {why}; the half-built '
                            f'entry is still at {entry}')
@@ -253,9 +252,9 @@ def restore(path, store):
         return _refuse(f'cannot restore {path}: {why}; the stored copy is '
                        f'still at {entry}')
     # Past here the bytes are published, so no refusal may read as a restore
-    # that did not happen. The chmod lands before the entry goes, which
-    # carries the recorded mode. `OSError` is caught for a share that reports
-    # an ownership the rename did not use.
+    # that did not happen. The chmod lands before the entry goes, which carries
+    # the recorded mode. `OSError` is caught for a share that reports an
+    # ownership the rename did not use.
     try:
         os.chmod(path, mode)
     except OSError as why:

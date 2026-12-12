@@ -21,23 +21,23 @@ DOWNLOAD_TIMEOUT = 30
 # per address of each host in the redirect chain; the job's `timeout-minutes`
 # is the ceiling above this.
 DOWNLOAD_ATTEMPTS = 3
-# A body cut short mid-transfer raises IncompleteRead, an HTTPException, not
-# an OSError.
+# A body cut short mid-transfer raises IncompleteRead, an HTTPException, not an
+# OSError.
 TRANSIENT_ERRORS = (OSError, http.client.HTTPException)
 # Back-to-back retries finished within ~0.004 s, before a 503 could clear,
 # against a Retry-After the server had already sent. Neither number is
-# measured. The cap bounds the server-set header, not this module's own wait
-# (2 s then 4 s never reaches it); two gaps at 10 s are 20 s of the tightest
-# job's 1200 s `timeout-minutes`.
+# measured. The cap bounds the server-set header, not this module's own wait (2
+# s then 4 s never reaches it); two gaps at 10 s are 20 s of the tightest job's
+# 1200 s `timeout-minutes`.
 RETRY_BACKOFF_SECONDS = 2
 RETRY_BACKOFF_CAP_SECONDS = 10
 
 
 def _worth_asking_again(why):
     # A certificate failure arrives wrapped on the h.request() path and bare on
-    # getresponse() and read(), hence the getattr fallback.
-    # HTTPError is handled first: unwrapping it would rebind `why` to a string
-    # and decline nothing, so a 404 would be retried.
+    # getresponse() and read(), hence the getattr fallback. HTTPError is
+    # handled first: unwrapping it would rebind `why` to a string and decline
+    # nothing, so a 404 would be retried.
     if isinstance(why, urllib.error.HTTPError):
         return why.code >= 500
     unwrapped = getattr(why, 'reason', why)

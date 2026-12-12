@@ -3,8 +3,8 @@ iterations."""
 # A wait whose iteration count follows wall time is not a measurement: the
 # instruction count it adds grows with machine speed, and no tolerance absorbs
 # that without absorbing the regression the budget exists to catch. So every
-# wait blocks on something the child produced, and the deadline is a bound,
-# not a driver.
+# wait blocks on something the child produced, and the deadline is a bound, not
+# a driver.
 #
 # Nothing here reads the child's stdout: the drain thread owns that stream, so
 # the condition hangs on the child rather than on a wrapper type that would
@@ -28,8 +28,8 @@ PUMP = '_daedalus_drain_thread'
 
 class Arrival:
     """The pump's side of the pipe: `count` lines appended so far, `eof` once
-    the child closes the stream, so a child that dies before announcing wakes
-    a waiter instead of timing it out."""
+    the child closes the stream, so a child that dies before announcing wakes a
+    waiter instead of timing it out."""
 
     def __init__(self):
         self.condition = threading.Condition()
@@ -93,8 +93,7 @@ def mcp_state(lines):
 
     The announcement is the signal, not a poll of `/health`: each poll costs a
     connection and a server thread, adding the wall-clock term this module
-    removes.
-    """
+    removes. """
     for line in list(lines):
         if MCP_BOUND.search(line):
             return 'up'

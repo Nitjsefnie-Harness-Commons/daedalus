@@ -18,8 +18,8 @@ def _read(relative):
 
 
 def _toml_sections(text):
-    # Refuses any shape it does not recognise: a substring scan would accept
-    # a lookalike the scanner reads differently.
+    # Refuses any shape it does not recognise: a substring scan would accept a
+    # lookalike the scanner reads differently.
     sections = []
     for stripped in (line.strip() for line in text.splitlines()):
         if not stripped or stripped.startswith('#'):

@@ -392,12 +392,11 @@ def test_the_seeded_record_version_is_one_the_worker_cannot_stamp(tmp):
 def test_a_case_naming_both_command_spellings_is_refused(tmp):
     # `commands` and `store` drive one loop and an empty list is truthy in JS,
     # so picking the first present key would drop a populated other one
-    # silently.
-    # Identify the refusal by the double's stdout error name, not by a nonzero
-    # exit (`run_hotfix_case` raises a bare AssertionError for any child
-    # failure) and not by message prose. Both keys are tried populated and
-    # empty, since a guard narrowed to "second is not empty" passes the empty
-    # case silently.
+    # silently. Identify the refusal by the double's stdout error name, not by
+    # a nonzero exit (`run_hotfix_case` raises a bare AssertionError for any
+    # child failure) and not by message prose. Both keys are tried populated
+    # and empty, since a guard narrowed to "second is not empty" passes the
+    # empty case silently.
     del tmp
     for label, store in (('a populated store', [STORE_FIX]),
                          ('an empty store', [])):

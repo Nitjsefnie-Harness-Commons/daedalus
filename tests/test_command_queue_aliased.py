@@ -230,8 +230,8 @@ def test_a_retained_legacy_candidate_logs_its_refusal_once(tmp):
 
 
 def test_the_vacating_retire_lets_a_swept_name_log_again(tmp):
-    # The constant `_identity` stands in for a filesystem reusing a freed
-    # inode in one clock tick, so only the retire lets the second refusal log.
+    # The constant `_identity` stands in for a filesystem reusing a freed inode
+    # in one clock tick, so only the retire lets the second refusal log.
     service = _load_service('aliased_vacating_retire_pinned')
     queue = service.command_queue
     qdir = Path(tmp) / 'commands' / 'tok'
@@ -265,8 +265,8 @@ def test_the_vacating_retire_lets_a_swept_name_log_again(tmp):
 
 
 def test_the_vacating_retire_does_not_fire_when_the_unlink_fails(tmp):
-    # The sweep cannot unlink an aged directory, so the name stays occupied
-    # and its record must survive; a retire firing would make it re-log.
+    # The sweep cannot unlink an aged directory, so the name stays occupied and
+    # its record must survive; a retire firing would make it re-log.
     service = _load_service('aliased_vacating_retire_unlink_boundary')
     queue = service.command_queue
     qdir = Path(tmp) / 'commands' / 'tok'
@@ -501,8 +501,8 @@ def test_a_stream_admitted_before_the_name_reads_nothing_outside(tmp):
 
 
 def test_a_swept_legacy_name_refused_again_for_a_different_object(tmp):
-    # A refused legacy object is retained by the sweep, but a parseable one
-    # at the same name is unlinked, freeing the name.
+    # A refused legacy object is retained by the sweep, but a parseable one at
+    # the same name is unlinked, freeing the name.
     service = _load_service('aliased_legacy_retire_pinned')
     queue = service.command_queue
     entry = Path(tmp) / 'tok_dup.json'

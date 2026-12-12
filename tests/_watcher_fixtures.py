@@ -24,9 +24,8 @@ def suite(rid, conclusion: str | None = 'SUCCESS', status='COMPLETED',
           name=None, check_runs=None):
     # `name` carries the gating workflow: a run set without it is INCOMPLETE.
     # `workflow=None` omits `workflowRun`, as a suite published through the
-    # Checks API arrives.
-    # Annotated: inferred as dict[str, str], the later assignments would be
-    # type errors.
+    # Checks API arrives. Annotated: inferred as dict[str, str], the later
+    # assignments would be type errors.
     node: dict[str, object] = {
         'status': status, 'conclusion': conclusion, 'createdAt': started}
     if workflow is not None:

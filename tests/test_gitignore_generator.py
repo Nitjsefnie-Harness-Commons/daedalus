@@ -174,8 +174,8 @@ def _gitignore_invalid_output_result(tmp, failing_command):
 
     def emit_invalid_bytes(args, **kwargs):
         # Raised directly: subprocess decodes with the locale, and a byte
-        # undecodable as UTF-8 is an ordinary character under the Windows
-        # code page, so a real child would not fail there.
+        # undecodable as UTF-8 is an ordinary character under the Windows code
+        # page, so a real child would not fail there.
         if failing_command in args:
             raise UnicodeDecodeError(
                 'utf-8', b'\xff', 0, 1, 'invalid start byte')

@@ -42,8 +42,8 @@ import _teardown  # noqa: E402
 import _util  # noqa: E402
 from daedalus_bridge.env_config import CMD_TTL_DEFAULT  # noqa: E402
 
-# Each journey is measured in its own child, so no credential is shared
-# between two runs.
+# Each journey is measured in its own child, so no credential is shared between
+# two runs.
 COMMAND_TOKEN = 'journeycmd'
 DASHBOARD_TOKEN = 'journeydash'
 
@@ -62,8 +62,8 @@ MCP_COMMAND_ID = 'journey-mcp-1'
 MCP_CODE = '2 + 2'
 MCP_RESULT = {'answer': 4, 'label': 'journey-mcp'}
 
-# `journey_counters`' own constants. Pseudo-journeys: not in `NAMES`, no
-# shape sha, no recorded count.
+# `journey_counters`' own constants. Pseudo-journeys: not in `NAMES`, no shape
+# sha, no recorded count.
 STARTUP_ONLY = 'startup-only'
 BRIDGE_ONLY = 'bridge-only'
 BRIDGE_TOKEN = 'journeybase'
@@ -81,11 +81,11 @@ FANOUT_HEARTBEATS = 20
 # One `/register` on top: a changed tab publishes a `tab-updated`, the event
 # this journey reads its way to.
 FANOUT_REGISTRATIONS = 1
-# `CMD_TTL_DEFAULT` is the product's command TTL, deliberately not
-# overridden: the harness must measure a bridge configured like every other.
+# `CMD_TTL_DEFAULT` is the product's command TTL, deliberately not overridden:
+# the harness must measure a bridge configured like every other.
 
-# The first drain pass delivers every event, since all are published before
-# the subscription opens. The read steps one frame past them at most.
+# The first drain pass delivers every event, since all are published before the
+# subscription opens. The read steps one frame past them at most.
 FANOUT_EVENTS = FANOUT_HEARTBEATS + FANOUT_REGISTRATIONS
 FANOUT_MAX_FRAMES = FANOUT_EVENTS + 1
 
@@ -161,8 +161,8 @@ def mcp_exec(base, docroot):
     """Answer one MCP tool call on this thread as the extension would."""
     # The round trip must stay on the MAIN thread: `journey_threads` reads
     # `thread == 1` first whatever it executed, whereas a worker is read by
-    # what it ran. The import is the one thing that must not be counted,
-    # hence `_load_front_end`.
+    # what it ran. The import is the one thing that must not be counted, hence
+    # `_load_front_end`.
     del docroot
     mod = _load_front_end(base)
     # The tools read the token from a ContextVar that
@@ -194,8 +194,8 @@ def mcp_exec(base, docroot):
 
 
 def _read_all(response, wanted):
-    # Reading every frame rather than stopping at the first `tab-updated`
-    # is what measures the DRAIN, not the ordering of the first two.
+    # Reading every frame rather than stopping at the first `tab-updated` is
+    # what measures the DRAIN, not the ordering of the first two.
     frames = []
     for _ in range(FANOUT_MAX_FRAMES):
         frame = _bridge.next_stream_data(response, timeout=30)
@@ -235,18 +235,18 @@ def dashboard_fanout(base, docroot):
         assert status == 200, (status, body)
         synced.append(body)
 
-    # Every event is published BEFORE the subscription opens, for
-    # determinism: the stream loop delivers what is queued on its first pass
-    # and otherwise idles on a wall-clock tick, so a held-open stream would
-    # count a machine-speed-dependent number of idle passes. The bridge
-    # retains an event published with no window attached.
+    # Every event is published BEFORE the subscription opens, for determinism:
+    # the stream loop delivers what is queued on its first pass and otherwise
+    # idles on a wall-clock tick, so a held-open stream would count a
+    # machine-speed-dependent number of idle passes. The bridge retains an
+    # event published with no window attached.
     #
     # The retention has a ceiling: `command_queue.gc_loop` sweeps every
-    # `min(30, DAEDALUS_CMD_TTL)` seconds and `remove_expired` unlinks
-    # anything older than the TTL, subscription or not. So the window from
-    # the first publish to the read must finish inside `CMD_TTL_DEFAULT`; at
-    # FANOUT_EVENTS round trips under callgrind that can fail on a slow
-    # runner. Neither the TTL nor the event count is cut to fit it.
+    # `min(30, DAEDALUS_CMD_TTL)` seconds and `remove_expired` unlinks anything
+    # older than the TTL, subscription or not. So the window from the first
+    # publish to the read must finish inside `CMD_TTL_DEFAULT`; at
+    # FANOUT_EVENTS round trips under callgrind that can fail on a slow runner.
+    # Neither the TTL nor the event count is cut to fit it.
     registered = None
     for _ in range(FANOUT_REGISTRATIONS):
         status, body = _util.post_json(base + '/register', {
@@ -328,8 +328,8 @@ def bridge_env(token):
 
 
 def _against_a_fresh_bridge(token, run):
-    # `await_mcp=True` makes the count comparable: readiness does not wait
-    # for the `mcp-bootstrap` import, so a round could carry a slice of it.
+    # `await_mcp=True` makes the count comparable: readiness does not wait for
+    # the `mcp-bootstrap` import, so a round could carry a slice of it.
     with _teardown.OwnedTemporaryDirectory('journey_') as directory:
         with _util.bridge(directory, env=bridge_env(token),
                           await_mcp=True) as fixture:

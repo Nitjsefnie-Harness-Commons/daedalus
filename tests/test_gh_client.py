@@ -135,8 +135,8 @@ def test_a_response_with_no_header_block_is_not_an_answer(tmp):
         'HTTP/2.0 200 OK\nx-ratelimit-remaining: 4999\n \n{"data": {}}'
     ) == (200, {'x-ratelimit-remaining': '4999'}, '{"data": {}}')
 
-    # A re-translated ending carries two `\r`s: a reader that also ends a
-    # line at a lone `\r` sees a blank line there and puts headers in the body.
+    # A re-translated ending carries two `\r`s: a reader that also ends a line
+    # at a lone `\r` sees a blank line there and puts headers in the body.
     doubled = 'HTTP/2.0 200 OK\r\r\nx-ratelimit-remaining: 4999\r\r\n\r\r\n'
     doubled += '{"data": {}}'
     assert client._parse(doubled) == (
@@ -207,8 +207,8 @@ def test_a_body_that_is_not_json_is_a_failure_naming_the_parse(tmp):
 
 
 def test_a_body_that_is_json_but_not_an_object_is_a_failure(tmp):
-    # `[]` and `{}` are two different failures: a list is unreadable, an
-    # object is read whole and holds no data.
+    # `[]` and `{}` are two different failures: a list is unreadable, an object
+    # is read whole and holds no data.
     client, fake = _client(tmp, {'status': 200, 'exit': 0, 'headers': {},
                                  'stderr': '', 'body': 'null'})
     for body in ('[]', '["one"]', '"text"', '7', 'true', 'null'):

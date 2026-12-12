@@ -462,8 +462,8 @@ process.stdout.write(JSON.stringify({ events, loadDetail,
 """
 
 
-# Each worker answer and the page's expected view of it; finalUrl falls back
-# to the request URL only when the response has none.
+# Each worker answer and the page's expected view of it; finalUrl falls back to
+# the request URL only when the response has none.
 _SLICED = {'text': False, 'same': True}
 _PAGE_ANSWERS = (
     ({'error': 'fetch timeout after 50ms', 'timedOut': True}, 'answer',

@@ -62,8 +62,8 @@ _workers = _WorkerCount(MAX_REQUEST_WORKERS)
 
 
 # Windows reads SO_REUSEADDR as consent to share a live listener's port, so a
-# second bridge on another data root could bind it past the data-root lock.
-# One patchable name; tests/test_exclusive_bind.py drives both arms.
+# second bridge on another data root could bind it past the data-root lock. One
+# patchable name; tests/test_exclusive_bind.py drives both arms.
 WIN32 = sys.platform == 'win32'
 
 
@@ -95,10 +95,10 @@ class ThreadingHTTPServer(ThreadingMixIn, HTTPServer):
 
     def server_bind(self):
         # HTTPServer.server_bind calls socket.getfqdn after the socket listens;
-        # where reverse lookup is slow the Listening
-        # line, the only readiness signal, arrives minutes late. This handler
-        # never reads server_name, so record the bind host.
-        # The port is assigned as the stdlib assigns it.
+        # where reverse lookup is slow the Listening line, the only readiness
+        # signal, arrives minutes late. This handler never reads server_name,
+        # so record the bind host. The port is assigned as the stdlib assigns
+        # it.
         if WIN32:
             self.allow_reuse_address = False
             self.socket.setsockopt(
@@ -202,9 +202,9 @@ class Handler(RequestMixin):
             self.send_header('Content-Type', 'text/event-stream')
             self.send_header('Cache-Control', 'no-cache')
             # MUST be 'close': send_header reads it, and 'keep-alive' leaves
-            # the socket open after the stream ends, so the
-            # client sees silence not EOF and its reconnect waits out a
-            # watchdog (measured ~25s direct, several times that via a proxy).
+            # the socket open after the stream ends, so the client sees silence
+            # not EOF and its reconnect waits out a watchdog (measured ~25s
+            # direct, several times that via a proxy).
             self.send_header('Connection', 'close')
             self.send_header('X-Accel-Buffering', 'no')
             self.end_headers()

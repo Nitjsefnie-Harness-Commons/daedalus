@@ -109,8 +109,8 @@ def test_the_measurement_carries_the_median_the_check_compares(tmp):
                for value in counts.values()), counts
     row = report['counters']['syscalls']['journeys'][names[0]]
     assert row['spread'] == row['max'] - row['min'], row
-    # Only the net count is the budget; the raw total carries the child's
-    # fixed background.
+    # Only the net count is the budget; the raw total carries the child's fixed
+    # background.
     counter = report['counters']['syscalls']
     startup = counter['startup_only']
     bridge = counter['bridge_only'][names[0]]
@@ -240,8 +240,8 @@ def test_perf_counts_are_read_from_both_of_the_shapes_it_prints(tmp):
 
 
 def test_a_perf_run_that_printed_no_count_says_so(tmp):
-    # perf exits 0 whether or not it counted. A None count with no reason
-    # would reach `_row` and raise `TypeError` on `None - None`.
+    # perf exits 0 whether or not it counted. A None count with no reason would
+    # reach `_row` and raise `TypeError` on `None - None`.
     counters = _journey_contract.counters()
     with planting(counters,
                   _run=lambda argv: (0, '', 'perf: not permitted')):
@@ -272,9 +272,9 @@ def test_every_measured_child_runs_with_the_two_settings_a_count_depends_on(
         tmp):
     del tmp
     # Hash randomisation and a warm `__pycache__` make one side of the
-    # subtraction differ from the other, so they are set on every traced
-    # child. A real child runs here: a planted launcher would prove nothing
-    # about what the interpreter reads.
+    # subtraction differ from the other, so they are set on every traced child.
+    # A real child runs here: a planted launcher would prove nothing about what
+    # the interpreter reads.
     counters = _journey_contract.counters()
     env = _journey_contract.counters().journey_child_env.MEASURED_ENV
     assert env == {'PYTHONHASHSEED': '0',
@@ -301,8 +301,8 @@ def test_every_measured_child_runs_with_the_two_settings_a_count_depends_on(
 
 def test_a_child_that_cannot_start_is_an_answer_not_an_exception(tmp):
     del tmp
-    # The refusal is the platform's own (a Windows one names no program), so
-    # it is compared with the platform's answer for the same argv.
+    # The refusal is the platform's own (a Windows one names no program), so it
+    # is compared with the platform's answer for the same argv.
     counters = _journey_contract.counters()
     code, out, err = counters._run(
         [sys.executable, '-c', 'import sys; sys.stderr.write("e")'])
@@ -430,8 +430,8 @@ def test_the_shape_is_a_plain_run_of_each_journey(tmp):
 
 
 def test_a_callgrind_round_counts_the_last_one_not_the_sum_of_them(tmp):
-    # Rounds share a workdir and prefix, so one that did not clear the
-    # previous round's files would report a count growing with the round.
+    # Rounds share a workdir and prefix, so one that did not clear the previous
+    # round's files would report a count growing with the round.
     counters = _journey_contract.counters()
     threads = _journey_contract.threads()
     _profile(tmp, 'mcp-exec', 9, 1, 5_000_000)
@@ -440,9 +440,9 @@ def test_a_callgrind_round_counts_the_last_one_not_the_sum_of_them(tmp):
     def answering(argv):
         asked.append(list(argv))
         _profile(tmp, 'mcp-exec', 0, 1, 9_000)
-        # The front end's thread is the BRIDGE's, hence two command lines:
-        # the classifier reads the process before the symbol, so an import
-        # declared on the harness child would be the journey's own work.
+        # The front end's thread is the BRIDGE's, hence two command lines: the
+        # classifier reads the process before the symbol, so an import declared
+        # on the harness child would be the journey's own work.
         _profile(tmp, 'mcp-exec', 1, 4, 2_000_000_000,
                  threads.SIGNATURES[threads.IMPORT], pid=4243,
                  cmd=_journey_contract.BRIDGE_CMD)

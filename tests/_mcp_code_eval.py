@@ -1,6 +1,6 @@
 """Recognises the code-evaluating builtins (`eval`, `exec`, `compile`) for the
-import-closure walk, and the scope model that tells a builtin from a
-shadowing name."""
+import-closure walk, and the scope model that tells a builtin from a shadowing
+name."""
 import ast
 import symtable
 from typing import TypeGuard
@@ -50,10 +50,10 @@ class _Scopes:
     def _rebindings(self):
         # `global b` in a nested scope is a module binding the root symbol does
         # not report. The compiler flags every binding form as assigned or
-        # imported, so the set comes from its tables.
-        # The root is not walked, and a `nonlocal` store is absent (it lands on
-        # the nested symbol). A module-level use above a rebinding is refused
-        # where the runtime reaches: the cheap direction.
+        # imported, so the set comes from its tables. The root is not walked,
+        # and a `nonlocal` store is absent (it lands on the nested symbol). A
+        # module-level use above a rebinding is refused where the runtime
+        # reaches: the cheap direction.
         rebound = set()
         pending = list(self._root.get_children())
         while pending:
@@ -72,10 +72,9 @@ class _Scopes:
         # Children and the nodes naming them are in source order, except `ast`
         # walks a function's body before its decorators, so the cursor rewinds
         # when its line has passed; a rewind only adds candidates, each still
-        # matched on name and line.
-        # Second result: a scope that exists and was not taken is a miss that
-        # marks its nodes uncertain; no scope at all (an inlined comprehension)
-        # is a real answer.
+        # matched on name and line. Second result: a scope that exists and was
+        # not taken is a miss that marks its nodes uncertain; no scope at all
+        # (an inlined comprehension) is a real answer.
         children = table.get_children()
         index = self._cursor.get(id(table), 0)
         if index and children[index - 1].get_lineno() > line:
@@ -175,9 +174,9 @@ class _Scopes:
     def parameter_default(self, node, name):
         # Declined: an unmatched scope, a store in the owning scope or a nested
         # `nonlocal` store, and a default naming a parameter of its own
-        # signature (a cycle).
-        # The answer is the entry value; a call-site override can admit a leaf
-        # the runtime does not import, the fail-safe direction.
+        # signature (a cycle). The answer is the entry value; a call-site
+        # override can admit a leaf the runtime does not import, the fail-safe
+        # direction.
         if self._uncertain.get(id(node)):
             return None
         table = self._owner(self._scope_of.get(id(node)), name)

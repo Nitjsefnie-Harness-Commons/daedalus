@@ -24,8 +24,8 @@ DASHBOARD_TAB = 'dashboard'
 _VOLATILE_KEYS = (
     ('_did', '_timing') if exec_timing.ENABLED else ('_did',))
 
-# Set by the stream service (it owns the refusal registry) so the TTL sweep
-# can retire a name whose occupant it unlinked.
+# Set by the stream service (it owns the refusal registry) so the TTL sweep can
+# retire a name whose occupant it unlinked.
 _name_vacated = None
 
 
@@ -76,19 +76,19 @@ def _candidate_refusal(opened, named):
 
 def _identity(stat_result):
     # The inode alone does not identify an object: a filesystem may hand a
-    # freed inode straight back to the next object at the name. The change
-    # time is a best-effort second discriminator: a coarse clock gives two
-    # objects in one tick one value, and an outside `utime`/`chmod` re-logs
-    # the same object. The sweep's `on_name_vacated` retire decides what
-    # ctime cannot; this serves when no retire runs.
+    # freed inode straight back to the next object at the name. The change time
+    # is a best-effort second discriminator: a coarse clock gives two objects
+    # in one tick one value, and an outside `utime`/`chmod` re-logs the same
+    # object. The sweep's `on_name_vacated` retire decides what ctime cannot;
+    # this serves when no retire runs.
     return (stat_result.st_dev, stat_result.st_ino, stat_result.st_ctime_ns)
 
 
 def _name_identity(path):
     # A refusal that never opened a descriptor still needs an identity, so a
     # later object at the same name is not mistaken for this one. None only
-    # when the name cannot be stat'd; two such objects then share the
-    # `(name, None)` key and the second is suppressed -- a known residual gap.
+    # when the name cannot be stat'd; two such objects then share the `(name,
+    # None)` key and the second is suppressed -- a known residual gap.
     try:
         return _identity(os.lstat(path))
     except OSError:
@@ -100,19 +100,18 @@ def open_command_candidate(path):
 
     Returns ``(stream, None, ident)``, or ``(None, reason, ident)`` when it
     must not be delivered; ``reason`` None means the name named nothing
-    (absence, not refusal). ``ident`` is ``(device, inode, change-time)``,
-    so a caller recording one refusal per object can tell it from a later
-    one at the same name; None only when neither descriptor nor name can be
-    stat'd. A symlink is refused by ``O_NOFOLLOW`` where offered (a broken
-    one included) and elsewhere by the identity check; a platform without
-    ``O_NOFOLLOW`` reports a broken link as absence.
+    (absence, not refusal). ``ident`` is ``(device, inode, change-time)``, so a
+    caller recording one refusal per object can tell it from a later one at the
+    same name; None only when neither descriptor nor name can be stat'd. A
+    symlink is refused by ``O_NOFOLLOW`` where offered (a broken one included)
+    and elsewhere by the identity check; a platform without ``O_NOFOLLOW``
+    reports a broken link as absence.
 
-    No exception escapes, and a refused file is never removed here. Read
-    with the descriptor open, then act with it closed: Windows cannot unlink
-    an open file. A parse failure must leave the name in place.
-    """
-    # O_NONBLOCK keeps a FIFO named like a command file from hanging the
-    # drain on an open with no writer; absent on Windows.
+    No exception escapes, and a refused file is never removed here. Read with
+    the descriptor open, then act with it closed: Windows cannot unlink an open
+    file. A parse failure must leave the name in place. """
+    # O_NONBLOCK keeps a FIFO named like a command file from hanging the drain
+    # on an open with no writer; absent on Windows.
     flags = (os.O_RDONLY | getattr(os, 'O_BINARY', 0)
              | getattr(os, 'O_NOFOLLOW', 0) | getattr(os, 'O_NONBLOCK', 0))
     try:
@@ -151,11 +150,10 @@ def on_name_vacated(callback):
     """Register `callback(key)`, called when the TTL sweep vacates a name.
 
     The sweep is the one moment that knows a name is free, and a replacement
-    object can be indistinguishable from the recorded one (see `_identity`),
-    so the registry retires the name here rather than guess. The callback
-    runs INSIDE the sweep holding the non-reentrant `command_fs_lock`: it
-    must not re-enter that lock and must not raise.
-    """
+    object can be indistinguishable from the recorded one (see `_identity`), so
+    the registry retires the name here rather than guess. The callback runs
+    INSIDE the sweep holding the non-reentrant `command_fs_lock`: it must not
+    re-enter that lock and must not raise. """
     global _name_vacated
     _name_vacated = callback
 
@@ -175,9 +173,9 @@ def remove_expired(path, now, ttl, legacy=False):
             opened, _, _ = open_command_candidate(path)
             if opened is None:
                 return
-            # A parse failure means a writer may still hold the file
-            # mid-write; anything that parses completely is expired like any
-            # other aged artifact.
+            # A parse failure means a writer may still hold the file mid-write;
+            # anything that parses completely is expired like any other aged
+            # artifact.
             with opened:
                 json.loads(opened.read().decode('utf-8'))
         path.unlink()
@@ -199,29 +197,29 @@ def _publish(qdir, stem, document):
     # UTF-8 is fixed rather than left to the locale: a code-page file is
     # undecodable on Windows and would stay queued until the TTL sweep. The
     # drain skips dot-prefixed names, so the final name only appears complete.
-    # Held under `command_fs_lock`, as is the `next_seq` mint, so a stem
-    # cannot be handed out between the temp and the rename that publishes it.
+    # Held under `command_fs_lock`, as is the `next_seq` mint, so a stem cannot
+    # be handed out between the temp and the rename that publishes it.
     tmp, destination = qdir / f'.{stem}.tmp', qdir / f'{stem}.json'
     try:
         atomic_file.write_text_retrying(
             tmp, json.dumps(document, ensure_ascii=False), encoding='utf-8')
         atomic_file.replace_atomically(str(tmp), str(destination))
     except (OSError, UnicodeEncodeError):
-        # Roll back as result_store's atomic write does, so the zero-byte
-        # temp does not sit in the queue until the TTL sweep; this covers the
-        # encode failure write_text raises after creating it.
+        # Roll back as result_store's atomic write does, so the zero-byte temp
+        # does not sit in the queue until the TTL sweep; this covers the encode
+        # failure write_text raises after creating it.
         try:
             tmp.unlink()
         except OSError:
-            # Best effort: the publish failure re-raised below is the error
-            # the caller needs, and the TTL sweep collects a leftover temp.
+            # Best effort: the publish failure re-raised below is the error the
+            # caller needs, and the TTL sweep collects a leftover temp.
             pass
         raise
 
 
 # Dashboard events: commands/{token}_dashboard/<ms>_<counter>.json. A
-# directory, not one file, because concurrent writes to one file truncate
-# each other.
+# directory, not one file, because concurrent writes to one file truncate each
+# other.
 def notify_dashboard(cmd_dir, token, payload):
     if path_safety.bad_token(token):
         return
@@ -237,24 +235,24 @@ def notify_dashboard(cmd_dir, token, payload):
             # be publish-ordered: both callers take `next_seq` under the lock
             # the publish is taken under.
             event_id = next_seq(cmd_dir)
-            # id and kind go AFTER the payload: the client dedups on id, so
-            # a publisher must not forge one or the kind.
+            # id and kind go AFTER the payload: the client dedups on id, so a
+            # publisher must not forge one or the kind.
             _publish(dash_dir, event_id,
                      {**payload, 'id': event_id, 'kind': 'event'})
         event(token).set()
     except Exception as e:
-        # By-design residual of the stream connect line: CodeQL alert 124 is
-        # a false positive, dismissed on the Security tab; this prefix
-        # prints, not the credential.
+        # By-design residual of the stream connect line: CodeQL alert 124 is a
+        # false positive, dismissed on the Security tab; this prefix prints,
+        # not the credential.
         print(f'[DASH-NOTIFY-FAIL] '
               f'{path_safety.redacted(log_safe(e), token)}', flush=True)
 
 
 # PUT /command enqueues into commands/{token}_{tab}/<seq>.json (per-tab) or
 # commands/{token}/<seq>.json (broadcast), FIFO. A directory so back-to-back
-# commands to one target queue instead of overwriting. Legacy single-file
-# drops (commands/{token}[_{tab}].json) are still delivered for the
-# documented raw-write escape hatch.
+# commands to one target queue instead of overwriting. Legacy single-file drops
+# (commands/{token}[_{tab}].json) are still delivered for the documented
+# raw-write escape hatch.
 
 
 def event(token):
@@ -300,12 +298,11 @@ def _live_duplicate(qdir, cmd, command_ttl):
 def enqueue(cmd_dir, token, tab, cmd, *, command_ttl):
     """Append a command to the target's directory queue.
 
-    Returns ``(delivery_id, duplicate)``. While an identical copy of `cmd`
-    is still queued, a retry admits nothing and returns the live delivery's
-    id: a caller whose wait timed out cannot retract what it queued, so its
-    retry must wait on the first execution. `tab` is checked here, the
-    single place it becomes a directory name.
-    """
+    Returns ``(delivery_id, duplicate)``. While an identical copy of `cmd` is
+    still queued, a retry admits nothing and returns the live delivery's id: a
+    caller whose wait timed out cannot retract what it queued, so its retry
+    must wait on the first execution. `tab` is checked here, the single place
+    it becomes a directory name. """
     if tab and path_safety.unsafe_component(tab):
         raise ValueError(f'unsafe tab component: {tab!r}')
     queue_name, _ = command_target_names(token, tab)

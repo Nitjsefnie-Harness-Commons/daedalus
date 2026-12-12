@@ -86,8 +86,7 @@ def test_refresh_of_an_unknown_tab_publishes_nothing(tmp):
 
 def test_replace_answers_the_count_of_the_list_it_wrote(tmp):
     # A count read after the lock is released would include a concurrent sync
-    # of the
-    # same token; the lock double runs that sync on first release,
+    # of the same token; the lock double runs that sync on first release,
     # single-threaded.
     reg = _load('fixture_tab_registry_replace_count')
 

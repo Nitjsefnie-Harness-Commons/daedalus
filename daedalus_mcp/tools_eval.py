@@ -37,8 +37,8 @@ def register(mcp, bridge):
 
     async def _send_eval(cmd_id: str, code: str, tab_id: str, wait: bool,
                          timeout: float) -> dict:
-        """Send an eval; answer its result, or with wait=False the command
-        the bridge enqueued (no timeout check, polling or flattening)."""
+        """Send an eval; answer its result, or with wait=False the command the
+        bridge enqueued (no timeout check, polling or flattening)."""
         if not cmd_id:
             raise ValueError('cmd_id is required')
         if not code:

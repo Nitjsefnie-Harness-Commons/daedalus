@@ -13,9 +13,9 @@ from _suite_jobs import (  # noqa: E402
     WORKFLOW_DIR, _action_name, _job_names, _job_steps)
 
 ROOT = _util.ROOT
-# The path, not the command: a job that checks its trees out under `head/`
-# runs `head/scripts/ci/install_lint_tools.py`, which ends with the
-# root-relative path, so a substring match covers both spellings.
+# The path, not the command: a job that checks its trees out under `head/` runs
+# `head/scripts/ci/install_lint_tools.py`, which ends with the root-relative
+# path, so a substring match covers both spellings.
 #
 # What this cannot see:
 # - A step that RUNS the installer versus a comment quoting the path in a
@@ -39,8 +39,8 @@ INSTALLER_SOURCE = ROOT / INSTALLER_PATH
 # workflows.
 SHIPPED_BY_THE_IMAGE = {}
 # Tool to the setup action a job must carry to DECLARE it: a runtime-
-# distributed tool is provisioned by a step, not the installer's list.
-# The action NAME, never the pinned commit, which dependabot bumps.
+# distributed tool is provisioned by a step, not the installer's list. The
+# action NAME, never the pinned commit, which dependabot bumps.
 DECLARED_BY = {
     'node': 'actions/setup-node',
 }
@@ -56,9 +56,9 @@ def _declared_tools():
 
 def _declared_tool_actions():
     # `tool -> {(action, workflow)}`. A setup action names what it sets up in
-    # its last segment (`actions/setup-node` declares `node`). Every action
-    # in every workflow counts, not only suite-running jobs: a tool is exempt
-    # only when the repository has no way to declare it anywhere.
+    # its last segment (`actions/setup-node` declares `node`). Every action in
+    # every workflow counts, not only suite-running jobs: a tool is exempt only
+    # when the repository has no way to declare it anywhere.
     declared = {}
     for source in sorted(WORKFLOW_DIR.glob('*.yml')) + sorted(
             WORKFLOW_DIR.glob('*.yaml')):
@@ -86,8 +86,8 @@ def _mechanism_shares():
 
 
 def _mechanism_share(mechanism, sources=None):
-    # Never a tool outside the mechanism: a caller indexing it with the
-    # result would crash on one it does not carry.
+    # Never a tool outside the mechanism: a caller indexing it with the result
+    # would crash on one it does not carry.
     skipped, _present = (_tool_roles() if sources is None
                          else _derive_tool_roles(sources))
     return skipped & set(mechanism)
@@ -95,11 +95,10 @@ def _mechanism_share(mechanism, sources=None):
 
 def _unjournalled(sources=None):
     # The RESIDUE: what no mechanism answers, kept apart from a mechanism's
-    # share (`_mechanism_share`), where it would raise `KeyError`.
-    # Tools the tree treats as present are not subtracted: the derivation
-    # cannot tell an assert the tree always reaches from one it never does
-    # (a `jq` assert behind an off stub environment would hide an uninstalled
-    # `jq`).
+    # share (`_mechanism_share`), where it would raise `KeyError`. Tools the
+    # tree treats as present are not subtracted: the derivation cannot tell an
+    # assert the tree always reaches from one it never does (a `jq` assert
+    # behind an off stub environment would hide an uninstalled `jq`).
     # `REQUIRES` is not read: its only value is the prose `'Chromium and
     # Node'`, which no job can satisfy.
     skipped, _present = (_tool_roles() if sources is None
@@ -177,9 +176,9 @@ class _Transfer:
 
 
 def _installer_and_transfer(outcomes):
-    # The asset module is returned because the network call, the pause and
-    # the attempt count are its, not the installer's. `outcomes` may be a
-    # callable handed the installer, to size a payload from a runtime constant.
+    # The asset module is returned because the network call, the pause and the
+    # attempt count are its, not the installer's. `outcomes` may be a callable
+    # handed the installer, to size a payload from a runtime constant.
     installer = _util.load(INSTALLER_SOURCE, 'lint_installer_retry')
     name = installer._asset_name()[0]
     if callable(outcomes):
@@ -189,9 +188,9 @@ def _installer_and_transfer(outcomes):
 
 
 def _http_error(installer, code, phrase, retry_after=None):
-    # The host comes from `RELEASE`: a second copy would be a deployment
-    # string the release scanner reads. Headers are an
-    # `email.message.Message`, as `HTTPError` declares, not a dict.
+    # The host comes from `RELEASE`: a second copy would be a deployment string
+    # the release scanner reads. Headers are an `email.message.Message`, as
+    # `HTTPError` declares, not a dict.
     headers = email.message.Message()
     if retry_after is not None:
         headers['Retry-After'] = str(retry_after)

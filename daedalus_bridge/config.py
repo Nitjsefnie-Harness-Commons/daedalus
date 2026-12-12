@@ -18,27 +18,26 @@ RES_DIR = BASE / 'results'
 UPLOAD_DIR = BASE / 'uploads'
 SEG_DIR = BASE / 'segments'
 DASHBOARD_DIR = pathlib.Path(__file__).resolve().parent.parent / 'dashboard'
-# 0 lets the kernel pick a free port; the startup line prints the one bound,
-# so no deployment has to choose a number another process could take first.
+# 0 lets the kernel pick a free port; the startup line prints the one bound, so
+# no deployment has to choose a number another process could take first.
 PORT = env_int('DAEDALUS_PORT', 0, 0, 65535)
 
 
-# Only a last-resort ceiling on a wedged connection: liveness is policed by
-# the keepalive write (a dead peer raises on the next one) and by
+# Only a last-resort ceiling on a wedged connection: liveness is policed by the
+# keepalive write (a dead peer raises on the next one) and by
 # replacement-on-reconnect, not by a rollover timer.
 STREAM_MAX_AGE = env_positive_float('DAEDALUS_STREAM_MAX_AGE', 3600)
 STREAM_KEEPALIVE = env_positive_float('DAEDALUS_STREAM_KEEPALIVE', 15)
 MAX_BODY_SIZE = env_int('DAEDALUS_MAX_BODY_SIZE', 64 * 1024 * 1024, 0)
 
-# Separate from the in-memory retry-dedup bound: a delivery may be evicted
-# from disk while its id remains remembered as accepted.
+# Separate from the in-memory retry-dedup bound: a delivery may be evicted from
+# disk while its id remains remembered as accepted.
 MAX_DELIVERY_RESULTS = env_int(
     'DAEDALUS_MAX_DELIVERY_RESULTS', 1024, 0)
 
 # Without a bound, the nesting depth enforced is the interpreter's recursion
-# limit, which differs across interpreters. It is checked against the raw
-# bytes before json.loads builds anything, and sits far below any recursion
-# limit.
+# limit, which differs across interpreters. It is checked against the raw bytes
+# before json.loads builds anything, and sits far below any recursion limit.
 MAX_JSON_DEPTH = env_int('DAEDALUS_MAX_JSON_DEPTH', 100, 1, 500)
 
 # A body token cannot be checked without reading the body, so a request
@@ -68,6 +67,6 @@ MAX_SEGMENT_JOB_SIZE = env_int(
 SEGMENT_JOB_RETENTION = env_positive_float(
     'DAEDALUS_SEGMENT_JOB_RETENTION', 7 * 24 * 3600)
 
-# Expires command files no SSE reader claims; consumers are stream delivery
-# and GC, and the queue lifecycle is in daedalus_bridge.command_queue.
+# Expires command files no SSE reader claims; consumers are stream delivery and
+# GC, and the queue lifecycle is in daedalus_bridge.command_queue.
 CMD_TTL = env_positive_float('DAEDALUS_CMD_TTL', CMD_TTL_DEFAULT)

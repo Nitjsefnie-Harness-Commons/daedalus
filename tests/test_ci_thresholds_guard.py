@@ -169,8 +169,8 @@ def test_unreadable_base_and_head_are_refusals(tmp):
 
 def test_a_base_member_this_loader_has_retired_still_judges(tmp):
     # The base document came from the base revision's loader, so a retired
-    # family must judge,
-    # not refuse the range; the head keeps the strict reading.
+    # family must judge, not refuse the range; the head keeps the strict
+    # reading.
     base = _document()
     base['retired_baseline'] = {'backend/kept.py': 9}
     head = copy.deepcopy(base)

@@ -9,9 +9,9 @@ DEFAULT_TIMEOUT = 15.0
 
 
 def queued_command(qdir, what, timeout: float = DEFAULT_TIMEOUT, exclude=()):
-    # A denial that survives the timeout is raised as itself: a queue no
-    # reader can open is not a timeout about a queue that never filled.
-    # `exclude` holds entry names, not paths.
+    # A denial that survives the timeout is raised as itself: a queue no reader
+    # can open is not a timeout about a queue that never filled. `exclude`
+    # holds entry names, not paths.
     commands, denied = _poll_queue_reads(
         qdir, None, timeout, ignored_names=exclude, retry_vanished=False,
         check_deadline_before_read=False)

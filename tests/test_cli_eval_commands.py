@@ -89,8 +89,8 @@ def test_navigate_constructs_location_href(tmp):
 
 
 def test_reload_dispatches_to_the_tab_and_to_every_tab(tmp):
-    # The handler reads `args.broadcast`; the subparser must declare it, or
-    # the command raises AttributeError.
+    # The handler reads `args.broadcast`; the subparser must declare it, or the
+    # command raises AttributeError.
     with _util.bridge(tmp, env=BRIDGE_ENV) as (base, docroot):
         env = cli_env(DAEDALUS_URL=base, DAEDALUS_TOKEN=TOK,
                       DAEDALUS_ID='tab-7')

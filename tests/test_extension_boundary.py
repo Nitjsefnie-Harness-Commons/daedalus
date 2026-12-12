@@ -86,8 +86,8 @@ def test_the_tabs_query_callback_is_delivered_on_a_microtask(tmp):
 
 
 def test_the_v8_control_keeps_the_harness_off_the_command_line(tmp):
-    # run_node_program writes the program to a file, so the command line
-    # does not grow with it. Measured on every platform.
+    # run_node_program writes the program to a file, so the command line does
+    # not grow with it. Measured on every platform.
     del tmp
     node = shutil.which('node')
     assert node, 'node is required to measure the command line'
@@ -237,8 +237,8 @@ def test_result_route_snapshot_covers_retries_and_side_operations(tmp):
 
 
 def test_a_targeted_screenshot_captures_the_tab_it_names(tmp):
-    # captureVisibleTab captures the active tab of the WINDOW, so naming a
-    # tab must activate it.
+    # captureVisibleTab captures the active tab of the WINDOW, so naming a tab
+    # must activate it.
     del tmp
     actual = run_extension_result_boundary('screenshot-target')
     assert actual['captured'] == 'captured:8', actual

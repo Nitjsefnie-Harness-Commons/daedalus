@@ -392,9 +392,8 @@ def test_a_lone_write_runs_at_once_on_an_empty_queue(tmp):
 
 def test_a_storage_callback_entered_twice_still_serialises_writes(tmp):
     # Three writes are charged so they do not all fit: a second release would
-    # admit all three.
-    # Which one is refused is the rotation's business; that exactly one is, is
-    # the property.
+    # admit all three. Which one is refused is the rotation's business; that
+    # exactly one is, is the property.
     del tmp
     case = _gm_two_origin.run_two_origin()['admission']['doubleCallback']
     assert case['errors'].count(None) == 2, case

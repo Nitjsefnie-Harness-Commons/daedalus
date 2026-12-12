@@ -2,9 +2,9 @@
 
 
 # Long names: `_put`, `_ext` and `_get` belong to `tests/_mcp_tool_commands.py`
-# with a different body.
-# `_wait_result` pins the tab to `extension`; the four-argument one in
-# `test_cli_eval_handlers.py` takes the tab and is a different body.
+# with a different body. `_wait_result` pins the tab to `extension`; the
+# four-argument one in `test_cli_eval_handlers.py` takes the tab and is a
+# different body.
 def _api_put(body):
     return {'via': 'api', 'method': 'PUT', 'path': '/command', 'body': body,
             'timeout': 30}

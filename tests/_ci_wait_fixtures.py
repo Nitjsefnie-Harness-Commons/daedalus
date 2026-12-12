@@ -1,10 +1,10 @@
 """Run builder, frozen clock and verdict the ci_wait suites drive; not a
 suite."""
-# The `ci_wait` prefix avoids names suites already declare differently:
-# `_run` (tests/_boundary.py's is a node-scenario runner's) and `_Clock` (one
-# records attempts and may refuse, one is a settable wall clock). The verdict
-# loader is not named `_ci_wait` because four modules declare that name at
-# module scope and none can import this one.
+# The `ci_wait` prefix avoids names suites already declare differently: `_run`
+# (tests/_boundary.py's is a node-scenario runner's) and `_Clock` (one records
+# attempts and may refuse, one is a settable wall clock). The verdict loader is
+# not named `_ci_wait` because four modules declare that name at module scope
+# and none can import this one.
 import contextlib
 
 import _util

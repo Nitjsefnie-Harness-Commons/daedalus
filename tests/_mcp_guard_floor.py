@@ -139,13 +139,11 @@ def _unguarded_text(node):
 
 
 # Enclosing statements that do not decide whether a raise runs. A loop's
-# iterable
-# is not set by the caller; a loop's `else` runs on "no break happened", which
-# is
-# no source expression (`while`'s is read as `not (test)`, an
-# over-approximation).
-# A form in neither this table nor _controlling_test is refused, so a statement
-# Python adds later fails the scan rather than keying on the raise's own text.
+# iterable is not set by the caller; a loop's `else` runs on "no break
+# happened", which is no source expression (`while`'s is read as `not (test)`,
+# an over-approximation). A form in neither this table nor _controlling_test is
+# refused, so a statement Python adds later fails the scan rather than keying
+# on the raise's own text.
 TRANSPARENT_STATEMENTS = (
     ast.AsyncFor, ast.AsyncWith, ast.ClassDef, ast.ExceptHandler, ast.For,
     ast.Try, ast.TryStar, ast.With,
@@ -171,10 +169,9 @@ def _controlling_test(statement, child, module, lineno):
 
 def _raise_condition(node, parents, module):
     # The innermost deciding statement names the key; every test on the way up
-    # is
-    # read for an `or`. A chain that decides nothing keys on the raise's own
-    # text.
-    # A `while True:` body keys on `True`, which names no meaningful condition.
+    # is read for an `or`. A chain that decides nothing keys on the raise's own
+    # text. A `while True:` body keys on `True`, which names no meaningful
+    # condition.
     key = None
     or_test = ''
     child = node
@@ -270,9 +267,8 @@ def _repo_function(function, root):
 
 def tool_code_objects(tool, root):
     # Reach is lexical: closure cells, function defaults, `__wrapped__` and
-    # loaded
-    # module globals. A site reached any other way is refused by the pin run,
-    # not missed.
+    # loaded module globals. A site reached any other way is refused by the pin
+    # run, not missed.
     root = Path(root).resolve()
     pending = [tool]
     seen_functions = set()
@@ -313,8 +309,7 @@ def tool_code_objects(tool, root):
 
 def reachable_guards(sites, codes):
     # A reached site whose chain holds an `or` is refused, naming the test
-    # read,
-    # so wrapping it in a `try`, `with` or `else` body does not hide it.
+    # read, so wrapping it in a `try`, `with` or `else` body does not hide it.
     reached = {}
     for code in codes:
         filename = str(Path(code.co_filename).resolve())
@@ -342,8 +337,7 @@ def guard_keys(sites):
 
 def witnessed_guard(sites, raised):
     # Keeps walking: the first matching frame can be a call that merely shares
-    # its
-    # line with a raise site.
+    # its line with a raise site.
     fired = None
     trace = raised.__traceback__
     while trace is not None:
@@ -358,8 +352,7 @@ def witnessed_guard(sites, raised):
 
 def unwitnessed_guard_gaps(tool, reached, witnessed):
     # A guard witnessed through a sibling does not discharge this tool, or
-    # deleting
-    # its entries would hide behind a sibling sharing the helper.
+    # deleting its entries would hide behind a sibling sharing the helper.
     spelled = list(reached)
     witnessed = set(witnessed)
     allowed = set(UNWITNESSED_GUARDS.get(tool, ()))
@@ -379,10 +372,8 @@ def guards_off_the_tool_surface(sites, reached):
 
 def missing_citations(table, root):
     # The cited test must be a plain module-level `def test_*` (the runner
-    # refuses
-    # an async one), or it pins nothing. A None citation is a stated gap that
-    # needs
-    # a STATED_GAPS entry, and a stale entry reports.
+    # refuses an async one), or it pins nothing. A None citation is a stated
+    # gap that needs a STATED_GAPS entry, and a stale entry reports.
     missing = []
     stated = set()
     for entry in table:
@@ -413,8 +404,7 @@ def missing_citations(table, root):
 
 def stranded_guards(reached, witnessed):
     # `witnessed` is (tool, guard) pairs; filtering to the owner makes each
-    # tool's
-    # own entries load-bearing.
+    # tool's own entries load-bearing.
     stranded = {}
     for tool, keys in reached.items():
         gaps = unwitnessed_guard_gaps(
@@ -426,8 +416,7 @@ def stranded_guards(reached, witnessed):
 
 def duplicate_witness_gaps(pairs):
     # A count above one means a case has no condition of its own, so deleting
-    # it
-    # would ship green.
+    # it would ship green.
     counts = collections.Counter(pairs)
     return [
         f'{tool}: {count} refusal cases witness {key!r}; one witness per '
@@ -448,14 +437,11 @@ def guard_shape_probe(directory, source=GUARD_SHAPES, name='guard_shapes'):
 UNWITNESSED_GUARDS = {
     # Per registered tool, keyed by the full triple so an entry cannot exempt a
     # same-named function elsewhere; a stale entry is refused. navigate,
-    # reload,
-    # title and url pass _send_eval a constant id and code, so neither guard
-    # fires.
-    # ping's, segment_status's and the tab openers' branches need a poll body,
-    # HTTP
-    # status or expired wait the refusal driver cannot set; they are pinned by
-    # test_ping_raises_the_bridge_error, the test_segment_status_refuses_* pair
-    # and
+    # reload, title and url pass _send_eval a constant id and code, so neither
+    # guard fires. ping's, segment_status's and the tab openers' branches need
+    # a poll body, HTTP status or expired wait the refusal driver cannot set;
+    # they are pinned by test_ping_raises_the_bridge_error, the
+    # test_segment_status_refuses_* pair and
     # test_a_client_reads_why_a_tool_failed_and_never_a_crash.
     'navigate': {('daedalus_mcp.tools_eval', '_send_eval', 'not cmd_id'),
                  ('daedalus_mcp.tools_eval', '_send_eval', 'not code')},
@@ -494,10 +480,8 @@ POLL, WAITS, ARGS, LOAD, LIFE, FETCH, SHOT = (
 
 GUARDS_OFF_THE_TOOL_SURFACE = {
     # Raises no registered tool's own code reaches; an undeclared raise and a
-    # stale
-    # declaration both fail. The fourth field is the test that pins the guard,
-    # or
-    # None for a stated gap.
+    # stale declaration both fail. The fourth field is the test that pins the
+    # guard, or None for a stated gap.
     ('daedalus_mcp.server', 'start_in_thread', "_start_state['started']",
      'tests/test_mcp_server_serve.py::'
      'test_start_in_thread_rejects_a_second_start'),

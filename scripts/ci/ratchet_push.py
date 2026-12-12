@@ -20,8 +20,8 @@ MOVED = 'Main moved while this run measured; the next push retries instead.'
 
 
 def _git(*argv):
-    # Aborts on failure: a commit with nothing to commit would otherwise push
-    # a no-op and report success having recorded nothing.
+    # Aborts on failure: a commit with nothing to commit would otherwise push a
+    # no-op and report success having recorded nothing.
     subprocess.run(('git', *argv), check=True)
 
 
@@ -71,8 +71,8 @@ def main(argv=None):
         return 2
 
     # A deploy key, not the built-in token: a ruleset may list this job among
-    # its required contexts and the commit pushed here has no green checks
-    # yet, and Actions cannot be a bypass actor while a deploy key can.
+    # its required contexts and the commit pushed here has no green checks yet,
+    # and Actions cannot be a bypass actor while a deploy key can.
     prepare_ssh(key)
 
     _git('config', 'user.name', AUTHOR)
@@ -84,9 +84,9 @@ def main(argv=None):
     # number is never the right trade.
     remote = f'git@github.com:{repository}.git'
     # A rejected push is usually main moving while this ran, which must not
-    # turn a required context red. Below, a remote that moved is a retry on
-    # the next push and one that did not is a real failure (revoked key,
-    # ruleset refusal, hook).
+    # turn a required context red. Below, a remote that moved is a retry on the
+    # next push and one that did not is a real failure (revoked key, ruleset
+    # refusal, hook).
     try:
         push(repository, 'HEAD:main')
     except subprocess.CalledProcessError:

@@ -21,13 +21,11 @@ def _poll_budget(timeout):
     """The poll ceiling a correct reader spends on `timeout`, with headroom.
 
     Backstop for a reader that stops calling the virtual clock, which its
-    guards cannot see. `_queueread.POLL_DELAY` aliases this module's.
-    """
+    guards cannot see. `_queueread.POLL_DELAY` aliases this module's. """
     # The `ceil` is float-sensitive (`3 * POLL_DELAY / POLL_DELAY` ceils to 4),
-    # always
-    # toward more headroom. Up to Python 3.12 one `glob` is two probes (a
-    # selector
-    # calls `parent.is_dir()`), one on 3.13: never assert a glob call count.
+    # always toward more headroom. Up to Python 3.12 one `glob` is two probes
+    # (a selector calls `parent.is_dir()`), one on 3.13: never assert a glob
+    # call count.
     attempts = math.ceil(timeout / _cmdqueue.POLL_DELAY)
     return _PROBES_PER_ATTEMPT * _POLL_HEADROOM * attempts
 
@@ -38,10 +36,8 @@ def _bounded_polls(max_polls, what=None):
 
     The patch is process-wide: a reader reaching the queue through another API
     (`os.listdir`, `iterdir`) spends nothing and hangs, and a probe from
-    outside
-    the reader spends its budget. No suite pins the uncounted direction.
-    `what` names the wait in a traceback.
-    """
+    outside the reader spends its budget. No suite pins the uncounted
+    direction. `what` names the wait in a traceback. """
     originals = {name: getattr(Path, name) for name in _QUEUE_PROBES}
     spent = [0]
     where = '' if what is None else f' [{what}]'
@@ -78,8 +74,7 @@ def _scope_map(tree):
     """Map every node to the lexical scope that encloses it.
 
     A scope node maps to the scope ENCLOSING it, so a chain walk ends at the
-    Module.
-    """
+    Module. """
     scope_by_node = {}
 
     class ScopeMap(ast.NodeVisitor):

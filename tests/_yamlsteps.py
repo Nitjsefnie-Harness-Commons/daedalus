@@ -233,8 +233,8 @@ def _decode_complete_value(
 
 def _flow_extent(lines, index, end, value):
     # Extent is the bracket depth, not indentation: a continuation at the key's
-    # own indent still belongs.
-    # Returns `(None, index)` when no collection outlives its first line.
+    # own indent still belongs. Returns `(None, index)` when no collection
+    # outlives its first line.
     depth = flow_depth(value) if value[:1] in ('[', '{') else 0
     if depth <= 0:
         return None, index

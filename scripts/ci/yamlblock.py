@@ -21,8 +21,8 @@ _HEADER = re.compile(
 
 
 def parse_block_header(value, owner):
-    # `0` is no indentation indicator (YAML requires 1-9), so `|0` refuses
-    # here rather than passing for a plain scalar and sending its body to the
+    # `0` is no indentation indicator (YAML requires 1-9), so `|0` refuses here
+    # rather than passing for a plain scalar and sending its body to the
     # multiline check.
     match = _HEADER.fullmatch(value)
     if match is None:

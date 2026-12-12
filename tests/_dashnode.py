@@ -16,8 +16,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 # Re-export so consumers keep reading `_dashnode.DOM`; no `__all__`, since the
-# helpers below
-# are reached by name too.
+# helpers below are reached by name too.
 from _dashnode_dom import DOM  # noqa: F401 pylint: disable=W0611
 from _jsread import blank_js_comments
 from _repo import ROOT
@@ -33,10 +32,8 @@ _DASHBOARD_DRAIN_TIMEOUT_S = 1
 _BOUNDED_AWAIT = re.compile(r'\bawait\s+bounded\s*\(')
 
 # The JS `bounded` helper races settlement but cannot cancel the losing work or
-# its
-# handles: a caller that recovers from a timeout cancels them itself, and the
-# async
-# harnesses pass timeout failures to `leave`, which exits the child.
+# its handles: a caller that recovers from a timeout cancels them itself, and
+# the async harnesses pass timeout failures to `leave`, which exits the child.
 _DASHBOARD_PRELUDE = CONTENT_SCRIPT_PAGE + r"""
 const _dashnodeSetTimeout = globalThis.setTimeout;
 const _dashnodeClearTimeout = globalThis.clearTimeout;
@@ -97,8 +94,7 @@ function leave(error) {
 
 
 # Bound-count validation refuses shapes comment blanking cannot handle
-# (template
-# expressions, slash tokens) rather than stay silent about them.
+# (template expressions, slash tokens) rather than stay silent about them.
 def _ambiguous_bound_shape(source):
     index, end = 0, len(source)
     while index < end:
@@ -175,8 +171,7 @@ def dashboard_child_timeout(bounded_steps,
     A running child fails itself within one bound per declared step; the extra
     process grace lets that more specific failure report first. A starved child
     earns serviced time slower than this wall clock, so this backstop reports
-    it.
-    """
+    it. """
     return step_timeout * bounded_steps + process_grace
 
 
@@ -425,21 +420,15 @@ def _dashboard_child_gate():
 def _dashboard_program_file(program: str, *, module: bool):
     """Write the child program to a file and yield the path to run it from."""
     # `--eval` passes the whole program as one argv element; Windows caps a
-    # command line at
-    # 32,767 characters and `CreateProcessW` then fails with a
-    # `FileNotFoundError` that names
-    # the filename, reading like a missing node. A file takes the program off
-    # the line.
-    # `--input-type=module` is refused for a file
-    # (`ERR_INPUT_TYPE_NOT_ALLOWED`), so a module
-    # is marked by `.mjs`; no `package.json` exists here, so `.cjs` is
-    # CommonJS.
-    # The prologue drops the program path so `process.argv[1]` is the caller's
-    # first argument
-    # (every `sectionLoad` index assumes that, as with `node --eval SRC ARG`).
-    # Removal is best-effort: a failure must not replace the child's own
-    # diagnostic, and the
-    # next launch reclaims what it left.
+    # command line at 32,767 characters and `CreateProcessW` then fails with a
+    # `FileNotFoundError` that names the filename, reading like a missing node.
+    # A file takes the program off the line. `--input-type=module` is refused
+    # for a file (`ERR_INPUT_TYPE_NOT_ALLOWED`), so a module is marked by
+    # `.mjs`; no `package.json` exists here, so `.cjs` is CommonJS. The
+    # prologue drops the program path so `process.argv[1]` is the caller's
+    # first argument (every `sectionLoad` index assumes that, as with `node
+    # --eval SRC ARG`). Removal is best-effort: a failure must not replace the
+    # child's own diagnostic, and the next launch reclaims what it left.
     with OwnedTemporaryDirectory('daedalus-dashnode-',
                                  refusal_warns=True) as directory:
         path = Path(directory) / ('program.mjs' if module else 'program.cjs')

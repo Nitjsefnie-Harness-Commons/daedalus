@@ -128,8 +128,8 @@ def test_fresh_mcp_modules_keep_distinct_bound_transports(tmp):
 
 def test_two_module_routing_regression_is_sensitive_to_url_blind_singleton(
         tmp):
-    # Mutation check: with a URL-blind client the first module reads the
-    # second bridge's tabs.
+    # Mutation check: with a URL-blind client the first module reads the second
+    # bridge's tabs.
     _mcp_load._need_deps()
     with _util.bridge(Path(tmp) / 'first',
                       env=_mcp_load.BRIDGE_ENV) as (first, _):

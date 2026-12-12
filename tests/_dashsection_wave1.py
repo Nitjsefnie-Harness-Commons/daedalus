@@ -7,9 +7,8 @@ TOKEN = 'tok-abcdefghijklmnop'
 SEED = "localStorage.setItem('daedalus-token', '" + TOKEN + "');\n"
 
 # Toasts are searched in the tree, not by id: `_dashnode.DOM`'s
-# `getElementById`
-# answers null for every id, so `toast()` mints a host per call under
-# `document.body`.
+# `getElementById` answers null for every id, so `toast()` mints a host per
+# call under `document.body`.
 PRELUDE = r"""
 const container = new El('div');
 const toasts = () => document.body.all().filter(
@@ -47,8 +46,7 @@ _ANSWER = re.compile(r"answer\('([^']*)', (.*)\);$")
 
 def results(*statements):
     # A line that is not `answer('type', {...});` is refused here, at plan
-    # time,
-    # so it fails the test instead of being thrown inside a section that
+    # time, so it fails the test instead of being thrown inside a section that
     # catches it.
     pairs = []
     for line in ''.join(statements).splitlines():
@@ -83,14 +81,11 @@ def legs(report):
 
 
 # Leg count is bounded only from above: `api.js:143-144` checks the clock
-# before each
-# sleep and every leg adds at least 250 to `SPENT`, so at check k elapsed is
-# >= 250 * (k - 1) on any host, forcing k <= timeout // POLL_CADENCE_MS; host
-# time can
-# only shorten the count. The budget itself is pinned exactly by the give-up
-# message
-# (`api.js:165` formats it from the loop's `timeout`), so assert the message
-# first.
+# before each sleep and every leg adds at least 250 to `SPENT`, so at check k
+# elapsed is >= 250 * (k - 1) on any host, forcing k <= timeout //
+# POLL_CADENCE_MS; host time can only shorten the count. The budget itself is
+# pinned exactly by the give-up message (`api.js:165` formats it from the
+# loop's `timeout`), so assert the message first.
 POLL_CADENCE_MS = 250
 
 

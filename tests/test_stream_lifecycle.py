@@ -34,8 +34,8 @@ def _open_stream(base, tab):
 
 
 def _first_stream_data(response):
-    # The connection's socket timeout bounds the wait, so a command that
-    # never arrives fails here rather than hanging.
+    # The connection's socket timeout bounds the wait, so a command that never
+    # arrives fails here rather than hanging.
     while True:
         line = response.readline()
         assert line, 'the stream closed before delivering a command'
@@ -126,8 +126,8 @@ def test_an_mcp_bind_crash_surfaces_in_the_health_payload(tmp):
     if not all(importlib.util.find_spec(name) is not None
                for name in ('httpx', 'mcp', 'starlette')):
         _util.skip('the MCP front end\'s dependencies are not installed')
-    # No SO_REUSEADDR: on Windows it would let the child's bind coexist and
-    # the crash would never happen.
+    # No SO_REUSEADDR: on Windows it would let the child's bind coexist and the
+    # crash would never happen.
     squatter = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     squatter.bind(('127.0.0.1', 0))
     squatter.listen(1)
@@ -258,9 +258,8 @@ def test_the_announcement_does_not_wait_on_a_reverse_dns_lookup(tmp):
 
 
 def test_a_unix_socket_subclass_binds_the_way_the_stdlib_binds_it(tmp):
-    # HTTPServer.server_bind assigns address[1] as it stands; coercing it
-    # with int() would raise ValueError for an AF_UNIX path, which the stdlib
-    # binds.
+    # HTTPServer.server_bind assigns address[1] as it stands; coercing it with
+    # int() would raise ValueError for an AF_UNIX path, which the stdlib binds.
     if not hasattr(socket, 'AF_UNIX'):
         _util.skip('no AF_UNIX on this platform')
     docroot = Path(tmp) / 'docroot'
@@ -299,8 +298,8 @@ def test_a_unix_socket_subclass_binds_the_way_the_stdlib_binds_it(tmp):
 
 def test_a_child_that_never_announces_fails_on_the_deadline(tmp):
     del tmp
-    # Built before the list: adjacent literals between commas read as a
-    # missing comma.
+    # Built before the list: adjacent literals between commas read as a missing
+    # comma.
     marker = 'nothing to do with the port\n'
     program = ('import sys, time; '
                'print("nothing to do with the port", flush=True); '
@@ -325,9 +324,9 @@ def test_a_child_that_never_announces_fails_on_the_deadline(tmp):
         elapsed = time.monotonic() - started
         assert failure, 'a silent child was read as an announcement'
         # A literal, since a constant would move both sides of the comparison.
-        # The helper builds its deadline as `started + timeout`, so applied
-        # and requested bound are one number: this does not certify which one
-        # it printed.
+        # The helper builds its deadline as `started + timeout`, so applied and
+        # requested bound are one number: this does not certify which one it
+        # printed.
         assert '(bound applied 1s)' in failure, failure
         # Backstop behind the assertion above, which catches widening.
         assert elapsed < 10, elapsed
@@ -410,8 +409,8 @@ def test_the_bridge_refuses_to_start_without_its_docroot(tmp):
 
 
 def test_inherited_daedalus_variables_do_not_reach_a_bridge_child(tmp):
-    # `bridge()` strips inherited `DAEDALUS_*` variables, so a poisoned
-    # export around the suite cannot kill the child.
+    # `bridge()` strips inherited `DAEDALUS_*` variables, so a poisoned export
+    # around the suite cannot kill the child.
     prior = os.environ.get('DAEDALUS_STREAM_KEEPALIVE')
     os.environ['DAEDALUS_STREAM_KEEPALIVE'] = '0'
     try:

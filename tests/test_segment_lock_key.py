@@ -71,9 +71,8 @@ def test_job_stripes_come_from_a_table_that_never_grows(tmp):
 
 def test_normalisation_spellings_take_one_stripe(tmp):
     # Composed and decomposed spellings are one name on a normalising
-    # filesystem.
-    # Spelled as escapes: an editor or checkout that normalises source to NFC
-    # would merge raw literals.
+    # filesystem. Spelled as escapes: an editor or checkout that normalises
+    # source to NFC would merge raw literals.
     composed = 'caf\u00e9'
     decomposed = 'cafe\u0301'
     assert composed != decomposed, 'the two literals are one spelling'

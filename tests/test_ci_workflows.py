@@ -66,9 +66,9 @@ def test_skippable_ancestors_cannot_implicitly_skip_dependants(tmp):
 
 
 def test_actionlint_lints_every_workflow_extension_github_accepts(tmp):
-    # The job fires on every file under .github/workflows, so a workflow
-    # with GitHub's other accepted extension would start the gate and be
-    # skipped by actionlint, which once got `*.yml` alone.
+    # The job fires on every file under .github/workflows, so a workflow with
+    # GitHub's other accepted extension would start the gate and be skipped by
+    # actionlint, which once got `*.yml` alone.
     del tmp
     assert_lint_step_covers_both_extensions()
 
@@ -185,11 +185,11 @@ def test_every_dependabot_group_family_covers_version_updates(tmp):
 
 def test_an_audit_run_validates_the_threshold_document(tmp):
     # tests.yml and codeql.yml ignore pushes touching only
-    # .github/ci-thresholds.json, so a malformed hand edit pushed alone
-    # would wait for an unrelated push to be caught. secrets.yml's push
-    # trigger has no path filter, so exactly one job runs the validation
-    # there, with no `if` or `continue-on-error` on job or step: either
-    # would go green without gating anything.
+    # .github/ci-thresholds.json, so a malformed hand edit pushed alone would
+    # wait for an unrelated push to be caught. secrets.yml's push trigger has
+    # no path filter, so exactly one job runs the validation there, with no
+    # `if` or `continue-on-error` on job or step: either would go green without
+    # gating anything.
     del tmp
     workflow = (ROOT / '.github' / 'workflows' / 'secrets.yml').read_text(
         encoding='utf-8')
@@ -222,9 +222,9 @@ def _pinned_actions():
 
 
 def test_a_release_waits_for_the_gates_on_its_own_commit(tmp):
-    # A tag starts every workflow independently, so the release must read
-    # the other gates. ZERO runs must be a failure: "nothing is pending" is
-    # true of a commit whose gates never ran.
+    # A tag starts every workflow independently, so the release must read the
+    # other gates. ZERO runs must be a failure: "nothing is pending" is true of
+    # a commit whose gates never ran.
     del tmp
     workflow = (ROOT / '.github' / 'workflows' / 'release.yml').read_text(
         encoding='utf-8')
@@ -255,8 +255,8 @@ def test_a_release_waits_for_the_gates_on_its_own_commit(tmp):
 
 def test_a_release_attests_every_artifact_it_publishes(tmp):
     # SHA256SUMS comes from the same authority as the artifacts, so only a
-    # build attestation, checkable against GitHub, is independent evidence;
-    # it must cover every file the release ships.
+    # build attestation, checkable against GitHub, is independent evidence; it
+    # must cover every file the release ships.
     del tmp
     workflow = (ROOT / '.github' / 'workflows' / 'release.yml').read_text(
         encoding='utf-8')
@@ -357,10 +357,9 @@ def test_the_wheel_job_proves_both_published_formats(tmp):
 
 
 def test_one_action_family_is_pinned_to_one_version(tmp):
-    # CodeQL refuses to run when `init` and `analyze` name different
-    # versions, and Dependabot would open two pull requests, each red
-    # alone. Wider than CodeQL: an action split across sub-paths is one
-    # component.
+    # CodeQL refuses to run when `init` and `analyze` name different versions,
+    # and Dependabot would open two pull requests, each red alone. Wider than
+    # CodeQL: an action split across sub-paths is one component.
     del tmp
     families = {}
     for action, by_sha in _pinned_actions().items():
@@ -384,8 +383,8 @@ def test_the_eslint_job_pins_exact_versions_behind_a_failing_gate(tmp):
 
 
 def test_dependabot_groups_an_action_used_under_more_than_one_path(tmp):
-    # Ungrouped, each half of `github/codeql-action` arrives alone and
-    # neither can be green.
+    # Ungrouped, each half of `github/codeql-action` arrives alone and neither
+    # can be green.
     del tmp
     config = (ROOT / '.github' / 'dependabot.yml').read_text(encoding='utf-8')
     patterns = re.findall(r'^\s*-\s*"([^"]+)"\s*$', config, re.MULTILINE)
@@ -405,8 +404,8 @@ def test_dependabot_groups_an_action_used_under_more_than_one_path(tmp):
 
 
 def test_dependabot_watches_every_manifest_kind_the_repo_tracks(tmp):
-    # Keyed off what is tracked, not a remembered list, so a manifest of a
-    # new kind fails here instead of ageing unwatched.
+    # Keyed off what is tracked, not a remembered list, so a manifest of a new
+    # kind fails here instead of ageing unwatched.
     del tmp
     config = (ROOT / '.github' / 'dependabot.yml').read_text(encoding='utf-8')
     ecosystems = {

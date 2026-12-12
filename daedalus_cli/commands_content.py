@@ -61,8 +61,7 @@ def do_block_requests(args):
 
 def _positive_rule_id(value):
     """Zero would reach the extension as a present-but-invalid id, read as
-    absent and widen into removing every rule.
-    """
+    absent and widen into removing every rule. """
     try:
         number = int(value)
     except ValueError:
@@ -185,8 +184,8 @@ def do_store_hotfix(args):
     # --permanent.
     if args.permanent:
         fields['permanent'] = True
-    # Scope likewise; an empty one would be refused. The parser refuses a
-    # scope and a clear together.
+    # Scope likewise; an empty one would be refused. The parser refuses a scope
+    # and a clear together.
     if args.clear_scope:
         fields['clearScope'] = True
     elif args.match is not None:
@@ -245,8 +244,7 @@ _FALSE_SPELLINGS = ('false', '0', 'no', 'n', 'off')
 def _boolean_argument(value):
     """An unknown spelling is refused, not read as false: `set-permanent <id>
     ture` would otherwise make a permanent hotfix version-gated and report
-    success. argparse rejects it before any mutation is sent.
-    """
+    success. argparse rejects it before any mutation is sent. """
     lowered = value.lower()
     if lowered in _TRUE_SPELLINGS:
         return True

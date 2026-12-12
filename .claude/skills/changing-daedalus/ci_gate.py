@@ -30,8 +30,8 @@ def _started_key(run):
 
 def superseded(run, runs):
     # A run with neither id nor path (`gh_client` emits that when both are
-    # null) has nothing to group on, and grouping it would let it clear
-    # another run's conclusion.
+    # null) has nothing to group on, and grouping it would let it clear another
+    # run's conclusion.
     mine = _workflow_of(run)
     if not mine:
         return False
@@ -53,9 +53,9 @@ def missing_required(runs, *, required=REQUIRED_WORKFLOWS):
 
 
 def red_published(checks, *, required=PUBLISHED_CHECKS):
-    # A red check is a failure, not an absence, so this reads conclusions.
-    # Only completed checks can be red: a running check of the same name
-    # beside a red one must not hide it behind `waiting`.
+    # A red check is a failure, not an absence, so this reads conclusions. Only
+    # completed checks can be red: a running check of the same name beside a
+    # red one must not hide it behind `waiting`.
     return [check for check in checks
             if check.get('name') in required
             and check.get('status') == 'completed'
@@ -63,8 +63,8 @@ def red_published(checks, *, required=PUBLISHED_CHECKS):
 
 
 def missing_published(checks, *, required=PUBLISHED_CHECKS):
-    # Raw list, no filter: a publisher PATCHes the check run it POSTed
-    # rather than adding a second one.
+    # Raw list, no filter: a publisher PATCHes the check run it POSTed rather
+    # than adding a second one.
     return sorted(required - {check.get('name') for check in checks})
 
 
@@ -99,8 +99,8 @@ def gate_note(repo, named):
             'the workflow that gates another repository')
 
 
-# Nothing in this tree builds or raises it, and `ci_wait.py` never names it.
-# A class of its own so an `is` test cannot read it as True, False or None.
+# Nothing in this tree builds or raises it, and `ci_wait.py` never names it. A
+# class of its own so an `is` test cannot read it as True, False or None.
 class GateAbsent:
 
     def __init__(self, missing):

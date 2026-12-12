@@ -119,8 +119,8 @@ def test_the_work_tree_is_created_and_removed_for_every_invocation(tmp):
         (work / 'left-behind').write_text('stale', encoding='utf-8')
     assert first.exists() is False, 'the work tree outlived its invocation'
     # Seeded from outside the helper: a tree the first invocation left is
-    # removed by its own `finally`,
-    # so staging it inside the block never reaches the entry branch.
+    # removed by its own `finally`, so staging it inside the block never
+    # reaches the entry branch.
     stale = first
     stale.mkdir()
     (stale / 'from-a-crashed-run').write_text('x', encoding='utf-8')
@@ -161,10 +161,8 @@ def test_the_guard_still_refuses_a_symlink_the_parent_folds(tmp):
     Needs a parent that folds and holds symlinks, so it skips on a vfat image.
     Never run on a developer machine; it runs on the macOS and Windows CI legs,
     which rely on ambient symlink privilege (the workflow takes no step for
-    it).
-    If a runner lacks it these skip and the aggregate still passes: read the
-    leg's `test_case_fold_parent` line, not its exit code.
-    """
+    it). If a runner lacks it these skip and the aggregate still passes: read
+    the leg's `test_case_fold_parent` line, not its exit code. """
     store = _load('result_store.py', 'fold_guard_symlink')
     parent = _folding_parent(tmp)
     name = Path(tmp).name
@@ -186,19 +184,14 @@ def test_the_guard_still_refuses_a_symlink_the_parent_folds(tmp):
 
 def test_the_guard_accepts_a_canonicalizing_resolver(tmp):
     """`posixpath.realpath` answers with the caller's spelling, so on a folding
-    vfat the
-    exact-case comparison alone would pass and the relaxed branch is never
-    reached;
-    `ntpath.realpath` answers with the on-disk spelling. This replaces the
-    resolver
-    with one that canonicalises, keyed on the name it was asked about.
+    vfat the exact-case comparison alone would pass and the relaxed branch is
+    never reached; `ntpath.realpath` answers with the on-disk spelling. This
+    replaces the resolver with one that canonicalises, keyed on the name it was
+    asked about.
 
     Reachable only where a folding parent meets a canonicalising resolver
-    (Windows,
-    or a named vfat image): a green Linux or macOS matrix says nothing about
-    the
-    relaxed comparison.
-    """
+    (Windows, or a named vfat image): a green Linux or macOS matrix says
+    nothing about the relaxed comparison. """
     store = _load('result_store.py', 'fold_guard_canonical')
     parent = _folding_parent(tmp)
     name = Path(tmp).name
@@ -236,8 +229,8 @@ def test_the_guard_accepts_a_canonicalizing_resolver(tmp):
 
 def test_a_folded_target_is_one_directory_and_one_stripe(tmp):
     """Two spellings of one tab take one directory and one stripe at every
-    locking site (POST, delivery read, compatibility consume); `open()`
-    folds too, so this needs a real parent."""
+    locking site (POST, delivery read, compatibility consume); `open()` folds
+    too, so this needs a real parent."""
     root = _folding_parent(tmp)
     parent = root
     name = Path(tmp).name
@@ -280,10 +273,9 @@ def test_a_folded_target_is_one_directory_and_one_stripe(tmp):
         assert landed == ['1700000000000_a.json', '1700000000000_b.json'], (
             landed)
         # Recorded names come from each caller's resolver, which differs per
-        # platform: POSIX `realpath`
-        # returns the caller's spelling, `ntpath.realpath` the on-disk one. So
-        # assert each name is
-        # one of the two spellings, not the two-element set.
+        # platform: POSIX `realpath` returns the caller's spelling,
+        # `ntpath.realpath` the on-disk one. So assert each name is one of the
+        # two spellings, not the two-element set.
         assert names, seen
         assert set(names) <= {f'{token}_Foo', f'{token}_foo'}, names
         assert keys == 1, seen
@@ -337,15 +329,11 @@ def test_the_extension_queue_the_parent_folds_is_not_a_tabs(tmp):
     drain it twice, tagged for a nonexistent tab.
 
     The second command is published from inside the first frame's write: the
-    extension's own
-    drain unlinks after writing and the per-tab scan re-reads the directory
-    later in the tick,
-    and a command enqueued up front would be drained before the scan ran.
-    Case-sensitive twin:
-    `test_stream_route`, where the old and new comparisons agree, so a green
-    there says nothing
-    about this branch.
-    """
+    extension's own drain unlinks after writing and the per-tab scan re-reads
+    the directory later in the tick, and a command enqueued up front would be
+    drained before the scan ran. Case-sensitive twin: `test_stream_route`,
+    where the old and new comparisons agree, so a green there says nothing
+    about this branch. """
     route = _load('stream_route.py', 'fold_stream_queue')
     cq = route.command_queue
     parent = _folding_parent(tmp)
@@ -378,8 +366,7 @@ def test_a_folded_symlinked_reserved_queue_is_still_reserved(tmp):
     `same_entry` follows symlinks, which could swallow a tab.
 
     Needs a parent that folds and holds symlinks; never run on a developer
-    machine (see the guard's symlink fixture above).
-    """
+    machine (see the guard's symlink fixture above). """
     route = _load('stream_route.py', 'fold_stream_symlink')
     parent = _folding_parent(tmp)
     name = Path(tmp).name
@@ -396,9 +383,9 @@ def test_a_folded_symlinked_reserved_queue_is_still_reserved(tmp):
         _one_tick(route, sink, work, 'tok', 'extension')
 
         # The entry answers to the extension's own name even as a link, so the
-        # extension's drain delivers
-        # its command once, untagged, and the per-tab scan finds nothing. The
-        # case-sensitive twin is where the tag appears.
+        # extension's drain delivers its command once, untagged, and the
+        # per-tab scan finds nothing. The case-sensitive twin is where the tag
+        # appears.
         assert sink.ids() == ['behind-the-link'], sink.ids()
         assert sink.tags() == [None], sink.tags()
         assert not list(real.iterdir()), 'the owner drain did not take it'
@@ -411,11 +398,9 @@ def test_the_extensions_own_legacy_file_the_parent_folds(tmp):
     `chromeTab` tag.
 
     Case-sensitive twin: `test_stream_service`. On a parent that folds nothing
-    the reserved name
-    resolves to no entry, so the old and new comparisons agree and restoring
-    the old one leaves
-    that suite green; only this fixture separates them.
-    """
+    the reserved name resolves to no entry, so the old and new comparisons
+    agree and restoring the old one leaves that suite green; only this fixture
+    separates them. """
     service = _load('stream_service.py', 'fold_stream_legacy')
     parent = _folding_parent(tmp)
     name = Path(tmp).name
@@ -446,8 +431,7 @@ def test_a_folded_symlinked_legacy_file_is_still_reserved(tmp):
     """A reserved legacy name reached through a symlink is still reserved.
 
     Needs a folding parent that holds symlinks (never run on a developer
-    machine); the control is in `test_stream_service`.
-    """
+    machine); the control is in `test_stream_service`. """
     service = _load('stream_service.py', 'fold_stream_legacy_symlink')
     parent = _folding_parent(tmp)
     name = Path(tmp).name

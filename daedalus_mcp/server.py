@@ -54,9 +54,9 @@ CARRIED_REFUSALS = {
 
 
 def _carried(error):
-    """Whether `error` is a refusal: exactly a carried type (a subclass such
-    as JSONDecodeError is a crash) raised from this package, so a library's
-    error of a carried type (httpx's RuntimeError on a closed client) stays a
+    """Whether `error` is a refusal: exactly a carried type (a subclass such as
+    JSONDecodeError is a crash) raised from this package, so a library's error
+    of a carried type (httpx's RuntimeError on a closed client) stays a
     crash."""
     if type(error) not in CARRIED_REFUSALS:
         return False
@@ -70,8 +70,7 @@ def _carried(error):
 class ReasonCarryingServer(MCPServer):
     """MCPServer whose tool refusals reach the client with their reason.
 
-    The SDK reports a tool's crash as a bare `Error executing tool <name>`.
-    """
+    The SDK reports a tool's crash as a bare `Error executing tool <name>`. """
 
     async def call_tool(self, name, arguments, context=None):
         try:
@@ -165,8 +164,8 @@ startup_error = ''
 _bound = threading.Event()
 
 
-# Windows: SO_REUSEADDR would let a second front end share a live port, so
-# the listener uses SO_EXCLUSIVEADDRUSE, as the bridge does. Patchable name.
+# Windows: SO_REUSEADDR would let a second front end share a live port, so the
+# listener uses SO_EXCLUSIVEADDRUSE, as the bridge does. Patchable name.
 WIN32 = sys.platform == 'win32'
 
 
@@ -199,11 +198,10 @@ class _TickMiddleware:
 def _refreshing_protocol_class(base):
     """`base` with the cached response headers refreshed per connection.
 
-    A request uvicorn refuses below ASGI (a malformed request line, answered
-    by `httptools_impl.send_400_response` from `server_state.default_headers`)
+    A request uvicorn refuses below ASGI (a malformed request line, answered by
+    `httptools_impl.send_400_response` from `server_state.default_headers`)
     never reaches the middleware, so without this its Date is as old as the
-    last request.
-    """
+    last request. """
 
     class Refreshing(base):
         def connection_made(self, transport):
@@ -223,19 +221,17 @@ def _idle_server_class():
     Built here, not at module scope, because the suites drive `_serve` with a
     fake `uvicorn` in sys.modules.
 
-    Uvicorn names with rename risk, each failing its own way:
-    `main_loop` and `startup` are overridden, so a rename leaves ours dead
-    code with no error. A renamed `main_loop` is the 0.1 s poll back. A
-    renamed `startup` skips refresh_default_headers, so uvicorn-refused
-    requests ship with no Date and no server header, and the readiness
-    announcement (printed by our override) never appears, so the harness's
-    readiness wait fails at its 900s bound. `should_exit` is replaced by a
-    property here, so a rename leaves it permanently False and a graceful
-    exit never happens. `on_tick` is called, not overridden, so a rename is
-    an AttributeError on the first request. `config.http_protocol_class` is
-    the silent one: if uvicorn cached the class elsewhere, the per-connection
-    refresh would quietly stop.
-    """
+    Uvicorn names with rename risk, each failing its own way: `main_loop` and
+    `startup` are overridden, so a rename leaves ours dead code with no error.
+    A renamed `main_loop` is the 0.1 s poll back. A renamed `startup` skips
+    refresh_default_headers, so uvicorn-refused requests ship with no Date and
+    no server header, and the readiness announcement (printed by our override)
+    never appears, so the harness's readiness wait fails at its 900s bound.
+    `should_exit` is replaced by a property here, so a rename leaves it
+    permanently False and a graceful exit never happens. `on_tick` is called,
+    not overridden, so a rename is an AttributeError on the first request.
+    `config.http_protocol_class` is the silent one: if uvicorn cached the class
+    elsewhere, the per-connection refresh would quietly stop. """
     import uvicorn
 
     class IdleServer(uvicorn.Server):
@@ -275,19 +271,17 @@ def _idle_server_class():
 
             Through a slice, with `request_tick` restoring the identity: the
             protocols capture this list at RequestReceived and use that object
-            when the response starts, so a rebind orphans the response.
-            """
+            when the response starts, so a rebind orphans the response. """
             self.server_state.default_headers[:] = _default_headers(
                 self.config)
 
         async def request_tick(self):
             """The work uvicorn's on_tick did ten times a second.
 
-            The counter advances once per request, so on_tick's
-            once-per-ten branch (max-requests, callback_notify, the exit
-            decision) still runs. Not wrapped as uvicorn does: on_tick sees
-            `counter % 10`, and 864000 % 10 == 0.
-            """
+            The counter advances once per request, so on_tick's once-per-ten
+            branch (max-requests, callback_notify, the exit decision) still
+            runs. Not wrapped as uvicorn does: on_tick sees `counter % 10`, and
+            864000 % 10 == 0. """
             self._counter += 1
             pinned = self.server_state.default_headers
             self.refresh_default_headers()

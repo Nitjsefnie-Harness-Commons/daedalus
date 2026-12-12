@@ -3,8 +3,8 @@ import re
 
 
 def blank_js_comments(source):
-    # One forward walk, because a `//` inside a string starts no comment.
-    # Regex literals are unmodelled.
+    # One forward walk, because a `//` inside a string starts no comment. Regex
+    # literals are unmodelled.
     out = []
     index, end = 0, len(source)
     quote = None
@@ -95,8 +95,8 @@ def _js_matching_open(out, close):
 
 
 def _js_object_brace(out, brace):
-    # A `{` in operand position is a literal; the regex-allowing tokens put
-    # one there.
+    # A `{` in operand position is a literal; the regex-allowing tokens put one
+    # there.
     k = brace
     while k > 0 and out[k - 1].isspace():
         k -= 1
@@ -176,9 +176,9 @@ def _js_colon_brace(out, colon):
 
 def _js_regex_opening(out, regex_closed):
     # A wrong guess does not self-heal at the line end: a body swallowing a
-    # string's opening quote leaves the string state open past it.
-    # After `/`, `regex_closed` splits the spellings: a closing slash is
-    # division, a division operator reopens regex position.
+    # string's opening quote leaves the string state open past it. After `/`,
+    # `regex_closed` splits the spellings: a closing slash is division, a
+    # division operator reopens regex position.
     j = len(out) - 1
     while j >= 0 and out[j].isspace():
         j -= 1
@@ -215,8 +215,7 @@ def _js_regex_opening(out, regex_closed):
 
 
 def js_mask(text):
-    # `out` holds one character per element, which the readers index
-    # backwards.
+    # `out` holds one character per element, which the readers index backwards.
     out = []
     i, n = 0, len(text)
     templates = []
@@ -319,8 +318,7 @@ def js_bracket_end(mask, open_pos):
 
 
 def js_split_top_level(mask, text, start, end):
-    # Emptiness is judged on `text`, where a blanked string is a real
-    # argument.
+    # Emptiness is judged on `text`, where a blanked string is a real argument.
     spans, depth, seg = [], 0, start
     for i in range(start, end):
         c = mask[i]

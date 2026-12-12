@@ -31,8 +31,8 @@ class NodeBoundExceeded(AssertionError):
 
 
 def _as_text(stream):
-    # A `windows-latest` leg hands a `str` where a Linux leg hands `bytes`
-    # for the same launch.
+    # A `windows-latest` leg hands a `str` where a Linux leg hands `bytes` for
+    # the same launch.
     if stream is None:
         return ''
     return (stream if isinstance(stream, str)

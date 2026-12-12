@@ -43,9 +43,9 @@ def _conflicting(number):
 
 
 def _run_main(mod, clock, argv, runs, pulls=(), err=None):
-    # Driven through `main`, not `wait`: the note turns on which `--repo`
-    # and whether `--required` the caller named. `err` is filled when a
-    # test needs stderr, where argument refusals are written.
+    # Driven through `main`, not `wait`: the note turns on which `--repo` and
+    # whether `--required` the caller named. `err` is filled when a test needs
+    # stderr, where argument refusals are written.
     setattr(mod, 'ci_on', lambda repo, sha: _state(runs, _published()))
     setattr(mod, 'prs_on', lambda repo, sha: list(pulls))
     out = io.StringIO()
@@ -75,8 +75,8 @@ def test_a_gate_the_caller_names_certifies_a_green_head(tmp):
 
 
 def test_a_foreign_repository_without_a_named_gate_is_told_the_default(tmp):
-    # Without the note the refusal reads as "the gate never started",
-    # which on that repository it is not.
+    # Without the note the refusal reads as "the gate never started", which on
+    # that repository it is not.
     del tmp
     mod = _ci_wait()
     code, text = _run_main(
@@ -85,20 +85,20 @@ def test_a_foreign_repository_without_a_named_gate_is_told_the_default(tmp):
         _green('gate freshness', 'CodeQL'))
     assert code == 4, text
     assert 'so this head is not certified' in text, text
-    # The whole line: `'--required'` alone also appears in the flag's help
-    # text and would pass on a note that no longer says what it is for.
+    # The whole line: `'--required'` alone also appears in the flag's help text
+    # and would pass on a note that no longer says what it is for.
     note = ('  only tests is checked by default; --required NAME states '
             'the workflow that gates another repository\n')
     assert text.endswith(note), text
-    # The literal above already pins the name; this holds that the note
-    # carries every name in the live constant.
+    # The literal above already pins the name; this holds that the note carries
+    # every name in the live constant.
     for name in mod.REQUIRED_WORKFLOWS:
         assert name in text, (name, text)
 
 
 def test_the_default_gate_does_not_move(tmp):
-    # The second refusal must not grow the note, which is for callers who
-    # named somewhere else.
+    # The second refusal must not grow the note, which is for callers who named
+    # somewhere else.
     del tmp
     mod = _ci_wait()
     clock = _Clock()
@@ -129,8 +129,8 @@ def test_a_named_gate_that_is_still_absent_names_the_callers_own(tmp):
 
 
 def test_the_named_gate_set_is_all_of(tmp):
-    # The same all-of reading `verdict` gives: satisfied by either would
-    # be satisfied by neither.
+    # The same all-of reading `verdict` gives: satisfied by either would be
+    # satisfied by neither.
     del tmp
     mod = _ci_wait()
     code, text = _run_main(
@@ -144,8 +144,8 @@ def test_the_named_gate_set_is_all_of(tmp):
 
 
 def test_the_conflict_refusal_carries_the_note(tmp):
-    # The conflict refusal is permanent, so the one a caller is most
-    # likely to read once and believe.
+    # The conflict refusal is permanent, so the one a caller is most likely to
+    # read once and believe.
     del tmp
     mod = _ci_wait()
     code, text = _run_main(
@@ -171,8 +171,8 @@ def test_the_bound_report_carries_the_note_too(tmp):
 
 
 def test_the_trial_call_reads_the_named_gate_too(tmp):
-    # Another repository, because there a name REPLACES the default; on
-    # this one names are unioned (held by the controls above).
+    # Another repository, because there a name REPLACES the default; on this
+    # one names are unioned (held by the controls above).
     del tmp
     mod = _ci_wait()
     err = io.StringIO()
@@ -185,9 +185,9 @@ def test_the_trial_call_reads_the_named_gate_too(tmp):
 
 
 def test_an_empty_or_blank_required_value_is_a_rejected_invocation(tmp):
-    # Exit 3 with the refusal on stderr and nothing on stdout. The
-    # conflicting pull request makes an unguarded path terminate here
-    # rather than reach for the network.
+    # Exit 3 with the refusal on stderr and nothing on stdout. The conflicting
+    # pull request makes an unguarded path terminate here rather than reach for
+    # the network.
     del tmp
     mod = _ci_wait()
     for value in ('', ' '):
@@ -202,9 +202,9 @@ def test_an_empty_or_blank_required_value_is_a_rejected_invocation(tmp):
 
 
 def test_the_flag_cannot_drop_this_repositories_own_gate(tmp):
-    # Were the caller's names to replace the default, a head with no
-    # `tests` run would be `acceptable` once a named workflow ran. The
-    # refusal names `tests` only: the caller's workflow is present.
+    # Were the caller's names to replace the default, a head with no `tests`
+    # run would be `acceptable` once a named workflow ran. The refusal names
+    # `tests` only: the caller's workflow is present.
     del tmp
     mod = _ci_wait()
     code, text = _run_main(mod, _Clock(),
@@ -216,9 +216,9 @@ def test_the_flag_cannot_drop_this_repositories_own_gate(tmp):
 
 
 def test_a_named_gate_that_did_not_run_still_refuses_naming_both(tmp):
-    # The note's absence is half the assertion: the union rule and the
-    # note's condition both ask whether this is the known repository, and
-    # must not drift apart.
+    # The note's absence is half the assertion: the union rule and the note's
+    # condition both ask whether this is the known repository, and must not
+    # drift apart.
     del tmp
     mod = _ci_wait()
     code, text = _run_main(mod, _Clock(),
@@ -226,15 +226,15 @@ def test_a_named_gate_that_did_not_run_still_refuses_naming_both(tmp):
                             '--grace', '1', '--interval', '1'],
                            _green('gate freshness', 'CodeQL'))
     assert code == 4, text
-    # Each absent gate is its own phrase, so a reader can tell which to
-    # look for.
+    # Each absent gate is its own phrase, so a reader can tell which to look
+    # for.
     assert 'no ci run and no tests run on' in text, text
     assert '--required' not in text, text
 
 
 def test_naming_this_repositories_own_gate_is_unaffected(tmp):
-    # A regression control, not a RED: it passes with or without the
-    # direction rule.
+    # A regression control, not a RED: it passes with or without the direction
+    # rule.
     del tmp
     mod = _ci_wait()
     code, text = _run_main(mod, _Clock(),
@@ -266,11 +266,11 @@ def test_a_pr_gate_run_is_judged_like_any_other_run(tmp):
 
 
 def test_every_spelling_of_this_repository_is_still_the_default(tmp):
-    # With `--required` the note's `named` disjunct short-circuits, so
-    # only the last row, with no flag, proves the note's absence by the
-    # repository alone. Its lower-case spelling is the only one that
-    # discriminates: the exact one matches `DEFAULT_REPO` literally and
-    # would pass with the helper deleted. The other rows document.
+    # With `--required` the note's `named` disjunct short-circuits, so only the
+    # last row, with no flag, proves the note's absence by the repository
+    # alone. Its lower-case spelling is the only one that discriminates: the
+    # exact one matches `DEFAULT_REPO` literally and would pass with the helper
+    # deleted. The other rows document.
     del tmp
     mod = _ci_wait()
     rows = (
@@ -310,8 +310,8 @@ def test_a_padded_required_name_is_the_name_it_pads(tmp):
     assert 'no ci run on' in text, text
 
 
-# A fixed string, so the comparison below is not against another run of
-# this code.
+# A fixed string, so the comparison below is not against another run of this
+# code.
 _DEFAULT_REFUSAL = (
     '555555555555 2 run(s)\n'
     '  gate freshness: completed/success\n'
@@ -323,10 +323,10 @@ _DEFAULT_REFUSAL = (
 
 
 def test_naming_this_repositories_own_gate_prints_identically(tmp):
-    # SKILL.md claims naming the known gate leaves the output byte for
-    # byte unchanged. Pinned to the literal because the plain run is both
-    # reference and assertion. Every spelling is tried because the
-    # deciding comparison is case-insensitive.
+    # SKILL.md claims naming the known gate leaves the output byte for byte
+    # unchanged. Pinned to the literal because the plain run is both reference
+    # and assertion. Every spelling is tried because the deciding comparison is
+    # case-insensitive.
     del tmp
     mod = _ci_wait()
     argv = ['5' * 40, '--grace', '1', '--interval', '1']
@@ -341,9 +341,9 @@ def test_naming_this_repositories_own_gate_prints_identically(tmp):
 
 
 def _exited_invocation(mod, clock, argv):
-    # Unlike `_run_main`, a `SystemExit` here is the answer under
-    # assertion (argparse's own refusal). Nothing is stubbed, so the
-    # frozen clock keeps a regression a bounded failure.
+    # Unlike `_run_main`, a `SystemExit` here is the answer under assertion
+    # (argparse's own refusal). Nothing is stubbed, so the frozen clock keeps a
+    # regression a bounded failure.
     out, err = io.StringIO(), io.StringIO()
     with _frozen_wait_clock(mod, clock), \
             contextlib.redirect_stdout(out), \
@@ -356,9 +356,9 @@ def _exited_invocation(mod, clock, argv):
 
 
 def test_a_flag_this_tool_does_not_have_is_a_rejected_invocation(tmp):
-    # Distinguishes `RefusingParser` from a stock parser, which exits 2,
-    # the code this tool spends on a TIMEOUT: a caller would wait out a
-    # bound for an invocation never accepted.
+    # Distinguishes `RefusingParser` from a stock parser, which exits 2, the
+    # code this tool spends on a TIMEOUT: a caller would wait out a bound for
+    # an invocation never accepted.
     del tmp
     mod = _ci_wait()
     argv = ['a' * 40, '--no-such-flag']
@@ -370,11 +370,10 @@ def test_a_flag_this_tool_does_not_have_is_a_rejected_invocation(tmp):
 
 
 def test_a_failed_query_refuses_at_once_with_its_reason(tmp):
-    # Without a handler the exception would escape as a traceback with
-    # exit 1, which this tool spends on an UNACCEPTABLE verdict. The
-    # message is asserted because the reason is what a caller can act on.
-    # Read through `--once` so the stubbed read is the only thing on the
-    # path.
+    # Without a handler the exception would escape as a traceback with exit 1,
+    # which this tool spends on an UNACCEPTABLE verdict. The message is
+    # asserted because the reason is what a caller can act on. Read through
+    # `--once` so the stubbed read is the only thing on the path.
     del tmp
     mod = _ci_wait()
 

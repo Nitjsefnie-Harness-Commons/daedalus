@@ -78,8 +78,8 @@ def test_every_resized_payload_carries_the_size_it_was_given(tmp):
             f'file pins says {size}: a payload past the size the product '
             'produces is a number nobody measured')
     typed = _journeys_module('_journey_typed')
-    # base64 length is a ceiling: `4n // 3` holds only for a multiple of
-    # three and would refuse a valid encoding of a 4 MiB capture.
+    # base64 length is a ceiling: `4n // 3` holds only for a multiple of three
+    # and would refuse a valid encoding of a 4 MiB capture.
     assert len(typed.SHOT_CAPTURE_B64) == 4 * -(
         -typed.SHOT_CAPTURE_BYTES // 3), (
         'the capture body the journey posts is not the base64 of a capture '
@@ -180,9 +180,9 @@ def test_the_capture_body_travels_under_a_header_and_not_in_the_body(tmp):
 def test_no_journey_buys_its_own_headroom_from_a_product_setting(tmp):
     del tmp
     # `command_queue.gc_loop` unlinks anything older than `DAEDALUS_CMD_TTL`
-    # (90 s by default), so a slow runner can spend the publish window.
-    # Raising the TTL would measure a bridge configured unlike the others;
-    # `bridge_env` is where a journey would do it quietly.
+    # (90 s by default), so a slow runner can spend the publish window. Raising
+    # the TTL would measure a bridge configured unlike the others; `bridge_env`
+    # is where a journey would do it quietly.
     journeys_module = _journeys_module('_journeys')
     environment = journeys_module.bridge_env(journeys_module.COMMAND_TOKEN)
     for setting in ('DAEDALUS_CMD_TTL', 'DAEDALUS_MAX_BODY_SIZE',
@@ -198,8 +198,8 @@ def test_no_journey_buys_its_own_headroom_from_a_product_setting(tmp):
 
 
 def _product_default():
-    # By path: the suite puts `tests/` on the path without the repository
-    # root, so a top-level `daedalus_bridge` import cannot be relied on.
+    # By path: the suite puts `tests/` on the path without the repository root,
+    # so a top-level `daedalus_bridge` import cannot be relied on.
     source = _journey_contract.ROOT / 'daedalus_bridge' / 'env_config.py'
     return _util.load(source, 'journey_env_config_contract').CMD_TTL_DEFAULT
 

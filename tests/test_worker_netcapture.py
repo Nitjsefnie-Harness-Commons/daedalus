@@ -43,11 +43,11 @@ def test_a_capture_parses_a_numeric_string_tab_id(tmp):
 
 
 def test_a_non_numeric_tab_id_reaches_the_attach_as_nan(tmp):
-    # `parseInt('abc')` is NaN and the module attaches with it unvalidated.
-    # The double's attach accepts any tabId, so this pins the module's
-    # arithmetic, not an outcome the real program reaches: Chrome types tabId
-    # as an integer and both clients coerce before sending. `null` is how the
-    # double's JSON copy spells the NaN.
+    # `parseInt('abc')` is NaN and the module attaches with it unvalidated. The
+    # double's attach accepts any tabId, so this pins the module's arithmetic,
+    # not an outcome the real program reaches: Chrome types tabId as an integer
+    # and both clients coerce before sending. `null` is how the double's JSON
+    # copy spells the NaN.
     outcome = run_capture([{'command': cmd('net-capture', tabId='abc')}])
     assert apis(outcome, ATTACH) == [
         [ATTACH, [{'tabId': None}, '1.3']]], outcome
@@ -103,8 +103,8 @@ def test_an_attach_failure_publishes_no_capture(tmp):
     assert outcome['state']['captures'] == [], outcome
     assert apis(outcome, SEND) == [], outcome
     # Chrome refuses precisely when DevTools owns the tab, so detaching here
-    # would tear down the debugger the user opened. The attach never
-    # succeeded, so the recorded call is the whole observable.
+    # would tear down the debugger the user opened. The attach never succeeded,
+    # so the recorded call is the whole observable.
     assert apis(outcome, DETACH) == [], outcome
 
 
@@ -119,8 +119,8 @@ def test_enabling_the_domain_after_an_attach_detaches_and_publishes_nothing(
 
 def test_a_kept_sessions_attachment_is_still_usable_after_a_failed_enable(
         tmp):
-    # A capture that joined a kept session's attachment did not create it, so
-    # a failed enable must leave it standing. The following cdp command is the
+    # A capture that joined a kept session's attachment did not create it, so a
+    # failed enable must leave it standing. The following cdp command is the
     # property: it goes out on that same attachment with no second attach, and
     # Chrome refuses a protocol call to a tab that holds none.
     outcome = run_capture([
@@ -182,8 +182,8 @@ def test_a_stop_reports_a_tab_lookup_that_failed(tmp):
 
 
 def test_a_stop_without_bodies_sends_no_body_request(tmp):
-    # The trailing read asks for the same entry's body and the request
-    # appears, so the list above counts a working counter.
+    # The trailing read asks for the same entry's body and the request appears,
+    # so the list above counts a working counter.
     outcome = run_capture([
         start(5), request(5, 'r1', 'https://a.example.com/a', 'HEAD',
                           {'X-Probe': 'r1'}),
@@ -417,8 +417,8 @@ def test_a_read_records_the_base64_flag_it_was_given(tmp):
 
 
 def test_the_debugger_event_target_holds_exactly_one_listener(tmp):
-    # Event tests reach the handler only through this array, so the count
-    # keeps those dispatches unambiguous.
+    # Event tests reach the handler only through this array, so the count keeps
+    # those dispatches unambiguous.
     outcome = run_capture([], probes=[
         'chrome.debugger.onEvent.listeners.length'])
     assert [probe.get('value') for probe in outcome['probes']] == [1], outcome

@@ -63,8 +63,8 @@ def serve_stream(wfile, *, cmd_dir, token, tab, targets, killed_event,
             if _now() - stream_start > max_age:
                 print(f'[STREAM] MAX-AGE tab={label}', flush=True)
                 break
-            # Clear before scanning: event.set is sticky, so a signal during
-            # or after the scan is seen by the next wait.
+            # Clear before scanning: event.set is sticky, so a signal during or
+            # after the scan is seen by the next wait.
             ev = command_queue.event(token)
             ev.clear()
             delivered = 0

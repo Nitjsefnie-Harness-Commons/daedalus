@@ -304,8 +304,8 @@ def test_a_complete_error_answer_is_still_reported_by_status(tmp):
 
 
 def test_a_refused_connect_is_reported_by_its_reason_alone(tmp):
-    # URLError is an OSError: swapping the clauses reports the whole
-    # `<urlopen error ...>` wrapper instead of its `.reason`.
+    # URLError is an OSError: swapping the clauses reports the whole `<urlopen
+    # error ...>` wrapper instead of its `.reason`.
     del tmp
     port = _util.free_port()  # nothing listens here
     env = cli_env(DAEDALUS_URL=f'http://127.0.0.1:{port}',

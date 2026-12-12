@@ -30,8 +30,7 @@ def _bootstrap(local_url):
         t = mcp_server.start_in_thread(local_url)
     except SystemExit as e:
         # The settings parser refuses a value with SystemExit, which a thread
-        # discards,
-        # so stop the process here.
+        # discards, so stop the process here.
         print(f'[Daedalus] {log_safe(e)}', file=sys.stderr, flush=True)
         os._exit(1)
     except Exception as e:

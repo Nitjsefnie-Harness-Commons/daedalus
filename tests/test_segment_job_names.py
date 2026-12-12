@@ -3,8 +3,8 @@
 
 # A job K owns `K`, `K.json`, the marker `.{K}.json.dirty` and the temp
 # `.{K}.json.tmp`. Another job minted under either of the last two parks a
-# directory where K's write path needs a file. The mint refuses those shapes
-# by shape, not by lookup, with the collision's own 409 so it is no oracle.
+# directory where K's write path needs a file. The mint refuses those shapes by
+# shape, not by lookup, with the collision's own 409 so it is no oracle.
 import json
 import sys
 from pathlib import Path
@@ -26,9 +26,9 @@ def _load_store():
 
 
 def test_a_bookkeeping_name_beside_its_job_is_refused(tmp):
-    # `mark_dirty` writes the marker and `write_usage` replaces from the
-    # temp. A directory parked on the marker makes every later write answer
-    # 500; on the temp, the record never lands and every write rescans.
+    # `mark_dirty` writes the marker and `write_usage` replaces from the temp.
+    # A directory parked on the marker makes every later write answer 500; on
+    # the temp, the record never lands and every write rescans.
     with _util.bridge(tmp, env=BRIDGE_ENV) as (base, docroot):
         job = seg_job()
         status, body = mint_job(base, TOK, job)
@@ -90,8 +90,8 @@ def test_a_case_varied_bookkeeping_name_is_refused(tmp):
     with _util.bridge(tmp, env=BRIDGE_ENV) as (base, docroot):
         job = seg_job()
         # NFKD folds the fullwidth stop U+FF0E to `.`, so on a normalising
-        # filesystem the last name is `.{job}.json.dirty`; casefold alone
-        # would miss it.
+        # filesystem the last name is `.{job}.json.dirty`; casefold alone would
+        # miss it.
         for reserved in (f'.{job.upper()}.json.dirty',
                          f'.{job}.json.DIRTY', f'.{job}.json.TMP',
                          f'.{job}\uff0ejson.DIRTY'):

@@ -48,8 +48,8 @@ MIXED = ENTRY + ("const T = [E({ url: 'https://one.example.com/a.js' }),\n"
 NO_STATUS = ENTRY + "const T = [E({ status: undefined })];\n"
 ZERO_STATUS = ENTRY + "const T = [E({ status: 0 })];\n"
 
-# A 4xx is recorded on the success leg (`messaging.js:113`) with no `error`,
-# so the red class is the only sign of failure.
+# A 4xx is recorded on the success leg (`messaging.js:113`) with no `error`, so
+# the red class is the only sign of failure.
 LONG_URL = 'https://one.example.com/' + 'b' * 90 + '.js'
 CUT = LONG_URL[:99] + '…'
 LONG = (ENTRY + "const U = 'https://one.example.com/' + 'b'.repeat(90)"
@@ -205,8 +205,8 @@ def test_a_status_cell_reads_green_when_the_status_is_missing_or_zero(_tmp):
 
 
 def test_an_error_row_renders_four_bare_cells_and_the_error_in_the_url(_tmp):
-    # The error leg records none of size, decode, fetch and encode; the
-    # reason follows the url behind TWO spaces.
+    # The error leg records none of size, decode, fetch and encode; the reason
+    # follows the url behind TWO spaces.
     report = _run('sectionReport({ rows: cells(list()).slice(1) });\n',
                   setup=FAILED, answers=(answer('T'),))
     assert report['rows'] == [[['mono', 'GET'], ['mono red', 'ERR'],
@@ -314,8 +314,8 @@ def test_the_reset_arms_on_the_first_click_and_sends_on_the_second(_tmp):
 
 
 def test_an_armed_reset_expires_to_disarmed_when_only_its_timer_runs(_tmp):
-    # The expiring half of the armed control: the other armed-control tests
-    # all answer the arm with a second click.
+    # The expiring half of the armed control: the other armed-control tests all
+    # answer the arm with a second click.
     report = _run('const reset = button("reset buffer");\n'
                   'const before = REQUESTS.length;\n'
                   'reset.click();\n'

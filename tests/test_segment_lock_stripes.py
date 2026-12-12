@@ -73,18 +73,16 @@ def _holder_failure(gate_dir):
 
 def _require_holder_holding(gate_dir):
     # A holder that failed or let go early would pass "the other job was not
-    # blocked" with nothing in the way.
-    # `holder-error` outranks `holding`: a holder that died without cleanup
-    # leaves a stale `holding`.
+    # blocked" with nothing in the way. `holder-error` outranks `holding`: a
+    # holder that died without cleanup leaves a stale `holding`.
     failed = _holder_failure(gate_dir)
     if failed is not None:
         _util.skip(
             'the injected holder failed, so the property was never '
             'exercised: ' + failed)
     # `holding` is the holder's own announcement, on disk even if it never took
-    # the lock;
-    # `holding-acquired` is written by the acquire path when a real acquire
-    # completes under it.
+    # the lock; `holding-acquired` is written by the acquire path when a real
+    # acquire completes under it.
     if not (gate_dir / 'holding-acquired').exists():
         _util.skip(
             'the injected holder announced a hold but no acquire completed '
@@ -118,9 +116,8 @@ def _await_blocked(gate_dir, count):
 
 def test_a_legacy_conversion_does_not_refuse_a_concurrent_write(tmp):
     # The conversion rewrites the record's `max_*` fields; a write reading it
-    # mid-rewrite sees no quotas and answers 403 bad sig.
-    # The conversion stays parked in its hold until the write is recorded
-    # BLOCKED.
+    # mid-rewrite sees no quotas and answers 403 bad sig. The conversion stays
+    # parked in its hold until the write is recorded BLOCKED.
     job = 'legacy-conversion'
     gate_dir, env = _recording_setup(tmp, park_convert=job)
     with _util.bridge(tmp, env=env) as (base, docroot):
@@ -234,10 +231,9 @@ def test_a_held_job_stripe_blocks_only_that_job(tmp):
                 'the injected holder failed while the request was waiting, '
                 'so the property was never exercised end to end: ' + failed)
         # Read only after the join: before it, the only thread that could
-        # record
-        # `overlap-<held job>` is the held write, still blocked in acquire().
-        # Corroborating only; the unrelated write's 200 and the lock-id witness
-        # carry this test.
+        # record `overlap-<held job>` is the held write, still blocked in
+        # acquire(). Corroborating only; the unrelated write's 200 and the
+        # lock-id witness carry this test.
         assert not _overlap_report(gate_dir, held_job), \
             _overlap_report(gate_dir, held_job)
         held_ids = _job_lock_ids(gate_dir, held_job)
@@ -265,10 +261,9 @@ def _settlements(gate_dir):
 
 def _await_settlements(gate_dir, count, exclude):
     # One record per request, keyed by thread, so one request's two records
-    # cannot stand in for two.
-    # A site on its own stripe acquires and never records "blocked". The
-    # release must not wait
-    # on the overlap, which is the defect itself.
+    # cannot stand in for two. A site on its own stripe acquires and never
+    # records "blocked". The release must not wait on the overlap, which is the
+    # defect itself.
     deadline = time.time() + 60
     while True:
         idents = {ident for ident, _name, _outcome in _settlements(gate_dir)
@@ -283,12 +278,10 @@ def _await_settlements(gate_dir, count, exclude):
 
 def _overlap_report(gate_dir, job=None):
     # With `job`, the per-job record: that job took a lock while its own stripe
-    # was held.
-    # Without, the global record: anything took a lock during a hold. An
-    # unrelated job
-    # legitimately takes its own stripe, so the held-stripe test passes `job`.
-    # Read it only after every request finished: a stripe selection does not
-    # show an acquire.
+    # was held. Without, the global record: anything took a lock during a hold.
+    # An unrelated job legitimately takes its own stripe, so the held-stripe
+    # test passes `job`. Read it only after every request finished: a stripe
+    # selection does not show an acquire.
     path = gate_dir / ('overlap' if job is None else f'overlap-{job}')
     if not path.exists():
         return None
@@ -303,12 +296,9 @@ def _overlap_report(gate_dir, job=None):
 
 def test_two_writes_to_one_job_stay_atomic_inside_the_critical_section(tmp):
     # The overlap is forced: the first write parks in the critical section
-    # (quota checked,
-    # unpublished) until the second is seen at a lock. Without the hold both
-    # answer 200.
-    # A mutation that only delays the park's release is caught by the `join`
-    # timeout,
-    # which moves with host speed.
+    # (quota checked, unpublished) until the second is seen at a lock. Without
+    # the hold both answer 200. A mutation that only delays the park's release
+    # is caught by the `join` timeout, which moves with host speed.
     job = 'one-budget'
     gate_dir, env = _recording_setup(tmp, park_job=job)
     env.update({
@@ -365,14 +355,11 @@ def test_two_writes_to_one_job_stay_atomic_inside_the_critical_section(tmp):
 
 def test_every_site_takes_one_stripe_for_a_job(tmp):
     # The holder parks inside one job's stripe; a site on any other stripe
-    # acquires during the
-    # hold and the seam records it. Release waits for each request to be
-    # recorded BLOCKED.
-    # The overlap assertion also catches the mint's accounting race: a mint on
-    # another stripe
-    # reconciles the record (recount, mark_dirty, write_usage) unserialised
-    # against a write,
-    # and no accounting assertion elsewhere fails for it.
+    # acquires during the hold and the seam records it. Release waits for each
+    # request to be recorded BLOCKED. The overlap assertion also catches the
+    # mint's accounting race: a mint on another stripe reconciles the record
+    # (recount, mark_dirty, write_usage) unserialised against a write, and no
+    # accounting assertion elsewhere fails for it.
     job = seg_job()
     gate_dir, env = _recording_setup(tmp, held_job=job)
     with _util.bridge(tmp, env=env) as (base, _docroot):

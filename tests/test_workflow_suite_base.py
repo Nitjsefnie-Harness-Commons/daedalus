@@ -66,8 +66,8 @@ def _launches_a_tests_file(source):
 
 
 def _enumerates_the_tests_tree(source):
-    # An AST, not a substring: a substring match takes a mention (a
-    # docstring) for a call.
+    # An AST, not a substring: a substring match takes a mention (a docstring)
+    # for a call.
     for node in ast.walk(ast.parse(source)):
         if (isinstance(node, ast.Call)
                 and isinstance(node.func, ast.Attribute)
@@ -129,9 +129,9 @@ def _checkout_widths(job):
 
 
 def test_each_job_this_guard_identifies_can_read_the_merge_base(tmp):
-    # A suite reading the merge base's declarations in a checkout that
-    # resolves neither `origin/main` nor a local `main` takes its refusal arm
-    # quietly. Routes not followed, each needing the workflow edited:
+    # A suite reading the merge base's declarations in a checkout that resolves
+    # neither `origin/main` nor a local `main` takes its refusal arm quietly.
+    # Routes not followed, each needing the workflow edited:
     #   (a) a job naming suite paths directly (`SUITE_DOORS` in
     #       tests/test_ci_lint_tools.py declares such doors, and is empty);
     #   (b) a `tests/` listing filtered at run time (`git ls-files --
@@ -166,8 +166,8 @@ def test_the_glob_receiver_is_read_as_a_node_not_as_source_text(tmp):
     # launch word.
     assert not _launches_a_tests_file(
         'import subprocess\nsubprocess.runner(["python3", "docs/x.py"])\n')
-    # The two names beyond the shadowed guard's five; the list form is the
-    # only one that carries a suite path as an argument.
+    # The two names beyond the shadowed guard's five; the list form is the only
+    # one that carries a suite path as an argument.
     assert _launches_a_tests_file(
         'import subprocess\n'
         'subprocess.getoutput(["python3", "tests/test_x.py"])\n')
@@ -197,8 +197,8 @@ def test_the_runnerhood_rule_finds_every_runner_in_the_set(tmp):
 
 
 def test_a_job_running_pytest_over_the_tree_is_in_the_policed_set(tmp):
-    # pytest finds every suite, and so does test-ratchet's run step; over
-    # named files it is route (a), not policed here.
+    # pytest finds every suite, and so does test-ratchet's run step; over named
+    # files it is route (a), not policed here.
     del tmp
     runners = _suite_runners(_tracked_scripts(ROOT))
     for step, policed in (('run: python -m pytest -n auto tests/', True),

@@ -253,8 +253,8 @@ def test_body_token_duplicates_reject_blank_and_equal_values(tmp):
 
 
 def _declared_post(base, path, declared, sent, headers):
-    # The answer arrives while most of the declared body is unsent, so a
-    # bridge that read the body first would hang.
+    # The answer arrives while most of the declared body is unsent, so a bridge
+    # that read the body first would hang.
     port = int(base.rsplit(':', 1)[1])
     conn = http.client.HTTPConnection('127.0.0.1', port, timeout=30)
     try:

@@ -51,8 +51,8 @@ def alt(tmp, name):
 
 
 def isolated_env(func):
-    # `DAEDALUS_DIR` alone stays set because a mutated call site re-derives
-    # its root from it.
+    # `DAEDALUS_DIR` alone stays set because a mutated call site re-derives its
+    # root from it.
     @functools.wraps(func)
     def wrapper(tmp):
         with _daedalus_env.isolated({'DAEDALUS_DIR': str(tmp)}):

@@ -56,10 +56,9 @@ def raw_request(base, request_bytes):
 
 def stalled_request(base, body_bytes=b'{'):
     # Returns the connected socket for the caller to read and close. The
-    # request
-    # carries a valid Authorization header because credentials are settled
-    # before the body is read: an unauthenticated one would be refused before
-    # reaching the read that stalls.
+    # request carries a valid Authorization header because credentials are
+    # settled before the body is read: an unauthenticated one would be refused
+    # before reaching the read that stalls.
     port = int(base.rsplit(':', 1)[1])
     sock = socket.create_connection(('127.0.0.1', port), timeout=30)
     try:
@@ -201,15 +200,14 @@ def frame_reader(response, served):
 
     The bridge's drain is at-least-once: a command file it cannot remove is
     delivered again by the next scan. The extension's ledger skips the repeat
-    on `_did`, so a reader standing in for it must too, or every read after
-    one repeat is a frame out.
+    on `_did`, so a reader standing in for it must too, or every read after one
+    repeat is a frame out.
 
     The caller owns the returned reader because its `seen` set must outlive a
     single read. The same set serves `prove_scan`'s two-frame form.
 
     An empty or non-string `_did` is not a delivery id: the frame is returned
-    unrecorded rather than raising.
-    """
+    unrecorded rather than raising. """
     seen = set()
 
     def read(what):
@@ -249,8 +247,7 @@ def prove_scan(base, read, tag, token, tab=None):
     That order is asserted by `test_stream_route`'s
     `test_the_extension_stream_delivers_every_queue_it_owns`, which this module
     does not import. The line numbers above are hand-read; if that test is
-    renamed or dropped the claim here goes unchecked rather than red.
-    """
+    renamed or dropped the claim here goes unchecked rather than red. """
     payload = {'token': token, 'id': f'scan-{tag}', 'code': '1'}
     if tab is not None:
         payload['tab'] = tab

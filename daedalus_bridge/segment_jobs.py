@@ -18,8 +18,7 @@ class JobQuotas(NamedTuple):
 
 def mint_job(seg_dir_root, token, body, quotas):
     # Idempotent for the owning token (the relay is resumable): re-minting
-    # returns the
-    # same sig. A job owned by another token answers 409.
+    # returns the same sig. A job owned by another token answers 409.
     job = body.get('job', '')
     if not job or segment_store.unsafe_job_name(job):
         return 400, {'error': 'bad job'}
@@ -46,11 +45,9 @@ def mint_job(seg_dir_root, token, body, quotas):
             quota = segment_store.quota(record)
             if quota is not None:
                 # Reconcile on resume: recounting is O(files), so it belongs
-                # here (once per
-                # resume) and not on the per-segment path. It sweeps temps from
-                # crashed
-                # writes and heals a crash between publishing a segment and
-                # recording it.
+                # here (once per resume) and not on the per-segment path. It
+                # sweeps temps from crashed writes and heals a crash between
+                # publishing a segment and recording it.
                 reconciled = segment_store.recount(job_dir)
                 if reconciled is not None and (
                         record.get('stored_count'),
@@ -114,10 +111,8 @@ def mint_job(seg_dir_root, token, body, quotas):
                 return 500, {'error': 'segment storage failure'}
             return 200, {'ok': True, 'sig': sig}
         # Counted, not assumed empty: a record can be deleted while its
-        # directory survives,
-        # and seeding zero would hand the job a budget it already spent. Also
-        # sweeps
-        # temps left by a crashed write.
+        # directory survives, and seeding zero would hand the job a budget it
+        # already spent. Also sweeps temps left by a crashed write.
         seeded = segment_store.recount(job_dir)
         seeded_count, seeded_bytes = seeded if seeded is not None else (0, 0)
         record = segment_store.new_record(
@@ -130,12 +125,10 @@ def mint_job(seg_dir_root, token, body, quotas):
             atomic_file.replace_atomically(tmp, record_path)  # publish
         except OSError:
             # Job names may contain dots, so the flat namespace collides in
-            # either minting
-            # order ('a' then 'a.json': mkdir hits the 'a.json' record file;
-            # 'a.json' then
-            # 'a': os.replace targets the 'a.json' directory). Roll back the
-            # half-publish:
-            # the tmp record, and the job directory when this call created it.
+            # either minting order ('a' then 'a.json': mkdir hits the 'a.json'
+            # record file; 'a.json' then 'a': os.replace targets the 'a.json'
+            # directory). Roll back the half-publish: the tmp record, and the
+            # job directory when this call created it.
             try:
                 tmp.unlink()
             except OSError:

@@ -82,8 +82,8 @@ def test_the_probe_row_says_whether_perf_ran_and_why_it_did_not(tmp):
 def test_the_verdict_table_pins_every_row_it_renders(tmp):
     del tmp
     # A row reading "within budget" over a count above its budget is a
-    # contradiction nothing else in the tree notices: the log and the
-    # artifact are both right.
+    # contradiction nothing else in the tree notices: the log and the artifact
+    # are both right.
     summaries = _journey_contract.summaries()
     names = journeys().NAMES
     # Recorded at 1000 with a 10% tolerance, so every budget is 1100.
@@ -140,8 +140,8 @@ def test_the_table_and_the_gate_are_held_to_the_same_number(tmp):
     for name in (own, defaulted):
         limit = policy.budget_of(document, name)
         assert f'| {limit:.0f} |' in rows[name], (name, limit, rows[name])
-        # One instruction either side of the printed limit: the gate must
-        # agree with the table at both ends.
+        # One instruction either side of the printed limit: the gate must agree
+        # with the table at both ends.
         for measured, expected in ((limit, False), (limit + 1, True)):
             over = policy.violations(dict(counts, **{name: measured}),
                                      document, names)['over']
@@ -160,8 +160,8 @@ def test_the_table_and_the_gate_are_held_to_the_same_number(tmp):
 
 def test_the_table_never_reads_a_refused_journey_as_within_budget(tmp):
     del tmp
-    # A refused journey is in neither `budget_of`'s answer nor `unmeasured`,
-    # so it once fell through to "within budget": the false green the check
+    # A refused journey is in neither `budget_of`'s answer nor `unmeasured`, so
+    # it once fell through to "within budget": the false green the check
     # refuses, arriving through the report layer.
     summaries = _journey_contract.summaries()
     names = journeys().NAMES
@@ -221,27 +221,27 @@ def test_the_unmeasured_row_carries_the_reason_the_counter_gave(tmp):
         {'over': {}, 'unmeasured': {unmeasured: 'perf-instructions'}}, tool)
         if line.startswith(f'| {unmeasured} '))
     assert 'returncode 255' in row and 'perf: no permission' in row, row
-    # The tool's stderr verbatim, as `journey_counters` records it. The
-    # wording is invented; the shape is a newline, a bare pipe, a backslash
-    # abutting one pipe and two backslashes abutting another. A renderer
-    # consumes the escape, so an unescaped pipe spends the cell and a
-    # backslash the tool wrote is not carried back.
+    # The tool's stderr verbatim, as `journey_counters` records it. The wording
+    # is invented; the shape is a newline, a bare pipe, a backslash abutting
+    # one pipe and two backslashes abutting another. A renderer consumes the
+    # escape, so an unescaped pipe spends the cell and a backslash the tool
+    # wrote is not carried back.
     noisy = {'returncode': 1, 'stderr': 'warn \\| and \\\\| too | here\nend'}
     row = next(line for line in summaries.verdict_lines(
         document, counts,
         {'over': {}, 'unmeasured': {unmeasured: 'perf-instructions'}}, noisy)
         if line.startswith(f'| {unmeasured} '))
     # The whole row as a literal: counting pipes cannot tell the corrupt
-    # rendering from the right one except where the reason carries a
-    # backslash. A table that grows a column means restating it.
+    # rendering from the right one except where the reason carries a backslash.
+    # A table that grows a column means restating it.
     assert row == (
         r'| command-round-trip | not measured | 1100 | — | no count for '
         r'`perf-instructions`: returncode 1: warn \\\| and '
         r'\\\\\| too \| here end |'), row
 
     # `journey_artifact` bounds a journey's count but not its name, so a name
-    # with a pipe reaches the table; as the first cell, an unescaped pipe
-    # moves the count, delta and verdict out of their columns.
+    # with a pipe reaches the table; as the first cell, an unescaped pipe moves
+    # the count, delta and verdict out of their columns.
     piped = 'dashboard | fanout'
     piped_document = budget_document()
     piped_document['journeys'] = {piped: 1000}

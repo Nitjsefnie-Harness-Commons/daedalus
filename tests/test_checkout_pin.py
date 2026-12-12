@@ -359,12 +359,10 @@ def test_checkout_refs_refuses_a_duplicate_jobs_behind_a_quoted_key(tmp):
 
 def test_checkout_refs_from_step_outputs_avoid_the_analyser_heuristic(tmp):
     # CodeQL's untrusted-checkout query flags a checkout ref from a `steps.*`
-    # output named like
-    # head/branch/ref/sha/commit, hence the `point` name. Superset of that
-    # heuristic: `vars` is
-    # over-approximated, and names are tested as written and lowercased because
-    # the query's
-    # regexpMatch is case-sensitive.
+    # output named like head/branch/ref/sha/commit, hence the `point` name.
+    # Superset of that heuristic: `vars` is over-approximated, and names are
+    # tested as written and lowercased because the query's regexpMatch is
+    # case-sensitive.
     workflows = sorted((ROOT / '.github' / 'workflows').glob('*.yml'))
     workflows += sorted((ROOT / '.github' / 'workflows').glob('*.yaml'))
     for path in workflows:

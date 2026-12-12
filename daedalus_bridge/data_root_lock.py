@@ -14,8 +14,8 @@ class DataRootInUse(OSError):
 def acquire(data_root):
     # The claim lives on the open handle, so process exit releases it: a
     # crashed bridge leaves a plain file, never a lock. The file stays on
-    # release too, because unlinking it would let two processes hold
-    # different objects under one name.
+    # release too, because unlinking it would let two processes hold different
+    # objects under one name.
     root = pathlib.Path(data_root)
     handle = os.open(str(root / LOCK_NAME), os.O_CREAT | os.O_RDWR)
     try:

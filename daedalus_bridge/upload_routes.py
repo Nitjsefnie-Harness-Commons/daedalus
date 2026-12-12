@@ -11,8 +11,8 @@ from daedalus_bridge import atomic_file, path_safety
 
 
 # One table for what /upload accepts, what /screenshot finds on disk and the
-# content type served; separate lists could store a file that /screenshot
-# then reports absent.
+# content type served; separate lists could store a file that /screenshot then
+# reports absent.
 SCREENSHOT_TYPES = {
     'png': 'image/png',
     'jpeg': 'image/jpeg',
@@ -41,8 +41,7 @@ def stored_uploads(token_dir, upload_id):
     while pathlib stats each entry. Deciding which entries exist is split from
     describing them so a caller can count everything and stat only what it
     returns. The order must stay stable between requests for pages to mean
-    anything.
-    """
+    anything. """
     if upload_id:
         id_dirs = [path_safety.under(
             token_dir, upload_id, secret=token_dir.name)]
@@ -91,8 +90,8 @@ def list_uploads(upload_dir, token, params):
     offset_p = params.get('offset', [None])[0]
     if upload_id and path_safety.unsafe_component(upload_id):
         return 400, {'error': 'invalid path component'}
-    # Before the directory is looked at: a malformed query must answer the
-    # same whether or not anything has been uploaded.
+    # Before the directory is looked at: a malformed query must answer the same
+    # whether or not anything has been uploaded.
     paged = limit_p is not None or offset_p is not None
     lim, off = 200, 0
     if paged:
@@ -151,10 +150,9 @@ def list_uploads(upload_dir, token, params):
 
 
 def store_upload(upload_dir, body):
-    """Body: {token, id, data (base64), filename (optional)}.
-    Without filename, stored as <token>/<id>/<ms>_<n>.<format>; with it, as
-    <token>/<id>/<filename>.
-    """
+    """Body: {token, id, data (base64), filename (optional)}. Without filename,
+    stored as <token>/<id>/<ms>_<n>.<format>; with it, as
+    <token>/<id>/<filename>. """
     token = body.get('token', '')
     upload_id = body.get('id', '')
     data_b64 = body.get('data', '')
@@ -215,8 +213,7 @@ def store_upload(upload_dir, body):
 
 def delete_upload(upload_dir, body):
     """{token, id, filename} deletes one file, {token, id} one id's files and
-    {token} every upload for the token.
-    """
+    {token} every upload for the token. """
     token = body['token']
     upload_id = body.get('id', '')
     filename = body.get('filename', '')
@@ -267,8 +264,7 @@ def _stored_file(upload_dir, token, parts, missing):
     """Callers have checked each component; this checks the join, because a
     symlink inside the namespace is made of harmless components. An unknown
     suffix is served as bytes, not refused: browsers download any upload that
-    way.
-    """
+    way. """
     try:
         target = path_safety.under(upload_dir, token, *parts, secret=token)
     except ValueError:
@@ -302,8 +298,7 @@ def named_upload(upload_dir, token, named):
     `named` is the upload answer's `path`: `<id>/<file>`, or the legacy
     token-led `<token>/<id>/<file>` that results stored under earlier bridges
     keep using. The leading token must still be the caller's own. Only a
-    screenshot type is answered.
-    """
+    screenshot type is answered. """
     parts = named.split('/')
     if any(path_safety.unsafe_component(part) for part in parts):
         return 400, {'error': 'invalid path component'}

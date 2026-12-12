@@ -21,10 +21,10 @@ SECRETS_JOB = 'gitleaks'
 POLL_BOUND_ENV = 'DAEDALUS_SECRETS_POLL_BOUND_S'
 # A hung query must not outlive the poll bound it is counted against.
 READ_TIMEOUT_S = 120
-# The poll bound is the gitleaks job's own 10-minute backstop, with no
-# queueing left in it. A poll can straddle the deadline and then read the
-# scan's jobs, so the polling path takes bound + 4 * READ_TIMEOUT_S: 1080 s
-# of the job's 1200 s at the default.
+# The poll bound is the gitleaks job's own 10-minute backstop, with no queueing
+# left in it. A poll can straddle the deadline and then read the scan's jobs,
+# so the polling path takes bound + 4 * READ_TIMEOUT_S: 1080 s of the job's
+# 1200 s at the default.
 DEFAULT_POLL_BOUND_S = 600.0
 POLL_INTERVAL_S = 20.0
 # 660 s keeps that path at 1140 s, below the 1200 s ceiling, with room for
@@ -207,10 +207,10 @@ def scan_jobs(repository, run_id, read):
 
 
 def _runs_page(read, argv, field):
-    # None keeps an unreadable query from reading as a repository with no
-    # runs. Entries without a numeric id are dropped first because
-    # `_started_key` reads the id as an integer; a page of only those is
-    # unanswerable, not empty.
+    # None keeps an unreadable query from reading as a repository with no runs.
+    # Entries without a numeric id are dropped first because `_started_key`
+    # reads the id as an integer; a page of only those is unanswerable, not
+    # empty.
     items = []
     try:
         for chunk in _decode(read(argv)):
@@ -249,8 +249,8 @@ def _judge_scan(repository, run, read):
 
 def require_secret_scan(repository, head_sha, bound, read, clock, sleep):
     # The comparison never leaves the SHA: a re-push cancels the older run
-    # through secrets.yml's concurrency group, and the cross-branch rule
-    # would excuse that deliberate cancel.
+    # through secrets.yml's concurrency group, and the cross-branch rule would
+    # excuse that deliberate cancel.
     deadline = clock() + bound
     while True:
         runs = scan_runs(repository, head_sha, read)
@@ -269,8 +269,8 @@ def require_secret_scan(repository, head_sha, bound, read, clock, sleep):
 
 
 def poll_bound():
-    # Refused, not clamped: a wait that never expires is the failure the
-    # bound prevents, and one past the job's ceiling ends before reporting.
+    # Refused, not clamped: a wait that never expires is the failure the bound
+    # prevents, and one past the job's ceiling ends before reporting.
     raw = (os.environ.get(POLL_BOUND_ENV)
            or os.environ.get('SECRETS_POLL_BOUND_S'))
     if raw is None:
@@ -324,8 +324,8 @@ def main():
         or os.environ.get('HEAD_BRANCH', ''),
         gh_read)
     if verdict in GREEN:
-        # Only on green dependencies: a failing suites job must not also
-        # spend the scan's whole bound waiting.
+        # Only on green dependencies: a failing suites job must not also spend
+        # the scan's whole bound waiting.
         scan, detail = _secret_scan()
         message = f'{message}; {detail}'
         verdict = PASSED if scan in GREEN else scan

@@ -23,7 +23,7 @@ def head_pull_requests(owner, name, sha):
         page, ('repository', 'object', 'associatedPullRequests'))
     # Both filters matter: `origin/main` is an ancestor of a merged branch's
     # head, so the API answers it with that MERGED pull request, and a branch
-    # is merged while its earlier commits are still queried. Unfiltered, a
-    # wait on `main` would read as blocked by a pull request.
+    # is merged while its earlier commits are still queried. Unfiltered, a wait
+    # on `main` would read as blocked by a pull request.
     return [pull for pull in found
             if pull.get('headRefOid') == sha and pull.get('state') == 'OPEN']

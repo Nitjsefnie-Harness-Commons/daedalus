@@ -87,11 +87,11 @@ def coverage_free_environment(environment):
 
 
 def child_coverage(mode, environment=None, cwd=None):
-    # 'scrub' strips the collector from a child whose cwd the coverage paths
-    # do not map back onto the repository; 'keep' retains it where they do.
-    # 'keep' proves only the cwd, not the program the child runs: `source` is
-    # the cwd, so a program outside it is still bounded today. A copied tree is
-    # mapped by a `tree` path component (pyproject's [tool.coverage.paths]).
+    # 'scrub' strips the collector from a child whose cwd the coverage paths do
+    # not map back onto the repository; 'keep' retains it where they do. 'keep'
+    # proves only the cwd, not the program the child runs: `source` is the cwd,
+    # so a program outside it is still bounded today. A copied tree is mapped
+    # by a `tree` path component (pyproject's [tool.coverage.paths]).
     if environment is None:
         environment = os.environ
     if mode == 'scrub':
@@ -256,10 +256,10 @@ def listening_line(lines):
 
 
 def await_listening_line(proc, drained, timeout=WARM_START_TIMEOUT):
-    # server.py prints the line only after the bind, so its number is the
-    # bound port. The wait blocks on the line in `_child_ready` rather than
-    # polling. A child that exits failed to start; one that stays up silent
-    # never announced; both failures carry its captured output.
+    # server.py prints the line only after the bind, so its number is the bound
+    # port. The wait blocks on the line in `_child_ready` rather than polling.
+    # A child that exits failed to start; one that stays up silent never
+    # announced; both failures carry its captured output.
     started = time.monotonic()
     deadline = started + timeout
     line = _child_ready.await_line(proc, drained, LISTENING.search, timeout)
@@ -280,13 +280,13 @@ def await_listening_line(proc, drained, timeout=WARM_START_TIMEOUT):
 @contextlib.contextmanager
 def bridge(tmp, env=None, output=None, proc_out=None, await_mcp=False):
     # Yields (base_url, docroot) from a real end-to-end server.py, not a mock:
-    # the bugs worth catching live in request parsing, paths and the queue.
-    # The child binds port 0, so no drawn number can be taken first. A drain
-    # thread relays its combined output into `output`, keeping the pipe from
-    # filling; a startup failure raises with that output attached.
-    # `proc_out` receives the child, for a caller that waits without a deadline
-    # on something printed after readiness. `await_mcp` waits for the optional
-    # MCP front end to settle.
+    # the bugs worth catching live in request parsing, paths and the queue. The
+    # child binds port 0, so no drawn number can be taken first. A drain thread
+    # relays its combined output into `output`, keeping the pipe from filling;
+    # a startup failure raises with that output attached. `proc_out` receives
+    # the child, for a caller that waits without a deadline on something
+    # printed after readiness. `await_mcp` waits for the optional MCP front end
+    # to settle.
     global _bridge_started
     import urllib.error
 
@@ -343,8 +343,8 @@ def bridge(tmp, env=None, output=None, proc_out=None, await_mcp=False):
 
 def request(url, method='GET', body=None, headers=None, timeout=10):
     # An HTTP error status is a result: most assertions are that the bridge
-    # refuses something.
-    # AST-only mutation children import this helper without using HTTP.
+    # refuses something. AST-only mutation children import this helper without
+    # using HTTP.
     import urllib.error
     import urllib.request
 

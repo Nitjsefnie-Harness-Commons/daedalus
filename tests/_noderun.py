@@ -123,10 +123,10 @@ def run_node_argv(node, arguments, cwd, stdin_data=None, environment=None):
 def _launch_child(argv, cwd, unlinked, before_report=(), stdin_data=None,
                   environment=None):
     # The bound spans the child's own execution only: a serialisation gate
-    # before the launch must stay outside it.
-    # Popen rather than `subprocess.run`, so expiry carries partial output and
-    # a bounded cleanup (a `run` would leave a grandchild alive). On Windows
-    # cleanup is CTRL_BREAK_EVENT then `taskkill /F /T` on the group that
+    # before the launch must stay outside it. Popen rather than
+    # `subprocess.run`, so expiry carries partial output and a bounded cleanup
+    # (a `run` would leave a grandchild alive). On Windows cleanup is
+    # CTRL_BREAK_EVENT then `taskkill /F /T` on the group that
     # CREATE_NEW_PROCESS_GROUP creates; see `tests/_processtree.py`.
     # `before_report` and `unlinked` are closed after cleanup, before the
     # report.
@@ -155,9 +155,9 @@ def _launch_child(argv, cwd, unlinked, before_report=(), stdin_data=None,
             try:
                 returncode = process.wait(timeout=CHILD_DEADLINE_S)
             except subprocess.TimeoutExpired:
-                # Read before the kill: on Windows a file another process
-                # holds open may not be readable afterwards, and a
-                # PermissionError would replace the classified error.
+                # Read before the kill: on Windows a file another process holds
+                # open may not be readable afterwards, and a PermissionError
+                # would replace the classified error.
                 stdout.flush()
                 stderr.flush()
                 stdout = _read_stream(stdout_path)

@@ -46,9 +46,9 @@ _SPACED_DUP = "script : { version : '9.9.9' }"
 _BEHIND = 'const dup = ' + _SPACED_DUP + ';\n' + _EXECUTABLE
 
 # (label, source, needle that must be filtered, its region kind, needle that
-# must survive as code). A filtered needle begins strictly inside its region:
-# a match at a region's first character is code by the filter's own rule,
-# which keeps a quoted key or a `<tag` a site.
+# must survive as code). A filtered needle begins strictly inside its region: a
+# match at a region's first character is code by the filter's own rule, which
+# keeps a quoted key or a `<tag` a site.
 _JS_CASES = (
     ('line comment',
      '// ' + _DECOY + '\n' + _EXECUTABLE,
