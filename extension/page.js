@@ -1,6 +1,4 @@
-// Daedalus Extension — page context script (MAIN world)
-// Injected via manifest world:"MAIN" — bypasses CSP
-// Communicates with content.js via window.postMessage
+// Daedalus page-context script (MAIN world); talks to content.js via window.postMessage.
 
 (function() {
   'use strict';
@@ -19,8 +17,6 @@
     delete _backstops[reqId];
   }
 
-  // ─── Receive responses from content script ───
-
   window.addEventListener('message', (e) => {
     if (e.source !== window || !e.data || e.data.direction !== 'daedalus-bg-to-page') return;
     const msg = e.data;
@@ -34,7 +30,6 @@
         _settle(msg.reqId);
         let response = msg.data;
         if (cb._responseType === 'arraybuffer' && typeof response === 'string') {
-          // Fast base64 decode: TextEncoder latin1 roundtrip via atob+string
           const binary = atob(response);
           const bytes = new Uint8Array(binary.length);
           for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
@@ -82,31 +77,21 @@
       else if (cb.resolve) cb.resolve(msg.sig);
       delete _pending[msg.reqId];
     } else {
-      // notification, addStyle — fire and forget
+      // notification and addStyle are fire and forget.
       if (cb.resolve) cb.resolve();
       delete _pending[msg.reqId];
     }
   });
 
-  // ─── CSP fallback: blob-URL script injection ───
-  // When page CSP forbids 'unsafe-eval', fall back to injecting an external
-  // <script src="blob:..."> whose body is the wrapped code. blob: URLs
-  // survive:
-  //   - 'strict-dynamic' — the loading script (page.js) is extension-trusted,
-  //     so scripts it appends via DOM inherit that trust regardless of source.
-  //   - Explicit `blob:` in a source-list (mega.nz style).
-  // Inline <script>textContent</script> injection is a weaker alternative —
-  // rejected by CSPs like mega's that have no strict-dynamic and no
-  // 'unsafe-inline'. Blob dominates it, so we don't bother with inline.
+  // CSP fallback: when 'unsafe-eval' is forbidden, inject <script src="blob:...">. It
+  // survives 'strict-dynamic' (page.js is extension-trusted) and an explicit `blob:` source;
+  // inline script injection is rejected by CSPs with neither strict-dynamic nor 'unsafe-inline'.
   function _isCspEval(err) {
     const msg = (err && (err.message || String(err))) || '';
     return err instanceof EvalError || msg.indexOf('unsafe-eval') !== -1;
   }
-  // Agents frequently auto-wrap code in IIFEs like `(async()=>{return X})()`.
-  // The default statement-style wrap discards the IIFE's return value. If the
-  // (de-semicoloned) code parses as an expression inside an async function,
-  // we emit a `return (…)` wrap so the inner value (Promise or sync) propagates.
-  // Tested in async context so top-level `await` and async-IIFEs both pass.
+  // Agents often wrap code in IIFEs like `(async()=>{return X})()`; the statement-style wrap
+  // would discard the return value. Parsed in an async context so top-level `await` passes.
   function _isExpression(codeExpr) {
     try { new Function('return (async()=>{return (' + codeExpr + ')})()'); return true; }
     catch (_) { return false; }
@@ -131,8 +116,6 @@
       return "try{window['" + key + "']={r:(" + code + ")}}catch(e){window['" + key + "']={e:e.message||String(e)}}";
     }
   }
-
-  // ─── Receive eval commands from content script ───
 
   window.addEventListener('message', (e) => {
     if (e.source !== window || !e.data || e.data.direction !== 'daedalus-eval') return;
@@ -238,8 +221,6 @@
     }
   });
 
-  // ─── Post to content script ───
-
   function gmPost(handler, detail) {
     const reqId = ++_reqId;
     detail.reqId = reqId;
@@ -249,11 +230,8 @@
     return reqId;
   }
 
-  // ─── GM API ───
-
-  // Fast base64 encode. Prefers native Uint8Array.prototype.toBase64 (TC39,
-  // Chrome 137+). Falls back to chunked String.fromCharCode.apply + array join.
-  // NOT TextDecoder('latin1') — that's actually windows-1252 per WHATWG.
+  // Native Uint8Array.prototype.toBase64 exists in Chrome 137+. TextDecoder('latin1') is
+  // windows-1252 per WHATWG, so it cannot be the fallback.
   const _hasNativeToBase64 = typeof Uint8Array.prototype.toBase64 === 'function';
   function bytesToBase64(bytes) {
     if (_hasNativeToBase64) return bytes.toBase64();
@@ -269,8 +247,7 @@
     xmlhttpRequest: function(opts) {
       let body = opts.data || null;
       let bodyIsBase64 = false;
-      // ArrayBuffer/TypedArray can't survive chrome.runtime.sendMessage (JSON serialization).
-      // Encode as base64 via chunked fromCharCode (fast path).
+      // chrome.runtime.sendMessage JSON-serializes, which ArrayBuffer/TypedArray cannot survive.
       if (body && (body instanceof ArrayBuffer || ArrayBuffer.isView(body))) {
         const bytes = body instanceof ArrayBuffer ? new Uint8Array(body) : new Uint8Array(body.buffer, body.byteOffset, body.byteLength);
         body = bytesToBase64(bytes);
@@ -284,23 +261,20 @@
         bodyIsBase64: bodyIsBase64,
         responseType: opts.responseType || 'text',
         timeout: opts.timeout || 0,
-        // Opt-in only: omitted, the relay applies its conservative default.
-        // A value above the relay's ceiling is clamped there, not honoured.
+        // Omitted, the relay applies its default; a value above its ceiling is clamped.
         maxResponseBytes: opts.maxResponseBytes || 0,
       });
       opts._responseType = opts.responseType;
       _pending[reqId] = opts;
       let aborted = false;
-      // Terminal at once: an answer in flight finds no callback, and the
-      // relay cancels the fetch rather than merely going unheard.
+      // Terminal at once: an answer in flight finds no callback.
       const cancel = (callback) => {
         const handlers = _pending[reqId];
         _settle(reqId);
         gmPost('abortRequest', { target: reqId });
         if (handlers[callback]) handlers[callback]({});
       };
-      // Settles a request the relay never answers, as ontimeout, no earlier
-      // than the relay's own bound as the worker reads it; slices re-arm it.
+      // Settles a request the relay never answers, no earlier than the relay's own bound.
       const relayMs = typeof opts.timeout === 'number' && opts.timeout > 0
         ? opts.timeout : RELAY_TIMEOUT_MS;
       const backstop = _backstops[reqId] = {
@@ -313,7 +287,6 @@
       };
       backstop.arm(0);
       return {
-        // Idempotent: once settled there is nothing left to cancel.
         abort: function() {
           if (aborted || !_pending[reqId]) return;
           aborted = true;
@@ -363,8 +336,7 @@
     },
 
     setClipboard: function(text, type) {
-      // A promise, because the write can be refused and the caller has no
-      // other way to find out.
+      // A promise because the write can be refused.
       return new Promise((resolve, reject) => {
         const reqId = gmPost('setClipboard', { text, type: type || 'text/plain' });
         _pending[reqId] = { resolve, reject };
@@ -386,8 +358,7 @@
     },
 
     segmentJob: function(job) {
-      // The job goes across as given: the worker is the one authority on
-      // what a job is and which origin may mint for it.
+      // Sent as given: the worker alone decides what a job is and which origin may mint.
       return new Promise((resolve, reject) => {
         const reqId = gmPost('segmentJob', { job });
         _pending[reqId] = { resolve, reject };

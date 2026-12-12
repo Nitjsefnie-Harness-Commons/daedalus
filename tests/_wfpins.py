@@ -1,17 +1,4 @@
-"""Read this repository's pins, and what Dependabot is told to do with them.
-
-Not a suite itself — pytest only collects `test_*.py`.
-
-One question with three surfaces: where an action is pinned, where a CI tool
-is pinned, and how dependabot.yml groups the first. Dependabot is the only
-thing in this repository that ever moves any of them, and it reads manifest
-and config files and never a workflow — so a pin in the wrong place is a pin
-nobody is told to move, and a family Dependabot sees as several dependencies
-arrives as several pull requests each of which can only be red.
-
-Raw text rather than `_yamlread`, so the suite that tests that decoder does
-not anchor its own fixture on the code under test.
-"""
+"""Read this repository's pins and how Dependabot groups them."""
 import fnmatch
 import re
 
@@ -20,30 +7,23 @@ from _repo import ROOT
 from _wfgraph import _job_section, _tests_yml
 from _yamlread import job_mapping, step_scalar
 
-# The keys Dependabot's group schema accepts. Anything else inside a group is
-# a key this reader does not understand, and a reader that silently absorbed
-# one would take the group it belongs to out of the compared set.
+# Raw text, not `_yamlread`: the suite testing that decoder must not anchor its
+# fixture on the code under test. Dependabot reads manifests and config, never
+# a workflow, so a pin in a workflow is one nobody is told to move.
+
+# A key outside this tuple would be silently absorbed, dropping its group from
+# the compared set.
 _GROUP_KEYS = ('applies-to', 'dependency-type', 'patterns')
 
-# The `pip` TOOL, as one token: `pip`, a versioned one, one under a path,
-# whatever stands in front of it. The boundaries keep a word that merely
-# carries the letters out — `mypip` is another tool, and `pip-audit` is a
-# different program sharing a prefix — and the tool is looked for wherever it
-# stands rather than under a prefix spelled out ahead of it, so an
-# assignment, a `sudo`, an interpreter or a path is not a shape this reader
-# is taught one at a time.
+# The `pip` tool wherever it stands in a command; the boundaries exclude
+# `mypip` and `pip-audit`.
 _PIP_TOOL = re.compile(
     r'(?<![0-9A-Za-z._/-])(?:\S*/)?pip[\d.]*(?![0-9A-Za-z._/-])')
 
-# pip's own commands that install nothing. `install` is the verb this reader
-# polices, and `sync` is deliberately NOT here: it installs every requirement
-# in a file, so a `pip sync` reaching this reader is refused rather than read
-# as a `pip` that is not installing — the same miss, one command over. Naming
-# the rest is what tells a `pip` that is not installing from a token standing
-# in the verb's place that this reader cannot read, and the asymmetry is the
-# point: a name left out costs a loud red on a step that uses it, and a name
-# wrongly added can only make the reader pass over a command, which is the
-# direction that stays silent.
+# pip commands that install nothing. `sync` is deliberately absent: it installs
+# a file's requirements, so it must be refused. A name left out fails loudly on
+# a step using it; a name wrongly added makes the reader skip a command, the
+# silent direction.
 _PIP_COMMANDS = frozenset({
     'bundle', 'cache', 'check', 'completion', 'config', 'debug', 'download',
     'freeze', 'hash', 'help', 'index', 'inspect', 'list', 'lock', 'search',
@@ -56,11 +36,8 @@ class WorkflowPinError(Exception):
 
 
 def pinned_action(workflow, action):
-    """Return `action` with the 40-hex SHA `workflow` pins it to.
-
-    Raises rather than guessing, because a plausible return is the silent
-    no-op a derived mutation anchor exists to remove.
-    """
+    # Raises rather than guessing: a plausible return would be a silent no-op
+    # mutation anchor.
     pattern = re.compile(
         r'(?<![0-9A-Za-z._/-])'
         + re.escape(action)
@@ -78,22 +55,11 @@ def _dependabot_config():
 
 
 def dependabot_groups():
-    """Every `groups:` entry as (its patterns, the axis it applies to).
-
-    Read structurally: the indent of a block's own shallowest line is its
-    group level, so a group declared at any indent is read rather than
-    dropped. The alternative is a reader that recognises exactly one indent,
-    where a group re-indented one step stops being a group — the entry
-    disappears from the compared set, and every assertion below it goes green
-    on a config carrying the exact defect it exists to refuse.
-
-    A key inside a group body outside `_GROUP_KEYS` is refused for the same
-    reason: it is a group that has been absorbed into its neighbour, which is
-    what re-indenting one produces, and a reader that dropped it silently
-    would report the neighbour's shape as the whole file's. So is a line no
-    group owns at all. Comment lines carry no structure and are not lines of
-    the mapping.
-    """
+    """Every `groups:` entry as (its patterns, the axis it applies to)."""
+    # The shallowest line of a block is its group level, so a re-indented group
+    # is still read; a reader fixed to one indent would drop it and every
+    # assertion would pass on the defect. Unknown keys and lines no group owns
+    # are refused: a re-indented group is absorbed into its neighbour.
     groups = {}
     blocks = re.findall(r'^ {4}groups:\n((?:^ {6,}\S.*\n|\n)*)',
                         _dependabot_config(), re.MULTILINE)
@@ -141,21 +107,12 @@ def dependabot_groups():
 
 
 def assert_every_dependabot_group_has_a_security_mirror():
-    """Security updates need a group of their own, or they arrive unpaired.
-
-    A group with no `applies-to` covers version updates alone, and
-    `github/codeql-action` is one component to CodeQL — which refuses to
-    process SARIF from a tree whose halves disagree — and two dependencies
-    to Dependabot. Read off the `applies-to` blocks themselves: elsewhere
-    every group's patterns are one flat list, where a sibling occurrence of
-    the same string satisfies a test meant to check for the mirror.
-
-    A group with no patterns is NOT skipped. `patterns` is where this
-    repository says what a group covers, and a group that declines to say —
-    because it selects on `dependency-type`, or because the reader could not
-    find its list — is a group with nothing to mirror, so it is held to the
-    same rule as one that does.
-    """
+    """Security updates need a group of their own, or they arrive unpaired."""
+    # `github/codeql-action` is one component to CodeQL, which refuses SARIF
+    # from a tree whose halves disagree, but two dependencies to Dependabot.
+    # Compared per `applies-to` block: a flat pattern list lets a sibling's
+    # identical string satisfy the check. A group with no patterns is held to
+    # the same rule, not skipped.
     groups = dependabot_groups()
     missing = [name for name, (patterns, applies_to) in groups.items()
                if applies_to != 'security-updates'
@@ -168,19 +125,10 @@ def assert_every_dependabot_group_has_a_security_mirror():
 
 
 def assert_every_dependabot_group_family_covers_version_updates():
-    """Each family a group names is grouped on the VERSION axis too.
-
-    The mirror rule alone does not reach the axis: a family whose only group
-    carries `applies-to: security-updates` satisfies "every group has a
-    security mirror" trivially, because security-scoped groups are excluded
-    from that check — and its version bumps then arrive one pull request per
-    `uses:` line, which is the split the grouping exists to prevent, on the
-    other axis than the one the mirror control reads.
-
-    The families are derived from the patterns the file itself declares, so a
-    family added without a version-updates group of its own fails here rather
-    than escaping a remembered list.
-    """
+    """Each family a group names is grouped on the VERSION axis too."""
+    # The mirror check excludes security-scoped groups, so a family with only
+    # a security group passes it while its version bumps split per `uses:`
+    # line. Families come from the file's own patterns, not a remembered list.
     groups = dependabot_groups()
     families = {pattern.rstrip('*')
                 for patterns, _ in groups.values() for pattern in patterns}
@@ -198,31 +146,13 @@ def assert_every_dependabot_group_family_covers_version_updates():
 
 
 def _pip_installs(body):
-    """Every `pip install` invocation in a decoded `run:` block.
-
-    Continuations are joined first and comment lines are dropped first, so a
-    pin cannot hide on a continuation and a `#` line cannot satisfy an
-    assertion about the command beside it — inside a `run: |` block a `#` is
-    string content, not a shell comment the reader may skip.
-
-    What is modelled, and only this: the tool wherever it stands — `pip`,
-    `pip3.13`, `/usr/bin/pip3`, the `pip` of a `python3.13 -m`, and any of
-    them behind whatever a command line puts in front, whether that is an
-    assignment, a `sudo`, a path or a prefix this reader was never taught;
-    and, between the tool and the verb, options whose value is attached
-    (`--opt=v`) or absent (`-q`). The verb is one of pip's own commands, and
-    only `install` is returned.
-
-    Anything else is REFUSED rather than skipped. A token standing in the
-    verb's place that is neither one of those commands nor an option — the
-    value of a detached option, `pip --proxy
-    http://proxy.example.com:8080 install` — is a shape this reader does
-    not model, and a reader that returned nothing for it could not tell
-    that shape from there being no install here to police. So it fails by
-    name instead. The direction is deliberate: a command refused wrongly
-    is loud and says which form was not recognised, while one passed
-    wrongly says nothing at all.
-    """
+    """Every `pip install` invocation in a decoded `run:` block."""
+    # Continuations are joined and `#` lines dropped first so a pin cannot hide
+    # on a continuation; in a `run: |` block a `#` line is string content, not
+    # a shell comment. Options are modelled only when attached (`--opt=v`) or
+    # valueless (`-q`). Any other token where the verb belongs, such as a
+    # detached option value, is refused by name: returning nothing would be
+    # indistinguishable from there being no install to police.
     logical, current = [], ''
     for line in body.splitlines():
         stripped = line.strip()
@@ -254,24 +184,10 @@ def _pip_installs(body):
 
 
 def assert_the_pip_install_reader_refuses_what_it_cannot_model():
-    """The reader fails closed on a `pip` shape it cannot read.
-
-    The span that walks the options between the tool and the verb covers an
-    option with its value attached and an option that takes none. An option
-    whose value is a SEPARATE token — `pip --proxy
-    http://proxy.example.com:8080 install`, the same `pip` with one literal
-    word standing where the verb belongs — is outside every form this reader
-    models, and a reader that simply did not match it reported nothing while
-    the install ran: a missed control and a control that found nothing to
-    check are one silence. So the unmodelled form is refused by name, and a
-    refusal on a legitimate command is the loud of the two directions,
-    which is the one worth it.
-
-    Both directions are checked here, because the refusal is worth little
-    while the shapes around it stop reading: a verb that is not an install
-    stays unread rather than refused, the tool under any prefix stays the
-    same tool, and the step this reader reads as it stands.
-    """
+    """The reader fails closed on a `pip` shape it cannot read."""
+    # An option whose value is a separate token is unmodelled and must be
+    # refused: silently matching nothing would let the install run unchecked.
+    # The cases below also pin the shapes that must stay readable.
     for command in (
             'pip --proxy http://proxy.example.com:8080 install zizmor==9.9.9',
             'pip --timeout 30 install zizmor==9.9.9',
@@ -309,12 +225,8 @@ def assert_the_pip_install_reader_refuses_what_it_cannot_model():
 
 
 def assert_ci_tool_pins_live_in_a_watched_manifest():
-    """These CI-tool installs resolve their pins from `-r` manifests: the
-    install is asserted to EXIST, so an empty scan or a renamed step fails
-    instead of passing vacuously, and every install in a row's step
-    resolves from one of that row's watched manifests, carrying no `==`
-    and no `--upgrade pip`.
-    """
+    """CI-tool installs resolve their pins from watched `-r` manifests."""
+    # The install must exist, so an empty scan or a renamed step fails.
     for file, job, step, manifests in (
             ('tests.yml', 'actionlint', 'Install zizmor',
              ('requirements-zizmor.txt',)),
@@ -333,10 +245,6 @@ def assert_ci_tool_pins_live_in_a_watched_manifest():
             assert any(f'-r {m}' in command for m in manifests), command
 
 
-# The eslint job pins three npm packages in its own env block, installs
-# them with --no-save, and compares each against its registry's latest
-# major. No other module in the tree names those variables, so this table
-# and the control below are the only things that read them.
 _ESLINT_INSTALL = 'Install eslint (pinned, no package.json, no build step)'
 _ESLINT_GATE = "Check the pins against the registries' latest majors"
 _ESLINT_PINS = (
@@ -356,15 +264,11 @@ _REQUIREMENT_OPTIONS = ('--hash', '--config-settings')
 
 
 def assert_the_eslint_job_pins_exact_versions_behind_a_failing_gate():
-    """Three exact pins ride one install, and the gate between reds.
-
-    The fail-closed half is the one whose absence turns a red into a
-    green. A renamed or deleted env pin resolves empty, and an empty pin
-    makes the integer comparison error inside its own `if`, which reads
-    as "not stale" -- so without the `drift` branch the job passes on a
-    pin it never saw. Setting the flag is not the claim: each flag's own
-    `-ne 0` block has to reach `exit 1`, and each is pinned to that.
-    """
+    """Three exact pins ride one install, and the gate between reds."""
+    # A renamed or deleted env pin resolves empty and the integer comparison
+    # errors inside its own `if`, which reads as "not stale"; without the
+    # `drift` branch the job passes on a pin it never saw. Each flag's own
+    # `-ne 0` block must reach `exit 1`, not just set the flag.
     workflow = _tests_yml()
     env = job_mapping(workflow, 'eslint', 'env')
     install = step_scalar(workflow, 'eslint', _ESLINT_INSTALL, 'run')
@@ -394,13 +298,9 @@ def assert_the_eslint_job_pins_exact_versions_behind_a_failing_gate():
 
 
 def _manifest_pins(manifest):
-    """Pins as (name, hashes, welded, line). Hashes use attached --hash=value.
-    --config-settings accepts =KEY=VAL or a following KEY=VAL.
-    Hash values need lowercase sha256: plus 64 hex digits in either case;
-    config values need KEY=VAL.
-    Other tokens and missing/invalid values are welded. Hashes come from this
-    walk in run order. Unfinished nonempty continuations are refused.
-    """
+    """Pins as (name, hashes, welded, line); invalid tokens are welded."""
+    # --hash is attached only: `sha256:` lowercase plus 64 hex digits of either
+    # case. --config-settings takes `=KEY=VAL` or a following KEY=VAL.
     pins, tokens, first = [], [], 0
     for number, line in enumerate(manifest.splitlines(), 1):
         stripped = line.strip()
@@ -444,11 +344,8 @@ def _manifest_pins(manifest):
 
 
 def _canonical_name(name):
-    """The requirement name the way pip resolves it.
-
-    Pip's `canonicalize_name`: lowercase and collapse separator runs.
-    Spelled out because this suite imports no third-party package.
-    """
+    # pip's `canonicalize_name`, spelled out because this suite imports no
+    # third-party package.
     value = name.lower().replace('_', '-').replace('.', '-')
     while '--' in value:
         value = value.replace('--', '-')
@@ -456,11 +353,7 @@ def _canonical_name(name):
 
 
 def assert_the_zizmor_manifest_is_hash_pinned():
-    """Require distinct hashes and --require-hashes on executed pip installs.
-    Reading pip commands excludes comment-only lines from the flag check.
-    Canonical names and lowercase digests detect duplicate spellings;
-    artifact counts may change on a bump.
-    """
+    """Require distinct hashes and --require-hashes on pip installs."""
     installs = _pip_installs(_job_step('Install zizmor'))
     assert installs, 'the zizmor step runs no pip install to hash-check'
     for command in installs:

@@ -1,25 +1,10 @@
 #!/usr/bin/env python3
-"""The shipped manifest, read the way Chrome's installer reads it.
-
-A manifest Chrome refuses fails at install time, which no suite here could
-see: the one that loads the extension skips where Chromium is absent. This
-one needs no browser and no Node, so it fails on every runner Chrome would.
-
-Enforced: the known keys' shapes (fail-closed), a closed allowlist of
-permission names, the match-pattern grammar, and that every named path is a
-file inside the extension root. An explicit JSON null on a known key is a
-value of the wrong type, not an absent key, and is refused. NOT enforced: the
-version's spelling, which `scripts/check_versions.py` and the version-contract
-suites own (a non-string or empty version is still refused here as a shape
-violation), the CSP, the `icons` sizes, whether a permission is useful rather
-than granted, and unknown keys — legal MV3, ignored by Chrome, never refused.
-Known model gaps, recorded rather than enforced: a bare leading dot in a
-match-pattern host is accepted here where Chrome's grammar wants the
-wildcard first; the `urn:` form is modeled narrower than Chrome's; a content
-script naming neither js nor css is accepted where Chrome requires one of
-the two; and background.type is modeled single-valued (`module`), so an
-over-refusal there would fail loudly in CI rather than silently.
-"""
+"""The shipped manifest, read the way Chrome's installer reads it."""
+# Not enforced: version spelling (scripts/check_versions.py), CSP, `icons`
+# sizes, unknown keys (ignored by Chrome). Known model gaps: a bare leading dot
+# in a host is accepted; `urn:` is modeled narrower than Chrome's; a content
+# script naming neither js nor css is accepted; background.type is
+# single-valued (`module`), so an over-refusal fails loudly in CI.
 import json
 import sys
 from pathlib import Path, PurePosixPath
@@ -46,11 +31,6 @@ WORLD = ('MAIN', 'ISOLATED')
 
 
 def _pattern_violation(key, pattern):
-    """Why Chrome would refuse one match pattern at `key`, or None.
-
-    `<all_urls>`, or `scheme://host/path` — host the star, `*.<rest>` with a
-    nonempty rest, or a starless literal, path beginning with a slash.
-    """
     if not isinstance(pattern, str) or not pattern:
         return f'{key}: a pattern must be a nonempty string'
     if pattern == '<all_urls>':
@@ -90,7 +70,6 @@ def _pattern_violation(key, pattern):
 
 
 def _file_violation(key, name, ext_root):
-    """Why `key` does not name a shipped file, or None; containment first."""
     if not isinstance(name, str) or not name:
         return f'{key}: a path must be a nonempty string'
     # A backslash is invisible to PurePosixPath (on Windows the disk read
@@ -106,14 +85,12 @@ def _file_violation(key, name, ext_root):
 
 
 def _glob_violation(key, value):
-    """Why Chrome would refuse one glob at `key`, or None (no file check)."""
     if not isinstance(value, str) or not value:
         return f'{key}: a glob must be a nonempty string'
     return None
 
 
 def _root_free(check):
-    """Adapt a check that reads no files to the dispatcher's signature."""
     return lambda key, value, ext_root: check(key, value)
 
 
@@ -121,7 +98,6 @@ _ABSENT = object()
 
 
 def _each_entry(key, entries, check, ext_root):
-    """`check` against every entry, each violation naming its own index."""
     found = []
     for index, entry in enumerate(entries):
         problem = check(f'{key}[{index}]', entry, ext_root)
@@ -131,14 +107,12 @@ def _each_entry(key, entries, check, ext_root):
 
 
 def _required_entries(key, entries, check, ext_root):
-    """A list Chrome requires to be there and to name something."""
     if not isinstance(entries, list) or not entries:
         return [f'{key}: is not a nonempty list']
     return _each_entry(key, entries, check, ext_root)
 
 
 def _optional_entries(key, entries, check, ext_root, nonempty):
-    """Violations for an optional list; an explicit null is wrong-typed."""
     if entries is _ABSENT:
         return []
     if not isinstance(entries, list):
@@ -149,7 +123,6 @@ def _optional_entries(key, entries, check, ext_root, nonempty):
 
 
 def manifest_violations(manifest, ext_root):
-    """Every reason Chrome would refuse `manifest` at install time."""
     if not isinstance(manifest, dict):
         return ['manifest: the root is not a JSON object']
     violations = []
@@ -271,7 +244,7 @@ def manifest_violations(manifest, ext_root):
 
 
 def _real_manifest():
-    """The shipped manifest, parsed fresh so a plant on disk is seen."""
+    # Parsed fresh so a plant on disk is seen.
     return json.loads(MANIFEST_PATH.read_text(encoding='utf-8'))
 
 
@@ -279,7 +252,6 @@ _DROP = object()
 
 
 def _setting(key, value):
-    """Build a mutant with one top-level property replaced."""
     def build(manifest):
         manifest[key] = value
         return manifest
@@ -287,7 +259,6 @@ def _setting(key, value):
 
 
 def _dropping(key):
-    """Build a mutant with one top-level property removed."""
     def build(manifest):
         manifest.pop(key, None)
         return manifest
@@ -295,7 +266,6 @@ def _dropping(key):
 
 
 def _inside(key, subkey, value):
-    """Build a mutant with one property of one sub-object replaced."""
     def build(manifest):
         holder = manifest[key]
         if value is _DROP:
@@ -307,7 +277,6 @@ def _inside(key, subkey, value):
 
 
 def _entry(index, key, subkey, value):
-    """Build a mutant with one property of one list entry replaced."""
     def build(manifest):
         holder = manifest[key][index]
         if value is _DROP:
@@ -319,7 +288,6 @@ def _entry(index, key, subkey, value):
 
 
 def _extension_root(tmp, *names):
-    """An extension root in `tmp` holding exactly `names` as empty files."""
     root = Path(tmp) / 'extension'
     root.mkdir()
     for name in names:
@@ -330,7 +298,6 @@ def _extension_root(tmp, *names):
 
 
 def _assert_one_refusal(label, build, where, reason, ext_root=EXTENSION_ROOT):
-    """A mutant dies once, at the property it mutated, for that reason."""
     manifest = build(_real_manifest())
     violations = manifest_violations(manifest, ext_root)
     assert len(violations) == 1, f'{label}: {violations}'
@@ -339,13 +306,11 @@ def _assert_one_refusal(label, build, where, reason, ext_root=EXTENSION_ROOT):
 
 
 def test_the_shipped_manifest_is_accepted(tmp):
-    """The shipped manifest is accepted; a JSON error fails the suite."""
     del tmp
     assert manifest_violations(_real_manifest(), EXTENSION_ROOT) == []
 
 
 def test_a_minimal_manifest_is_accepted(tmp):
-    """Four keys are enough: the rest of the manifest is optional."""
     root = _extension_root(tmp, 'background.js')
     minimal = {
         'manifest_version': 3,
@@ -357,7 +322,6 @@ def test_a_minimal_manifest_is_accepted(tmp):
 
 
 def test_every_optional_key_stays_optional(tmp):
-    """Optional keys are accepted absent, and an unknown key is not refused."""
     del tmp
     variants = (
         ('world ISOLATED', _entry(1, 'content_scripts', 'world', 'ISOLATED')),
@@ -379,7 +343,6 @@ def test_every_optional_key_stays_optional(tmp):
 
 
 def test_valid_twins_are_accepted(tmp):
-    """The valid twin of each refusal branch is accepted."""
     root = _extension_root(tmp, 'background.js', 'icon.svg', 'style.css')
     twin = {
         'manifest_version': 3,
@@ -424,7 +387,6 @@ def test_valid_twins_are_accepted(tmp):
 
 
 def test_the_root_and_scalar_branches_are_refused(tmp):
-    """A root that is not an object, and a scalar key of the wrong shape."""
     del tmp
     rows = (
         ('root-not-an-object', lambda manifest: ['not', 'an', 'object'],
@@ -455,7 +417,6 @@ def test_the_root_and_scalar_branches_are_refused(tmp):
 
 
 def test_the_permission_branches_are_refused(tmp):
-    """A permissions value that is not a list of known names, once each."""
     del tmp
     rows = (
         ('permissions-not-a-list', _setting('permissions', 'tabs'),
@@ -475,7 +436,6 @@ def test_the_permission_branches_are_refused(tmp):
 
 
 def test_the_host_pattern_branches_are_refused(tmp):
-    """Every way a match pattern can miss the grammar Chrome parses."""
     del tmp
     # A host with a slash in it is not representable — no control plants one.
     rows = (
@@ -521,7 +481,6 @@ def test_the_host_pattern_branches_are_refused(tmp):
 
 
 def test_the_background_branches_are_refused(tmp):
-    """A background the MV3 service-worker model cannot load, once each."""
     del tmp
     rows = (
         ('background-not-an-object', _setting('background', []),
@@ -547,7 +506,6 @@ def test_the_background_branches_are_refused(tmp):
 
 
 def test_the_content_script_branches_are_refused(tmp):
-    """One mutant per refusal branch of the content_scripts entries."""
     del tmp
     # `matches` is required; the other lists are checked only when present.
     rows = (
@@ -636,7 +594,6 @@ def test_the_content_script_branches_are_refused(tmp):
 
 
 def test_the_options_and_icon_branches_are_refused(tmp):
-    """A settings page or an icon the package cannot ship, once each."""
     del tmp
     rows = (
         ('options_ui-not-an-object', _setting('options_ui', []),
@@ -666,7 +623,6 @@ def test_the_options_and_icon_branches_are_refused(tmp):
 
 
 def test_the_path_safety_branches_are_refused(tmp):
-    """A named path that leaves the extension root is refused."""
     del tmp
     rows = (
         ('background-service_worker-absolute-path',

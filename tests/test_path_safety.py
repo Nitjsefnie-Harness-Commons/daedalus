@@ -1,16 +1,7 @@
 #!/usr/bin/env python3
-"""Caller-supplied values must never become path components unchecked.
-
-Every test here fails against code without these checks, which is the only
-reason to trust them. If `POST /result` validated the token and nothing else,
-a `tabId` of `../../x` would write attacker-controlled JSON wherever it
-pointed, and `GET /result?tab=` would read it back. The same holds for
-`GET /upload?id=` and `GET /screenshot?id=`.
-
-The assertion is deliberately not just the status code. A handler can answer
-400 and still have written the file, so each test checks the filesystem
-OUTSIDE the docroot as well — that is the part that actually matters.
-"""
+"""Caller-supplied values must never become path components unchecked."""
+# A handler can answer 400 and still have written the file, so tests also
+# check the filesystem outside the docroot.
 import contextlib
 import io
 import json
@@ -34,7 +25,6 @@ WINDOWS_UNSAFE = (
 
 
 def _outside(docroot):
-    """Paths a traversal would land on, and must not create."""
     parent = os.path.dirname(str(docroot))
     return [os.path.join(parent, name) for name in os.listdir(parent)
             if name != os.path.basename(str(docroot))]
@@ -52,13 +42,11 @@ def test_a_tab_id_cannot_escape_the_results_directory(tmp):
         after = set(_outside(docroot))
         assert after == before, (
             f'a rejected tabId still created {sorted(after - before)}')
-        # And nothing landed inside either, under any spelling.
         written = [p for p in (docroot / 'results').rglob('*') if p.is_file()]
         assert not written, f'rejected results were still written: {written}'
 
 
 def test_an_embedded_nul_tab_id_is_answered_not_dropped(tmp):
-    """A NUL must be refused before pathlib passes it to the filesystem."""
     with _util.bridge(tmp, env=BRIDGE_ENV) as (base, docroot):
         status, body = _util.post_json(
             base + '/result',
@@ -69,8 +57,6 @@ def test_an_embedded_nul_tab_id_is_answered_not_dropped(tmp):
         assert not list((docroot / 'results').rglob('*')), (
             'a rejected NUL tabId still wrote a result')
 
-        # The refusal is narrow: a normal component still completes the same
-        # end-to-end write, and the server stays responsive after the bad call.
         status, body = _util.post_json(
             base + '/result',
             {'token': TOKEN, 'tabId': 'tab-01', 'id': 'ok', 'result': 'kept'})
@@ -84,7 +70,6 @@ def test_an_embedded_nul_tab_id_is_answered_not_dropped(tmp):
 
 def test_a_tab_query_cannot_read_outside_the_results_directory(tmp):
     with _util.bridge(tmp, env=BRIDGE_ENV) as (base, docroot):
-        # Plant a file one level up that a traversal would reach.
         planted = os.path.join(os.path.dirname(str(docroot)), 'escaped.json')
         with open(planted, 'w', encoding='utf-8') as fh:
             json.dump({'secret': 'do not serve me'}, fh)
@@ -110,7 +95,6 @@ def test_an_upload_id_cannot_escape_on_read(tmp):
 
 
 def test_an_ascii_letter_segment_is_answered_not_dropped(tmp):
-    """The ordinary non-decimal syntax branch answers 400 before conversion."""
     with _util.bridge(tmp, env=BRIDGE_ENV) as (base, _docroot):
         status, body = _util.request(
             base + '/segment?job=j&seg=notanumber&total=1',
@@ -137,7 +121,6 @@ def _post_segment(base, job, sig, segment):
 
 
 def test_a_superscript_digit_segment_is_answered_not_dropped(tmp):
-    """Unicode digits outside ASCII must not reach integer conversion."""
     with _util.bridge(tmp, env=BRIDGE_ENV) as (base, docroot):
         job = 'superscript-segment'
         sig = _mint_segment_capability(base, job)
@@ -155,7 +138,6 @@ def test_a_superscript_digit_segment_is_answered_not_dropped(tmp):
 
 
 def test_a_malformed_body_is_refused_on_every_verb(tmp):
-    """PUT and DELETE parsed the body unguarded; POST already answered 400."""
     with _util.bridge(tmp, env=BRIDGE_ENV) as (base, _docroot):
         for verb, path in (('PUT', '/command'), ('DELETE', '/upload'),
                            ('POST', '/result')):
@@ -167,13 +149,8 @@ def test_a_malformed_body_is_refused_on_every_verb(tmp):
 
 
 def test_a_command_tab_cannot_escape_the_queue_directory(tmp):
-    """`PUT /command` joined `tab` into the queue path with nothing checked.
-
-    Found by an audit that reproduced it: `tab='q/../../../escaped'` resolved a
-    queue outside the docroot and wrote a real command file there. The read
-    side is worse than the write — `/stream` drains that queue and UNLINKS what
-    it serves, so the same value deletes files it reached.
-    """
+    # `/stream` drains the queue and unlinks what it serves, so an escaping tab
+    # would also delete files it reached.
     with _util.bridge(tmp, env=BRIDGE_ENV) as (base, docroot):
         before = set(_outside(docroot))
         for tab in ('q/../../../escaped', '..', 'a/b', 'a\\b'):
@@ -197,7 +174,6 @@ def test_a_stream_tab_cannot_select_a_queue_outside_the_docroot(tmp):
 
 
 def test_a_screenshot_format_cannot_become_a_path_fragment(tmp):
-    """`format` is checked before it is appended to the stored filename."""
     with _util.bridge(tmp, env=BRIDGE_ENV) as (base, docroot):
         for fmt in ('../../escaped', 'png/../..', 'a\\b'):
             status, _ = _util.post_json(
@@ -211,10 +187,8 @@ def test_a_screenshot_format_cannot_become_a_path_fragment(tmp):
 
         status, _ = _util.post_json(
             base + '/upload',
-            # Four non-alphabet characters: a valid LENGTH, so the lenient
-            # decoder discards them all and returns b'' instead of raising.
-            # An input that also breaks padding would be refused either way and
-            # would pin nothing.
+            # Valid length, so the lenient decoder discards it all and returns
+            # b'' instead of raising; bad padding would be refused either way.
             {'token': TOKEN, 'id': 'shot', 'data': '!!!!'})
         assert status == 400, f'non-alphabet base64 returned {status}'
         stored = [p for p in (docroot / 'uploads').rglob('*') if p.is_file()]
@@ -222,12 +196,8 @@ def test_a_screenshot_format_cannot_become_a_path_fragment(tmp):
 
 
 def test_a_windows_drive_component_cannot_escape_the_data_root(tmp):
-    """`C:escape` is drive-qualified on Windows, and joining it discards the
-    root.
-
-    Inert on POSIX, which is why it survived three passes: the check listed
-    `..`, `/` and `\\` and stopped there.
-    """
+    # `C:escape` is drive-qualified on Windows, so joining it discards the
+    # root; inert on POSIX.
     with _util.bridge(tmp, env=BRIDGE_ENV) as (base, docroot):
         for value in ('C:escape', 'D:', 'x:y'):
             status, _ = _util.post_json(
@@ -248,7 +218,6 @@ def test_a_windows_drive_component_cannot_escape_the_data_root(tmp):
 
 
 def test_upload_path_components_reject_windows_aliases(tmp):
-    """Upload and delete reject drive, device, and Windows-normalized names."""
     with _util.bridge(tmp, env=BRIDGE_ENV) as (base, docroot):
         good = 'eA=='
         for bad in WINDOWS_UNSAFE:
@@ -295,8 +264,7 @@ def test_upload_path_components_reject_windows_aliases(tmp):
 
 
 def test_segment_job_rejects_windows_aliases(tmp):
-    """Job names are validated before the capability check, so a Windows
-    alias is a 400 even from a request that carries no sig — never a write."""
+    # Job names are validated before the capability check, so no sig is needed.
     with _util.bridge(tmp, env=BRIDGE_ENV) as (base, _docroot):
         for job in ('bad:job', 'CON', 'alias.', 'alias '):
             status, body = _util.request(
@@ -310,12 +278,8 @@ def test_segment_job_rejects_windows_aliases(tmp):
 
 
 def test_one_token_cannot_read_another_tokens_results(tmp):
-    """`<token>_<tab>` is ambiguous unless the token cannot contain `_`.
-
-    Token `victim_x` and the pair (token `victim`, tab `x`) name the same file,
-    so one principal's result is readable by another and both write the same
-    command queue.
-    """
+    # Token `victim_x` and the pair (`victim`, tab `x`) would name the same
+    # file.
     with _util.bridge(tmp, env=BRIDGE_ENV) as (base, _docroot):
         status, _ = _util.post_json(
             base + '/result',
@@ -327,7 +291,6 @@ def test_one_token_cannot_read_another_tokens_results(tmp):
 
 
 def test_delivery_alias_is_refused_but_a_missing_target_is_accepted(tmp):
-    """One logical delivery name must not resolve to another directory."""
     docroot = Path(tmp) / 'docroot'
     delivery_root = docroot / 'results' / 'deliveries'
     real_target = delivery_root / f'{TOKEN}_real'
@@ -387,7 +350,6 @@ print('PATH_SAFETY ' + json.dumps({
 
 
 def test_the_validation_helpers_import_without_the_bridge_environment(tmp):
-    """Validation helpers remain usable without bridge startup settings."""
     probe_root = Path(tmp) / 'path-safety-root'
     probe_root.mkdir(parents=True, exist_ok=True)
     env = dict(os.environ)
@@ -411,16 +373,9 @@ def test_the_validation_helpers_import_without_the_bridge_environment(tmp):
 
 
 def test_a_refusal_line_redacts_the_credential_it_names(tmp):
-    """The printed evidence keeps its shape; the credential inside it shrinks.
-
-    The evidence is the point of the line — a refusal that cannot be
-    diagnosed is useless — so the parts and the resolved attempts render
-    in full, with the secret replaced by the 8-character prefix the
-    stream connect line already prints. The substitution is substring
-    replacement, because the secret reaches the line inside derived names
-    (`<token>.json`) and resolved absolute paths, never only as a bare
-    component.
-    """
+    # The secret becomes the 8-character prefix the stream connect line prints.
+    # Substring replacement, because it also appears inside derived names and
+    # resolved absolute paths.
     safety = _util.load(
         _util.ROOT / 'daedalus_bridge' / 'path_safety.py', 'fixture_psr')
     root = '/tmp/docroot/uploads'
@@ -441,7 +396,6 @@ def test_a_refusal_line_redacts_the_credential_it_names(tmp):
 
 
 def test_a_refusal_line_without_a_secret_is_byte_identical(tmp):
-    """The no-secret arm is the control: today's rendering, unchanged."""
     safety = _util.load(
         _util.ROOT / 'daedalus_bridge' / 'path_safety.py', 'fixture_psc')
     root = '/tmp/docroot/uploads'
@@ -458,7 +412,6 @@ def test_a_refusal_line_without_a_secret_is_byte_identical(tmp):
 
 
 def test_under_refuses_with_the_credential_redacted(tmp):
-    """A containment refusal raised through `under` redacts too."""
     safety = _util.load(
         _util.ROOT / 'daedalus_bridge' / 'path_safety.py', 'fixture_psu')
     root = Path(tmp) / 'uploads'
@@ -529,14 +482,8 @@ sys.stdout.write('\nCONTAINMENT ' + json.dumps(answer) + '\n')
 
 
 def test_same_entry_answers_the_equal_spelling_before_the_symlink_check(tmp):
-    """`same_entry` short-circuits on equal spellings, links or not.
-
-    The one ordering in the helper that no other fixture reaches, because
-    every symlink fixture here deliberately spells the alias differently
-    from the name it asks for. With the exclusion on, an equal pair answers
-    from the comparison alone and never touches the filesystem, which is
-    what the docstring says the caller's containment check relies on.
-    """
+    # No other fixture reaches this ordering: they all spell the alias
+    # differently from the name asked for.
     safety = _util.load(
         _util.ROOT / 'daedalus_bridge' / 'path_safety.py',
         'fixture_same_entry_order')
@@ -549,36 +496,21 @@ def test_same_entry_answers_the_equal_spelling_before_the_symlink_check(tmp):
     except (OSError, NotImplementedError) as why:
         _util.skip(f'this filesystem will not hold a symlink: {why}')
 
-    # The equal spelling answers True from the string comparison, before
-    # `islink` is consulted, so the same name on a symlink is the same name.
+    # Equal spellings answer True before `islink` is consulted.
     assert safety.same_entry(root, 'tok_self', 'tok_self', deny_symlink=True)
     assert safety.same_entry(root, 'tok_self', 'tok_self')
-    # The differing spellings are where the exclusion applies, and it reads
-    # the side the caller ASKED for: a name that is a link is refused even
-    # though it leads to that very entry, and the same entry under its own
-    # name is not a link at all and is accepted.
+    # The exclusion reads the side the caller asked for.
     assert not safety.same_entry(root, 'tok_self', 'tok_real',
                                  deny_symlink=True)
     assert safety.same_entry(root, 'tok_real', 'tok_self', deny_symlink=True)
-    # A name the parent holds nothing for is not an entry.
     assert not safety.same_entry(root, 'tok_absent', 'tok_real',
                                  deny_symlink=True)
 
 
 def test_containment_survives_two_spellings_of_one_root(tmp):
-    """A concurrent writer must not make a contained path look like an escape.
-
-    `under` resolves the root and the candidate in two separate calls and
-    compares the results as strings. Those two calls are not obliged to spell
-    one directory the same way, and on Windows they do not while something
-    else is replacing the file being named: the directory comes back bare and
-    the file under it keeps the extended-length prefix, so the containment
-    check reports an escape and the route answers 400 to a caller that named
-    nothing wrong.
-
-    Every filesystem-backed route shares `under`, so this is checked on the
-    helper rather than through whichever route happened to expose it.
-    """
+    # `under` compares separately resolved strings, which on Windows differ in
+    # the extended-length prefix while the file is being replaced. Checked on
+    # the helper because every filesystem route shares it.
     docroot = Path(tmp) / 'docroot'
     docroot.mkdir(parents=True, exist_ok=True)
     env = dict(os.environ)
@@ -593,13 +525,8 @@ def test_containment_survives_two_spellings_of_one_root(tmp):
     assert proc.returncode == 0, (proc.returncode, proc.stdout, proc.stderr)
     marked = [line for line in proc.stdout.splitlines()
               if line.startswith('CONTAINMENT ')]
-    # The whole stream goes into the failure: a probe that answered nothing
-    # useful should say what it did print, not raise a decode error whose
-    # text names a column.
     assert len(marked) == 1, (proc.stdout, proc.stderr)
     answer = json.loads(marked[0][len('CONTAINMENT '):])
-    # The contained file is contained, whichever way each side is spelled.
     assert answer['contained'] == 'tok_extension.json', answer
-    # And the backstop still refuses a real escape under the same spelling,
-    # which is the half a looser comparison would have given away.
+    # A real escape must still be refused under the same spelling.
     assert answer['escape'] == 'refused', answer

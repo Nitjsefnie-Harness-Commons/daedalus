@@ -1,24 +1,5 @@
 #!/usr/bin/env python3
-"""Every refusal SITE the import-closure walk has, and a case per arm.
-
-THE MARKER IS A PLACE THAT CAN RAISE, not a test name, not a node type and
-not a message: a site is a `raise` whatever it raises, or a call to a
-refusal raiser — the closure's own `_refuse`, the callback every arm
-receives, or the `AssertionError` constructor both of those raise — keyed
-on the function it stands in and its own line. The message is still read,
-as the LABEL a row carries beside its site, and each row carries the FIXED
-part of the message, never the node's own spelling.
-
-The set is derived twice over and compared with the tables both ways, so
-neither the analysers nor the tables can drift apart quietly; both halves
-of the derivation live in `_mcp_arm_derivation`, and `CONTROL` and
-`CONTROL_LEAF` are a two-module tree, the second reached from the first by
-nothing but a `__import__` call, so the control is on the MODULE-SET axis
-as well as the detail axis. Each arm is stated twice: the refusal, and a
-NEAR MISS the walk must leave alone — the same shape with the separating
-decision taken the other way, so a rule that over-reaches loses as
-visibly as one that under-reaches; an arm with no near miss says so.
-"""
+"""Every refusal site the import-closure walk has, and a case per arm."""
 import ast
 import sys
 from pathlib import Path
@@ -31,11 +12,10 @@ from _block_field_probes import (  # noqa: E402
 from _mcp_import_fixtures import (  # noqa: E402
     _assert_scan_refusal, _scan_verdict)
 
-# (analyser site, label, the FIXED part of its message, the site the
-# refusal names, the composition the arm refuses). The first column
-# `(enclosing function, line)` is the arm's IDENTITY and the only key
-# every table below compares on; the leading newline in every source puts
-# the first real line on line 2.
+# (analyser site, label, the fixed part of its message, the site the refusal
+# names, the composition the arm refuses). The first column (enclosing
+# function, line) is the only key every table compares on; the leading
+# newline in every source puts the first real line on line 2.
 ARMS = (
     (('_alias', 219), 'a store binds the import-by-name operation to a name',
      'binds the import-by-name operation to a name this scan',
@@ -101,6 +81,8 @@ ARMS = (
      '[[importlib.import_module]]' + '[0]' * 800 + '("pkg.leaf")\n'),
 )
 # (label, the arm whose near miss this is, the composition to leave alone).
+# A near miss is the arm's shape with the separating decision taken the other
+# way, so an over-reaching rule loses as visibly as an under-reaching one.
 NEAR_MISSES = (
     ('a name bound to the module, not the operation', ARMS[0][1],
      '\nimport importlib\n\n\ndef load():\n    kept = importlib.util\n'),
@@ -148,8 +130,8 @@ UNDRAWN = (
      'string reads'),
 )
 
-# Sites in the other two modules the walk's surface is built from, each
-# with the case that drives it — a set of function names hid one once.
+# Sites in the other two modules the walk's surface is built from, each with
+# the case that drives it.
 FLOOR_ARMS = (
     (('_controlling_test', 196), 'test_mcp_guard_floor.py'
      '::test_a_raise_under_a_match_case_is_refused'),
@@ -165,16 +147,15 @@ FIXTURE_ARMS = (
      'the reader this site is the last assertion of'),
 )
 
-# The table claiming to cover each derived module, both ways.
 COVERED = {
     '_mcp_import_closure.py': ARMS + UNDRAWN,
     '_mcp_guard_floor.py': FLOOR_ARMS,
     '_mcp_import_fixtures.py': FIXTURE_ARMS,
 }
 
-# The negative control: a two-module TREE, the second in the component
-# only because the walk follows the one `__import__` call at the foot of
-# `CONTROL`, so the case cannot pass by returning nothing on both sides.
+# Negative control: a two-module tree, the second reached only by the
+# `__import__` call at the foot of `CONTROL`, so the case cannot pass by
+# returning nothing on both sides.
 CONTROL = '''
 def _refuse(path, root, node, detail):
     raise AssertionError(f'{path}:{node.lineno}: {detail}')
@@ -208,7 +189,6 @@ def by_a_third_exception(node):
 __import__('control_leaf')
 '''
 
-# The sites `CONTROL` spells, in the fixture's own line numbers.
 CONTROL_SITES = (
     ('_refuse', 3),
     ('by_keyword', 11),
@@ -218,8 +198,8 @@ CONTROL_SITES = (
     ('by_a_third_exception', 28),
 )
 
-# The leaf's arms are the RAISER axis in the three shapes a name-keyed
-# reader cannot see: local, attribute and `functools.partial`.
+# The leaf's arms are the raiser axis in the three shapes a name-keyed reader
+# cannot see: local, attribute and `functools.partial`.
 CONTROL_LEAF = '''import functools
 
 
@@ -255,9 +235,8 @@ CONTROL_LEAF_SITES = (
     ('through_a_partial', 26),
 )
 
-# The barrier kinds `_mcp_dead_code._BARRIERS` names, plus the `if` whose
-# two branches both leave: the call BEFORE the barrier still contributes a
-# module, the one AFTER it does not, so both failure directions lose here.
+# The call before a barrier still contributes a module and the one after does
+# not, so both failure directions lose here.
 BARRIERS = (
     ('a return', '\nimport importlib\n\n\ndef load():\n'
      '    importlib.import_module("pkg.before")\n'
@@ -283,8 +262,8 @@ BARRIERS = (
      '    importlib.import_module("pkg.leaf")\n'),
 )
 
-# Shared near miss: an `if` with no `else` whose body leaves, so the tail
-# is still reachable — the table pins ONLY-LEAVING blocks, not every block.
+# Near miss: an `if` with no `else` whose body leaves leaves the tail
+# reachable.
 BARRIER_NEAR_MISS = (
     '\nimport importlib\n\n\ndef load(flag):\n'
     '    importlib.import_module("pkg.before")\n'
@@ -292,17 +271,14 @@ BARRIER_NEAR_MISS = (
     '        raise RuntimeError("left")\n'
     '    importlib.import_module("pkg.leaf")\n')
 
-# What every barrier composition reads against.
 BARRIER_TREE = {'pkg/__init__.py': '', 'pkg/before.py': 'before = True\n',
                 'pkg/leaf.py': 'leaf = True\n'}
 BARRIER_NAMES = ['composition.py', 'pkg/__init__.py', 'pkg/before.py']
 
-# The tree a callee answer is read against: carries the leaf iff the
-# operation was resolved, telling a resolution from a silence.
+# Carries the leaf iff the operation was resolved, telling a resolution from
+# a silence.
 LEAF_TREE = {'pkg/__init__.py': '', 'pkg/leaf.py': 'leaf = True\n'}
 
-# The index axis's own question: `bool` under its own name and an alias
-# IS the builtin wherever the module leaves the name alone.
 BOOL_INDEX = (
     ('', 'bool(0)', 'resolved'),
     ('from builtins import bool as b', 'b(0)', 'resolved'),
@@ -312,10 +288,8 @@ BOOL_INDEX = (
     ('from builtins import bool\nbool = print', 'bool(0)', 'refused'),
 )
 
-# The ORDER the module's statements run in: a `from builtins` binds the
-# builtin once its own statement has run, so a use BEFORE it reads a name
-# the module has not bound yet and the walk declines. Every BOOL_INDEX row
-# puts the binding first, so this axis is new here.
+# A `from builtins` binds the builtin once its own statement has run, so a use
+# before it reads an unbound name and the walk declines.
 BINDING_ORDER = (
     ('\nimport importlib\nfrom builtins import bool as b\n\n\ndef load():\n'
      '    return [importlib.import_module, 0][b(0)]("pkg.leaf")\n',
@@ -327,10 +301,8 @@ BINDING_ORDER = (
 )
 
 
-# A conditional settles a position only when BOTH arms settle and AGREE;
-# read either alone and the position resolves.
+# A conditional settles a position only when both arms settle and agree.
 def _conditional_index(index):
-    """A composition whose INDEX is the one expression."""
     return (f'\nimport importlib\n\n\ndef load():\n'
             f'    return [0, importlib.import_module][{index}]("pkg.leaf")\n')
 
@@ -342,8 +314,7 @@ CONDITIONAL_INDEX = (
 )
 
 
-# The constant folder's answers: literal, concatenation and field-less
-# f-string fold and are refused; a runtime value is the declared limit.
+# A runtime value is the declared limit of the folder.
 FOLDED_STRING = (
     ('"import_module"', 'refused'),
     ("'import_' + 'module'", 'refused'),
@@ -353,12 +324,9 @@ FOLDED_STRING = (
 
 
 def test_every_refusal_arm_is_refused_with_its_own_message(_tmp):
-    """Each arm refuses, naming its own site and its own fixed phrase.
-
-    The phrase never interpolates the node, so a neighbouring arm cannot
-    satisfy it; failures are COLLECTED, so a planted arm names every row
-    it silenced.
-    """
+    # The phrase never interpolates the node, so a neighbouring arm cannot
+    # satisfy it; failures are collected so a planted arm names every row it
+    # silenced.
     quiet = []
     for _site, label, phrase, line, source in ARMS:
         try:
@@ -369,11 +337,6 @@ def test_every_refusal_arm_is_refused_with_its_own_message(_tmp):
 
 
 def test_every_refusal_arm_has_a_near_miss_the_walk_leaves_alone(_tmp):
-    """Each arm's neighbour is clean, so an over-reaching rule loses too.
-
-    The whole `_scan_verdict` answer is read — verdict and names — and the
-    failures are collected, for the reason the refusal case collects them.
-    """
     reached = []
     for label, beside, source in NEAR_MISSES:
         verdict, detail = _scan_verdict(_tmp, {'composition.py': source})
@@ -384,11 +347,9 @@ def test_every_refusal_arm_has_a_near_miss_the_walk_leaves_alone(_tmp):
 
 
 def test_a_callee_the_fold_cannot_read_is_refused_where_it_reads_one(_tmp):
-    """The fold answers one question with three answers, and each is read
-    (`_mcp_selection_fold` states the taxonomy): the middle a rule that
-    over-reaches loses, the third a rule that treats "not read" as
-    "unreachable" loses.
-    """
+    # Three answers, each read (`_mcp_selection_fold` states the taxonomy): the
+    # middle loses a rule that over-reaches, the third one that treats "not
+    # read" as "unreachable".
     for callee, spoken in (('importlib.import_module', 'resolved'),
                            ('(0, importlib.import_module)[4]', 'silent'),
                            ('(0, importlib.import_module)[i]', 'refused')):
@@ -398,9 +359,6 @@ def test_a_callee_the_fold_cannot_read_is_refused_where_it_reads_one(_tmp):
 
 
 def test_a_bool_index_reads_the_position_it_names(_tmp):
-    """`bool` settles an index under its own name and under an alias, and
-    a name bound to something of its own does not settle it at all.
-    """
     wrong = []
     for bindings, call, spoken in BOOL_INDEX:
         files = {'composition.py': _indexed_composition(bindings, call),
@@ -412,26 +370,15 @@ def test_a_bool_index_reads_the_position_it_names(_tmp):
 
 
 def test_an_alias_the_module_has_not_run_yet_is_not_the_builtin(_tmp):
-    """A `from builtins` binds the builtin ONCE ITS OWN STATEMENT HAS RUN:
-    the same binding and use written in the two orders, the refusing row
-    naming the arm it enters.
-    """
     assert not _index_verdicts(_tmp, BINDING_ORDER)
 
 
 def test_a_conditional_index_settles_only_when_its_two_arms_agree(_tmp):
-    """A conditional is a RUNTIME choice, settling a value only when both
-    arms settle to the same one; the refusal names the arm it enters.
-    """
     assert not _index_verdicts(_tmp, CONDITIONAL_INDEX)
 
 
 def test_a_string_the_folder_can_fold_is_refused_like_a_literal(_tmp):
-    """The constant folder decides the string axis: it folds a literal
-    concatenation and a field-less f-string to the constant a literal
-    already is; the clean row keeps the refusals from refusing every
-    string at all.
-    """
+    # The clean row keeps the refusals from refusing every string.
     wrong = []
     for statement, spoken in FOLDED_STRING:
         verdict, detail = _scan_verdict(
@@ -442,12 +389,8 @@ def test_a_string_the_folder_can_fold_is_refused_like_a_literal(_tmp):
 
 
 def test_every_dead_code_barrier_kind_marks_the_tail_behind_it(_tmp):
-    """Return, break, continue and a two-leaving `if` each end a block.
-
-    Raise's kind is the block-field control's own proof barrier, so it
-    rides there; the remaining kinds ride in one tree here, both halves,
-    and the assertion reads the whole set, not a membership.
-    """
+    # Raise's kind is the block-field control's own proof barrier, so it rides
+    # there.
     over = []
     for label, source in BARRIERS:
         verdict, detail = _scan_verdict(
@@ -462,16 +405,11 @@ def test_every_dead_code_barrier_kind_marks_the_tail_behind_it(_tmp):
 
 
 def test_every_claimed_block_field_is_read_as_a_block(_tmp):
-    """Every statement-list field the grammar declares is held, both
-    ways. The claimed set is DERIVED from the ast declaration, never
-    from `_blocks`, which would shrink silently when the walk narrows;
-    `body`, `orelse` and `finalbody` are the only field names the
-    grammar gives statement lists, and the `stmt*` check drops the
-    single-expression `body` of Expression, Lambda and IfExp.
-    The live read marks the probe dead; the field dropped, it is
-    reachable again. Failures are COLLECTED: one field's mutant names
-    silences.
-    """
+    # The claimed set is derived from the ast declaration, never from
+    # `_blocks`, which would shrink silently when the walk narrows. `body`,
+    # `orelse` and `finalbody` are the only statement-list field names; the
+    # `stmt*` check drops the single-expression `body` of Expression, Lambda
+    # and IfExp.
     del _tmp
     claimed = claimed_block_fields()
     assert claimed, 'no block fields derived'
@@ -491,15 +429,9 @@ def test_every_claimed_block_field_is_read_as_a_block(_tmp):
 
 
 def test_the_enumeration_covers_every_arm_the_analysers_spell(_tmp):
-    """Every site the analysers can raise has a row, on both sides.
-
-    The module set is DERIVED (`analyser_modules`), the sites are read off
-    each module's parse, and each set is compared with its table both ways
-    and by count, because two wrong answers of one size satisfy an
-    equality. `CONTROL_LEAF` is in the component only because the walk
-    follows the one `__import__` call at the foot of `CONTROL`; the
-    deep-chain arm drives the walk's own recursion limit (site `None`).
-    """
+    # Counts are compared too, because two wrong answers of one size satisfy
+    # an equality. The deep-chain arm drives the walk's own recursion limit
+    # (site `None`).
     del _tmp
     sources = {'control': CONTROL, 'control_leaf': CONTROL_LEAF}
     assert _mcp_arm_derivation.component(sources, 'control') \
@@ -530,24 +462,18 @@ def test_the_enumeration_covers_every_arm_the_analysers_spell(_tmp):
 
 
 def _read(verdict, detail):
-    """One scan answer in three words: refused, resolved (leaf in the
-    scan set), silent."""
+    # resolved means the leaf is in the scan set.
     if verdict == 'refused':
         return 'refused'
     return 'resolved' if 'pkg/leaf.py' in detail else 'silent'
 
 
 def _answered(_tmp, files):
-    """`_scan_verdict`'s answer in the three words the callee cases read:
-    one reader for the arm and its neighbour alike."""
     return _read(*_scan_verdict(_tmp, files))
 
 
 def _index_verdicts(_tmp, rows):
-    """Each row of an index table answered in those three words, the ARM
-    a refusing row names read against; failures are COLLECTED, because a
-    moved decision moves more than one row.
-    """
+    # Failures are collected because a moved decision moves more than one row.
     wrong = []
     for source, spoken, phrase in rows:
         verdict, detail = _scan_verdict(
@@ -559,15 +485,11 @@ def _index_verdicts(_tmp, rows):
 
 
 def _callee_composition(callee):
-    """A composition whose callee is the one spelling, called for its
-    module."""
     return ('\nimport importlib\n\n\ndef load(c, i):\n'
             f'    return {callee}("pkg.leaf")\n')
 
 
 def _indexed_composition(bindings, call):
-    """A composition that indexes a container holding the operation by a
-    `bool` call, so the INDEX AXIS decides whether the module resolves."""
     return (f'\nimport importlib\n{bindings}\n\n\ndef load():\n'
             '    return [importlib.import_module, 0]'
             f'[{call}]("pkg.leaf")\n')

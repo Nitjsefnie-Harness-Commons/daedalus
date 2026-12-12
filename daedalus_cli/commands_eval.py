@@ -25,11 +25,9 @@ def do_tabs(args):
         print(f'  {tid}  {age:>4}s  {title:<50}  {url}')
 
 
-# `-t 0` is "unset": positive_timeout admits zero on the promise that
-# every call site reads it as the subcommand's own default, the way
-# screenshot and cookies do. Passed to the waiter as-is, it would make the
-# deadline now plus nothing, so the CLI would report `Timeout (0s)` for a
-# command the browser then runs anyway.
+# `-t 0` means unset: positive_timeout admits zero on the promise that every
+# call site reads it as the subcommand's default. Passed to the waiter as-is,
+# the CLI would report `Timeout (0s)` for a command the browser then runs.
 def do_put(args):
     if args.file == '-':
         code = sys.stdin.read()

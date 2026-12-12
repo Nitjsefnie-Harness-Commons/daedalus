@@ -1,12 +1,6 @@
 #!/usr/bin/env python3
-"""The typed subcommands' wire payloads, in one table.
-
-One control walks every typed subcommand but the three segment-origin
-ones and checks the command the bridge enqueues: the `type` the
-extension dispatches on and the fields it reads off the command.
-allow-segment-origin, revoke-segment-origin and list-segment-origins
-are pinned per-control in tests/test_cli_segment_origins.py instead.
-"""
+"""Wire payloads of the typed subcommands (segment-origin ones are in
+test_cli_segment_origins.py)."""
 import sys
 from pathlib import Path
 
@@ -17,12 +11,8 @@ from _cli_helpers import (  # noqa: E402
 
 
 def test_every_typed_subcommand_sends_its_documented_command(tmp):
-    """Each typed subcommand reaches the extension as the command it claims.
-
-    What goes wrong in these handlers is not a crash — it is a payload that
-    names the wrong `type` or routes a browser tab id through `tab`, which the
-    bridge would deliver to a queue nobody reads.
-    """
+    # The failure mode is a wrong `type`, or a browser tab id sent as `tab`,
+    # which the bridge would queue where nobody reads.
     hotfix = Path(tmp) / 'fix.js'
     hotfix.write_text('console.log(1)\n', encoding='utf-8')
     cases = (
@@ -78,10 +68,8 @@ def test_every_typed_subcommand_sends_its_documented_command(tmp):
                 base, docroot, argv, result, env)
             assert code == 0, (argv, code, out, err)
             assert queued.get('type') == cmd_type, (argv, queued)
-            # Routing is not in the payload: the bridge consumes `tab` and
-            # `token` when it enqueues, so what proves a typed command reached
-            # the extension worker is the queue it landed in, which is the
-            # directory _answer_one_ext_command read it from.
+            # The bridge consumes `tab` and `token` when it enqueues; routing
+            # is proved by the queue directory _answer_one_ext_command read.
             assert 'tab' not in queued, (argv, queued)
             for key, value in fields.items():
                 assert queued.get(key) == value, (argv, key, queued)

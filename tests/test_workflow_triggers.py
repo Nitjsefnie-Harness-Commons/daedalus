@@ -17,7 +17,6 @@ from _yamlsteps import workflow_mapping  # noqa: E402
 
 
 def _assert_no_workflow_gates_one_commit_twice(workflows):
-    """Reject every push/pull_request pair without an event-level branch."""
     checked = []
     for path in sorted(workflows.iterdir()):
         # The shared dependency-audit workflow runs on every push by design.
@@ -28,8 +27,8 @@ def _assert_no_workflow_gates_one_commit_twice(workflows):
         if 'pull_request' not in triggers or 'push' not in triggers:
             continue
         checked.append(path.name)
-        # The event's OWN keys, not any line in its block: a `branches:`
-        # nested a level deeper filters something else entirely.
+        # The event's own keys: a `branches:` nested deeper filters
+        # something else.
         assert 'branches' in _event_option_keys(
             triggers['push'], path.name), (
             f'{path.name} runs on every branch push AND on pull_request, so a '
@@ -71,7 +70,6 @@ def test_no_workflow_gates_one_commit_twice(tmp):
 
 
 def _assert_workflow_trigger_filters_match(workflows):
-    """Assert symmetric path filters for every paired workflow in a tree."""
     checked = []
     for path in sorted(workflows.iterdir()):
         if path.suffix not in ('.yml', '.yaml'):
@@ -181,7 +179,6 @@ def test_threshold_only_push_skips_only_expensive_gates(tmp):
             triggers['push'], name).get('paths-ignore', []), triggers['push']
         assert not _workflow_path_filters(triggers['pull_request'], name)
 
-        # The run set: a data file alone never wakes these gates on push.
         for target in (threshold, data_file):
             if target is None:
                 continue
@@ -234,7 +231,6 @@ def test_contribution_gates_have_unfiltered_push_triggers(tmp):
 
 
 def test_workflow_trigger_filters_accept_string_pairs_and_opposite_quotes(tmp):
-    """Equal strings survive plain/quoted and opposite-quote spellings."""
     workflows = Path(tmp) / 'workflows'
     workflows.mkdir()
     cases = (
@@ -306,8 +302,7 @@ def test_repeated_key_below_the_option_indent_is_not_an_option(tmp):
 
 
 def test_gated_steps_run_only_on_their_conditions(tmp):
-    """Every shipped gate holds a row here or in a sibling table; a gate
-    added later needs its own row — nothing enforces that."""
+    # A gate added later needs its own row; nothing enforces that.
     del tmp
     tests_yml = (ROOT / '.github' / 'workflows' / 'tests.yml').read_text(
         encoding='utf-8')
@@ -335,7 +330,6 @@ def test_gated_steps_run_only_on_their_conditions(tmp):
 
 
 def test_the_ratchet_is_only_committed_when_it_changed(tmp):
-    """The job writes its own calibration file; only a real change is one."""
     del tmp
     tests_yml = (ROOT / '.github' / 'workflows' / 'tests.yml').read_text(
         encoding='utf-8')
@@ -351,7 +345,6 @@ _OUTPUT_NAME = r'[a-z_][a-z0-9_]*'
 
 
 def _run_output_names(script):
-    """The output names one run block writes to `$GITHUB_OUTPUT`."""
     names, group = [], None
     for raw in script.splitlines():
         line = raw.strip()
@@ -378,7 +371,6 @@ def _run_output_names(script):
 
 
 def _condition_output_reads(expression):
-    """The (handle, field) steps-outputs lookups one condition makes."""
     tokens = _tokenize(_unwrap(expression))
     reads, index = [], 0
     while index < len(tokens):
@@ -395,8 +387,7 @@ def _condition_output_reads(expression):
 
 
 def test_shipped_step_ids_are_the_handles_the_workflow_uses(tmp):
-    """The handles the shipped workflows declare, at the declaring step.
-    tests.yml's and actionlint's rows rely on disclosure alone."""
+    # tests.yml's and actionlint's rows rely on disclosure alone.
     del tmp
     tests_yml = (ROOT / '.github' / 'workflows' / 'tests.yml').read_text(
         encoding='utf-8')
@@ -416,13 +407,12 @@ def test_shipped_step_ids_are_the_handles_the_workflow_uses(tmp):
 
 
 def _without_call_spacing(expression):
-    """Quote-blind (`'a, b'` reads as `'a,b'`); safe here: neither quoted
-    operand holds any of the three."""
+    # Quote-blind (`'a, b'` reads as `'a,b'`); safe here: neither quoted
+    # operand holds any of the three.
     return re.sub(r'\s*([(),])\s*', r'\1', expression)
 
 
 def test_scorecard_publishes_only_the_upstream_default_branch(tmp):
-    """One score, from one ref, published only where it means something."""
     del tmp
     scorecard = (ROOT / '.github' / 'workflows' / 'scorecard.yml').read_text(
         encoding='utf-8')
@@ -467,11 +457,10 @@ def test_scorecard_publishes_only_the_upstream_default_branch(tmp):
 
 
 def test_concurrency_groups_scope_per_commit_and_per_pull(tmp):
-    """A push groups per commit, so a newer push cannot cancel a landed
-    main SHA's in-flight verdict; a pull request groups per number
-    (secrets.yml: any other event per ref), so a superseded head push is
-    still cancelled — tests.yml under issue 1547, the rest under issue
-    1579 — and the `queue` key stays inexpressible (vendored actionlint)."""
+    # A push groups per commit, so a newer push cannot cancel a landed main
+    # SHA's in-flight verdict; a pull request groups per number (secrets.yml:
+    # any other event per ref), so a superseded head push is still cancelled.
+    # The `queue` key is inexpressible in the vendored actionlint.
     del tmp
     for name in ('codeql.yml', 'gate-freshness.yml',
                  'secrets.yml', 'tests.yml', 'version.yml'):

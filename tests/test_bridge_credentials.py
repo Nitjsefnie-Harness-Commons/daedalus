@@ -1,12 +1,5 @@
 #!/usr/bin/env python3
-"""Who the bridge lets in, on every route and in every carrier.
-
-The token may travel in a query, in a JSON body or in an `Authorization`
-header, and the rules are the same everywhere: a wrong one is refused before
-anything is stored, a repeated one is refused before either value is
-selected, and two that disagree are refused rather than resolved. These tests
-walk the whole route table rather than a sample of it.
-"""
+"""Who the bridge lets in, on every route and in every carrier."""
 import ast
 import http.client
 import json
@@ -20,10 +13,8 @@ from _bridge import (BRIDGE_ENV, TOK, framer, put_command,  # noqa: E402
                      queue_files, stream_response)
 
 
-# Routes the bridge answers without the configured token, by design: the
-# liveness probe, the dashboard assets, and the two page-facing segment
-# routes, which carry a job-scoped capability instead. Everything else the
-# handler routes is a control route and belongs in the matrix below.
+# Routes answered without the configured token by design; the segment routes
+# carry a job-scoped capability instead.
 _CAPABILITY_OR_PUBLIC_ROUTES = frozenset({
     '/health', '/dashboard', '/segment', '/segment-status',
 })
@@ -46,7 +37,6 @@ def test_token_validation_across_endpoints(tmp):
             status, _ = _util.request(base + '/upload', 'DELETE',
                                       body={'token': bad})
             assert status == 400, ('delete', bad, status)
-        # No stray directories from any of those.
         assert os.listdir(tmp) == ['docroot'], os.listdir(tmp)
         for d in ('commands', 'results', 'uploads'):
             entries = list((Path(docroot) / d).iterdir())
@@ -54,7 +44,6 @@ def test_token_validation_across_endpoints(tmp):
 
 
 def test_bridge_storage_fails_closed_without_a_configured_token(tmp):
-    """A path-safe caller token is not authorization when no secret exists."""
     env = {'DAEDALUS_TOKEN_OVERRIDE': '', 'DAEDALUS_TOKEN': ''}
     with _util.bridge(tmp, env=env) as (base, docroot):
         calls = (
@@ -78,15 +67,8 @@ def test_bridge_storage_fails_closed_without_a_configured_token(tmp):
 
 
 def _handler_routes():
-    """Every request path server.py compares a target against.
-
-    Derived from the source rather than listed here, so a control route
-    added later is covered by the matrix or fails the test that claims to
-    cover every one of them. The handler dispatches through `if
-    parsed.path == '...'` chains rather than a table, so the chain is what
-    is read; a route introduced in some other shape would be missed, and
-    that shape does not exist in this file today.
-    """
+    # Read from the `parsed.path == '...'` chains in server.py; a route
+    # dispatched in any other shape would be missed.
     tree = ast.parse((_util.ROOT / 'server.py').read_text(encoding='utf-8'))
     routes = set()
     for node in ast.walk(tree):
@@ -107,7 +89,6 @@ def _handler_routes():
 
 
 def test_wrong_token_is_refused_on_every_bridge_control_route(tmp):
-    """A page relay cannot turn its own well-shaped token into authority."""
     wrong = 'attackerchosen'
     page_headers = {
         'Origin': 'null',
@@ -149,8 +130,7 @@ def test_wrong_token_is_refused_on_every_bridge_control_route(tmp):
 
         assert all(status == 401 for _route, status in replies), replies
 
-        # The list above is checked against the handler, not trusted: a
-        # control route added later either enters the matrix or fails here.
+        # A control route added later must enter the matrix or fail here.
         exercised = {'/stream'} | {path.split('?', 1)[0]
                                    for _method, path, _body in calls}
         missing = _handler_routes() - _CAPABILITY_OR_PUBLIC_ROUTES - exercised
@@ -161,8 +141,6 @@ def test_wrong_token_is_refused_on_every_bridge_control_route(tmp):
 
 
 def test_repeated_wrong_tokens_create_no_storage_namespaces(tmp):
-    """Repeated attacker-chosen names cannot allocate queue, upload, or job
-    state."""
     with _util.bridge(tmp, env=BRIDGE_ENV) as (base, docroot):
         replies = []
         for index in range(8):
@@ -184,7 +162,6 @@ def test_repeated_wrong_tokens_create_no_storage_namespaces(tmp):
 
 
 def test_query_token_duplicates_reject_blank_and_equal_values(tmp):
-    """Blank or equal repeated tokens are ambiguous on every query route."""
     routes = (
         ('/tabs', ''),
         ('/result', ''),
@@ -229,8 +206,6 @@ def test_query_token_duplicates_reject_blank_and_equal_values(tmp):
 
 
 def test_body_token_duplicates_reject_blank_and_equal_values(tmp):
-    """All JSON routes reject repeated tokens without inspecting their
-    values."""
     routes = (
         ('POST', '/register', b'"tabId":"duplicate-tab"'),
         ('POST', '/sync-tabs', b'"tabs":[]'),
@@ -278,12 +253,8 @@ def test_body_token_duplicates_reject_blank_and_equal_values(tmp):
 
 
 def _declared_post(base, path, declared, sent, headers):
-    """Declare a large body, send only `sent`, and read whatever comes back.
-
-    The proof that a refusal happened before the body did: the answer arrives
-    while most of the declared body has not been sent. A bridge that read
-    first would still be waiting on bytes this deliberately withholds.
-    """
+    # The answer arrives while most of the declared body is unsent, so a
+    # bridge that read the body first would hang.
     port = int(base.rsplit(':', 1)[1])
     conn = http.client.HTTPConnection('127.0.0.1', port, timeout=30)
     try:
@@ -301,7 +272,6 @@ def _declared_post(base, path, declared, sent, headers):
 
 
 def test_a_bearer_header_admits_a_body_past_that_window(tmp):
-    """The header is the carrier that lets a large body be authenticated."""
     env = {**BRIDGE_ENV, 'DAEDALUS_REQUEST_TIMEOUT': '5'}
     with _util.bridge(tmp, env=env) as (base, docroot):
         big = 'x' * (256 * 1024)
@@ -313,21 +283,18 @@ def test_a_bearer_header_admits_a_body_past_that_window(tmp):
         assert slot.is_file(), sorted((Path(docroot) / 'results').iterdir())
         stored = json.loads(slot.read_text(encoding='utf-8'))
         assert stored['result'] == big, stored['id']
-        # And the same body without the header is refused unread.
         status, payload = _declared_post(
             base, '/result', 8 * 1024 * 1024, b'{' + b' ' * 65535, ())
         assert status == 401, (status, payload)
 
 
 def test_a_header_and_a_body_token_must_agree(tmp):
-    """Two different tokens in one request is an ambiguous carrier."""
     with _util.bridge(tmp, env=BRIDGE_ENV) as (base, _docroot):
         status, payload = _util.post_json(
             base + '/result', {'token': 'other', 'id': 'x', 'result': 'y'},
             headers={'Authorization': f'Bearer {TOK}'})
         assert status == 400, (status, payload)
         assert payload == {'error': 'conflicting token'}, payload
-        # Repeating the same one is not a disagreement.
         status, payload = _util.post_json(
             base + '/result', {'token': TOK, 'id': 'x', 'result': 'y'},
             headers={'Authorization': f'Bearer {TOK}'})
@@ -335,7 +302,6 @@ def test_a_header_and_a_body_token_must_agree(tmp):
 
 
 def test_an_ambiguous_authorization_header_is_refused(tmp):
-    """Two Authorization headers are refused before either is selected."""
     with _util.bridge(tmp, env=BRIDGE_ENV) as (base, _docroot):
         status, payload = _declared_post(
             base, '/result', 2, b'{}',
@@ -359,7 +325,6 @@ def test_an_ambiguous_authorization_header_is_refused(tmp):
 
 
 def test_an_authorization_that_is_not_bearer_is_refused(tmp):
-    """A header that carries something else is not a fallback to the body."""
     with _util.bridge(tmp, env=BRIDGE_ENV) as (base, _docroot):
         status, payload = _util.post_json(
             base + '/result', {'token': TOK, 'id': 'x', 'result': 'y'},
@@ -369,7 +334,6 @@ def test_an_authorization_that_is_not_bearer_is_refused(tmp):
 
 
 def test_every_body_verb_settles_credentials_before_the_body(tmp):
-    """PUT and DELETE take the same route as POST, not a private one."""
     env = {**BRIDGE_ENV, 'DAEDALUS_REQUEST_TIMEOUT': '5'}
     with _util.bridge(tmp, env=env) as (base, _docroot):
         port = int(base.rsplit(':', 1)[1])
@@ -391,13 +355,7 @@ def test_every_body_verb_settles_credentials_before_the_body(tmp):
 
 
 def test_authenticated_get_routes_accept_a_bearer_header(tmp):
-    """A reusable credential need not be written into the request target.
-
-    A request target is retained by reverse-proxy access logs, browser
-    tooling and anything that copies a URL, so a token carried there is
-    reusable and durably recorded. The header is the carrier that keeps it
-    out of all three.
-    """
+    # A token in the request target lands in proxy logs and browser tooling.
     auth = {'Authorization': f'Bearer {TOK}'}
     with _util.bridge(tmp, env=BRIDGE_ENV) as (base, _docroot):
         status, payload = _util.get_json(base + '/tabs', headers=auth)
@@ -407,8 +365,7 @@ def test_authenticated_get_routes_accept_a_bearer_header(tmp):
             status, payload)
         status, payload = _util.get_json(base + '/upload', headers=auth)
         assert status == 200 and payload == [], (status, payload)
-        # Reached its handler rather than the credential check: an
-        # unauthorized caller never learns that the job does not exist.
+        # 404 shows the handler was reached, past the credential check.
         status, payload = _util.get_json(
             base + '/segment-job?job=nosuchjob', headers=auth)
         assert status == 404 and payload == {'error': 'no such job'}, (
@@ -419,7 +376,6 @@ def test_authenticated_get_routes_accept_a_bearer_header(tmp):
 
 
 def test_the_stream_accepts_a_bearer_header(tmp):
-    """The extension's own stream carries no credential in its target."""
     served = []
     with _util.bridge(tmp, output=served,
                       env=BRIDGE_ENV) as (base, _docroot):
@@ -440,7 +396,6 @@ def test_the_stream_accepts_a_bearer_header(tmp):
 
 
 def test_an_unauthorized_bearer_header_is_refused_on_a_get(tmp):
-    """The header is a credential, not a hint: a wrong one is not ignored."""
     with _util.bridge(tmp, env=BRIDGE_ENV) as (base, _docroot):
         status, payload = _util.get_json(
             base + '/tabs', headers={'Authorization': 'Bearer wrongtoken'})
@@ -453,14 +408,12 @@ def test_an_unauthorized_bearer_header_is_refused_on_a_get(tmp):
 
 
 def test_a_get_header_and_query_token_must_agree(tmp):
-    """Two different tokens in one request is an ambiguous carrier."""
     with _util.bridge(tmp, env=BRIDGE_ENV) as (base, _docroot):
         status, payload = _util.get_json(
             base + '/tabs?token=other',
             headers={'Authorization': f'Bearer {TOK}'})
         assert status == 400 and payload == {
             'error': 'conflicting token'}, (status, payload)
-        # Repeating the same one is not a disagreement.
         status, payload = _util.get_json(
             base + f'/tabs?token={TOK}',
             headers={'Authorization': f'Bearer {TOK}'})
@@ -468,7 +421,6 @@ def test_a_get_header_and_query_token_must_agree(tmp):
 
 
 def test_a_query_token_still_authorizes_a_get(tmp):
-    """The older carrier keeps working; this removes a leak, not a route."""
     with _util.bridge(tmp, env=BRIDGE_ENV) as (base, _docroot):
         status, payload = _util.get_json(base + f'/tabs?token={TOK}')
         assert status == 200 and payload == [], (status, payload)

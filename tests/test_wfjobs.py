@@ -1,12 +1,5 @@
 #!/usr/bin/env python3
-"""The complete decode both workflow-structure gates are built on.
-
-Each gate is only as good as the decode underneath it, so the decode gets
-its own pins: every spelling a valid workflow may write a job with decodes
-to the same value, a construct the reader cannot classify is refused rather
-than read as an empty jobs set, and a bare-empty value reads as `None`
-wherever it can sit, against `yaml.safe_load` and the shipped workflows.
-"""
+"""The complete decode both workflow-structure gates are built on."""
 import sys
 from pathlib import Path
 
@@ -26,7 +19,6 @@ from _yamlsteps import (  # noqa: E402
 
 
 def _decodes_to(source):
-    """Return the decoded jobs mapping of a one-job workflow source."""
     decoded = workflow_mapping(source)
     return decoded['jobs']
 
@@ -193,7 +185,7 @@ BOUNDED_JOB = (
     '    timeout-minutes: 5\n'
     '    steps:\n'
     '      - run: echo\n')
-# Each fixture: name, source, the paths reading `None`, the paths reading ''.
+# Fixture: name, source, paths reading `None`, paths reading ''.
 BARE_EMPTY_FIXTURES = (
     ('last-field-at-end-of-document',
      'name: x\n' + BOUNDED_JOB + 'on:\n  workflow_dispatch:\n',
@@ -240,7 +232,7 @@ SHIPPED_WITH_BARE_TRIGGERS = {
 
 
 def _at(document, path):
-    """Look up one path; `yaml.safe_load` spells the `on` key `True`."""
+    # `yaml.safe_load` spells the `on` key `True`.
     for step in path:
         if step == 'on' and 'on' not in document and True in document:
             step = True
@@ -249,7 +241,6 @@ def _at(document, path):
 
 
 def _none_paths(document, path=()):
-    """Every path whose value `yaml.safe_load` decoded to `None`."""
     if isinstance(document, dict):
         items = document.items()
     elif isinstance(document, list):
@@ -266,7 +257,6 @@ def _none_paths(document, path=()):
 
 
 def _bare_trigger_sweep(paths):
-    """Count the `None` values, each a filterless top-level trigger."""
     compared = 0
     files_with_none = set()
     for path in paths:
@@ -283,7 +273,6 @@ def _bare_trigger_sweep(paths):
 
 
 def test_every_shipped_workflow_decodes_with_its_bare_triggers_as_none(tmp):
-    """The sweep over the shipped files refuses none of them."""
     del tmp
     paths = workflow_files()
     names = {path.name for path in paths}
@@ -294,7 +283,6 @@ def test_every_shipped_workflow_decodes_with_its_bare_triggers_as_none(tmp):
 
 
 def test_the_sweep_admits_any_bare_trigger_not_only_the_shipped_two(tmp):
-    """The sweep pins the shape of a bare trigger, not the shipped names."""
     _real(tmp, _replaced('on:\n', 'on:\n  push:\n', 'claim.yml'), 'claim.yml')
     compared, files_with_none = _bare_trigger_sweep([Path(tmp) / 'claim.yml'])
     assert compared == 1, compared
@@ -302,7 +290,6 @@ def test_the_sweep_admits_any_bare_trigger_not_only_the_shipped_two(tmp):
 
 
 def test_the_sweep_refuses_a_bare_value_that_is_not_a_trigger(tmp):
-    """A bare value outside `on` is not accepted as a trigger."""
     _real(tmp, _replaced('permissions:\n  contents: read\n', 'permissions:\n'))
     path = Path(tmp) / 'tests.yml'
     position = ('permissions',)
@@ -311,7 +298,6 @@ def test_the_sweep_refuses_a_bare_value_that_is_not_a_trigger(tmp):
 
 
 def test_the_sweep_refuses_a_nested_bare_value_under_on(tmp):
-    """A nested bare trigger filter is not a top-level trigger."""
     source = _real(tmp, _replaced(
         'on:\n  push:\n    tags: ["v*"]\n  workflow_dispatch:\n',
         'on:\n  pull_request:\n    branches:\n', 'release.yml'),
@@ -325,7 +311,6 @@ def test_the_sweep_refuses_a_nested_bare_value_under_on(tmp):
 
 
 def test_the_sweep_refuses_a_nested_bare_value_outside_on_and_jobs(tmp):
-    """A nested bare permission is not a top-level trigger."""
     source = _real(tmp, _replaced(
         'permissions:\n  contents: read\n',
         'permissions:\n  contents:\n'))
@@ -338,7 +323,6 @@ def test_the_sweep_refuses_a_nested_bare_value_outside_on_and_jobs(tmp):
 
 
 def test_a_bare_empty_value_reads_as_none_in_every_position(tmp):
-    """Every position matches `yaml.safe_load`; `''` stays `''`."""
     compared = 0
     for name, text, none_paths, empty_paths in BARE_EMPTY_FIXTURES:
         source = _real(tmp, text, name + '.yml')
@@ -357,7 +341,6 @@ def test_a_bare_empty_value_reads_as_none_in_every_position(tmp):
 
 
 def test_a_bare_empty_job_field_reads_as_none_through_every_job_reader(tmp):
-    """Every job reader reads the same null."""
     name, text, none_paths, _empty = BARE_EMPTY_FIXTURES[6]
     assert name == 'sequence-item-mapping', name
     source = _real(tmp, text, name + '.yml')
@@ -373,26 +356,19 @@ def test_a_bare_empty_job_field_reads_as_none_through_every_job_reader(tmp):
 
 
 def test_an_absent_needs_field_reads_as_no_dependencies(tmp):
-    """A job with no `needs:` key names no job, though the next one does."""
     del tmp
     assert _job_needs(_replaced(BLOCK_NEEDS, ''), 'test') == []
 
 
 def _planted_needs(spelling):
-    """`_job_needs` on the shipped test job with one `needs:` spelling.
-
-    Named for the planting, and not `_needs_of`: test_aggregate_needs.py
-    keeps a different helper under that name, over its own decoder.
-    """
+    # Not named `_needs_of`: test_aggregate_needs.py has a different helper of
+    # that name.
     return _job_needs(_replaced(BLOCK_NEEDS, spelling), 'test')
 
 
 def _refuses_needs(spelling):
-    """The refusal on one spelling, with the spelling in the message.
-
-    `_refuses` reports an accepted defect in its own words, so a row
-    dying by acceptance would otherwise not name which spelling regressed.
-    """
+    # `_refuses` reports acceptance in its own words, which would not name the
+    # spelling.
     workflow = _replaced(BLOCK_NEEDS, spelling)
     try:
         message = _refuses(_job_needs, workflow, 'test')
@@ -417,10 +393,7 @@ def test_the_needs_spellings_only_the_tolerance_grants_all_decode(tmp):
 
 
 def test_a_needs_flow_sequence_names_the_same_jobs_in_order(tmp):
-    """A flow sequence decodes to the block sequence's list, in order.
-
-    Seven names, not one: a one-item sequence survives any reordering.
-    """
+    # Seven names, not one: a one-item sequence survives any reordering.
     del tmp
     expected = ['changes', 'pycodestyle', 'pylint', 'pyright',
                 'eslint', 'actionlint', 'plan']
@@ -445,14 +418,12 @@ def test_a_needs_mapping_is_refused_as_not_a_list_of_names(tmp):
 
 
 def test_a_bare_empty_outputs_is_refused_as_not_a_mapping(tmp):
-    """`outputs:` with nothing under it declares no output, and says so."""
     workflow = _real(tmp, _replaced(BLOCK_OUTPUTS, '    outputs:\n'))
     message = _refuses(_job_output_mapping, workflow, 'changes')
     assert 'outputs is not a mapping' in message, message
 
 
 def test_a_bare_empty_strategy_elsewhere_still_finds_the_matrix_job(tmp):
-    """A job whose strategy, steps or run is null runs nothing."""
     real = _tests_yml()
     matrix = (complete_job_mapping(real, 'test') or {})['strategy']['matrix']
     name, _job = _matrix_job_running(real, matrix, 'install_lint_tools.py')
@@ -483,7 +454,6 @@ def test_a_bare_empty_strategy_elsewhere_still_finds_the_matrix_job(tmp):
 
 
 def test_a_bare_empty_step_field_is_still_refused(tmp):
-    """The step reader still refuses an empty field."""
     source = _real(tmp, 'jobs:\n  sample:\n    steps:\n      - run: echo\n'
                    '        with:\n')
     message = _refuses(step_mappings, source, 'sample')
@@ -491,7 +461,6 @@ def test_a_bare_empty_step_field_is_still_refused(tmp):
 
 
 def test_spelled_null_literals_still_read_as_their_spelling(tmp):
-    """Spelled nulls stay plain scalars."""
     for spelling in ('null', '~', 'Null'):
         source = _real(tmp, BOUNDED_JOB + '    env: ' + spelling + '\n')
         assert workflow_mapping(source)['jobs']['probe']['env'] == spelling
@@ -499,7 +468,6 @@ def test_spelled_null_literals_still_read_as_their_spelling(tmp):
 
 
 def test_shapes_beside_a_bare_empty_value_keep_their_verdicts(tmp):
-    """Neighbours of the accepted shape keep their verdicts."""
     cases = (
         ('A:\n  two\n' + BOUNDED_JOB, 'unsupported mapping field'),
         (BOUNDED_JOB + '    needs:\n      - \n', 'unsupported plain scalar'),
@@ -543,7 +511,6 @@ PLANTED_RUN_STEP = (
 
 
 def test_a_run_naming_real_paths_yields_exactly_those_candidates(tmp):
-    """Real spellings, quoted and edge-decorated; sorted, deduplicated."""
     del tmp
     assert run_path_candidates(RUN_PATH_SPELLINGS) == [
         '.github/ci-thresholds.json', 'daedalus_mcp/server.py',
@@ -552,7 +519,6 @@ def test_a_run_naming_real_paths_yields_exactly_those_candidates(tmp):
 
 
 def test_each_out_of_grammar_spelling_yields_no_candidates(tmp):
-    """One rule rejects each spelling; that rule's death flips its entry."""
     del tmp
     for spelling, label in NOT_CANDIDATES:
         found = run_path_candidates(spelling)
@@ -562,7 +528,6 @@ def test_each_out_of_grammar_spelling_yields_no_candidates(tmp):
 
 
 def test_the_planted_step_is_refused_and_the_verdict_flips_on_resolution(tmp):
-    """The issue's planted step, decoded and walked like the real gate."""
     del tmp
     jobs = jobs_mapping(PLANTED_RUN_STEP)
     assert jobs is not None, PLANTED_RUN_STEP

@@ -1,11 +1,5 @@
 #!/usr/bin/env python3
-"""The tab registry, and the routing field that is not a browser tab id.
-
-`POST /sync-tabs` replaces a token's registry and `POST /register` only
-refreshes what is already in it, which is the distinction these tests pin —
-along with the one between `tab`, the server-side queue name, and `tabId`,
-the browser's own identifier.
-"""
+"""The tab registry, and the routing field that is not a browser tab id."""
 import http.client
 import json
 import sys
@@ -48,7 +42,6 @@ def test_tabs_registry(tmp):
         assert by_id['22']['title'] == 'B'
         assert all(isinstance(t['age'], (int, float)) for t in body)
 
-        # /register updates an existing tab...
         status, body = _util.post_json(
             base + '/register',
             {'token': TOK, 'tabId': '11', 'url': 'https://example.com/c',
@@ -59,8 +52,8 @@ def test_tabs_registry(tmp):
         by_id = {t['tabId']: t for t in body}
         assert by_id['11']['title'] == 'C' and len(body) == 2
 
-        # ...but never creates one (sync-tabs is authoritative), and says so
-        # rather than reporting the no-op as a refresh.
+        # /register never creates a tab (sync-tabs is authoritative) and
+        # reports the no-op.
         status, body = _util.post_json(
             base + '/register',
             {'token': TOK, 'tabId': '33', 'url': 'https://example.com/d'})
@@ -79,7 +72,6 @@ def test_tabs_registry(tmp):
         status, body = _util.get_json(base + f'/tabs?token={TOK}')
         assert [t['tabId'] for t in body] == ['22'], body
 
-        # sync-tabs replaces, it does not merge.
         status, _ = _util.post_json(
             base + '/sync-tabs', {'token': TOK, 'tabs': []})
         assert status == 200, status
@@ -88,8 +80,6 @@ def test_tabs_registry(tmp):
 
 
 def test_register_refuses_unhashable_tab_ids_and_stays_healthy(tmp):
-    """JSON arrays and objects cannot reach the registry's dictionary
-    lookup."""
     with _util.bridge(tmp, env=BRIDGE_ENV) as (base, _docroot):
         status, body = _util.post_json(base + '/sync-tabs', {
             'token': TOK,
@@ -118,8 +108,6 @@ def test_register_refuses_unhashable_tab_ids_and_stays_healthy(tmp):
 
 
 def test_sync_tabs_validates_the_list_and_every_member_before_mutation(tmp):
-    """Wrong nested shapes receive 400 without clearing the existing
-    registry."""
     wrong_tabs = (None, {}, 1, 'tabs', [1], [None], [[]], ['tab'])
     with _util.bridge(tmp, env=BRIDGE_ENV) as (base, _docroot):
         replies = []
@@ -149,14 +137,7 @@ def test_sync_tabs_validates_the_list_and_every_member_before_mutation(tmp):
 
 
 def test_a_browser_target_survives_routing_but_the_routing_fields_do_not(tmp):
-    """`tabId` reaches the client; `token` and `tab` never do.
-
-    Screenshot and CDP used to send the browser target as `tab`, the field the
-    server strips for routing — so the target was deleted in transit and the
-    extension fell back to the active tab. One sender was worse: it wrote the
-    target over the routing value, so the command went to a queue nothing
-    drains. This pins the separation both ways.
-    """
+    """`tabId` reaches the client; `token` and `tab` never do."""
     with _util.bridge(tmp, env=BRIDGE_ENV) as (base, docroot):
         status, body = _util.request(
             base + '/command', 'PUT',
@@ -178,7 +159,7 @@ def test_poll_legacy_escape_hatch(tmp):
         status, body = _util.post_json(base + '/poll', {'token': TOK})
         assert status == 200 and body == {}, (status, body)
 
-        # The documented raw-write escape hatch: a single legacy file.
+        # Documented raw-write escape hatch: a single legacy file.
         legacy = Path(docroot) / 'commands' / f'{TOK}.json'
         legacy.write_text(json.dumps({'id': 'legacy1', 'code': '1'}))
         status, body = _util.post_json(base + '/poll', {'token': TOK})
@@ -202,7 +183,7 @@ def test_poll_legacy_escape_hatch(tmp):
         assert not legacy.exists(), (
             'the complete legacy command was not consumed')
 
-        # A dir-queue command (PUT /command) is NOT visible to legacy /poll.
+        # A dir-queue command is not visible to legacy /poll.
         status, _ = put_command(base, {'token': TOK, 'id': 'q1', 'code': '2'})
         assert status == 200, status
         status, body = _util.post_json(base + '/poll', {'token': TOK})

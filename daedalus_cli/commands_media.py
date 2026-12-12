@@ -16,7 +16,7 @@ from .transport import (URL, _http_error_detail, _open, _query_path, api,
 
 def do_segment_job(args):
     # Minting is idempotent. The sig substitutes for __SIG__ in
-    # examples/hls-segment-relay.js, authorizing only this job's writes.
+    # examples/hls-segment-relay.js and authorizes only this job's writes.
     res = api('POST', '/segment-job', {'token': token(), 'job': args.job})
     print(res['sig'])
 
@@ -38,13 +38,10 @@ def do_segment_status(args):
         sys.exit(f'HTTP {e.code}: {_http_error_detail(e)}')
     except urllib.error.URLError as e:
         sys.exit(f'Connection failed: {e.reason}')
-    # URLError is an OSError, so its clause must stay above this one for
-    # the reason-only form to survive; the tuple is the fallback order.
+    # URLError is an OSError, so its clause must stay above this one.
     except (OSError, http.client.HTTPException, ValueError, TypeError) as e:
-        # The 200 never became the bridge's JSON object: an HTML page, a
-        # body cut off before its declared length, or a JSON value that is
-        # not an object. No answer arrived, and it exits like a refused
-        # connection.
+        # The 200 never became the bridge's JSON object (an HTML page, a
+        # truncated body, a non-object value): exits like a refused connection.
         sys.exit(f'Connection failed: {e}')
     res = api('GET', _query_path('/segment-status', {'job': args.job}),
               headers={SEGMENT_SIG_HEADER: sig})

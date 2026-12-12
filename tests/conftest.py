@@ -1,10 +1,5 @@
-"""The suite harness's rules, as pytest fixtures and hooks.
-
-A test module may define `suite_scope()` (entered around its tests),
-`narrowed_suite()` (None, or the test names to keep), `ALLOWED_SKIPS` (the
-`_util.Skipped` kinds that may skip) and `REQUIRES` (what a file that passes
-nothing needs, so the run reports it as not run rather than failing).
-"""
+"""Harness fixtures and hooks; a test module may define `suite_scope()`,
+`narrowed_suite()`, `ALLOWED_SKIPS` and `REQUIRES`."""
 import collections
 import contextlib
 import faulthandler

@@ -1,11 +1,5 @@
-"""The sitecustomize directory one injected write refusal rides in.
-
-Both retry suites inject the refusal through the same channel: a
-`sitecustomize.py` on the child's `PYTHONPATH` that wraps one write. The
-prelude the injected body sits on is the suite's own and travels with it,
-so it is an argument: the result suite's prelude opens the marker the
-injected body records into, and the segment suite's has no marker at all.
-"""
+"""A `sitecustomize.py` directory for the child's `PYTHONPATH` that injects one
+write refusal; `header` is the suite's own prelude."""
 from pathlib import Path
 
 

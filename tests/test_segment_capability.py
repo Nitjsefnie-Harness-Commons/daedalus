@@ -1,13 +1,5 @@
 #!/usr/bin/env python3
-"""How a segment route decides whether the caller may write to a job.
-
-The job capability, not the bridge token, is what authorizes `POST /segment`
-and `GET /segment-status`, and it may travel in the
-`X-Daedalus-Segment-Sig` header or in the query. These tests pin which
-carriers are accepted, that a duplicate or disagreeing pair is refused before
-either value is selected, and that a request the capability does not cover is
-answered before its body is read.
-"""
+"""How a segment route decides whether the caller may write to a job."""
 import http.client
 import json
 import sys
@@ -29,7 +21,7 @@ def minted_sig(base, job):
 
 def post_raw(base, query, headers, body=b'bytes',
              declared: int | bool = True):
-    """POST /segment with a header list, which may repeat a name."""
+    # `headers` is a list so a name can repeat.
     port = int(base.rsplit(':', 1)[1])
     conn = http.client.HTTPConnection('127.0.0.1', port, timeout=30)
     try:
@@ -79,17 +71,8 @@ def test_segment_post_and_status_require_capability(tmp):
 
 
 def test_a_bad_segment_capability_is_refused_before_the_body_arrives(tmp):
-    """The sig is in the query string, so the body never has to be read.
-
-    A 24 MiB post with a bad sig was buffered in full and then answered 403,
-    moving the process high-water mark by the size of a body the bridge was
-    always going to reject. Nothing about the answer depends on those bytes.
-
-    The proof is the answer arriving while most of the declared body has not
-    been sent: only the drain bound is written, and the refusal comes back
-    without the remaining megabytes. Before the fix this request produced no
-    answer at all until the socket deadline expired.
-    """
+    # The refusal must arrive while most of the declared body is unsent: only
+    # the drain bound is written.
     env = {**BRIDGE_ENV, 'DAEDALUS_REQUEST_TIMEOUT': '5'}
     with _util.bridge(tmp, env=env) as (base, docroot):
         job = seg_job()
@@ -105,13 +88,8 @@ def test_a_bad_segment_capability_is_refused_before_the_body_arrives(tmp):
 
 
 def test_a_segment_body_without_a_declared_length_is_refused(tmp):
-    """An undeclared body is not an empty one.
-
-    A missing Content-Length was read as zero, and this is the one route
-    whose body is opaque bytes rather than JSON that has to parse: the
-    sender's segment was discarded, an empty .ts was written in its place,
-    and the answer was success.
-    """
+    # This is the one route whose body is opaque bytes, so a missing
+    # Content-Length must not be read as an empty segment.
     with _util.bridge(tmp, env=BRIDGE_ENV) as (base, docroot):
         job = seg_job()
         status, payload = post_raw(
@@ -122,7 +100,6 @@ def test_a_segment_body_without_a_declared_length_is_refused(tmp):
 
 
 def test_segment_authority_carriers_reject_every_duplicate_shape(tmp):
-    """Segment authority never selects a job or sig from repeated carriers."""
     with _util.bridge(tmp, env=BRIDGE_ENV) as (base, docroot):
         job = 'duplicate-scope'
         other_job = 'duplicate-other-scope'
@@ -174,7 +151,6 @@ def test_segment_authority_carriers_reject_every_duplicate_shape(tmp):
 
 
 def test_segment_job_rejects_duplicate_job_before_minting(tmp):
-    """Repeated body job keys never select an ownership or capability scope."""
     duplicates = (
         ('body-job-a', 'body-job-b'),
         ('body-job-c', 'body-job-c'),
@@ -199,12 +175,9 @@ def test_segment_job_rejects_duplicate_job_before_minting(tmp):
 
 
 def test_segment_routes_accept_a_capability_header(tmp):
-    """A job capability is reusable for its job, so it stays out of the target.
-
-    `sig` authorizes every write and status read for its job until the job is
-    gone. Written into a request target it is retained by the same logs and
-    tooling a bridge token would be, with no expiry to bound the exposure.
-    """
+    # `sig` authorizes every write and status read for its job until the job
+    # is gone, so it should stay out of the request target, where logs retain
+    # it with no expiry.
     job = seg_job()
     with _util.bridge(tmp, env=BRIDGE_ENV) as (base, docroot):
         sig = minted_sig(base, job)
@@ -224,7 +197,6 @@ def test_segment_routes_accept_a_capability_header(tmp):
 
 
 def test_a_wrong_segment_capability_header_is_refused(tmp):
-    """The header is checked, not trusted, on both segment routes."""
     job = seg_job()
     with _util.bridge(tmp, env=BRIDGE_ENV) as (base, _docroot):
         minted_sig(base, job)
@@ -241,7 +213,6 @@ def test_a_wrong_segment_capability_header_is_refused(tmp):
 
 
 def test_a_segment_header_and_query_sig_must_agree(tmp):
-    """Two different capabilities in one request is an ambiguous carrier."""
     job = seg_job()
     with _util.bridge(tmp, env=BRIDGE_ENV) as (base, _docroot):
         sig = minted_sig(base, job)
@@ -259,7 +230,6 @@ def test_a_segment_header_and_query_sig_must_agree(tmp):
 
 
 def test_a_duplicate_segment_capability_header_is_refused(tmp):
-    """Two capability headers are refused before either is selected."""
     job = seg_job()
     with _util.bridge(tmp, env=BRIDGE_ENV) as (base, _docroot):
         sig = minted_sig(base, job)
@@ -281,10 +251,8 @@ CARRIERS = (('job', JOB_HEADER), ('seg', SEG_HEADER),
 
 
 def test_a_segment_upload_takes_its_parameters_from_headers(tmp):
-    """The fixed `/segment` target is what lets a browser reuse a preflight.
-
-    Values are percent-encoded UTF-8: a header cannot carry a non-ASCII job.
-    """
+    # The fixed `/segment` target lets a browser reuse a preflight. Values
+    # are percent-encoded UTF-8: a header cannot carry a non-ASCII job.
     with _util.bridge(tmp, env=BRIDGE_ENV) as (base, docroot):
         for job in (seg_job(), seg_job() + '-caf\u00e9'):
             sig = minted_sig(base, job)
@@ -305,7 +273,6 @@ def test_a_segment_upload_takes_its_parameters_from_headers(tmp):
 
 
 def test_header_parameters_meet_the_validation_the_query_has(tmp):
-    """A decoded header value is judged exactly as the query value is."""
     job = seg_job()
     valid = {'job': job, 'seg': '1', 'total': '1'}
     refused = (('job', '%2E%2E', 'invalid param'),
@@ -326,11 +293,8 @@ def test_header_parameters_meet_the_validation_the_query_has(tmp):
 
 
 def test_segment_parameter_headers_reject_every_ambiguous_carrier(tmp):
-    """A repeated header, or a header beside its query twin, picks nothing.
-
-    Each parameter is driven alone, with the other two on the query, so
-    removing one parameter's check leaves only that parameter's rows red.
-    """
+    # Each parameter is driven alone, with the other two on the query, so
+    # removing one check leaves only that parameter's rows red.
     job = seg_job()
     valid = {'job': job, 'seg': '3', 'total': '5'}
     twins = (('same', '{v}', '{v}', str), ('different', '{v}', 'other', str),
@@ -362,7 +326,7 @@ def test_segment_parameter_headers_reject_every_ambiguous_carrier(tmp):
 
 
 def test_a_query_sig_still_authorizes_a_segment_route(tmp):
-    """The older carrier keeps working; every deployed relay script uses it."""
+    # The older carrier; every deployed relay script uses it.
     job = seg_job()
     with _util.bridge(tmp, env=BRIDGE_ENV) as (base, _docroot):
         sig = minted_sig(base, job)

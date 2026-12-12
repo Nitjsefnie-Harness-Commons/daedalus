@@ -3,7 +3,7 @@ import importlib
 import os
 import pathlib
 
-# The lockfile name is fixed so every bridge on a root agrees on one file.
+# Fixed so every bridge on a root agrees on one file.
 LOCK_NAME = 'bridge.lock'
 
 
@@ -12,14 +12,10 @@ class DataRootInUse(OSError):
 
 
 def acquire(data_root):
-    """Claim `data_root` exclusively, returning the held lock handle.
-
-    The claim lives on the open handle, so the kernel drops it when the
-    holder dies and process exit is the release: a crashed bridge leaves a
-    plain file behind, never a lock. The file is left in place on release
-    too -- unlinking it would let two processes hold different objects
-    under one name.
-    """
+    # The claim lives on the open handle, so process exit releases it: a
+    # crashed bridge leaves a plain file, never a lock. The file stays on
+    # release too, because unlinking it would let two processes hold
+    # different objects under one name.
     root = pathlib.Path(data_root)
     handle = os.open(str(root / LOCK_NAME), os.O_CREAT | os.O_RDWR)
     try:
@@ -32,7 +28,6 @@ def acquire(data_root):
 
 
 def _claim(handle):
-    """Take the exclusive lock without waiting, or raise OSError."""
     if os.name == 'nt':
         msvcrt = importlib.import_module('msvcrt')
         os.lseek(handle, 0, os.SEEK_SET)
@@ -43,5 +38,4 @@ def _claim(handle):
 
 
 def release(handle):
-    """Close the held handle, freeing the root for the next bridge."""
     os.close(handle)

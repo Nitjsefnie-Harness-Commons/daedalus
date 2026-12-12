@@ -9,8 +9,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import _mcp_load  # noqa: E402
-# The absorbed controls spell the shared module as _mcp_load; the suite's
-# own controls keep the binding they already carried.
+# Two names for the shared module: absorbed controls use _mcp_load, the suite's
+# own use test_mcp_server.
 # pylint: disable-next=reimported
 import _mcp_load as test_mcp_server  # noqa: E402
 import _util  # noqa: E402
@@ -46,12 +46,8 @@ def _initialize_body(padding=0):
 
 def _drive_body(body_chunks, max_body_size, method='POST',
                 content_length=None):
-    """Drive BearerAuth with a request body, declared or undeclared.
-
-    Returns a dict of the response status and payload, the body the inner
-    app assembled (inner), and the body bytes the middleware pulled from
-    the ASGI receive channel (pulled).
-    """
+    # `pulled` is the body bytes the middleware read from the ASGI receive
+    # channel.
     auth = _auth_module()
     pulled = [0]
     inner = []
@@ -130,11 +126,8 @@ def _drive_body(body_chunks, max_body_size, method='POST',
 
 
 def test_oversized_chunked_body_is_refused_inside_the_read(tmp):
-    """An undeclared body is bounded while received, not after buffering.
-
-    The pulled-bytes bound is the assertion that fails a reader which buffers
-    every chunk before comparing the total against the limit.
-    """
+    # The pulled-bytes bound fails a reader that buffers every chunk before
+    # comparing the total.
     del tmp
     result = _drive_body([b'x'] * 64, max_body_size=16)
     payload = json.loads(result['payload'])
@@ -212,7 +205,7 @@ def test_top_level_json_scalar_has_no_job_carrier(tmp):
 
 
 def test_malformed_json_is_not_a_duplicate_carrier(tmp):
-    """Malformed JSON remains the MCP transport's validation concern."""
+    # Malformed JSON is left to the MCP transport's own validation.
     del tmp
     auth = _auth_module()
     try:
@@ -223,8 +216,6 @@ def test_malformed_json_is_not_a_duplicate_carrier(tmp):
 
 
 def test_carrier_json_object_equality_reflects_duplicate_keys(tmp):
-    """Two bodies collapsing to the same dict must stay distinguishable when
-    only one of them repeated a key — that repeat is otherwise invisible."""
     del tmp
     auth = _auth_module()
     single = json.loads(
@@ -237,9 +228,8 @@ def test_carrier_json_object_equality_reflects_duplicate_keys(tmp):
 
 
 def test_carrier_json_object_inequality_against_a_non_dict_stays_true(tmp):
-    """`__eq__` against a non-dict falls through to `dict.__eq__`, which
-    returns `NotImplemented` rather than `False` -- and `NotImplemented` is
-    truthy, so a `__ne__` that just negated it would report these as equal."""
+    # `dict.__eq__` returns the truthy `NotImplemented` for a non-dict, so a
+    # `__ne__` that merely negated it would report equal.
     del tmp
     auth = _auth_module()
     carrier = json.loads(
@@ -373,7 +363,6 @@ def test_zero_body_limit_starts_and_refuses_nonempty_body(tmp):
 
 
 def test_mcp_authority_carriers_reject_blank_equal_and_scoped_duplicates(tmp):
-    """MCP never selects a bearer, session, or job from repeated carriers."""
     _mcp_load._need_deps()
     if importlib.util.find_spec('uvicorn') is None:
         _util.skip('uvicorn not installed — MCP thread cannot serve')
@@ -513,7 +502,6 @@ def test_mcp_authority_carriers_reject_blank_equal_and_scoped_duplicates(tmp):
 
 
 def test_mcp_host_and_origin_repeated_headers_are_rejected(tmp):
-    """MCP rejects every repeated transport-security header presentation."""
     _mcp_load._need_deps()
     if importlib.util.find_spec('uvicorn') is None:
         _util.skip('uvicorn not installed — MCP thread cannot serve')

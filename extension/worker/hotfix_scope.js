@@ -1,11 +1,8 @@
 /* exported _parseMatch, _scopeRefusal */
 
-// ─── Site scope ───
-//
-// A fix may carry `match`, a Chrome match pattern. One that does not parse is
-// refused where it is stored, never stored then silently never matched: a
-// scope the operator believes exists and does not is worse than a visible
-// refusal.
+// Site scope: a fix's optional Chrome match pattern.
+// An unparsable pattern is refused at store time, never stored and silently
+// never matched.
 const MATCH_SCHEME = /^(\*|http|https|file):\/\//;
 const MATCH_LABEL = /^[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?$/;
 
@@ -25,8 +22,7 @@ function _parseMatch(match) {
   } else if (host === '' || !_matchableHost(host)) {
     return null;
   }
-  // A URL parser folds the matched url's host; the pattern's own is folded to
-  // match.
+  // A URL parser lowercases the page's host, so the pattern's is folded to match.
   return { scheme: scheme[1], host: host.toLowerCase(), path };
 }
 
@@ -37,7 +33,7 @@ function _matchableHost(host) {
   return bare.split('.').every((label) => MATCH_LABEL.test(label));
 }
 
-// Chrome's host wildcard spans bare host and every subdomain, so
+// Chrome's host wildcard spans the bare host and every subdomain, so
 // `*.example.com` is a repeated leading label, not a required one.
 function _scopeHost(host) {
   if (host === '') return '';
@@ -57,14 +53,11 @@ function _matchesScope(parsed, identity) {
                     + '$').test(identity);
 }
 
-// Matched against the page the browser reported, with no fallback: a scoped
-// fix whose sender named no page runs nowhere.
+// No fallback: a scoped fix whose sender named no page runs nowhere.
 function _scopeRefusal(fix, identity) {
   if (fix.match === undefined || fix.match === null) return '';
-  // The store refuses a pattern it cannot parse, but its carry-over keeps
-  // what the record already holds without re-parsing, and a record is
-  // writable from the extension's own pages: an unusable scope reaches the
-  // record either way, and reading one as no scope is the widening.
+  // Store carry-over and extension pages can leave an unparsable scope in a
+  // record; reading it as no scope would widen the fix.
   const parsed = _parseMatch(fix.match);
   if (!parsed) return 'scope ' + fix.match + ' does not parse';
   if (!_matchesScope(parsed, identity)) {

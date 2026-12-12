@@ -29,9 +29,8 @@ class BridgeTransport:
             loop_clients = cls.clients.pop(loop, None)
             clients = (() if loop_clients is None
                        else tuple(loop_clients.values()))
-        # The entry is gone before the first close, so a client that raises
-        # would be unreachable and every later one left open. Close them all,
-        # then report the first failure.
+        # The entry is already gone, so close every client before raising the
+        # first failure.
         outcomes = await asyncio.gather(
             *(client.aclose() for client in clients), return_exceptions=True)
         for outcome in outcomes:
@@ -39,7 +38,6 @@ class BridgeTransport:
                 raise outcome
 
     def client(self) -> httpx.AsyncClient:
-        """Return this caller's cached client without accepting a new URL."""
         loop = asyncio.get_running_loop()
         normalized_url = str(httpx.URL(self._base_url))
         with self.lock:
@@ -69,9 +67,8 @@ class BridgeSession:
         return self._transport
 
     def resolved_local_url(self, local_url: str | None = None) -> str:
-        """Retain the import-time fallback for path-loaded callers that restore
-        the environment after loading this module.
-        """
+        """Keeps the import-time fallback for path-loaded callers that restore
+        the environment after loading this module."""
         override = os.environ.get('DAEDALUS_LOCAL_URL')
         if override:
             return override
@@ -102,12 +99,9 @@ class BridgeSession:
     def auth(self) -> dict[str, str]:
         """The bridge's pre-body credential carrier.
 
-        The bridge settles credentials before it reads a request body, so a
-        body token alone caps what this client may send at the unauthenticated
-        window. It is also what keeps a reusable credential out of a request
-        target, which a reverse-proxy access log retains and a query parameter
-        cannot avoid.
-        Same header, same value the MCP listener itself required to get here.
+        The bridge settles credentials before reading a body, so a body token
+        alone caps what may be sent at the unauthenticated window. A header
+        also keeps the token out of the URL, which reverse-proxy logs retain.
         """
         return {'Authorization': f'Bearer {self.token()}'}
 
@@ -139,29 +133,26 @@ class BridgeSession:
         return r.json()
 
     async def get_raw(self, route: str, **params) -> bytes:
-        """Fetch one bridge route as raw bytes. The route is named `route`
-        rather than `path` so a caller can pass a `path` query parameter,
-        which the screenshot download does."""
+        """Fetch one bridge route as raw bytes. Named `route`, not `path`, so
+        a caller can pass a `path` query parameter (the screenshot download
+        does)."""
         r = await self.http_client().get(
             route, params=params, headers=self.auth())
         r.raise_for_status()
         return r.content
 
     def monotonic(self) -> float:
-        """The clock the poll loop waits on, injectable for the tests.
+        """The poll loop's clock, injectable for tests.
 
-        Monotonic, not wall-clock: time.time() steps backwards under an
-        NTP correction and the wait then outlives its timeout. Same
-        clock the CLI waiter uses, for the same reason.
+        Monotonic: time.time() steps backwards under NTP and the wait would
+        outlive its timeout.
         """
         return time.monotonic()
 
     async def pause(self, seconds: float) -> None:
-        """The ramp's blocking step, injectable beside the clock."""
         await asyncio.sleep(seconds)
 
     async def _result(self, params: dict, auth: dict, **timeout) -> dict:
-        """A /result JSON object; ValueError if a 2xx body is not one."""
         r = await self.http_client().get(
             '/result', params=params, headers=auth, **timeout)
         r.raise_for_status()
@@ -182,14 +173,11 @@ class BridgeSession:
         The delivery id rejects stale results from an earlier invocation even
         when its command id is reused. The result generation makes peek then
         consume safe when another caller replaces the shared slot between
-        those requests.
-        An absent or empty delivery id on either side never matches, so a poll
-        sent without an expectation admits nothing and always times out.
+        those requests. An absent or empty delivery id never matches, so a
+        poll without an expectation always times out.
 
-        The wait ramps 20ms -> `interval` instead of sleeping a flat `interval`
-        up front: most commands finish in tens of milliseconds, and a fixed
-        first sleep would add half a second of dead time to every single tool
-        call.
+        The wait ramps 20ms -> `interval`: most commands finish in tens of ms,
+        and a fixed first sleep would add half a second to every tool call.
 
         A timeout after a failed request, except a peek timeout landing at the
         deadline, is chained to it and names the outcome unknown: a failed
@@ -216,9 +204,8 @@ class BridgeSession:
                 data = await self._result(peek, auth, timeout=remaining)
             except (httpx.HTTPError, ValueError) as error:
                 # The bridge answers /result at once, so a failed peek is the
-                # proxy's, and the queued command still runs: wait on as if
-                # pending. A timeout once the deadline has passed is that
-                # deadline, each peek being handed what is left.
+                # proxy's and the queued command still runs: wait on. A timeout
+                # past the deadline is that deadline, not a failure.
                 if not (isinstance(error, httpx.TimeoutException)
                         and self.monotonic() >= deadline):
                     failure = error
@@ -233,10 +220,8 @@ class BridgeSession:
             if not generation:
                 continue
             take = {**peek, 'consume': '1', 'expected': generation}
-            # The consume is allowed to finish: it is what claims the
-            # result, and giving up here leaves one nobody takes. Still
-            # bounded, by the ordinary client timeout. A failed one is not
-            # final while time is left: the next lap peeks and consumes again.
+            # The consume claims the result, so it is not capped by the
+            # deadline (only the client timeout); a failure retries next lap.
             try:
                 receipt = await self._result(take, auth)
             except (httpx.HTTPError, ValueError) as error:
@@ -263,10 +248,9 @@ class BridgeSession:
     def checked_timeout(timeout: float) -> float:
         """Refuse a wait that cannot wait, BEFORE the command is submitted.
 
-        The command is PUT first and the deadline evaluated afterwards, so a
-        non-positive or non-finite timeout polls zero times and raises a
-        timeout for a command the browser has already been handed. The caller
-        is told nothing ran; retrying then runs the side effect a second time.
+        The command is PUT first, so a non-positive or non-finite timeout would
+        poll zero times and report a timeout for a command the browser already
+        has; a retry would run its side effect twice.
         """
         if not math.isfinite(timeout) or timeout <= 0:
             raise ValueError(
@@ -281,17 +265,12 @@ class BridgeSession:
         """Send a typed extension command (tab=extension) and return
         result.result.
 
-        The server computes `roundtrip_ms` (enqueue -> result arrival) as a
-        sibling of `result` in the body, so returning result.result alone drops
-        it. include_roundtrip merges it back in, for tools where how long the
-        extension took is part of the answer.
+        The server's `roundtrip_ms` is a sibling of `result`, so
+        include_roundtrip merges it back in.
 
-        `wait=False` sends the command and returns
-        `{'command': <the command the bridge enqueued>}` instead. It does not
-        validate `timeout`, poll, raise the bridge error or graft
-        `roundtrip_ms`: there is no result to read, so none of those apply,
-        and a caller that must answer the command has the bytes in hand
-        without reading the queue back for them.
+        `wait=False` returns `{'command': <the command the bridge enqueued>}`
+        without validating `timeout`, polling, raising the bridge error or
+        grafting `roundtrip_ms`: there is no result to read.
         """
         if wait:
             self.checked_timeout(timeout)

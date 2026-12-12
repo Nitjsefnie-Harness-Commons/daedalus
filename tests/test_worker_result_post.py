@@ -146,12 +146,8 @@ assert '__SCENARIO__' in _POST_RESULT_HARNESS
 
 def _post(*answers, command_id='cmd-result-post', did=None, tab_id=None,
           result=None, extra=None):
-    """Drive one postResult call through the shipped worker source.
-
-    The plan declares exactly as many requests as there are answers, so a
-    request the worker invents — or a fourth attempt the plan did not
-    declare — is refused and recorded, never served the last row again.
-    """
+    # The plan declares exactly one request per answer: an extra attempt is
+    # refused and recorded, never served the last row again.
     scenario = {
         'commandId': command_id,
         'result': result, 'extra': extra,
@@ -180,7 +176,6 @@ def _post(*answers, command_id='cmd-result-post', did=None, tab_id=None,
 
 
 def test_ok_answers_with_one_request_and_no_log(tmp):
-    """A 2xx needs exactly the one POST and says nothing."""
     del tmp
     seen = _post({'status': 200})
     assert len(seen['requests']) == 1, seen
@@ -203,7 +198,6 @@ def test_401_is_named_and_never_retried(tmp):
 
 
 def test_400_is_named_and_never_retried(tmp):
-    """A malformed-request refusal is named once, without a delivery id."""
     del tmp
     seen = _post({'status': 400}, command_id='cmd-bad-shape')
     assert len(seen['requests']) == 1, seen
@@ -238,7 +232,6 @@ def test_413_gets_a_substitute_result_in_one_more_post(tmp):
 
 
 def test_a_refused_substitute_is_logged_once(tmp):
-    """A substitute that is refused for another reason still names itself."""
     del tmp
     seen = _post({'status': 413}, {'status': 503})
     assert len(seen['requests']) == 2, seen
@@ -250,7 +243,6 @@ def test_a_refused_substitute_is_logged_once(tmp):
 
 
 def test_a_dead_substitute_network_error_is_logged_once(tmp):
-    """A substitute that cannot reach the bridge names that too."""
     del tmp
     seen = _post({'status': 413}, {'throw': 'substitute down'})
     assert len(seen['requests']) == 2, seen
@@ -260,7 +252,6 @@ def test_a_dead_substitute_network_error_is_logged_once(tmp):
 
 
 def test_413_on_the_last_attempt_after_5xx_still_substitutes(tmp):
-    """A late 413 gets its substitute once the 5xx retries are spent."""
     del tmp
     seen = _post(
         {'status': 503}, {'status': 502}, {'status': 413}, {'status': 200},
@@ -294,7 +285,6 @@ def test_network_error_after_5xx_logs_exactly_once(tmp):
 
 
 def test_5xx_exhaustion_names_the_last_status(tmp):
-    """Three refused attempts give up out loud, naming the last status."""
     del tmp
     seen = _post({'status': 503}, {'status': 502}, {'status': 500})
     assert len(seen['requests']) == 3, seen
@@ -315,9 +305,7 @@ def test_5xx_retry_that_succeeds_stays_silent(tmp):
 
 
 def test_network_error_keeps_its_existing_final_log(tmp):
-    """Three dead attempts log the existing line exactly once."""
     del tmp
-    # Three attempts, as the worker's own retry loop makes them.
     seen = _post({'throw': 'relay down'}, {'throw': 'relay down'},
                  {'throw': 'relay down'})
     assert len(seen['requests']) == 3, seen

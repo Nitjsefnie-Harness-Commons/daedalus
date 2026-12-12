@@ -1,10 +1,6 @@
 #!/usr/bin/env python3
-"""The parser's value types --max, -t/--timeout, --chrome-tab, --expires and
--p/--params, through the real parser.
-
-A type that stops refusing fails here rather than by the comment above
-its raise.
-"""
+"""The parser's value types --max, -t/--timeout, --chrome-tab, --expires,
+-p/--params."""
 import math
 import sys
 from pathlib import Path
@@ -74,7 +70,6 @@ MALFORMED_TAB_SHAPES = (
 
 
 def test_a_malformed_chrome_tab_id_is_refused_at_parse_time(tmp):
-    """Malformed chrome-tab values refuse before the handler runs."""
     del tmp
     for argv, argument in MALFORMED_TAB_SHAPES:
         code, message = refused(argv)

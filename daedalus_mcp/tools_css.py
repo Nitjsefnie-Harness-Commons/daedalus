@@ -53,8 +53,7 @@ def register(mcp, bridge):
         `wait=False` returns the command the bridge enqueued."""
         fields: dict = {}
         if rule_id is not None:
-            # Zero is not "no id": it reached the extension as a
-            # present-but-false value and widened into removing every rule.
+            # Zero would reach the extension as a falsy id: every rule removed.
             if int(rule_id) <= 0:
                 return {'error': 'rule_id must be a positive integer'}
             fields['ruleId'] = int(rule_id)

@@ -1,8 +1,4 @@
-"""Controls for tests/conftest.py, one per suite rule it carries.
-
-Each control writes test files into its own directory and runs pytest on
-them in a child process with the real conftest loaded as a plugin.
-"""
+"""Controls for tests/conftest.py, one per suite rule it carries."""
 import os
 import re
 import shutil
@@ -23,11 +19,10 @@ VERDICT = re.compile(r'^(?:NO COVERAGE|NOT RUN HERE): .*$', re.M)
 
 def run_pytest(tmp, files, *args, python=sys.executable, tests=TESTS,
                **env):
-    """Exit code, output and verbose per-test outcomes of one pytest run."""
     for name, body in files.items():
         Path(tmp, name).write_text(textwrap.dedent(body), encoding='utf-8')
-    # An empty pytest.ini makes `tmp` the rootdir, so no ancestor's
-    # configuration reaches the child.
+    # An empty pytest.ini makes `tmp` the rootdir: no ancestor's config reaches
+    # the child.
     Path(tmp, 'pytest.ini').write_text('[pytest]\n', encoding='utf-8')
     environ = {key: value for key, value
                in _util.child_coverage('scrub').items()
@@ -295,10 +290,11 @@ def test_a_file_past_its_bound_fails_and_a_hang_ends_the_run(tmp):
 
 
 def test_each_test_starts_at_root_with_process_state_restored(tmp):
-    # Each file loads the bridge's config with its own root: a at import,
-    # b in narrowed_suite after a session fixture loaded one outside any
-    # file, d at import with a scope whose exit raises, c only in its test.
-    # Each must see its own, never a sibling's.
+    # Each file must see the config root it loaded itself, never a sibling's: a
+    # at import,
+    # b in narrowed_suite after a session fixture loaded another, d at import
+    # with a
+    # scope whose exit raises, c only in its test.
     load = '''
         import contextlib, os, sys, pytest, _util, _daedalus_env
         from unittest import mock

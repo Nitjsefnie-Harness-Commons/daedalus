@@ -1,8 +1,6 @@
 #!/usr/bin/env python3
-"""Contracts for the COUNTED BOUNDARY: the one point a counted child's
-counters are zeroed, the argv that keeps the bridge it spawns instrumented
-from birth, and every way the boundary refuses rather than lets an
-interpreter's own cost back into the count."""
+"""Contracts for the counted boundary: where a counted child's counters are
+zeroed, and when it refuses."""
 import ast
 import sys
 from pathlib import Path
@@ -18,23 +16,16 @@ from _journey_contract import (  # noqa: E402
 
 
 def test_the_counted_boundary_is_established_or_the_run_is_refused(tmp):
-    """A counted child's count carries its own interpreter startup and the
-    compile of its import closure unless a client request zeroes the counters
-    after them, so the boundary is established or the run refuses naming why.
-    The refusals alone pass against a module that loads the helper and never
-    calls it, so the record below is the CALL, and unset loads nothing."""
+    """A counted child zeroes its counters after startup and import, or the run
+    refuses naming why."""
     module, counters = journeys(), _journey_contract.counters()
     establish, absent = module._establish_counted_boundary, str(
         Path(tmp) / 'absent.so')
     idle = boundary_loader(daedalus_cg_zero_stats=True)
-    # Each refusal is keyed on the words the SUBJECT mints, never on a word
-    # the exception happens to carry: the AttributeError names the very
-    # symbol whose absence is the finding, and the stub's own OSError says
-    # "would not issue", so an anchor drawn from either is satisfied by its
-    # sibling limb. The minted prefix is what tells "the helper loaded but
-    # carries no symbol" from "the call did not issue" -- the two
-    # diagnostics a reader has to be able to tell apart. A row that refuses
-    # nothing expects nothing, so it spells both empty.
+    # Each refusal is keyed on words the subject mints, not on words the
+    # exception carries: the AttributeError names the missing symbol and the
+    # stub's OSError says "would not issue", so either would satisfy the
+    # sibling row. A row that refuses nothing expects nothing.
     for boundary, loader, code, minted, carried in (
             (None, idle, 0, '', ''), ('/cg.so', idle, 0, '', ''),
             (absent, module.CDLL, 3, 'the helper does not load', absent),
@@ -79,14 +70,8 @@ def test_the_counted_boundary_is_established_or_the_run_is_refused(tmp):
 
 
 def test_the_boundary_is_the_first_statement_of_main(tmp):
-    """The placement is load-bearing and is asserted in three places, so it
-    is controlled here rather than only claimed.
-
-    A counted child's import closure is what the boundary exists to remove
-    from the number, so the boundary has to run after that closure and
-    before anything is spawned. `main` reached from `body` with its docstring
-    skipped, because a docstring is not a statement of the run.
-    """
+    """The boundary runs after the import closure and before anything is
+    spawned."""
     del tmp
     module = journeys()
     tree = ast.parse(Path(module.__file__).read_text(encoding='utf-8'))
@@ -108,17 +93,8 @@ def test_the_boundary_is_the_first_statement_of_main(tmp):
 
 
 def test_a_boundary_variable_that_is_set_but_empty_still_refuses(tmp):
-    """Set-but-empty is a state a variable has, and it names no helper.
-
-    Both readers take truthiness -- the parent asks whether the variable
-    holds a usable path and the child asks the same of its own value -- and
-    both are right. Neither is exercised by an unset variable, which is the
-    only spelling the table above drives, so a reader that tested mere
-    presence would let a set-but-empty value through on BOTH sides at once:
-    the parent declines to refuse and the child stays inert, which is
-    exactly the silent re-inclusion of the import the fail-closed contract
-    exists to forbid.
-    """
+    """A set-but-empty variable names no helper: the parent refuses and the
+    child loads nothing."""
     del tmp
     counters, module = _journey_contract.counters(), journeys()
     with environment(BOUNDARY_ENV, ''):
@@ -132,23 +108,14 @@ def test_a_boundary_variable_that_is_set_but_empty_still_refuses(tmp):
     assert loader.served == [], (
         'a set-but-empty boundary variable names no helper, so the child '
         f'must load nothing rather than load the empty path: {loader.served}')
-    # The oracle is live: the same probe with a real path does reach the
-    # loader, so the empty record above is the child declining and not a
-    # probe that never got there.
+    # The same probe with a real path reaches the loader, so the empty record
+    # above is the child declining.
     boundary_probe('/cg.so', loader, establish)
     assert loader.served == ['/cg.so'], loader.served
 
 
 def test_the_valgrind_argv_keeps_the_spawned_bridge_instrumented(tmp):
-    """`--trace-children=yes` present and no `--instr-atstart` toggle.
-
-    The harness's own bootstrap leaves the measurement through a client
-    request; the bridge it spawns cannot, so that bridge is counted from
-    birth only while the argv leaves valgrind's defaults alone. A toggle
-    naming either direction would be the one argv change that silently
-    redefines what every recorded count measures, and the prose above says
-    so without a control that could fail.
-    """
+    """The argv has `--trace-children=yes` and no `--instr-atstart` toggle."""
     counters = _journey_contract.counters()
     _value, _why, argv = counted_run(counters, 'mcp-exec', ROOT, tmp)
     assert argv, 'the counter spawned nothing to pin'

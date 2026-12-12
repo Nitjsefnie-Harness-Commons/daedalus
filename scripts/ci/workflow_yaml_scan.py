@@ -24,15 +24,12 @@ else:
 
 @dataclass(frozen=True)
 class Line:
-    """One source line with its original character offsets."""
-
     text: str
     start: int
     end: int
 
 
 def lines(workflow):
-    """Split a workflow into source lines, removing one leading BOM."""
     if not isinstance(workflow, str):
         raise YAMLReadError('workflow must be a string')
     result = []
@@ -66,7 +63,6 @@ def field_indent(line, nested=False):
 
 
 def quote_is_open(value):
-    """Return the opening quote when a scalar continues on another line."""
     value = value.lstrip(' \t')
     if value[:1] not in ("'", '"'):
         return None
@@ -89,7 +85,6 @@ def quote_is_open(value):
 
 
 def continued_quote_end(source, start, end, quote):
-    """Return the line after a quote's closing line."""
     for index in range(start, end):
         value = source[index].text
         cursor = 0
@@ -121,7 +116,6 @@ def property_only(line):
 
 
 def sequence_value(raw, dashed=True, strip_comments=True):
-    """Strip nested sequence dashes and explicit-key indicators."""
     tokens, value = prepared_value(raw, strip_comments)
     depth = 0
     while (
@@ -135,7 +129,6 @@ def sequence_value(raw, dashed=True, strip_comments=True):
 
 
 def node_parts(line):
-    """Return `(value, indent, key, dashed)` for a visible YAML node."""
     line_indent = indent(line)
     body = line.text[line_indent:]
     dashed = body.startswith('-') and body[1:2] in (' ', '\t')
@@ -163,7 +156,6 @@ def node_parts(line):
 
 
 def _value_candidate(source, index, parent_indent, value, dashed):
-    """Return one node's value after detached properties, if any."""
     raw_value = value
     _tokens, normalized, depth = sequence_value(value)
     candidate_index = index
@@ -249,7 +241,6 @@ def _flow_property_end(text, start):
 
 
 def _flow_end(source, start, end, value):
-    """Return the line after a flow collection closes."""
     depth = 0
     quote = None
     node_start = True

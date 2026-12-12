@@ -35,7 +35,6 @@ def _skip_sensitive(workflow, job, needs):
 
 
 def implicit_skip_violations(workflow):
-    """Name dependants whose runnable states exclude an ancestor skip."""
     jobs = _job_names(workflow)
     direct_needs = {job: set(_job_needs(workflow, job)) for job in jobs}
     violations = []

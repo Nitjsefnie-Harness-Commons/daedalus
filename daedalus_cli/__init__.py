@@ -1,23 +1,13 @@
-"""Command-line client for a Daedalus browser bridge.
-
-The wheel ships the client only. The bridge itself (`server.py`) and the Chrome
-extension it drives live in the repository beside this package — they are
-deployed, not pip-installed, because each one needs a host and a browser rather
-than an interpreter.
-
-The version tracks the EXTENSION's version, not this package's own history, and
-`scripts/check_versions.py` enforces that they agree. A CLI whose version does
-not name the extension it speaks to is worse than no version at all: the wire
-format is the thing being versioned, and both ends have to claim the same one.
-"""
+"""Command-line client for a Daedalus browser bridge."""
 
 from collections.abc import Iterable
 
+# Tracks the EXTENSION's version, not this package's; the wire format is what
+# is versioned. `scripts/check_versions.py` enforces that they agree.
 __version__ = "0.28.0.1"
 
-# The non-URL carrier for an HLS job capability. Its own header rather than
-# Authorization, because a segment route never sees the bridge token and must
-# not look as though it might: the documented poster is page JavaScript in a
+# The non-URL carrier for an HLS job capability. Not Authorization: a segment
+# route never sees the bridge token, and its poster is page JavaScript in a
 # hostile page's MAIN world.
 SEGMENT_SIG_HEADER = 'X-Daedalus-Segment-Sig'
 
@@ -36,7 +26,6 @@ _REQUEST_HEADER_CARRIERS = {
 
 
 def ambiguous_request_carrier(names: Iterable[str | bytes]) -> str | None:
-    """Return the first security carrier presented more than once."""
     seen = set()
     for name in names:
         if isinstance(name, bytes):

@@ -27,19 +27,8 @@ function appendAll(target, items) {
   }
 }
 
-// One tab-<select> controller for every section that offers a tab target.
-//
-// The controller refreshes on `tabs-synced`, `tab-updated` and
-// `tab-unregistered`, so a tab that has been retitled or has gone away is
-// withdrawn at once rather than left on offer until the next full sync.
-//
-// A selection survives a refresh only while its tab is still listed. Keeping
-// a value that has gone is what turns a stale picker into a command aimed at
-// a target that no longer exists.
-//
-// `placeholder` is the empty-value option's label, for sections where "no tab
-// named" means the active one. Sections without a placeholder say so when the
-// list is empty instead, because there an empty select offers nothing at all.
+// `placeholder` labels the empty-value option, for sections where "no tab named" means the active one.
+// Without one, the select shows `emptyLabel` when the list is empty, since it would offer nothing.
 export function bindTabSelector(select, options) {
   const { getToken, api, bus, placeholder = null,
           emptyLabel = null, errorLabel = null, interval = 0 } = options;
@@ -74,10 +63,7 @@ export function bindTabSelector(select, options) {
     if (tabs.length === 0 && placeholder === null && emptyLabel !== null) {
       select.appendChild(h('option', { value: '' }, emptyLabel));
     }
-    // Only if it is still on offer. Clearing it otherwise is the point:
-    // a value naming a tab that has gone is what aims the next command at a
-    // target that no longer exists. A browser resets a select whose selected
-    // option is removed, but saying so here does not depend on that.
+    // Keep the selection only while its tab is listed: a stale value would aim the next command at a gone tab.
     if (current && Array.from(select.options).some((o) => o.value === current)) {
       select.value = current;
     } else if (current) {
@@ -95,13 +81,8 @@ export function bindTabSelector(select, options) {
   return populate;
 }
 
-// Label a control, and associate the two.
-//
-// Every section renders into one document, so a `for`/`id` pair only works
-// when the id is unique document-wide; a counter is what guarantees that
-// without each section inventing a naming scheme of its own. A sibling
-// <label> with no `for` is not a label at all — the accessibility tree showed
-// thirty controls with no name and fourteen with an empty one.
+// Every section shares one document, so the `for`/`id` pair needs a document-wide unique id.
+// A sibling <label> without `for` gives the control no accessible name.
 let fieldSeq = 0;
 
 export function field(text, control, attrs) {
@@ -112,9 +93,7 @@ export function field(text, control, attrs) {
   return [h('label', { ...(attrs || {}), for: control.id }, text), control];
 }
 
-// The blank cell that keeps a button's top edge aligned with the inputs
-// beside it. An empty <label> would announce a nameless label that associates
-// with nothing, so the cell is presentation and says so.
+// aria-hidden: an empty <label> would announce a nameless label tied to nothing.
 export function spacer() {
   return h('span', { class: 'label-spacer', 'aria-hidden': 'true' }, '\u00a0');
 }
@@ -170,9 +149,7 @@ export function toast(msg, type = 'info') {
   if (!host) {
     host = document.createElement('div');
     host.id = 'daedalus-toasts';
-    // Toasts sit in a live region, or a screen reader never announces them.
-    // Polite for the host; an error names itself an alert so it interrupts
-    // rather than queues behind a success.
+    // Live region so screen readers announce toasts; an error sets role=alert to interrupt.
     host.setAttribute('role', 'status');
     host.setAttribute('aria-live', 'polite');
     host.style.cssText = 'position:fixed;top:54px;right:18px;z-index:100;display:flex;flex-direction:column;gap:6px;pointer-events:none;max-width:380px;';
@@ -199,7 +176,6 @@ export function toast(msg, type = 'info') {
   }, 2600);
 }
 
-// Return a short JSON preview suitable for inline display.
 export function preview(v, max = 80) {
   if (v == null) return 'null';
   if (typeof v === 'string') return truncate(JSON.stringify(v), max);
@@ -207,7 +183,6 @@ export function preview(v, max = 80) {
   catch { return truncate(String(v), max); }
 }
 
-// Pretty-print a value for a <pre> pane.
 export function pretty(v) {
   if (v === undefined) return '(undefined)';
   if (v === null) return 'null';
@@ -216,10 +191,7 @@ export function pretty(v) {
   catch { return String(v); }
 }
 
-// Wrap a click handler with a two-step "armed" confirm: first click recolors
-// the button and changes its label; second click (within `timeout` ms) runs
-// the handler. No modal dialogs — the button itself carries the state.
-//   <button onclick={armedAction(() => doIt(), 'sure?')}>delete</button>
+// Two-step confirm without a modal: the first click arms the button, a second within `timeout` ms runs the handler.
 export function armedAction(handler, { confirmLabel = 'sure?', timeout = 2500 } = {}) {
   let armed = false;
   let resetTimer = null;
@@ -246,14 +218,11 @@ export function armedAction(handler, { confirmLabel = 'sure?', timeout = 2500 } 
   };
 }
 
-// Swap a cell's content for a single-line input. Enter submits via onSubmit
-// (called with the trimmed string); Escape or blur restores `originalText`.
-// Returns nothing — the caller owns the cell element.
+// onSubmit gets the trimmed string; Escape or blur restores `originalText`.
 export function inlineEdit(cell, initial, originalText, onSubmit,
                            { type = 'text', label = 'edit' } = {}) {
   const input = h('input', {
-    // No visible label can exist here — the input replaces the cell it edits
-    // — so the name has to be carried on the control itself.
+    // The input replaces its cell, so no visible label fits: name the control itself.
     type, value: initial, 'aria-label': label,
     style: { width: '100%', fontSize: '11px', padding: '2px 4px', background: 'var(--bg)' },
   });
@@ -299,11 +268,7 @@ function setAll(selector, text) {
   for (const el of document.querySelectorAll(selector)) el.textContent = text;
 }
 
-// Both the entry point and the settings panel write these three cells, and
-// a second copy of the mask is how a twelve-character token came to read
-// verbatim at boot and masked a moment later. The values are passed in
-// rather than read here: this module imports nothing, and both callers
-// already hold the two they wrote.
+// One mask for both callers (entry point, settings panel). Values are passed in because this module imports nothing.
 export function wireMetaBar(token, server) {
   setAll('[data-meta="token"]', maskToken(token));
   setAll('[data-meta="token-short"]', shortToken(token));

@@ -11,14 +11,9 @@ async function handleScreenshot(cmd) {
     }
     const tab = await chrome.tabs.get(typeof chromeTabId === 'number' ? chromeTabId : parseInt(chromeTabId));
     const fmt = cmd.format || 'png';
-    // captureVisibleTab photographs whatever is ACTIVE in the window it is
-    // given, so a tab that is merely named is not the tab that gets captured:
-    // a screenshot aimed at an inactive tab returned the active sibling's
-    // pixels under the requested tab's url and title. Bring the target
-    // forward, capture, and put the window back as it was found.
-    //
-    // Serialized, because two captures interleaving would each restore the
-    // other's tab and both would photograph the wrong page.
+    // captureVisibleTab captures the window's ACTIVE tab, so the target is brought
+    // forward and the previous tab restored. Serialized: interleaved captures would
+    // restore each other's tab.
     const dataUrl = await _captureQueue(async () => {
       let restore = null;
       if (!tab.active) {
@@ -52,8 +47,7 @@ async function handleScreenshot(cmd) {
     try {
       uploadResult = await uploadResp.json();
     } catch (_) {}
-    // A rejected upload stored nothing. Reporting success here would hand the
-    // caller an envelope with no path and no size but `error: null`.
+    // A rejected upload stored nothing; reporting success would give `error: null` with no path.
     if (!uploadResp.ok) {
       const detail = (uploadResult && uploadResult.error)
         || 'HTTP ' + uploadResp.status;

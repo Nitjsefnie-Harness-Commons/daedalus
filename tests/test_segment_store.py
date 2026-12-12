@@ -12,13 +12,8 @@ from _segments import alt, isolated_env  # noqa: E402
 
 
 def _probe(tmp, script, extra_env=None):
-    """Run a probe against a throwaway data root and return (root, verdict).
-
-    Each probe prints one JSON object and nothing else, so the assertions
-    stay in this file where a reader can see them. The inherited
-    DAEDALUS_* variables are stripped so an unset arm means the variable
-    is absent, whatever the surrounding shell exports.
-    """
+    # Inherited DAEDALUS_* variables are stripped so an unset arm is absent
+    # whatever the shell exports.
     root = Path(tmp) / 'segment-store-root'
     env = {name: value for name, value in os.environ.items()
            if not name.startswith('DAEDALUS_')}
@@ -36,11 +31,8 @@ def _probe(tmp, script, extra_env=None):
 
 
 def _bare_probe(tmp, script):
-    """Run a probe with every DAEDALUS_* variable stripped from its env.
-
-    `daedalus_bridge.config` exits at import without `DAEDALUS_DIR`, so a
-    store that still read it could not run here at all.
-    """
+    # `daedalus_bridge.config` exits without `DAEDALUS_DIR`, so a store that
+    # still read it could not run here.
     root = Path(tmp) / 'bare-segments'
     root.mkdir(parents=True)
     env = {name: value for name, value in os.environ.items()
@@ -176,13 +168,8 @@ print(json.dumps(out, sort_keys=True))
 
 
 def test_a_record_that_cannot_be_read_is_never_an_absent_one(tmp):
-    """Absent, unreadable and non-object stay three different answers.
-
-    The mint reads None as "never minted" and writes a fresh owner over it,
-    so collapsing unreadable into absent turns corruption into a destroyed
-    resume identity reported as a successful mint. The non-object case is
-    the same trap one shape over: valid JSON that is not a record.
-    """
+    # The mint reads None as "never minted" and writes a fresh owner over it,
+    # so an unreadable or non-object record must not collapse into absent.
     _root, answer = _probe(tmp, _RECORD_PROBE)
     assert answer == {
         'absent': None,
@@ -243,12 +230,8 @@ print(json.dumps({
 
 
 def test_quota_and_usage_refuse_every_untrusted_shape(tmp):
-    """Record fields arrive from a file any writer could have replaced.
-
-    `True` is an int to isinstance, and a coerced or negative limit would
-    hand a job budget it was never minted with, so each field is checked
-    one at a time and a malformed one refuses the whole tuple.
-    """
+    # `True` is an int to isinstance, and a coerced or negative limit would
+    # grant budget the job was never minted with.
     _root, answer = _probe(tmp, _QUOTA_PROBE)
     assert answer == {
         'quota': [5, 3, 64],
@@ -318,14 +301,8 @@ print(json.dumps(out, sort_keys=True))
 
 
 def test_recount_answers_for_every_shape_a_job_directory_can_take(tmp):
-    """The scan is the fallback both callers fall back on, so it cannot raise.
-
-    A job name may contain a dot, so one job's directory can be another
-    job's record file; enumerating that has to arrive as None rather than
-    as an exception escaping into a dropped connection. Inside a directory,
-    anything that is not a finalized regular .ts file is invisible to the
-    accounting, and a temp that will not go is not worth failing a write.
-    """
+    # A job name may contain a dot, so one job's directory can be another
+    # job's record file; that must give None, not an exception.
     probe = Path(tmp) / 'symlink-probe'
     probe.mkdir()
     try:
@@ -410,13 +387,9 @@ print(json.dumps(out, sort_keys=True))
 
 
 def test_write_usage_updates_totals_and_leaves_a_broken_record_alone(tmp):
-    """The usage writer never answers for corruption and never raises.
-
-    Only the mint may replace a record, because the owner and capability a
-    resume depends on live in it; a write that cannot land leaves the old
-    totals and the caller's dirty mark, which is what sends the next read
-    to a recount instead of trusting them.
-    """
+    # Only the mint may replace a record: the owner and capability a resume
+    # needs live in it. A failed write keeps the dirty mark, which sends the
+    # next read to a recount.
     _root, answer = _probe(tmp, _WRITE_USAGE_PROBE)
     assert answer == {
         'absent_record_wrote_nothing': True,
@@ -479,11 +452,7 @@ print(json.dumps(out, sort_keys=True))
 
 
 def test_a_mark_that_cannot_be_written_is_reported_not_swallowed(tmp):
-    """Publishing bytes that make storage disagree with the record is gated
-    on establishing the durable marker first. A marker that cannot land is
-    the caller's signal to refuse the write, so `mark_dirty` has to
-    say so instead of letting the write proceed unaccounted.
-    """
+    # A marker that cannot land is the caller's signal to refuse the write.
     _root, answer = _probe(tmp, _MARK_DIRTY_PROBE)
     assert answer == {
         'mark_written': True,
@@ -493,13 +462,8 @@ def test_a_mark_that_cannot_be_written_is_reported_not_swallowed(tmp):
 
 
 def test_log_timing_reports_each_phase_under_the_mark_that_ends_it(tmp):
-    """A phase is reported under what it did, and the parts are summed.
-
-    The gap the arithmetic leaves visible is the point: a total printed
-    beside the sum of the named parts is what makes instrumentation with
-    holes in it noticeable. The marks are synthetic, so the whole line is
-    fixed and nothing wall-clock is asserted.
-    """
+    # Synthetic marks fix the whole line. A total printed beside the sum of
+    # the parts exposes gaps in the instrumentation.
     _root, answer = _probe(
         tmp, _TIMING_PROBE, extra_env={'DAEDALUS_DEBUG_TIMING': '1'})
     assert answer == {
@@ -513,12 +477,7 @@ def test_log_timing_reports_each_phase_under_the_mark_that_ends_it(tmp):
 
 
 def test_timing_stays_inert_without_the_debug_variable(tmp):
-    """`DAEDALUS_DEBUG_TIMING` unset or `=0` means no marks and no line.
-
-    The last arm exports the variable in this parent process around one
-    probe, so the strip `_probe` applies is watched by the suite itself,
-    not only by a shell that happens to export it.
-    """
+    # The last arm exports the variable here, so `_probe`'s strip is tested.
     script = r'''
 import contextlib
 import io
@@ -578,10 +537,9 @@ print('BARE ' + json.dumps({
 
 
 def test_the_store_needs_no_bridge_configuration(tmp):
-    """A segments root is a parameter, so no `DAEDALUS_*` value is needed."""
     root, answer = _bare_probe(tmp, _UNCONFIGURED_PROBE)
     assert answer['daedalus_env'] == [], answer
-    # Resolved on both sides: `under` returns the path it checked.
+    # `under` returns the resolved path.
     expected = os.path.realpath(root / 'unconfigured-job.json')
     assert answer['path'] == expected, (answer, expected)
     assert answer['quota'] == [9, 8, 7], answer
@@ -614,10 +572,7 @@ print('BARE ' + json.dumps({
 
 
 def test_a_capability_authorizes_only_under_the_root_holding_it(tmp):
-    """A sig minted under one root does not authorize another root's job.
-
-    With the record resolved from configuration both answers would agree.
-    """
+    # Resolving the record from configuration would make both answers agree.
     _root, answer = _bare_probe(tmp, _ROOT_SCOPED_SIG_PROBE)
     assert answer == {
         'held': True,
@@ -628,9 +583,8 @@ def test_a_capability_authorizes_only_under_the_root_holding_it(tmp):
 
 @isolated_env
 def test_a_status_read_under_a_passed_root_authorizes_its_own_job(tmp):
-    """A status read checks the capability against the record under the
-    root it was handed. Resolving that record from configuration finds no
-    record under a passed root and answers 403, listing nothing."""
+    # Resolving the record from configuration would find none under a passed
+    # root and answer 403.
     jobs, routes, configured, passed = alt(tmp, 'statusroot')
     job = 'statusroot-job'
     status, minted = jobs.mint_job(
@@ -648,9 +602,7 @@ def test_a_status_read_under_a_passed_root_authorizes_its_own_job(tmp):
 
 @isolated_env
 def test_a_job_lookup_under_a_passed_root_reads_its_own_record(tmp):
-    """A lookup answers about the record under the passed root: the owner
-    gets its own capability back and another token a 409. Resolving that
-    record from configuration finds none there and answers 404."""
+    # Resolving the record from configuration would answer 404.
     jobs, routes, configured, passed = alt(tmp, 'lookuproot')
     job = 'lookuproot-job'
     status, minted = jobs.mint_job(
@@ -670,14 +622,8 @@ _DAEDALUS_BASELINE = {k: os.environ[k] for k in os.environ
 
 
 def test_z_the_decorated_controls_restore_the_environment(_tmp):
-    """The in-process controls hand the process environment back, absence
-    included.
-
-    The baseline is captured at import, before any test runs, so this
-    observes a leak only if the decorated controls above already ran. The
-    runner orders by name, and `test_z_` sorts after every `test_a_` the
-    decorated controls use, so a broken restore is visible here.
-    """
+    # The baseline is taken at import. The runner orders by name, so `test_z_`
+    # runs after the decorated controls and sees a broken restore.
     now = {k: os.environ[k] for k in os.environ if k.startswith('DAEDALUS_')}
     assert now == _DAEDALUS_BASELINE, (
         f'the decorated controls changed the environment: '

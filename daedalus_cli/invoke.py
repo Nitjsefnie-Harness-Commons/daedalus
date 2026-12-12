@@ -1,11 +1,4 @@
-"""Sending one command and waiting for what it produced.
-
-Both halves of the CLI's work — evaluating source in a page and driving a
-typed extension command — are the same shape: enqueue, wait for the result
-that matches this invocation, then report it. The two spellings differ in
-what they do with a result, so they are two functions rather than one with a
-flag.
-"""
+"""Sending one command and waiting for what it produced."""
 import sys
 
 from .output import MARK, print_result
@@ -44,9 +37,6 @@ def send_and_wait(cmd_id, code, target_tab, wait, timeout):
 
 
 def ext_cmd(cmd_id, cmd_type, timeout=10, **fields):
-    """Send an extension command and wait for result. Returns result dict or
-    exits on error.
-    """
     cmd = {'id': cmd_id, 'type': cmd_type, 'token': token(),
            'tab': 'extension', **fields}
     sent = api('PUT', '/command', cmd)

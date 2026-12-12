@@ -25,15 +25,8 @@ ALLOWED_SKIPS = (BrowserEnvironmentSkipped,)
 
 
 def test_hostile_page_eval_matrix_has_descriptive_channels_only(tmp):
-    """A page-selected value never gains a trust claim from its channel.
-
-    The fixture poisons eval, Function, all four function-constructor
-    prototypes, both same-origin iframe routes, Worker, and the page's Promise
-    machinery. The last case deliberately routes a primitive through that
-    hostile Promise rather than merely placing `await` beside a direct value.
-    It does not claim that Promise-prototype poison alone changes a direct
-    object; that narrower reproduction does not occur.
-    """
+    # The last case routes a primitive through the poisoned Promise; poison on
+    # the Promise prototype alone does not change a direct object.
     matrix = hostile_eval_matrix(tmp)
     for label, actual in matrix.items():
         assert 'result' in actual, (label, actual)
@@ -47,20 +40,10 @@ def test_hostile_page_eval_matrix_has_descriptive_channels_only(tmp):
 
 
 def test_worker_configures_under_a_slow_boot_read(tmp):
-    """A boot config read slower than the fixture's write must still pass.
-
-    loadConfig() is memoized for the worker's lifetime, so a storage write
-    reaches the in-memory `config` only through the change-driven onChanged
-    listener. A boot generation whose storage read resolves AFTER the fixture
-    writes reassigns `config` from a stale pre-write snapshot. The token
-    recovers on the next retry — the auto-generate left a uuid in storage, so
-    writing the fixture token back is a change that fires onChanged — but the
-    server does not: storage already held the target, so nothing changes it
-    again, no onChanged re-fires for it, and the clobbered `config.serverUrl`
-    never recovers. The gate below forces that ordering deterministically by
-    holding the boot generation until the fixture's onChanged has landed. The
-    fixture must still configure the worker and yield its tab.
-    """
+    # loadConfig() is memoized, so a storage write reaches `config` only via
+    # onChanged. A boot read that resolves after the fixture's write clobbers
+    # `config.serverUrl` with a stale snapshot, and nothing changes it again.
+    # The gate holds the boot generation until the fixture's onChanged lands.
     browser_requirements()  # skips honestly where no browser exists
     slow = Path(tmp) / 'slow-boot-extension'
     shutil.copytree(EXTENSION_ROOT, slow)
@@ -91,7 +74,6 @@ def test_worker_configures_under_a_slow_boot_read(tmp):
 
 
 def test_main_world_transport_failure_and_genuine_null_are_distinct(tmp):
-    """A failed injection is an error while evaluated `null` is a value."""
     token = 'mainworldtok'
     actual = {}
     with _util.bridge(
@@ -125,19 +107,10 @@ def test_main_world_transport_failure_and_genuine_null_are_distinct(tmp):
 
 
 def test_a_worker_that_loads_broken_is_a_failure_not_a_skip(tmp):
-    """A broken extension must not be reported as a broken machine.
-
-    The fixture skipped when the worker did not come up ready, so a real MV3
-    defect passed CI in silence. The Node-based tests do not cover what that
-    skip hides: they run the same source against fakes with no
-    chrome.runtime.id, so a fault conditioned on being a real worker is
-    invisible there too — which is why this mutation is exactly that fault.
-
-    A worker that answers is one the browser has reached, so what it says
-    about itself is the extension's own behaviour and fails. A worker that
-    cannot be reached at all is decided by the control extension: the
-    machine skips only when the control fails to load too.
-    """
+    # The Node tests run the source against fakes with no chrome.runtime.id,
+    # so a fault conditioned on a real worker is invisible there. A worker that
+    # answers fails; an unreachable one skips only if the control extension
+    # fails to load too.
     with _util.bridge(
             tmp, env={'DAEDALUS_TOKEN_OVERRIDE': '',
                       'DAEDALUS_TOKEN': BROKEN_WORKER_TOKEN,
@@ -147,30 +120,18 @@ def test_a_worker_that_loads_broken_is_a_failure_not_a_skip(tmp):
 
 
 def test_a_page_that_never_reports_ready_is_a_failure_not_a_skip(tmp):
-    """Past the fixture's own boundary, a page that will not load is a bug.
-
-    By the time readiness is awaited, the browser has started, exposed
-    DevTools, booted the extension's service worker and taken its
-    configuration — the fixture's own docstring says everything from there
-    on is the extension's behaviour and stays a hard failure. The fixture
-    page and the script that sets __evalPageReady are repository files, so a
-    skip there hides a defect in them behind an environment excuse.
-
-    The check itself has to distinguish the two skips: a machine with no
-    browser skips honestly, and only a skip raised AT the readiness step is
-    the defect under test.
-    """
+    # Readiness is awaited after the browser, DevTools and worker are up, so a
+    # skip raised at that step would hide a defect in repository files.
     token = 'readyboundarytok'
     with _util.bridge(
             tmp, env={'DAEDALUS_TOKEN_OVERRIDE': '', 'DAEDALUS_TOKEN': token,
                       'DAEDALUS_MCP_PORT': '0'}) as (bridge_url, _docroot):
         with eval_page_server() as pages:
-            # Served as a 404, so nothing ever sets __evalPageReady.
+            # A 404, so nothing sets __evalPageReady and the short timeout
+            # waits only on a decided verdict.
             page_url = pages + '/never-ready.html'
             reported = None
             try:
-                # A 404 never sets __evalPageReady, so the short timeout
-                # waits only on a verdict already decided.
                 with real_extension_page(
                         tmp, bridge_url, token, page_url,
                         page_ready_timeout=2.0):
@@ -188,15 +149,8 @@ def test_a_page_that_never_reports_ready_is_a_failure_not_a_skip(tmp):
 
 
 def test_the_fixture_reaches_its_own_worker_past_another_extension(tmp):
-    """A second extension's background worker is not mistaken for ours.
-
-    Every ubuntu CI leg runs a browser that carries an extension of its own,
-    so DevTools lists two service workers whose URL ends in /background.js —
-    and it lists the other one first. A fixture that took the first match
-    attached to it and polled it for declarations it does not have, which is
-    what the legs reported: a worker answering with none of them, or nothing
-    at all once that worker's target had stopped.
-    """
+    # Ubuntu CI browsers carry their own extension, so DevTools lists another
+    # service worker ending in /background.js first.
     browser_requirements()  # skips honestly where no browser exists
     decoy = Path(tmp) / 'decoy-extension'
     decoy.mkdir()
@@ -217,9 +171,8 @@ def test_the_fixture_reaches_its_own_worker_past_another_extension(tmp):
             with real_extension_page(
                     tmp, bridge_url, token, pages + '/plain.html',
                     extra_extensions=(decoy,)) as (_node, _page, tab_id):
-                # Reaching a value back through the bridge is what proves the
-                # configured worker was this extension's: the decoy has no
-                # stream to carry the command.
+                # The decoy has no stream to carry the command, so a result
+                # proves the configured worker is ours.
                 answer = real_eval(bridge_url, token, tab_id, 'decoy-eval',
                                    'return 1 + 1')
                 assert answer.get('error') is None, answer
@@ -227,15 +180,8 @@ def test_the_fixture_reaches_its_own_worker_past_another_extension(tmp):
 
 
 def test_a_hotfix_replays_on_a_page_that_forbids_eval_and_blob(tmp):
-    """A stored hotfix reaches a page whose CSP refuses the page relay.
-
-    Replay used to run in the page: the page's own `eval`, then a blob
-    <script>. A CSP with neither `unsafe-eval` nor `blob:` — github.com's,
-    and this fixture's strict page — refuses both, and the blocked blob load
-    reported nothing back, so the fix simply never applied. The background
-    can reach the page by the same route ordinary eval uses when the page
-    refuses dynamic compilation, so replay goes through it.
-    """
+    # A CSP without `unsafe-eval` or `blob:` refuses page-side replay and the
+    # blocked blob load reports nothing, so replay goes through the background.
     token = 'hotfixcsptok'
     with _util.bridge(
             tmp, env={'DAEDALUS_TOKEN_OVERRIDE': '', 'DAEDALUS_TOKEN': token,
@@ -252,8 +198,6 @@ def test_a_hotfix_replays_on_a_page_that_forbids_eval_and_blob(tmp):
                 })
                 assert stored.get('error') is None, stored
 
-                # A load of the strict page replays it: script-src 'self',
-                # so neither page-side path the old relay had is available.
                 cdp_call(node, page, 'Page.navigate',
                          {'url': pages + '/strict.html'})
                 deadline = time.time() + 20
@@ -272,7 +216,6 @@ def test_a_hotfix_replays_on_a_page_that_forbids_eval_and_blob(tmp):
 
 
 def test_strict_csp_page_uses_cdp_once_after_source_free_preflight(tmp):
-    """A source-free CSP probe falls back before the command runs once."""
     token = 'cspevaltok'
     with _util.bridge(
             tmp, env={'DAEDALUS_TOKEN_OVERRIDE': '', 'DAEDALUS_TOKEN': token,
@@ -301,7 +244,6 @@ def test_strict_csp_page_uses_cdp_once_after_source_free_preflight(tmp):
 
 
 def test_cdp_eval_throw_is_terminal(tmp):
-    """An exception is returned once and never retried on another evaluator."""
     token = 'cdpthrowtok'
     with _util.bridge(
             tmp, env={'DAEDALUS_TOKEN_OVERRIDE': '', 'DAEDALUS_TOKEN': token,
@@ -323,9 +265,6 @@ def test_cdp_eval_throw_is_terminal(tmp):
 
 
 def test_a_timed_eval_carries_every_page_main_leg_and_untimed_none(tmp):
-    """With `DAEDALUS_DEBUG_TIMING=1` a real page-main eval's result comes
-    back with every stamp its path takes, rendering a breakdown that
-    reached every leg; with `0` it carries no `_timing` at all."""
     token = 'timingtok'
     chain = ['srv_enqueue_us', 'srv_write_us', 'sw_recv', 'sw_probe_call',
              'pg_probe', 'sw_probe_done', 'sw_eval_call', 'pg_eval_start',

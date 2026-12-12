@@ -1,22 +1,5 @@
-"""Shared Node-VM harness for the extension/worker/tabs.js suites.
-
-Not a suite itself — pytest only collects `test_*.py`. It owns the whole
-worker control plane the tab suites share and hands back the posted
-postResult payloads alongside every recorded chrome call. The suites supply
-the plan and assert the answer and the calls together; this module never
-decides what a handler should do.
-
-The chrome surface is the shared stub plus the tab-handler deltas; the
-retained eventTarget is the shared helper (both in tests/_worker_sources).
-
-The plan may also ask for the deferred surface. `runTimers` makes the
-setTimeout stand-in run and record its callback; `fetchTimings` seeds the
-timing ring before any command; `hasNativeToBase64` pins whether the realm
-carries the native toBase64. The run reports the boot's installed `version`,
-the observed `hasNativeToBase64`, and the timers it ran. Each is opt-in and
-inert by default. The seeds and the pin shape the world the handler reads;
-none of them hands the handler a value to echo back.
-"""
+"""Node-VM harness shared by the extension/worker/tabs.js suites; not itself a
+suite."""
 import json
 import shutil
 import sys
@@ -267,13 +250,6 @@ run().then((result) => {
 
 
 def run_tabs(commands, **plan):
-    """Run the worker VM over `commands`; return calls/posted/outcomes.
-
-    `plan` carries the fake chrome's behaviour: `activeTabs` (what
-    tabs.query resolves), `createReject` (url -> rejection message),
-    `chromeReject` (chrome api -> rejection message) and `createSyncReject`
-    (url -> a synchronous create failure).
-    """
     node = shutil.which('node')
     assert node, 'node is required to execute the worker'
     payload = dict(plan)

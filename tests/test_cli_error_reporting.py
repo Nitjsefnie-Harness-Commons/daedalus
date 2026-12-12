@@ -20,8 +20,8 @@ from daedalus_cli.output import print_result  # noqa: E402
 TOK = 'clitok'
 
 
-# One malformed argument per handler module, in the shapes that would
-# otherwise end the handler in a Python traceback.
+# One malformed argument per handler module, each shaped to end in a traceback
+# if unguarded.
 MALFORMED_PER_MODULE = (
     ['close-tab', 'x'],
     ['inject-css', '--css', 'a{color:red}', '--chrome-tab', 'x'],
@@ -40,13 +40,9 @@ def test_a_malformed_argument_refuses_before_anything_is_printed(tmp):
 
 
 def test_a_200_with_an_html_body_is_a_connection_failure(tmp):
-    """A proxy's captive page is not an answer, but it is not a crash either.
-
-    transport.api() decodes the JSON of every 200 inside its ConnectionFailed
-    handling, so a front end answering HTML where the bridge's JSON should be
-    ends the command with the Connection-failed line every other
-    broken-transport shape gets, not a JSONDecodeError traceback.
-    """
+    # transport.api() decodes every 200's JSON inside its ConnectionFailed
+    # handling, so HTML gives the Connection-failed line, not a
+    # JSONDecodeError.
     del tmp
     with html_front_end() as base:
         env = cli_env(DAEDALUS_URL=base, DAEDALUS_TOKEN=TOK)
@@ -65,7 +61,6 @@ def test_a_200_with_an_html_body_is_a_connection_failure(tmp):
 
 
 def test_segment_status_reports_a_200_that_is_no_answer_as_a_failure(tmp):
-    """A 200 that is an HTML page, cut off or not an object is no answer."""
     del tmp
     for body, declared in ((b'<html><body>sign in</body></html>', None),
                            (b'<html><body>', 400), (b'[1,2]', None)):
@@ -90,10 +85,8 @@ ONE_OPENER = [sys.executable, '-c', (
 
 
 def test_interim_responses_before_the_final_one_are_skipped(tmp):
-    """A `103 Early Hints` before the final answer is skipped, not taken.
-
-    Two interim statuses (103 alone reds); last row: one opener, two requests.
-    """
+    # Two interim statuses (103 alone reds); last row: one opener, two
+    # requests.
     del tmp
     rows = (
         (CLI + ['tabs'], TABS, 'Interim Tab'),
@@ -112,11 +105,8 @@ def test_interim_responses_before_the_final_one_are_skipped(tmp):
 
 
 def test_interim_skipping_is_bounded(tmp):
-    """A hundred interim responses are skipped, a hundred and one are not.
-
-    The stand-in then answers, so an unbounded skip would succeed. `101`
-    stays final, and a final error after interim ones is still a status.
-    """
+    # The stand-in then answers, so an unbounded skip would succeed. `101`
+    # stays final; a final error after interim ones is still a status.
     del tmp
     bad_gateway = b'{"error": "bad gateway"}'
     rows = (
@@ -134,7 +124,6 @@ def test_interim_skipping_is_bounded(tmp):
 
 
 def test_an_error_result_reports_on_stderr_with_stdout_left_for_data(tmp):
-    """stdout carries only result data; the ERROR diagnostic is stderr's."""
     del tmp
     stdout, stderr = io.StringIO(), io.StringIO()
     code = None
@@ -153,13 +142,8 @@ def test_an_error_result_reports_on_stderr_with_stdout_left_for_data(tmp):
 
 
 def test_cdp_sends_a_chrome_tab_zero_instead_of_dropping_it(tmp):
-    """Zero is the tab id the parser typed, not an absence.
-
-    The handler's truthy guard dropped it, so the command ran on the
-    extension's active tab instead of the tab the operator named. Real
-    Chrome tab ids are positive, so this pins the guard's shape rather
-    than a reachable browser state.
-    """
+    # A truthy guard would drop zero and run on the active tab. Real Chrome tab
+    # ids are positive, so this pins the guard's shape, not a reachable state.
     bridge_env = {'DAEDALUS_TOKEN': TOK, 'DAEDALUS_TOKEN_OVERRIDE': ''}
     with _util.bridge(tmp, env=bridge_env) as (base, docroot):
         env = cli_env(DAEDALUS_URL=base, DAEDALUS_TOKEN=TOK)
@@ -179,12 +163,8 @@ BAD_GATEWAY_PAGE = b'<html><body>502 upstream is not answering</body></html>'
 
 
 def test_a_non_json_error_body_reaches_the_operator(tmp):
-    """An error the bridge did not write must still arrive with its text.
-
-    Every one of these paths read the body once to try JSON and then read it
-    again for the fallback; the second read of a consumed response is empty,
-    so the operator saw "HTTP 502:" and nothing else.
-    """
+    # The body is read once for JSON and again for the fallback; a consumed
+    # response's second read is empty, leaving a bare "HTTP 502:".
     del tmp
     with html_front_end(502, BAD_GATEWAY_PAGE) as base:
         env = cli_env(DAEDALUS_URL=base, DAEDALUS_TOKEN=TOK)

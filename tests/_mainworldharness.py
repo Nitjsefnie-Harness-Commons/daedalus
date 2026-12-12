@@ -1,20 +1,6 @@
-"""The Node VM harness the MAIN-world settlement-bound controls run in.
-
-`_relayharness.py` drives the shipped worker scripts through a fake browser
-so a real command can be watched end to end, but its own size ceiling makes
-it the wrong home for a second, larger block of modes. This harness is that
-block, focused: it loads only `background.js`, runs the injected MAIN-world
-function for real in a page context, and models a worker-side clock the mode
-steps so a bound fires deterministically on any host rather than on a wall
-clock. The fake `executeScript` genuinely awaits the promise the injected
-function returns, so a promise that never settles stays un-settled — the
-exact property the settlement bound exists to bound. A mode whose subject
-never arrives — `waitForResult` exhausting with the eval never dispatching,
-so the source never runs and `handleEval` never posts — exits with empty
-stdout, and its control reports `JSONDecodeError` on that empty answer. A
-decode error here means the thing being waited for never happened; it is not
-a verdict, and not a broken harness.
-"""
+"""Node VM harness for the MAIN-world settlement-bound controls; an empty
+stdout (JSONDecodeError) means the awaited event never happened, not a
+broken harness."""
 import json
 import shutil
 import sys
@@ -518,13 +504,9 @@ run().then((result) => {
 
 
 def _run_bound_child(mode, *timing):
-    """Run one MAIN-world bound control and parse its one JSON answer.
-
-    The mode still bounds itself by attempt count; the wall bound is the
-    shared hang detector, so a genuine deadlock is the classified
-    `ChildDeadlineExceeded` carrying the child's own output rather than a
-    hung job under the runner's suite ceiling.
-    """
+    # The mode bounds itself by attempt count; the wall bound is the shared
+    # hang detector, which raises `ChildDeadlineExceeded` with the child's
+    # output.
     node = shutil.which('node')
     assert node, 'node is required to execute the MAIN-world bound harness'
     result = run_node_argv(
@@ -537,7 +519,6 @@ def _run_bound_child(mode, *timing):
 
 
 def run_timed_eval(mode, flag, page=''):
-    """One eval mode, delivered as an SSE frame under clock doubles."""
     return _run_bound_child(mode, flag, page)['timing']
 
 

@@ -16,7 +16,6 @@ class Declarations(frozenset[str]):
     """Exact entry tokens or bare baseline-family declarations."""
 
     def paths(self, family: str, removed_entries: Iterable[str]) -> set[str]:
-        """Select declared paths from a supplied set of removed entries."""
         if family not in BASELINE_FAMILIES:
             return set()
         return {path for path in removed_entries
@@ -56,7 +55,6 @@ def declared(base_rev: str | None, head_rev: str, root: Path) -> Declarations:
 
 
 def exempt_paths(base_rev, head_rev, root, family, head_entries, candidates):
-    """Intersect declarations, actual removals, and measured complaints."""
     if not base_rev or not base_rev.strip():
         return set()
     try:

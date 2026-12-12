@@ -1,16 +1,5 @@
-"""The Windows process-boundary doubles the dashboard behaviour suite drives.
-
-Not a suite itself -- pytest only collects `test_*.py`, so the
-CASES stay in `tests/test_dashboard_behaviour.py` and only the doubles
-they stand on live here.
-
-`_dashnode`'s post-kill drain, its Windows synchronous-IO cancel and its
-one outer-timeout retry are decided by what the child process does, not by
-a clock a test can bound. These fakes decide it instead: every launch is a
-recorded double, so an ordering claim reads the sequence rather than a
-margin. It is about `_dashnode` rather than about the dashboard, and it
-moved out of the behaviour suite by the 700-line ceiling.
-"""
+"""Recorded process-boundary doubles for the `_dashnode` drain, cancel and
+retry cases."""
 import contextlib
 import subprocess
 import sys
@@ -156,8 +145,6 @@ def _timeout(stdout='', stderr=''):
     return 'timeout', None, stdout, stderr
 
 
-# `_outcome`, not `_result`: this module's leading underscore makes it a
-# shared helper, so a name four other suites also declare would make THEM
-# the re-implementation. This is the dashboard suite's own outcome shape.
+# Not named `_result`: four other suites declare that name for their own shape.
 def _outcome(code, stdout='', stderr=''):
     return 'result', code, stdout, stderr

@@ -1,4 +1,4 @@
-// §05 HOTFIXES — list, store, clear persistent code injected on every page load.
+// §05 HOTFIXES — persistent code injected on every page load.
 
 import { h, field, clear, fmtDateTime, truncate, errMsg, toast, armedAction } from './_util.js';
 import { extCmd } from '../api.js';
@@ -67,9 +67,6 @@ export function mount(container) {
                 : h('span', { class: 'dim small' }, '—'),
             ),
             h('td', { class: 'mono amber' }, hf.id),
-            // A fix stored without a scope runs wherever it is asked for,
-            // so the cell says so rather than leaving an empty column that
-            // reads as a scope naming nothing.
             h('td', { class: 'mono-sm scope' }, hf.match || '—'),
             h('td', {},
               h('details', { class: 'collapse' },
@@ -86,10 +83,7 @@ export function mount(container) {
                   catch (e) { toast(errMsg(e), 'err'); }
                 }),
               }, hf.permanent ? 'make temp' : 'make perm'),
-              // Only where there is a scope to take away. It widens where
-              // the fix runs, so it is armed like the flag beside it and
-              // carries the row's own code — a store refuses a fix with
-              // none, and the operator's source is what must survive.
+              // Armed because it widens where the fix runs; sends the row's code because a store refuses a fix without it.
               hf.match ? h('button', {
                 class: 'ghost sm',
                 onclick: armedAction(async () => {
@@ -139,9 +133,7 @@ export function mount(container) {
     const match = (root.querySelector('[data-role=match]').value || '').trim();
     const permanent = !!root.querySelector('[data-role=permanent]').checked;
     if (!id || !code) { toast('id + code required', 'warn'); return; }
-    // An empty scope is left unsaid rather than sent as one: the extension
-    // refuses a pattern it cannot parse, and reads an absent field as "keep
-    // the scope this fix already has".
+    // Omit an empty scope: the extension refuses an unparseable pattern and reads an absent field as "keep the current scope".
     const fields = { fixId: id, code, permanent };
     if (match) fields.match = match;
     try { await extCmd('store-hotfix', fields); toast('stored ' + id + (permanent ? ' [perm]' : ''), 'ok'); load(); }

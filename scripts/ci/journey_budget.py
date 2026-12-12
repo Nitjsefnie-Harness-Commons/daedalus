@@ -56,10 +56,9 @@ import subprocess
 import sys
 from pathlib import Path
 
-# The counter module sits beside this one and is imported by its own name,
-# which is what a run from the repository root, a run from anywhere else and
-# `python3 -m scripts.ci.journey_budget` all do. A relative import would
-# only work for the last of the three.
+# Imported by name so a run from the root, from anywhere, or as
+# `python3 -m scripts.ci.journey_budget` all work; a relative import
+# serves only the last.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import journey_artifact  # noqa: E402  pylint: disable=wrong-import-position
 import journey_counters  # noqa: E402  pylint: disable=wrong-import-position
@@ -71,23 +70,18 @@ ROOT = Path(__file__).resolve().parents[2]
 ARTIFACT = ROOT / '.github' / 'journey-budget.json'
 JOURNEYS = journey_counters.JOURNEYS
 ROUNDS_DEFAULT = journey_counters.ROUNDS_DEFAULT
-# `counter` may only name a candidate the counters module will gate on. A
-# counter it merely reports — the syscall secondary signal — is
-# refused here by name, so a recorded count can never be
-# denominated in a quantity the gate does not defend.
+# `counter` may only name a candidate the counters module gates on; a merely
+# reported counter (the syscall secondary signal) is refused by name.
 COUNTERS = journey_artifact.COUNTERS
 
-# The fewest rounds a measurement may have taken and still be a comparison.
-# Two is the smallest number whose disagreement a run can see at all, and one
-# is not enough: in CI run 37127310661 rounds one and two of one journey
-# agreed to 27,121 instructions and round three came in at 51,478,842 against
-# 99,551,275, all on unchanged code.
+# Two is the smallest number whose disagreement a run can see. In CI run
+# 37127310661 rounds one and two of one journey agreed to 27,121
+# instructions and round three came in at 51,478,842 against 99,551,275,
+# on unchanged code.
 ROUNDS_TO_RECORD = 2
 
-# The document shape lives in its own module, off this one's ceiling, and
-# the names below are this file's own bindings of it: the suites read the
-# document through THIS module, so one name here is one name for one
-# function, and a suite that wants the shape itself loads that module.
+# Bound by name because the suites read the document through this module;
+# the shape itself lives in `journey_artifact`, off this file's ceiling.
 load = journey_artifact.load
 render = journey_artifact.render
 budget_of = journey_artifact.budget_of
@@ -99,15 +93,9 @@ sha_diff = journey_artifact.sha_diff
 # pylint: disable-next=protected-access
 _validated = journey_artifact._validated  # noqa: SLF001
 
-# What each gate says when it refuses lives in the module that renders a
-# run's prose, bound back here because this is the policy surface the suites
-# reach them through — `test_journey_budget_gates.py` reads a recorded
-# gate's remedy from HERE rather than loading a second module to find it.
-#
-# `SIGNATURES_REMEDY` is deliberately absent: nothing read it, in this
-# module or in any suite. Its gate prints the remedy out of
-# `journey_gates`, where the gate itself is built, and a binding here was a
-# second name for a string that could move without anything noticing.
+# Bound here because the suites read a gate's remedy through this module.
+# `SIGNATURES_REMEDY` is deliberately absent: its gate prints it from
+# `journey_gates`, and nothing else reads it.
 OVER_REMEDY = journey_report.OVER_REMEDY
 SHAPE_REMEDY = journey_report.SHAPE_REMEDY
 UNMEASURED_REMEDY = journey_report.UNMEASURED_REMEDY
@@ -117,11 +105,8 @@ SHA_REMEDY = journey_report.SHA_REMEDY
 THREADS_REMEDY = journey_report.THREADS_REMEDY
 REMEDY_FOR = journey_report.REMEDY_FOR
 
-# What DECIDES lives in `journey_gates.py` — the recorded comparisons, the
-# budget's own violations, and the state a run reports — and is bound back
-# here by name. The suites read the policy through THIS module, so one name
-# here is one name for one function; a suite that wants the gate itself
-# loads that module.
+# What decides lives in `journey_gates`, bound here because the suites read
+# the policy through this module.
 toolchain_diff = journey_gates.toolchain_diff
 unrecorded = journey_gates.unrecorded
 stale = journey_gates.stale
@@ -135,19 +120,15 @@ _report_state = journey_gates._report_state  # noqa: SLF001
 
 
 def journey_names():
-    """The journey set, which the counters module reads from one place."""
     return journey_counters.journey_names()
 
-
-# ─── the command line ──────────────────────────────────────────────────────
 
 def _parser():
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest='command', required=True)
 
-    # `--root` sits on each subcommand rather than above them, because a
-    # top-level option is only readable BEFORE the subcommand name and a
-    # workflow step that writes `measure --root .` would fail on it.
+    # `--root` is per subcommand: a top-level option is only readable before
+    # the subcommand name, and a step writing `measure --root .` would fail.
     probe = sub.add_parser(
         'probe', help='report what this runner actually counts')
     probe.add_argument('--summary', action='store_true',
@@ -184,16 +165,11 @@ def _parser():
                         help='a measure --out file whose per-round counts '
                              're-derive the recorded tolerance; repeatable')
     rebase.add_argument('--artifact', type=Path, default=ARTIFACT)
-    # Per-journey and repeatable, because restoring a count the budget
-    # deliberately dropped is a decision about that journey and nothing
-    # else. A flag that restored whatever it found separable would make the
-    # decision on every re-baseline of anything.
+    # Per-journey: restoring a dropped count is a decision about that journey.
     rebase.add_argument('--restore', action='append', default=[],
                         metavar='JOURNEY',
                         help='record a count for a journey the budget holds '
                              'none for; repeatable')
-    # The mirror of `--restore`, for the other one of the two values a
-    # journey's row can hold.
     rebase.add_argument('--drop', action='append', default=[],
                         metavar='JOURNEY',
                         help='write no count for a journey this run cannot '
@@ -202,7 +178,6 @@ def _parser():
 
 
 def _measurements(args):
-    """The measurements a check reads, measured here when it has none."""
     if args.measurements and Path(args.measurements).is_file():
         with open(args.measurements, encoding='utf-8') as handle:
             return json.load(handle)
@@ -219,10 +194,7 @@ def main(argv=None):
         if args.command == 'probe':
             found = journey_counters.facts()
             print(json.dumps(found, indent=2, sort_keys=True))
-            # The block is the diagnosis of a runner that can count
-            # NOTHING, so it is written only there: on a runner with a
-            # usable counter it would be a page of detail about an
-            # environment that turned out to be fine.
+            # Written only for a runner that can count nothing.
             if args.summary and found.get('selected') is None:
                 journey_counters.write_summary(
                     journey_report.probe_lines(found))
@@ -246,18 +218,16 @@ def main(argv=None):
         counter = document.get('counter')
         report = _measurements(args)
 
-        # A measurement that could not be taken is reported before any
-        # recorded map is compared: there is nothing to compare, and the
-        # reason is not one the recorded maps can speak to.
+        # Reported before any recorded map is compared: there is nothing to
+        # compare.
         if report.get('shape_failure'):
             print(f'shape: {report["shape_failure"]}', file=sys.stderr)
             print(SHAPE_REMEDY, file=sys.stderr)
             return 1
 
         for gate in _recorded_gates(report):
-            # Never-recorded FIRST: a diff against nothing is a difference
-            # from nothing, and reading it as a change would report a red
-            # whose cause is a field nobody has filled in yet.
+            # Never-recorded first: a diff against nothing would read as a
+            # change.
             recorded = gate['recorded'](document)
             if recorded is None:
                 return _recorded_outcome(args, document, report, {}, gate)
@@ -272,17 +242,11 @@ def main(argv=None):
                            journey_gates.refused_of(report, counter))
 
         if args.tighten:
-            # A shape failure refuses a tighten as firmly as it refuses a
-            # check: a count taken from a journey that no longer renders the
-            # same way is not a cheaper journey, it is a different one.
+            # A count from a journey that no longer renders the same is a
+            # different journey, not a cheaper one.
             _report_state(document, names, counter, report)
-            # The same argument settles both, and neither is a rise: a
-            # budget the NEXT check cannot accept is not one this command
-            # may write and report success on. `over` is the obvious case;
-            # `unresolved` is the one that needed probing — the arithmetic
-            # is right to skip an unmeasured journey's row, and the WRITE is
-            # not, so `check` and `check --tighten` read the same measurement
-            # to opposite answers until this.
+            # A budget the next check cannot accept is not one to write and
+            # report success on.
             if found['over']:
                 print('a journey is over its budget, so nothing is tightened: '
                       'lowering the journeys that fell would land a smaller '
@@ -290,21 +254,10 @@ def main(argv=None):
                       'recording it', file=sys.stderr)
                 print(OVER_REMEDY, file=sys.stderr)
                 return 1
-            # BOTH kinds a journey can be missing for, because the
-            # argument is the same and only one of them was guarded. A
-            # journey the run REFUSED and a journey the counter never
-            # counted are different findings with different remedies — so
-            # each keeps its own sentence — and neither may be the reason a
-            # write lands a budget the next check refuses.
-            #
-            # What each arm NAMES is not the same thing either, and joining
-            # one shape for both dropped half of it: `violations` keys both
-            # mappings by journey, and only `unmeasured`'s value repeats
-            # what `because` has already said — `unresolved` holds the run's
-            # own SENTENCE, so joining its keys printed the journey's name
-            # and nothing of why the run could not resolve it. That is
-            # #1502 on its second reader path; the first is the row this
-            # same refusal reaches in the step summary.
+            # A refused journey and an uncounted one have different remedies,
+            # so
+            # each keeps its own sentence. `unresolved` holds the run's own
+            # sentence per journey, so its values are printed, not its keys.
             for kind, because, remedy, named in (
                     ('unresolved',
                      'the run could not resolve', UNRESOLVED_REMEDY,
@@ -322,13 +275,8 @@ def main(argv=None):
                       'not', file=sys.stderr)
                 print(remedy, file=sys.stderr)
                 return 1
-            # The LAST refusal before the write, and the only one about how
-            # MANY TIMES this run measured rather than about what it
-            # measured: a run that both met a rise and took a single draw is
-            # reported for the rise, which is the one that is a red. It
-            # exits 0 for the reason `_recorded_outcome` does — nothing was
-            # written, so the step has no diff to commit and no regression
-            # to report.
+            # Last, so a run that met a rise and took one draw is reported for
+            # the rise. Exits 0 because nothing was written: no diff to commit.
             rounds = report.get('rounds')
             if not isinstance(rounds, int) or rounds < ROUNDS_TO_RECORD:
                 print('this run measured '
@@ -343,10 +291,8 @@ def main(argv=None):
                 print('no journey measured a drop wider than its own '
                       'tolerance')
                 return 0
-            # Counted against the mapping as it was, before the rebind on the
-            # next line: `document['journeys']` IS `updated` from there on,
-            # so comparing the two afterwards compares a mapping with itself
-            # and reports nothing lowered however much was.
+            # Counted before the rebind: afterwards `document['journeys']` is
+            # `updated` and the comparison would always find nothing lowered.
             dropped = sum(1 for name, value in updated.items()
                           if recorded.get(name) is not None
                           and value < recorded[name])
@@ -369,15 +315,8 @@ def main(argv=None):
                   f'{counter or "no counter"}; none over budget')
             return 0
         if args.summary:
-            # Each kind's remedy reaches the summary beside the row that
-            # reports it; stderr is collapsed by default, and the summary
-            # is the only place a reader of an unmeasured journey can act
-            # from.
-            #
-            # In the order `found` iterates, which is the order the report
-            # below prints them in. Three hand-written `if`s each naming a
-            # kind were free to disagree with it, and a reader comparing the
-            # summary against the log had two orders to hold in their head.
+            # stderr is collapsed by default; the summary is where a reader can
+            # act. The order is that of `found`, which the log prints in.
             for kind, detail in found.items():
                 if not detail:
                     continue

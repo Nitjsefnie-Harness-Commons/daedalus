@@ -1,12 +1,5 @@
 #!/usr/bin/env python3
-"""The delivery id a delivered legacy command file carries.
-
-The drain removes a legacy file after writing its frame, and a removal that
-fails is swallowed, so the next scan delivers it again — the documented
-at-least-once outcome. A queued command absorbs that redelivery because the
-queue stamped a `_did`; a legacy file is published externally and carries
-none, so the id is derived from the object the drain read.
-"""
+"""The delivery id a delivered legacy command file carries."""
 import contextlib
 import os
 import pathlib
@@ -19,11 +12,8 @@ from _service_loader import _load_service  # noqa: E402
 
 @contextlib.contextmanager
 def _refusing_unlink(name):
-    """Make the removal of `name` fail, as a held-open file does on Windows.
-
-    Nothing on POSIX refuses, so the refusal the drain has to survive is
-    supplied here rather than waited for.
-    """
+    # A held-open file refuses removal on Windows; nothing on POSIX does, so
+    # the refusal is injected.
     real_unlink = pathlib.Path.unlink
     attempted = []
 
@@ -40,15 +30,12 @@ def _refusing_unlink(name):
         pathlib.Path.unlink = real_unlink
 
 
+# A failed removal is swallowed and the next scan redelivers (at-least-once).
+# A queued command carries the queue's `_did`; a legacy file carries none, so
+# the id is derived from the object the drain read.
 def test_a_legacy_command_the_drain_cannot_remove_redelivers_one_id(tmp):
-    """A failed removal redelivers, and the repeat carries the same id.
-
-    The id's shape and the values behind it are both pinned: a mutant that
-    deletes a component must fail, so every component has to be load-bearing.
-    The generation is the one that stands still here — it advances when the
-    object at the name changes or the drain vacates it, and a failed removal
-    is neither.
-    """
+    # The generation stands still: it advances when the object at the name
+    # changes or the drain vacates it, and a failed removal does neither.
     service = _load_service('stream_service_legacy_redelivery_id')
     legacy = Path(tmp) / 'tok_42.json'
     legacy.write_text('{"id":"held-open","code":"1"}', encoding='utf-8')
@@ -64,20 +51,14 @@ def test_a_legacy_command_the_drain_cannot_remove_redelivers_one_id(tmp):
     assert attempted == [legacy.name, legacy.name], attempted
     assert legacy.exists(), 'a refused removal lost the command'
     dids = [frame.get('_did') for frame in frames]
-    # Every component, and the values behind them, but never a comparison
-    # between two ways of reading one object: the drain takes its identity
-    # from a descriptor and a path lookup does not report the same one on
-    # every interpreter — Windows 3.12 does not, and a control that needs a
-    # platform to agree with itself is not pinning this. So the shape is
-    # checked first and on its own, where deleting a component or keeping
-    # only one of them is a change of arity and dies however the platform
-    # reads the file.
+    # The drain takes its identity from a descriptor, and a path lookup does
+    # not report the same one on every interpreter (Windows 3.12 differs), so
+    # the shape is checked on its own: a dropped component changes the arity.
     parts = dids[0].split('-')
     assert parts[0] == 'legacy' and len(parts) == 4, dids
     assert all(part.isdigit() for part in parts[1:]), dids
     assert parts[3] == '0', dids
-    # The values, from the same mechanism the drain reads them by: its own
-    # descriptor, not the name.
+    # The values come from a descriptor, as the drain reads them.
     handle = os.open(legacy, os.O_RDONLY)
     try:
         by_descriptor = os.fstat(handle)
@@ -92,16 +73,9 @@ def test_a_legacy_command_the_drain_cannot_remove_redelivers_one_id(tmp):
 
 
 def test_a_failed_removal_holds_the_generation_a_name_reached(tmp):
-    """A redelivery at an advanced name keeps its generation, not a fresh one.
-
-    At the first generation, "held" and "reset" are one observation, so the
-    control above cannot see a failed removal that resets. Here the name has
-    already changed hands once, and its first generation is the value a
-    consumer is most likely still to hold there, because it is the first id
-    that object ever carried. A failure is the removal that did NOT happen,
-    so neither signal advances: the object at the name is unchanged, and
-    this drain never vacated it.
-    """
+    # At the first generation "held" and "reset" look the same, so the name
+    # has already changed hands once here. Its first generation is the value a
+    # consumer most likely still holds.
     service = _load_service('stream_service_legacy_generation_held')
     legacy = Path(tmp) / 'tok.json'
     legacy.write_text('{"id":"first","code":"1"}', encoding='utf-8')
@@ -120,9 +94,7 @@ def test_a_failed_removal_holds_the_generation_a_name_reached(tmp):
             frame_writer=frames.append) == 1
 
     dids = [frame.get('_did') for frame in frames]
-    # One object, one id; and not the one this name started from. Both are
-    # read off the id the drain wrote, so neither reads the filesystem a
-    # second way.
+    # One object, one id, and not the one this name started from.
     assert len(set(dids)) == 1, dids
     held = dids[0].rsplit('-', 1)[1]
     started = first[0].get('_did').rsplit('-', 1)[1]
@@ -130,14 +102,9 @@ def test_a_failed_removal_holds_the_generation_a_name_reached(tmp):
 
 
 def test_a_publisher_replacing_an_unremovable_file_gets_another_id(tmp):
-    """A different file at a name is a different command, vacate or not.
-
-    The removal failed, so this drain never emptied the name and its
-    generation does not advance. The two commands are told apart by the
-    inode alone, which is the argument for leaving the generation out of it:
-    a file that is still there holds its own, so a replacement cannot land
-    on it. This test is what says that is still true of the id as built.
-    """
+    # The generation does not advance, so the inode alone tells the commands
+    # apart: a file still at the name holds its inode, so a replacement cannot
+    # land on it.
     service = _load_service('stream_service_legacy_replaced')
     legacy = Path(tmp) / 'tok.json'
     in_progress = Path(tmp) / '.tok.json.tmp'
@@ -162,16 +129,10 @@ def test_a_publisher_replacing_an_unremovable_file_gets_another_id(tmp):
 
 
 def test_sequential_drops_at_one_name_carry_distinct_ids(tmp):
-    """One name re-dropped is as many commands as drops.
-
-    Published the way `AGENTS.md` documents — sibling `.tmp`, then
-    `os.replace` — and drained between each, so every drop is delivered
-    before the next takes the name. What a file carries is not a generation:
-    a new file can be handed the inode the vacated one had, and its change
-    time moves only when the clock does, so consecutive drops can be
-    indistinguishable. The consumer's ledger is what decides, and an id it
-    already holds is a command that never runs.
-    """
+    # Published as `AGENTS.md` documents (sibling `.tmp`, then `os.replace`).
+    # A new file can get the vacated inode and its change time moves only with
+    # the clock, so consecutive drops can look alike; an id the consumer's
+    # ledger already holds is a command that never runs.
     service = _load_service('stream_service_legacy_sequential')
     name = Path(tmp) / 'tok.json'
     in_progress = Path(tmp) / '.tok.json.tmp'
@@ -191,13 +152,8 @@ def test_sequential_drops_at_one_name_carry_distinct_ids(tmp):
 
 
 def test_the_untagged_legacy_frame_carries_a_delivery_id(tmp):
-    """The stamp is not under the `chromeTab` branch.
-
-    `serve_stream`'s broadcast call sites pass no tab, so a stamp indented
-    under `if chrome_tab is not None` would leave the one namespace every
-    stream reads with nothing to deduplicate on — the defect this change
-    exists to remove, restored for exactly those frames.
-    """
+    # `serve_stream`'s broadcast call sites pass no tab, so a stamp under
+    # `if chrome_tab is not None` would leave those frames with no id.
     service = _load_service('stream_service_legacy_untagged')
     legacy = Path(tmp) / 'tok.json'
     legacy.write_text('{"id":"broadcast","code":"1"}', encoding='utf-8')
@@ -211,11 +167,8 @@ def test_the_untagged_legacy_frame_carries_a_delivery_id(tmp):
 
 
 def test_two_identical_legacy_drops_carry_two_delivery_ids(tmp):
-    """The id names the object, not the command body.
-
-    Two drops of one command are two commands; an id taken from the payload
-    would collapse them, and the second would never be delivered.
-    """
+    # An id taken from the payload would collapse two drops of one command,
+    # and the second would never be delivered.
     service = _load_service('stream_service_legacy_distinct_ids')
     first = Path(tmp) / 'tok_42.json'
     second = Path(tmp) / 'tok_43.json'
@@ -235,14 +188,9 @@ def test_two_identical_legacy_drops_carry_two_delivery_ids(tmp):
 
 
 def test_an_id_the_drain_did_not_mint_is_kept_only_when_it_is_one(tmp):
-    """A publisher's own `_did` is its delivery identity, when it is one.
-
-    Two values are not one, and both cost the command its identity. A value
-    of another type is not: the consumer's dedup ledger is a set of strings
-    and the result route drops anything else. Neither is the empty string:
-    the extension's frame handler tests `_did` for truth before recording
-    it, so an empty one deduplicates nothing and is never posted back.
-    """
+    # The consumer's dedup ledger is a set of strings and the result route
+    # drops other types; the extension's frame handler tests `_did` for truth,
+    # so an empty one deduplicates nothing and is never posted back.
     service = _load_service('stream_service_legacy_own_id')
     kept = Path(tmp) / 'tok_42.json'
     kept.write_text('{"id":"mine","_did":"publisher-1"}', encoding='utf-8')
@@ -265,16 +213,9 @@ def test_an_id_the_drain_did_not_mint_is_kept_only_when_it_is_one(tmp):
 
 
 def test_the_generation_table_drops_its_oldest_names_past_the_bound(_tmp):
-    """Past the bound the oldest names go, and enough of them.
-
-    A name evicted here is one whose generation a consumer's ledger may
-    still hold, so its next redelivery arrives stamped as though the drain
-    had never vacated it. That residual is disclosed in the module's own
-    docstring, and this is what keeps the disclosure true: the eviction
-    takes the FIRST names recorded and takes enough to get back to the
-    bound, so a table that dropped a different set, or dropped one per
-    call, would fail an assertion on which names survived.
-    """
+    # An evicted name's generation may still be in a consumer's ledger, a
+    # residual disclosed in the module's docstring. Eviction takes the FIRST
+    # names recorded, enough to get back to the bound.
     ids = _load_service('stream_service_legacy_trim').legacy_ids
     bound = ids._GENERATION_LIMIT
     saved = dict(ids._generations)

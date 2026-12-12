@@ -1,11 +1,4 @@
-"""Shared fixtures for the dashboard fan-out stream suites.
-
-Not a suite itself — pytest only collects `test_*.py`. The dashboard
-fan-out controls span two suites (the core fan-out behaviour and the drain's
-blocking/stop-reason behaviour); the by-path stream-service loader, the
-dashboard queue helpers, and the stdout capture live here so both use one
-copy of the wiring rather than each keeping a private one.
-"""
+"""Shared fixtures for the dashboard fan-out stream suites."""
 import contextlib
 import io
 import json
@@ -21,13 +14,9 @@ DASHBOARD = 'dashboard'
 
 
 def service_pair(name):
-    """The path-loaded stream service and a drain bound to that copy.
-
-    `stream_service` is loaded by path under a private name, so it is a
-    different module object from `daedalus_bridge.stream_service`; the drain
-    has to see THIS copy's registry or `register` and the cursor queries
-    would not meet.
-    """
+    # The service is a different module object from
+    # `daedalus_bridge.stream_service`; the drain must see this copy's
+    # registry.
     service = _load_service(name)
     drain = _util.load(
         _util.ROOT / 'daedalus_bridge' / 'dashboard_drain.py',
@@ -39,7 +28,6 @@ def service_pair(name):
 
 
 def dashboard_queue(service, tmp, token):
-    """The dashboard event queue directory for `token`."""
     cq = service.command_queue
     name, _ = cq.command_target_names(token, DASHBOARD)
     qdir = Path(tmp) / 'commands' / name
@@ -48,7 +36,6 @@ def dashboard_queue(service, tmp, token):
 
 
 def write_event(qdir, stem, **fields):
-    """Write one dashboard event under an explicit, sortable stem."""
     document = {'id': stem, 'kind': 'event'}
     document.update(fields)
     path = qdir / f'{stem}.json'
@@ -58,7 +45,6 @@ def write_event(qdir, stem, **fields):
 
 @contextlib.contextmanager
 def captured_stdout():
-    """Capture what the module printed while the block ran."""
     buffer = io.StringIO()
     with contextlib.redirect_stdout(buffer):
         yield buffer

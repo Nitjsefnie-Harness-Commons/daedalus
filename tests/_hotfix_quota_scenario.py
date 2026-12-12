@@ -1,10 +1,4 @@
-"""The hotfix record's byte-bound scenario, split from the shared file.
-
-`_boundary_scenarios.py` carries one JavaScript fragment per boundary, and
-this one is long enough to have taken that module past the size ceiling.
-The fragment is appended to the same harness; it is dispatched by the
-`hotfix-quota` row in the shared table.
-"""
+"""The hotfix-quota scenario, split from `_boundary_scenarios.py`."""
 
 HOTFIX_SCENARIOS = r"""
 // The hotfix record's byte bound. Chrome measures QUOTA_BYTES as the JSON

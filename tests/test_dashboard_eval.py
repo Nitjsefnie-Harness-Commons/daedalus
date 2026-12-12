@@ -1,19 +1,5 @@
 #!/usr/bin/env python3
-"""Where an untargeted eval command runs, pinned at every surface.
-
-This suite holds the eval-section Node harness and the pins around
-untargeted commands: the explicit active-tab action sends no tab even
-with a tab selected (the selected-tab run beside it is the control),
-both Eval status surfaces - the pre-flight line and the post-run line
-- name the active tab, the settled status prefers the tab a result
-envelope names, the refusal sentence and the pre-flight label render
-whole, the timeout renders clamped, a tab list the bridge refused says
-why in the select's own option, and the Settings caveat says the
-command runs once, in whichever tab is active. The eval harness drives
-dashboard/sections/eval.js through its own buttons in a small Node
-DOM; the settings harness mounts dashboard/sections/settings.js for
-its caveat paragraph.
-"""
+"""Where an untargeted eval command runs, pinned at every surface."""
 import json
 import re
 import sys
@@ -139,16 +125,11 @@ phase('dashboard harness finished');
 
 def test_run_refuses_an_empty_target_and_names_where_untargeted_code_runs(
         _tmp):
-    """An empty selection is not a target; only the explicit button sends
-    none, and it says the code runs in the browser's active tab. The
-    refusal sentence is asserted whole, so rewriting it (to 'nope', say)
-    fails here and not merely at the non-empty check kept beside it."""
+    # The refusal sentence is asserted whole so a reworded sentence fails here.
     result = _dashnode.run_dashboard_node(_EVAL_HARNESS)
     seen = json.loads(result.stdout)
-    # Every faked route is an exact target -- one command, one `/tabs`,
-    # and the two result legs derived from the tab that command carried --
-    # so an empty record is a claim that the module asked for nothing
-    # else.
+    # Faked routes are exact targets, so an empty record means the module asked
+    # for nothing else.
     assert seen['unplanned'] == [], seen
     assert seen['refused']['selected'] == '', seen
     assert seen['refused']['puts'] == 0, seen
@@ -165,13 +146,8 @@ def test_run_refuses_an_empty_target_and_names_where_untargeted_code_runs(
 
 
 def test_an_active_tab_run_sends_no_tab_even_with_a_tab_selected(_tmp):
-    """Selecting tab 11 changes nothing for the explicit active-tab
-    button: its command still names no tab and carries every field the
-    section always sends, while plain RUN driven with the same selection
-    sends '11' — the control that holds the selected half of the
-    targeting conditional. The repro mutation that drops the
-    conditional (`const tabId = sel.value`) turns the empty-target
-    assertion below into tab '11' and fails here."""
+    # Plain RUN with the same selection sends '11'; it is the control for the
+    # targeting conditional.
     result = _dashnode.run_dashboard_node(_EVAL_HARNESS)
     seen = json.loads(result.stdout)
     assert seen['targeted'] == {'puts': 2, 'tab': '11'}, seen
@@ -182,11 +158,8 @@ def test_an_active_tab_run_sends_no_tab_even_with_a_tab_selected(_tmp):
 
 
 def test_eval_status_names_the_active_tab_on_both_untargeted_surfaces(_tmp):
-    """The two status surfaces of an untargeted run both name the active
-    tab: the pre-flight line the section paints the moment the run
-    starts, and the post-run line the settled envelope repaints. The two
-    fallbacks are separate strings in the section, so each is asserted,
-    and either reading 'broadcast' instead fails its own assertion."""
+    # The pre-flight and post-run fallbacks are separate strings in the
+    # section, so each is asserted.
     result = _dashnode.run_dashboard_node(_EVAL_HARNESS)
     seen = json.loads(result.stdout)
     assert seen['activeTab']['statusBefore'] == (
@@ -196,14 +169,8 @@ def test_eval_status_names_the_active_tab_on_both_untargeted_surfaces(_tmp):
 
 
 def test_the_settled_status_names_where_the_broadcast_ran(_tmp):
-    """An untargeted command's result carries the tab it really ran in:
-    the stub answers the second untargeted run with tabId '11', and the
-    post-run line must read tab=11. The envelope preference is the only
-    spelling that gets there, because the submitted target was empty;
-    reducing the expression to the submitted tabId (`String(tabId ||
-    'active tab')`) reads 'active tab' and fails here. The first untargeted
-    run keeps an empty envelope, so the 'active tab' fallback stays held
-    by the status test beside this."""
+    # The result envelope's tab (not the empty submitted target) is the only
+    # source of tab=11 after the settled run.
     result = _dashnode.run_dashboard_node(_EVAL_HARNESS)
     seen = json.loads(result.stdout)
     assert re.fullmatch(r'tab=11  channel=page  \d+ms',
@@ -211,30 +178,21 @@ def test_the_settled_status_names_where_the_broadcast_ran(_tmp):
 
 
 def test_the_pre_flight_label_names_the_chosen_tab(_tmp):
-    """With 11 selected the pre-flight line reads tab=11 before any
-    result exists — the label tracks the selection, so hard-coding the
-    active-tab spelling into it fails here; the untargeted run's
-    identical-looking label remains the status test's to hold."""
     result = _dashnode.run_dashboard_node(_EVAL_HARNESS)
     seen = json.loads(result.stdout)
     assert seen['targetedLabel'] == 'tab=11  timeout=10000ms', seen
 
 
 def test_the_timeout_renders_clamped_to_the_section_bounds(_tmp):
-    """The pre-flight line cannot carry a raw field value: 999999 clamps
-    to 60000 and 500 to 1000, so dropping the clamp reads the raw numbers
-    and fails here. Only the timeout suffix is asserted, leaving the tab
-    prefix to the label pin beside it."""
+    # Only the timeout suffix is asserted; the tab prefix is the label test's.
     result = _dashnode.run_dashboard_node(_EVAL_HARNESS)
     seen = json.loads(result.stdout)
     assert seen['highTimeout'].endswith('  timeout=60000ms'), seen
     assert seen['lowTimeout'].endswith('  timeout=1000ms'), seen
 
 
-# The control for the door the three fakes above close. It runs a
-# typed command through it rather than a `get`, because the property is
-# the same on every path into `api.js` and a control that reuses a shape
-# proves only the shape.
+# Runs a typed command rather than a `get`, so the control does not reuse the
+# shape the fakes above close.
 _NO_ROUTES_HARNESS = _dashnode.DashboardNodeHarness(
     _DOM + _dashfetch.DOOR + r"""
 (async () => {
@@ -264,16 +222,9 @@ phase('dashboard harness finished');
 
 
 def test_a_request_this_file_never_planned_is_refused_and_recorded(_tmp):
-    """The control for the fakes above: a transport with no routes at all
-    still refuses and records, so the suite's own `unplanned == []`
-    assertions are not reading an array that can only ever be empty.
-
-    The record is compared as a list holding the exact target, so a fake
-    that recorded nothing fails rather than passing a truthiness check.
-    A fake that recorded its DECLARED routes alongside is the case this
-    control cannot reach -- it declares none. The 599 in the refusal is
-    the number `api.js` read off the response, not one this suite wrote
-    into its own assertion."""
+    # Control for the fakes: with no routes, a request is still refused and
+    # recorded, so `unplanned == []` elsewhere is not reading an array that is
+    # always empty. The 599 is what api.js read off the response.
     del _tmp
     seen = json.loads(
         _dashnode.run_dashboard_node(_NO_ROUTES_HARNESS).stdout)
@@ -323,20 +274,8 @@ phase('dashboard harness finished');
 
 
 def test_a_tab_list_the_bridge_refused_says_why_in_the_option(_tmp):
-    """Five sections call `bindTabSelector` -- `css-injector.js:41`,
-    `cdp.js:52`, `eval.js:69`, `net-capture.js:44` and `screenshot.js:47`
-    -- and `eval.js:71` is the only one of the five that passes an
-    `errorLabel`. So a `/tabs` the bridge refuses reaches the operator
-    here as the select's own option, where the other four leave the
-    markup's `(active tab)` option and say nothing.
-    `api.js:58` builds the message and `errMsg` hands it back unchanged,
-    so the option is asserted whole.
-
-    Nothing else mounts eval.js with `/tabs` answered a status, so
-    without this case the `errorLabel` render is unpinned tree-wide:
-    deleting `if (errorLabel) only(errorLabel(e));` from `_util.js:63`
-    leaves the rest of this file green.
-    """
+    # Only eval.js passes an errorLabel to bindTabSelector, and nothing else
+    # mounts it with /tabs refused, so this is the sole pin on that render.
     result = _dashnode.run_dashboard_node(_EVAL_TABS_FAIL_HARNESS)
     seen = json.loads(result.stdout)
     assert seen['values'] == [''], seen
@@ -367,10 +306,8 @@ phase('dashboard harness finished');
 
 
 def test_settings_caveat_says_where_an_untargeted_command_runs(_tmp):
-    """The settings caveat must keep saying an untargeted command runs
-    once, in whichever tab is active — an all-tabs claim would tell an
-    operator that one command fans out over every tab. The sentence is
-    asserted whole, and both all-tabs spellings are refused beside it."""
+    # An all-tabs claim would tell an operator one command fans out over every
+    # tab.
     result = _dashnode.run_dashboard_node(_SETTINGS_HARNESS)
     seen = json.loads(result.stdout)
     assert ('A command that names no tab (exec -b, or "run in active tab"'

@@ -1,10 +1,4 @@
-"""The Node VM harness for CDP handle lifecycle.
-
-Every CDP evaluation leaves a remote handle on the inspector side, and a
-session that is kept for a capture keeps the attachment too — so the release
-has to happen on the compile, throw, reject and pending paths alike. This
-harness makes each of those observable.
-"""
+"""Node VM harness making CDP handle release observable on every eval path."""
 import sys
 from pathlib import Path
 
@@ -19,11 +13,9 @@ from _worker_sources import (  # noqa: E402
 SYNC = 'POST /sync-tabs'
 RESULT = 'POST /result'
 
-# The recording on this tree, not a wish. A `hang` stream is a connected
-# body that never settles, so the worker's stream loop retries and each
-# connect re-syncs: two `POST /sync-tabs`. The three results are the
-# compile, throw and reject evals. The stream itself is fetched once,
-# answered `hang`.
+# A `hang` stream never settles, so the stream loop retries and each connect
+# re-syncs: two `POST /sync-tabs`. The three results are the compile, throw
+# and reject evals.
 _PLAN = {
     'planned': [SYNC, SYNC, RESULT, RESULT, RESULT],
     'statuses': ['hang'],
@@ -254,11 +246,6 @@ async function runEval(id, code) {
 
 
 def run_cdp_handle_lifecycle():
-    """Drive the CDP lifecycle child under one plan and read its answer.
-
-    The stream is answered `hang` — a connected body that never settles —
-    which is the faithful model of the session this scenario holds open.
-    """
     plan = _PLAN
     outcome = run_inline_gate(
         require_node(), _CDP_HANDLE_LIFECYCLE_HARNESS,

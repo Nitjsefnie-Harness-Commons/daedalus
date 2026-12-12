@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify where each journey's work runs."""
+"""Where each journey's work runs."""
 import contextlib
 import contextvars
 import sys
@@ -11,18 +11,9 @@ import _journey_contract  # noqa: E402
 
 
 def test_rendering_of_runs_a_journey_on_the_main_thread(tmp):
-    """The line that decides the thread, driven rather than read.
-
-    Every journey is measured through `rendering_of`, so a journey that put
-    its own work on the main thread would still lose it to a `rendering_of`
-    that called it on a worker — the shape issue 1461 describes, and one a
-    test of `mcp_exec` alone cannot see. The journey function and the bridge
-    are both planted: the recorder below stands where `mcp_exec` stands and
-    reports the thread it was called from, and the planted bridge is a
-    context manager rather than a process, so nothing is spawned and nothing
-    is dialled to reach it.
-    """
     del tmp
+    # A `rendering_of` that called the journey on a worker would lose its
+    # main-thread work, which a test of `mcp_exec` alone cannot see.
     journeys = _journey_contract.journeys()
     called = []
 
@@ -33,11 +24,8 @@ def test_rendering_of_runs_a_journey_on_the_main_thread(tmp):
 
     @contextlib.contextmanager
     def bridge(_directory, env=None, await_mcp=False):
-        # The double fails on what it does not model. `await_mcp=True` is
-        # what makes a count comparable (see `rendering_of`), and a
-        # `rendering_of` that stopped passing it would leave this suite
-        # green; `env` carries the planted journey's own token, so a bridge
-        # spawned under another credential is refused here too.
+        # `await_mcp=True` makes a count comparable and `env` must carry the
+        # journey's own token, so the double refuses either being dropped.
         assert await_mcp is True, await_mcp
         assert env == {'DAEDALUS_TOKEN': 'planted',
                        'DAEDALUS_TOKEN_OVERRIDE': ''}, env
@@ -52,25 +40,14 @@ def test_rendering_of_runs_a_journey_on_the_main_thread(tmp):
 
 
 def test_the_mcp_round_trip_runs_on_the_journeys_main_thread(tmp):
-    """The placement issue 1461 turns on, recorded rather than read.
-
-    `rendering_of` calls a journey on the main thread (the test above
-    drives that), and `role_of` reads thread 1 as `MAIN` whatever its total
-    and whatever it executed, so the round trip counts wherever the journey
-    puts it — provided the journey puts it there, which is what this one
-    pins. The stand-in front end records the thread each tool call was made
-    from and refuses any payload that is not the one the journey is supposed
-    to send, because a stub that swallows its arguments cannot tell a
-    journey that changed what it does from one that only changed where it
-    does it.
-    """
     del tmp
+    # `role_of` reads thread 1 as `MAIN`, so the round trip counts only if
+    # the journey makes its calls on the main thread. The stand-in refuses any
+    # other payload, so a changed journey is told from a moved one.
     journeys = _journey_contract.journeys()
     seen = []
 
     class FrontEnd:
-        """The two tools `mcp_exec` calls, and the thread each ran on."""
-
         _token = contextvars.ContextVar('journey_thread_test', default='')
 
         async def exec(self, **sent):
@@ -109,15 +86,10 @@ def test_the_mcp_round_trip_runs_on_the_journeys_main_thread(tmp):
 
 
 def test_the_mcp_front_end_is_loaded_off_the_journeys_main_thread(tmp):
-    """The one thing this journey must NOT count, kept off the main thread.
-
-    A main thread is read as `MAIN` whatever its total and whatever it
-    executed, so an import on one is the journey's own work by every rule
-    this classifier applies. Loading it on a worker of its own and waiting
-    for it is the whole of the asymmetry, and it costs the count nothing:
-    the module the tool call reaches is the same one either way.
-    """
     del tmp
+    # An import on the main thread would count as the journey's own work, so
+    # the front end loads on a worker; the module reached is the same either
+    # way.
     journeys = _journey_contract.journeys()
     loaded = []
 

@@ -23,7 +23,6 @@ def test_result_roundtrip_and_consume(tmp):
         status, body = _util.get_json(base + f'/result?token={TOK}')
         assert (status == 200 and body['id'] == 'r1'
                 and body['result'] == {'v': 1})
-        # Not consumed: a second read returns the same result.
         status, body = _util.get_json(base + f'/result?token={TOK}')
         assert body['id'] == 'r1'
 
@@ -48,7 +47,7 @@ def _result_slots(tmp, tab, result_id, value):
         assert status == 200, status
         assert posted == {'ok': True}, posted
         res_dir = Path(docroot) / 'results'
-        # Per-tab result AND the token-only back-compat file are both written.
+        # The token-only back-compat file is written alongside the per-tab one.
         assert (res_dir / f'{TOK}_{tab}.json').is_file()
         assert (res_dir / f'{TOK}.json').is_file()
         assert not (res_dir / f'{TOK}_{tab}').exists()
@@ -60,7 +59,6 @@ def _result_slots(tmp, tab, result_id, value):
         assert body['id'] == result_id, body
         assert status == 200, status
 
-        # Consuming the per-tab result leaves the token-only file readable.
         status, body = _util.get_json(
             base + f'/result?token={TOK}&tab={tab}&consume=1')
         assert body['id'] == result_id
@@ -90,7 +88,6 @@ def test_result_did_becomes_roundtrip_ms(tmp):
 
 
 def test_conditional_consume_preserves_a_newer_waiters_result(tmp):
-    """A waiter may consume only the exact result generation it peeked."""
     with _util.bridge(tmp, env=BRIDGE_ENV) as (base, _docroot):
         status, _ = _util.post_json(base + '/result', {
             'token': TOK, 'tabId': 'shared', 'id': 'waiter-a',
@@ -101,7 +98,6 @@ def test_conditional_consume_preserves_a_newer_waiters_result(tmp):
         assert status == 200 and peeked['id'] == 'waiter-a', (status, peeked)
         expected = peeked['resultGeneration']
 
-        # Waiter B's result replaces A after A peeked but before A consumes.
         status, _ = _util.post_json(base + '/result', {
             'token': TOK, 'tabId': 'shared', 'id': 'waiter-b',
             'result': 'second', 'resultGeneration': 'generation-b'})
@@ -111,7 +107,6 @@ def test_conditional_consume_preserves_a_newer_waiters_result(tmp):
             f'&expected={expected}')
         assert status == 200, (status, consume)
 
-        # A failed conditional consume must leave B's result for waiter B.
         status, owner = _util.get_json(
             base + f'/result?token={TOK}&tab=shared')
         assert status == 200 and owner.get('id') == 'waiter-b', (
@@ -127,8 +122,6 @@ def test_conditional_consume_preserves_a_newer_waiters_result(tmp):
 
 
 def test_a_result_without_a_delivery_id_still_replaces_the_slot(tmp):
-    """Dedup keys on the delivery id, so a result that has none is never
-    one."""
     with _util.bridge(tmp, env=BRIDGE_ENV) as (base, _docroot):
         for value in ('first', 'second'):
             status, body = _util.post_json(base + '/result', {
@@ -141,20 +134,19 @@ def test_a_result_without_a_delivery_id_still_replaces_the_slot(tmp):
 
 
 def test_result_path_component_byte_boundaries(tmp):
-    """Result names honor both the component and derived-filename budgets."""
     token = 'lengthtoken'
     with _util.bridge(
         tmp, env={'DAEDALUS_TOKEN_OVERRIDE': '',
                   'DAEDALUS_TOKEN': token}) as (
             base, docroot):
-        # This 239-byte tab makes a 256-byte derived filename for this token,
-        # one byte beyond filesystems with a 255-byte component limit.
+        # 239-byte tab -> 256-byte derived filename, one past the 255-byte
+        # component limit of common filesystems.
         status, body = _util.post_json(
             base + '/result',
             {'token': token, 'tabId': 'x' * 239, 'id': 'long', 'result': 'x'})
         assert status == 400, (status, body)
 
-        # token + underscore + tab + ".json" is exactly 240 UTF-8 bytes.
+        # token + underscore + tab + ".json" is 240 UTF-8 bytes.
         boundary_tab = 't' * 223
         status, body = _util.post_json(
             base + '/result',
@@ -180,7 +172,6 @@ def test_result_path_component_byte_boundaries(tmp):
 
 
 def test_malformed_result_slot_returns_a_storage_error(tmp):
-    """Malformed local result data must answer without ending the request."""
     with _util.bridge(tmp, env=BRIDGE_ENV) as (base, docroot):
         result_file = Path(docroot) / 'results' / f'{TOK}.json'
         for stored in ('[]', '{not json'):
@@ -200,7 +191,6 @@ def test_malformed_result_slot_returns_a_storage_error(tmp):
 
 def test_unencodable_result_is_refused_without_poisoning_the_existing_slot(
         tmp):
-    """A result that cannot become UTF-8 must not truncate the current slot."""
     with _util.bridge(tmp, env=BRIDGE_ENV) as (base, docroot):
         status, body = _util.post_json(base + '/result', {
             'token': TOK, 'id': 'kept', 'result': 'safe',
@@ -233,9 +223,6 @@ def test_unencodable_result_is_refused_without_poisoning_the_existing_slot(
 
 
 def test_result_with_a_surrogate_id_is_answered_and_the_bridge_survives(tmp):
-    """
-    A lone surrogate in a result's id must not drop the request unanswered.
-    """
     with _util.bridge(tmp, env=BRIDGE_ENV) as (base, docroot):
         raw_result = b'{"token":"httptok","id":"\\ud800","result":1}'
         try:
@@ -254,18 +241,9 @@ def test_result_with_a_surrogate_id_is_answered_and_the_bridge_survives(tmp):
 
 
 def test_a_result_survives_a_data_root_read_under_any_locale(tmp):
-    """Stored JSON is UTF-8 on both sides, not whatever the machine prefers.
-
-    Results are written as `json.dumps(..., ensure_ascii=False).encode()` —
-    UTF-8 — and were read back with `Path.read_text()`, which decodes with
-    the process locale. The two agree only where that locale is UTF-8. Under
-    a C locale the read raises and the fetch answers 500; under a Windows
-    code page it does not raise at all and quietly returns a DIFFERENT id,
-    so a caller waiting for its own result waits until it times out.
-
-    Forcing the child's locale reproduces the platform difference here
-    rather than only on the runner that has it.
-    """
+    # Results are written as UTF-8; a read in the process locale raises under
+    # a C locale and silently returns a different id under a Windows code
+    # page. Forcing the child's locale reproduces that on any runner.
     ascii_locale = {**BRIDGE_ENV, 'LC_ALL': 'C', 'LANG': 'C',
                     'PYTHONCOERCECLOCALE': '0', 'PYTHONUTF8': '0'}
     wanted = 'shot&branch#caf\u00e9 \u4e16\u754c'
@@ -283,7 +261,6 @@ def test_a_result_survives_a_data_root_read_under_any_locale(tmp):
 
 
 def test_result_partial_temp_write_preserves_the_existing_slot(tmp):
-    """A failed result write may dirty its temp file, never the live slot."""
     fault_dir = Path(tmp) / 'result-write-fault'
     fault_dir.mkdir()
     (fault_dir / 'sitecustomize.py').write_text(
@@ -326,14 +303,9 @@ def test_result_partial_temp_write_preserves_the_existing_slot(tmp):
 
 
 def _replace_fault(tmp, name, failures):
-    """A bridge whose os.replace refuses result-slot publishes `failures`
-    times.
-
-    Windows refuses a replace while any handle is open on the target, and the
-    handle need not belong to the bridge. That cannot be produced on demand on
-    a POSIX runner, so the sharing violation it raises is injected instead:
-    what is under test is what the bridge does about it, not the platform.
-    """
+    # Windows refuses a replace while any handle is open on the target; that
+    # cannot be produced on a POSIX runner, so the sharing violation is
+    # injected.
     fault_dir = Path(tmp) / name
     fault_dir.mkdir()
     (fault_dir / 'sitecustomize.py').write_text(
@@ -352,13 +324,6 @@ def _replace_fault(tmp, name, failures):
 
 
 def test_a_result_write_survives_a_transient_replace_failure(tmp):
-    """A replace that fails once and then works must not lose the result.
-
-    The slot is published by replacing it, and on Windows that replace fails
-    for as long as anything else holds the target open. Answering 500 for a
-    write that was about to succeed discards a result the extension already
-    computed and reported.
-    """
     env = _replace_fault(tmp, 'transient-replace-fault', 1)
     with _util.bridge(tmp, env=env) as (base, docroot):
         status, payload = _util.post_json(base + '/result', {
@@ -371,12 +336,7 @@ def test_a_result_write_survives_a_transient_replace_failure(tmp):
 
 
 def test_a_replace_that_never_clears_is_still_answered(tmp):
-    """The retry is bounded: a violation that never clears is not waited on.
-
-    A refusal that is permanent - a read-only volume, a full disk - is not
-    going to start working, and a bridge that kept retrying would hold the
-    result lock instead of answering.
-    """
+    # The retry is bounded: endless retrying would hold the result lock.
     env = _replace_fault(tmp, 'permanent-replace-fault', 1000)
     with _util.bridge(tmp, env=env) as (base, _docroot):
         status, payload = _util.post_json(base + '/result', {

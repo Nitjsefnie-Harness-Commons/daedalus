@@ -1,17 +1,5 @@
-"""Running the real CLI against a fixture bridge, and answering what it sent.
-
-Not a suite itself — pytest only collects `test_*.py`.
-
-The CLI is always run as a subprocess, the way a shell would run it, and it
-reads its configuration from the environment. Both of those are one decision
-rather than a per-suite one: a suite that spawns the CLI with the runner's own
-`DAEDALUS_*` inherited, or that answers the command out of a different queue
-than the one the subcommand wrote to, is testing a bridge the operator never
-meets. So all three live here, and a suite that drives the CLI reads this
-copy rather than carrying its own. The one environment built elsewhere
-is named where it is built — tests/_overlap_clients.py — because it strips
-a different set than this one.
-"""
+"""Running the real CLI against a fixture bridge, and answering what it
+sent."""
 import os
 import subprocess
 import sys
@@ -29,16 +17,13 @@ BRIDGE_ENV = {'DAEDALUS_TOKEN': TOK, 'DAEDALUS_TOKEN_OVERRIDE': ''}
 
 
 def cli_env(**overrides):
-    """A clean environment: none of the CLI's config vars leak in from ours."""
     env = {name: value for name, value in os.environ.items()
            if not name.startswith('DAEDALUS_')}
-    # PYTHONIOENCODING goes too, so the CLI applies its own rule for a piped
-    # stream instead of inheriting whatever this runner was started with. A
-    # test that wants a specific one passes it back through overrides.
+    # PYTHONIOENCODING goes too so the CLI applies its own rule for a piped
+    # stream.
     for k in ('TOKEN', 'ID', 'PYTHONIOENCODING'):
         env.pop(k, None)
     env['PYTHONDONTWRITEBYTECODE'] = '1'
-    # Never the default bridge's port.
     if 'DAEDALUS_URL' not in overrides:
         env['DAEDALUS_URL'] = f'http://127.0.0.1:{_util.free_port()}'
     env.update(overrides)
@@ -52,17 +37,14 @@ def run_cli(args, env, timeout=60):
 
 
 def _answer_one_ext_command(base, docroot, argv, result, env):
-    """Run one typed subcommand and answer the command it enqueues.
+    """Run one subcommand and answer the command it enqueues.
 
-    Returns (returncode, stdout, stderr, the payload the bridge received).
-    The payload is the point: every one of these subcommands is a wire
-    contract: the `type` the extension dispatches on, and the fields it reads
-    off the command. The repository already carries a guard for confusing
-    `tab` with a browser `tabId`, and this pins the senders themselves.
+    Returns (returncode, stdout, stderr, the payload the bridge received); the
+    payload pins the `type` and fields the extension reads.
     """
-    # Nothing consumes this queue — there is no extension here — so a command
-    # from an earlier case may remain. Clearing and excluding refused survivors
-    # makes the file this case waits for unambiguously its own.
+    # No extension drains this queue, so earlier commands may remain: exclude
+    # them
+    # so the file waited for is this case's own.
     qdir = Path(docroot) / 'commands' / f'{TOK}_extension'
     ignored_names = clear_command_queue(qdir)
     proc = subprocess.Popen(

@@ -18,7 +18,6 @@ def _tests_yml():
 
 
 def _job_section(workflow, job):
-    """One job's source lines, from its header to the next job's."""
     lines = workflow.splitlines()
     start = None
     for index, line in enumerate(lines):
@@ -41,11 +40,7 @@ def _job_section(workflow, job):
 
 
 def _job_needs(workflow, job):
-    """The job names listed under `needs:` on the named job.
-
-    A bare scalar, block sequence and flow sequence all decode to the same
-    list; a shape that is neither a name nor a list of names is refused.
-    """
+    # A bare scalar, block sequence and flow sequence decode alike.
     source = _field_source(workflow, job, 'needs')
     if source is None:
         return []
@@ -59,12 +54,10 @@ def _job_needs(workflow, job):
 
 
 def _job_step_ids(workflow, job):
-    """Return IDs carried by steps in a job."""
     return set(step_scalars(workflow, job, 'id') or ())
 
 
 def _job_names(workflow):
-    """Return every decoded job key in the workflow's jobs mapping."""
     lines = _lines(workflow)
     jobs = _decoded_mapping_entry(lines, 0, len(lines), -1, 'jobs')
     if jobs is None:
@@ -96,7 +89,6 @@ def _job_names(workflow):
 
 
 def _matrix_job_running(workflow, matrix, command):
-    """Return the unique job with one matrix that runs a command."""
     matches = []
     for name in _job_names(workflow):
         job = complete_job_mapping(workflow, name)
@@ -112,22 +104,17 @@ def _matrix_job_running(workflow, matrix, command):
 
 
 def _line_indent(line):
-    """Return a source line's space indentation."""
     return len(line) - len(line.lstrip(' '))
 
 
 def _line_meaningful(line):
-    """Whether a raw source line carries YAML structure or data."""
     return bool(line.strip(' ')) and not line.lstrip(' ').startswith('#')
 
 
 def _job_field_end(section, index, raw_value):
-    """Where one job field's lines stop, past any collection it opens.
-
-    A flow collection holds its own lines open, so a continuation at the
-    field's own indentation still belongs to the field; past its close
-    a bracket is content, so the depth stops where `_flow_extent` does.
-    """
+    # A flow collection holds its own lines open, so a continuation at the
+    # field's indentation still belongs to it; past its close a bracket is
+    # content.
     value = _strip_inline_comment(raw_value.strip(' '))
     depth = flow_depth(value) if value[:1] in ('[', '{') else 0
     for following in range(index + 1, len(section)):
@@ -143,7 +130,6 @@ def _job_field_end(section, index, raw_value):
 
 
 def _job_field_lines(workflow, job, field):
-    """Return one direct job field and its continuation lines."""
     section = _job_section(workflow, job)
     found = None
     index = 1
@@ -165,7 +151,6 @@ def _job_field_lines(workflow, job, field):
 
 
 def _field_source(workflow, job, field):
-    """Build a minimal workflow containing one direct job field."""
     lines = _job_field_lines(workflow, job, field)
     if lines is None:
         return None
@@ -173,7 +158,6 @@ def _field_source(workflow, job, field):
 
 
 def _job_output_mapping(workflow, job):
-    """Decode a job's outputs mapping, or return None when it is absent."""
     source = _field_source(workflow, job, 'outputs')
     if source is None:
         return None
@@ -184,18 +168,13 @@ def _job_output_mapping(workflow, job):
 
 
 def _job_names_with_outputs(workflow):
-    """Return every job that declares an outputs mapping."""
     return tuple(job for job in _job_names(workflow)
                  if _job_output_mapping(workflow, job) is not None)
 
 
 def _job_output_step_ids(workflow, job):
-    """Return step IDs referenced by a job's output expressions.
-
-    The reference is parsed, not pattern-matched, so parentheses and
-    spacing change nothing; anything that is not one complete
-    `steps.<id>.outputs.<name>` lookup is refused.
-    """
+    # Parsed, not pattern-matched; anything but one complete
+    # `steps.<id>.outputs.<name>` lookup is refused.
     outputs = _job_output_mapping(workflow, job)
     if outputs is None:
         return set()
@@ -214,7 +193,6 @@ def _job_output_step_ids(workflow, job):
 
 
 def _output_reference(value):
-    """Return the step lookup one output expression names, or None."""
     expression = value.strip()
     if not (expression.startswith('${{') and expression.endswith('}}')):
         return None
@@ -229,7 +207,6 @@ def _output_reference(value):
 
 
 def _job_if_expression(workflow, job):
-    """Return the complete job-level if expression, including continuations."""
     source = _field_source(workflow, job, 'if')
     if source is None:
         return None
@@ -237,7 +214,6 @@ def _job_if_expression(workflow, job):
 
 
 def _job_condition_runs(workflow, job, outputs=None, *, context=None):
-    """Use the shared expression semantics at a real job boundary."""
     expression = _job_if_expression(workflow, job)
     assert expression is not None, job
     if context is None:
@@ -252,7 +228,6 @@ def _job_condition_runs(workflow, job, outputs=None, *, context=None):
 
 
 def _actionlint_runs(workflow, event_name, workflows):
-    """Evaluate actionlint's real condition for one event and output."""
     expression = _job_if_expression(workflow, 'actionlint')
     assert expression is not None
     context = {

@@ -1,13 +1,6 @@
 #!/usr/bin/env python3
-"""Suite for daedalus_cli — the media subcommands' round trips.
-
-uploads, screenshot and the segment subcommands against a real bridge:
-the list/delete round trip, the encoding delimiter-bearing ids survive,
-the saved bytes being this capture's rather than the next capture's,
-the missing-file refusal carrying the bridge's own sentence, and the
-segment capability's mint, status and refusals. The CLI is always run
-as a subprocess, the way a shell would run it.
-"""
+"""Suite for daedalus_cli: the media subcommands against a real bridge, run as
+a subprocess."""
 import base64
 import json
 import os
@@ -41,7 +34,6 @@ def test_uploads_list_and_delete(tmp):
 
 
 def test_upload_listing_encodes_delimiter_and_unicode_id(tmp):
-    """An upload filter reaches the exact delimiter-bearing upload id."""
     upload_id = 'upload&branch#café'
     with _util.bridge(tmp, env=BRIDGE_ENV) as (base, _docroot):
         status, body = _util.post_json(base + '/upload', {
@@ -61,14 +53,10 @@ def test_upload_listing_encodes_delimiter_and_unicode_id(tmp):
 
 
 def test_screenshot_download_encodes_delimiter_and_unicode_id(tmp):
-    """The screenshot download query preserves the
-    command/upload id exactly."""
     screenshot_id = 'shot&branch#café'
     output = Path(tmp) / 'captured.png'
-    # The bridge's own log goes into the failure. This test times out on
-    # Windows waiting for a result the test itself posted, and from a host
-    # where it passes there is no way to tell whether the bridge stored the
-    # result, stored it somewhere else, or never saw the request at all.
+    # The bridge log goes into the failure message: this test times out on
+    # Windows, and only the log shows whether the bridge saw the request.
     served = []
     with _util.bridge(tmp, output=served, env=BRIDGE_ENV) as (base, docroot):
         env = cli_env(DAEDALUS_URL=base, DAEDALUS_TOKEN=TOK)
@@ -110,13 +98,8 @@ def test_screenshot_download_encodes_delimiter_and_unicode_id(tmp):
 
 
 def test_a_screenshot_download_ignores_a_later_capture_under_its_id(tmp):
-    """The saved bytes are this capture's, not the next one's.
-
-    `_ss` is the default screenshot id, so overlapping captures share an
-    upload directory; a download that asked for the id got whichever file
-    was newest when it asked, which is the other invocation's whenever one
-    landed in between.
-    """
+    # `_ss` is the default screenshot id, so overlapping captures share an
+    # upload directory; fetching by id alone returned the newest file.
     output = Path(tmp) / 'captured.png'
     served = []
     with _util.bridge(tmp, output=served, env=BRIDGE_ENV) as (base, docroot):
@@ -136,9 +119,7 @@ def test_a_screenshot_download_ignores_a_later_capture_under_its_id(tmp):
                     'token': TOK, 'id': '_ss', 'filename': name,
                     'data': base64.b64encode(payload).decode()})
                 assert status == 200, (status, body)
-            # The overlapping capture is strictly newer on disk, so a fetch
-            # by id would answer with it. Stamped rather than assumed: two
-            # writes can share a timestamp.
+            # Stamp mtimes explicitly: two writes can share a timestamp.
             shot_dir = Path(docroot) / 'uploads' / TOK / '_ss'
             os.utime(shot_dir / 'mine.png', (1_700_000_000, 1_700_000_000))
             os.utime(shot_dir / 'later.png', (1_700_000_100, 1_700_000_100))
@@ -158,12 +139,8 @@ def test_a_screenshot_download_ignores_a_later_capture_under_its_id(tmp):
 
 
 def test_a_missing_stored_screenshot_names_what_the_bridge_said(tmp):
-    """The raw download must report the refusal, not just its status.
-
-    The command round trip succeeds and only the follow-up fetch of the
-    stored image fails, so the status number is the operator's only clue
-    unless the body travels with it.
-    """
+    # Only the follow-up fetch fails, so the bridge's body is the operator's
+    # only clue beyond the status number.
     screenshot_id = 'shot-' + uuid.uuid4().hex[:8]
     output = Path(tmp) / 'captured.png'
     served = []
@@ -209,7 +186,7 @@ def test_segment_job_subcommand_prints_a_working_capability(tmp):
             base + f'/segment?job={job}&seg=0&total=1&sig={sig}', 'POST',
             body=b'\x47', headers={'Content-Type': 'application/octet-stream'})
         assert status == 200, status
-        # Re-running re-fetches the same capability (idempotent for the owner).
+        # Idempotent for the owner.
         r = run_cli(['segment-job', job], env)
         assert r.returncode == 0 and r.stdout.strip() == sig, (
             r.returncode, r.stdout)
@@ -253,9 +230,6 @@ def test_segment_status_subcommand_encodes_job_and_capability(tmp):
 
 
 def test_segment_status_subcommand_reports_a_foreign_job_cleanly(tmp):
-    """A job owned by another token is the CLI's own sentence, not the bare
-    'HTTP 409: ...' that the generic api() error path would have exited with.
-    """
     job = 'cliforeign-' + uuid.uuid4().hex[:12]
     with _util.bridge(tmp, env=BRIDGE_ENV) as (base, docroot):
         segment_root = Path(docroot) / 'segments'

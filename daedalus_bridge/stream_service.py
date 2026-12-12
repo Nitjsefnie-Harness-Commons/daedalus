@@ -12,38 +12,27 @@ from daedalus_bridge.log_safe import log_safe
 from daedalus_bridge import path_safety
 
 
-# {stream id: {'key', 'tab', 'killed'}}. The registry is keyed by a
-# per-connection id rather than the replacement key, so a stream that named
-# no tab is still visible to health instead of serving commands while holding
-# a worker invisibly. `key` is what replacement matches on and is None for a
-# tabless stream, which has no identity another connection can claim. `killed`
-# set() means "die".
+# {stream id: {'key', 'tab', 'killed', 'subscription', 'cursor'}}. Keyed by a
+# per-connection id, not the replacement `key`, so a tabless stream (key None)
+# stays visible to health. `killed` set means die.
 _active_streams = {}
 _stream_ids = itertools.count(1)
 _stream_lock = threading.Lock()
 _last_delivery_ts = 0.0
 
-# Refused candidates are retained, so without a record of what was already
-# reported the same object would log a line on every drain pass for as long
-# as a stream stays connected. Each key pairs the candidate's logical name
-# with the refused object's incarnation (device, inode, change-time): the
-# TTL sweep vacates a queue name by unlinking it without an alias check, so
-# a different object taking that name later must log again, and the same
-# object re-refused under the same name stays silent unless an outside
-# `utime`/`chmod` on the candidate bumps its change time — that re-logs it
-# once more. It is a duplicate log line only: never a delivery, never an
-# unlink, and it needs a writer outside the bridge, which never touches a
-# command candidate's timestamps. Bounded like result_store's delivery
-# record: past the bound the oldest entry is forgotten and its next refusal
-# logs again, which keeps the log at one line per candidate per bounded
-# window.
+# Refused candidates are retained, so without this record the same object
+# would log on every drain pass. Key: the candidate's logical name plus the
+# refused object's incarnation (device, inode, change-time): the TTL sweep
+# vacates names without an alias check, so a different object taking the name
+# logs again, and an outside `utime`/`chmod` bumping the change time re-logs
+# once (a duplicate log line only). Bounded like result_store's delivery
+# record: past the bound the oldest entry is forgotten and logs again.
 _refused_candidates = {}
 _REFUSED_CANDIDATE_LIMIT = 4096
 _refused_lock = threading.Lock()
 
 
 def refusal_once(key, name, reason, secret=''):
-    """Report one refused candidate the first time this process refuses it."""
     with _refused_lock:
         if key in _refused_candidates:
             return
@@ -56,11 +45,7 @@ def refusal_once(key, name, reason, secret=''):
 
 
 def _forget_vacated(name):
-    """The TTL sweep vacated `name`; forget every refusal recorded there.
-
-    Whatever occupied the name is gone, so its record must not suppress a
-    different object that later takes the name under.
-    """
+    # The occupant is gone; its record must not suppress a later object.
     with _refused_lock:
         for key in [k for k in _refused_candidates if k[0] == name]:
             del _refused_candidates[key]
@@ -70,24 +55,18 @@ command_queue.on_name_vacated(_forget_vacated)
 
 
 def register(token, tab):
-    """Register one connection and return its opaque id and kill event.
-
-    Streams come in two kinds. An *addressed* stream is a delivery to one
-    connection on one `(token, tab)`: a reconnect with an equal key evicts
-    its predecessor. A *subscription* — the dashboard, and only the exact
-    dashboard target name — is a fan-out, so it neither replaces nor is
-    replaced. A tabless stream is never replaced. The kind is recorded per
-    entry so the dashboard drain can find a token's live subscribers and
-    their cursors. The caller owns the returned pair and passes both values
-    to `unregister` when the connection ends.
+    """An *addressed* stream is one connection on one `(token, tab)`: a
+    reconnect with an equal key evicts its predecessor. A *subscription* (the
+    dashboard, exact target name only) fans out and neither replaces nor is
+    replaced; a tabless stream is never replaced. The kind is recorded so the
+    dashboard drain can find a token's subscribers and cursors. The caller
+    passes both returned values to `unregister`.
     """
     key = (token, tab) if tab else None
     subscription = tab == command_queue.DASHBOARD_TAB
     killed_event = threading.Event()
     with _stream_lock:
-        # None is not an identity another connection can claim. A tabless
-        # stream is still registered under its per-connection id so health can
-        # see it, while any number of tabless connections may coexist.
+        # Any number of tabless connections may coexist.
         if key is not None and not subscription:
             for old_id, old in list(_active_streams.items()):
                 if old['key'] == key:
@@ -102,7 +81,6 @@ def register(token, tab):
 
 
 def unregister(stream_id, killed_event):
-    """Remove the stream only while it still owns `killed_event`."""
     with _stream_lock:
         entry = _active_streams.get(stream_id)
         if entry is not None and entry['killed'] is killed_event:
@@ -110,11 +88,9 @@ def unregister(stream_id, killed_event):
 
 
 def snapshot():
-    """Return the live connection count and sorted distinct tab names."""
     with _stream_lock:
-        # Count connections, not distinct display names: two dashboard
-        # windows on one token share their tab name and are two live workers
-        # even though stream_tabs has one distinct name for them.
+        # Connections, not distinct names: two dashboard windows on one token
+        # share a tab name and are two live workers.
         return (
             len(_active_streams),
             sorted({entry['tab'] for entry in _active_streams.values()}),
@@ -122,39 +98,32 @@ def snapshot():
 
 
 def record_delivery():
-    """Record a delivery at the current wall-clock time."""
     global _last_delivery_ts
     _last_delivery_ts = time.time()
 
 
 def last_delivery_at():
-    """Return the latest delivery time, or None before the first delivery."""
     return _last_delivery_ts or None
 
 
 def write_frame(stream, data):
-    """Serialize, write, and flush one SSE command frame.
-
-    Socket write and flush errors propagate so the caller can tear down the
-    stream.
-    """
+    """Write errors propagate so the caller can tear down the stream."""
     stream.write(f'event: command\ndata: {json.dumps(data)}\n\n'.encode())
     stream.flush()
 
 
 def drain_queue(qdir, chrome_tab, killed_event, *, command_ttl,
                 frame_writer, secret=''):
-    """Deliver every ready command from a directory queue in FIFO order.
+    """Deliver ready commands in FIFO order; returns how many were handed to
+    `frame_writer`.
 
     TTL-expired and non-object entries are removed; unreadable or invalid-JSON
-    entries remain for a later scan because a non-atomic publisher may still
-    be writing them. Every candidate is read through a descriptor checked
-    against the name it was found under, so an aliased entry is never
-    delivered. The socket write happens before unlink, so a failed write
-    leaves the command queued for redelivery and propagates to tear the stream
-    down. `secret` is the credential the queue directory is named from, kept
-    to its 8-character prefix in the lines this drain prints. Returns the
-    number of commands handed to `frame_writer`.
+    entries stay, since a non-atomic publisher may still be writing them.
+    Candidates are read through a descriptor checked against the name they
+    were found under, so an aliased entry is never delivered. The write
+    precedes unlink, so a failed write leaves the command queued and
+    propagates. `secret` names the queue directory and is cut to 8 characters
+    in printed lines.
     """
     if not qdir.is_dir():
         return 0
@@ -169,9 +138,7 @@ def drain_queue(qdir, chrome_tab, killed_event, *, command_ttl,
         name = path.name
         if name.startswith('.') or not name.endswith('.json'):
             continue  # skip .tmp in-flight writes
-        # Keyed on the names as found, so a claim is a claim on what the
-        # directory entry is called rather than on how one caller resolved
-        # the path to it.
+        # Keyed on the entry's name as found, not on a caller's resolved path.
         key = command_queue.queue_key(qdir.name, name)
         with command_queue.claimed(key) as owned:
             if not owned:
@@ -215,9 +182,8 @@ def drain_queue(qdir, chrome_tab, killed_event, *, command_ttl,
                 data['chromeTab'] = chrome_tab
             exec_timing.stamp(data, 'srv_write_us')
             frame_writer(data)  # BEFORE unlink
-            # The claim excludes other consumers until this write and
-            # unlink finish; a file that will not unlink is redelivered
-            # on the next tick and deduplicated by its `_did`.
+            # A file that will not unlink is redelivered next tick and
+            # deduplicated by its `_did`.
             try:
                 path.unlink()
             except OSError:
@@ -233,15 +199,12 @@ def drain_queue(qdir, chrome_tab, killed_event, *, command_ttl,
 
 
 def subscription_cursor(killed_event):
-    """This dashboard connection's cursor, seeded on the first call.
+    """None when the connection is not a live dashboard subscription.
 
-    Returns None when the connection is not a live dashboard subscription.
-    The cursor is the name of the last entry the connection consumed; a
-    first call seeds it to the empty string, before every event name, so a
-    window that opens now receives the events already queued. The dashboard
-    drain is the only caller, and it keeps this in the registry entry
-    because the unlink decision has to see every live subscriber's
-    position.
+    The cursor is the name of the last entry consumed; the first call seeds
+    it to the empty string, before every event name, so a window opening now
+    receives the events already queued. It lives in the registry entry because
+    the unlink decision must see every live subscriber's position.
     """
     with _stream_lock:
         for entry in _active_streams.values():
@@ -253,7 +216,6 @@ def subscription_cursor(killed_event):
 
 
 def advance_subscription(killed_event, name):
-    """Move this dashboard connection's cursor past `name`."""
     with _stream_lock:
         for entry in _active_streams.values():
             if entry['killed'] is killed_event:
@@ -264,23 +226,16 @@ def advance_subscription(killed_event, name):
 def every_subscription_past(token, name):
     """True once every live dashboard subscription holds a cursor >= name.
 
-    Plain lexicographic comparison orders these names because
-    `notify_dashboard` publishes each event under the
-    `<ms:013d>_<counter:020d>` stem `command_queue.next_seq` returns, which
-    is publish-ordered: the counter is monotonic within a millisecond and
-    across counter increases regardless of the clock, and the millisecond
-    prefix is not raw wall-clock time — every mint clamps it to a mark that
-    the seed set strictly above every parseable survivor on disk. A backwards
-    clock step therefore does not place a later event below an earlier one,
-    within a process or across a restart. This is the whole warrant for a
-    name-ordered cursor: a stem not ordered by publish order (a random suffix,
-    an overflowing counter field, or a millisecond minted below a survivor)
-    sorts arbitrarily, lands below a window's cursor, and is dropped as
-    already-consumed. The same-millisecond, counter-boundary,
-    narrow-survivor and cursor-invariant controls fail if this property stops
-    holding. A subscription that has registered but not yet drained carries no
-    cursor and blocks, the conservative join; the TTL sweep is the backstop
-    for a connection that never drains at all.
+    Lexicographic comparison orders these names because `notify_dashboard`
+    publishes under the `<ms:013d>_<counter:020d>` stem that
+    `command_queue.next_seq` returns, which is publish-ordered: the counter
+    is monotonic, and the
+    millisecond prefix is clamped above every parseable survivor on disk, so a
+    backwards clock step never puts a later event below an earlier one, even
+    across a restart. A stem not so ordered would sort below a window's cursor
+    and be dropped as already consumed. A subscription registered but not yet
+    drained has no cursor and blocks (conservative); the TTL sweep backstops
+    one that never drains.
     """
     with _stream_lock:
         for entry in _active_streams.values():
@@ -293,30 +248,20 @@ def every_subscription_past(token, name):
 
 
 def legacy_claim_key(name):
-    """The logical claim key one legacy command file is consumed under.
-
-    The same key a refused legacy file is recorded and retired under; the
-    format is owned by `command_queue`.
-    """
+    """Also the key a refused legacy file is recorded and retired under."""
     return command_queue.legacy_key(name)
 
 
 def poll_legacy(cmd_dir, token):
-    """POST /poll — consume the token's legacy broadcast command file.
-
-    Takes the claim `drain_legacy_file` takes, so a poll arriving while an
-    SSE stream is draining the same file is answered empty instead of
-    handing the one command to a second consumer.
+    """Takes the claim `drain_legacy_file` takes, so a poll during an SSE drain
+    of the same file is answered empty, not a second consumer of one command.
     """
     try:
-        # Both of these raise ValueError on a name that cannot be a safe
-        # component or a path that leaves the queue root.
         _, legacy_name = command_queue.command_target_names(token)
         cmd_file = path_safety.under(cmd_dir, legacy_name, secret=token)
     except ValueError:
         return 400, {'error': 'invalid path component'}
-    # Keyed off the resolved name, as `drain_legacy_file` is: both
-    # consumers of one file must land on one key.
+    # Both consumers of one file must land on one key.
     with command_queue.claimed(legacy_claim_key(cmd_file.name)) as owned:
         if not owned:
             return 200, {}
@@ -336,9 +281,7 @@ def poll_legacy(cmd_dir, token):
                         opened.read().decode('utf-8'))
             except (OSError, json.JSONDecodeError,
                     RecursionError, ValueError):
-                # A legacy drop that cannot be read is not a command. The
-                # empty answer is the one an absent file gives, and the
-                # file is left to the TTL sweep.
+                # Answered like an absent file; the TTL sweep takes it.
                 return 200, data
             if isinstance(candidate, dict):
                 data = candidate
@@ -346,27 +289,22 @@ def poll_legacy(cmd_dir, token):
                 try:
                     cmd_file.unlink()
                 except OSError:
-                    # The command is answered either way, so this is the
-                    # at-least-once outcome the drains document: the file
-                    # stays and a later poll may answer it again.
+                    # At-least-once: the file stays and a later poll may
+                    # answer it again.
                     pass
         return 200, data
 
 
 def drain_legacy_file(path, chrome_tab, *, command_ttl, frame_writer,
                       secret=''):
-    """Deliver one atomically published legacy command file.
-
-    A malformed visible file may still have an open writer from an older,
-    non-atomic publisher. Leave it in place and retry on the next scan;
-    deleting it would discard the writer's eventual complete command. The
-    candidate is read through a descriptor checked against the name it was
-    found under, so an aliased name is never delivered. `secret` is the
-    credential the file's name is derived from, kept to its 8-character
-    prefix in the lines this drain prints.
+    """A malformed visible file may have an open writer from an older
+    non-atomic publisher: it stays for the next scan, since deleting it would
+    discard the writer's eventual command. The candidate is read through a
+    descriptor checked against the name it was found under, so an aliased name
+    is never delivered. `secret` names the file and is cut to 8 characters in
+    printed lines.
     """
-    # Keyed on the filename as found rather than on a resolved spelling of
-    # it, for the reason `drain_queue` gives.
+    # Keyed on the filename as found, as in `drain_queue`.
     with command_queue.claimed(legacy_claim_key(path.name)) as owned:
         if not owned:
             return 0
@@ -381,8 +319,6 @@ def drain_legacy_file(path, chrome_tab, *, command_ttl, frame_writer,
                 age = time.time() - os.fstat(opened.fileno()).st_mtime
                 data = json.loads(opened.read().decode('utf-8'))
             except (OSError, json.JSONDecodeError, RecursionError, ValueError):
-                # An older non-atomic publisher may still hold it; leave it
-                # in place and retry on the next scan.
                 return 0
             if not isinstance(data, dict):
                 return 0
@@ -399,8 +335,7 @@ def drain_legacy_file(path, chrome_tab, *, command_ttl, frame_writer,
         legacy_ids.stamp(data, path.name, ident)
         exec_timing.drop_client_timing(data)
         frame_writer(data)  # BEFORE unlink
-        # The claim excludes other consumers until this write and unlink
-        # finish; a redelivery is deduplicated by the `_did` stamped above.
+        # A redelivery is deduplicated by the `_did` stamped above.
         try:
             path.unlink()
         except OSError:
@@ -417,12 +352,9 @@ def drain_legacy_file(path, chrome_tab, *, command_ttl, frame_writer,
 
 def drain_legacy_ext(cmd_dir, token, killed_event, *,
                      extension_legacy_name, command_ttl, frame_writer):
-    """Deliver legacy `<token>_<tab>.json` files to the extension stream.
-
-    Each delivered command carries its tab in `chromeTab`. The dashboard file
-    and `extension_legacy_name` are skipped; the latter is delivered
-    separately without a tag. Scanning stops when `killed_event` is set.
-    Returns the delivered command count.
+    """Each command carries its tab in `chromeTab`. The dashboard file and
+    `extension_legacy_name` are skipped; the latter is delivered separately,
+    untagged.
     """
     prefix = f'{token}_'
     count = 0

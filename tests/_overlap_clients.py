@@ -1,9 +1,4 @@
-"""The overlap harness's client-process diagnostics.
-
-The helpers here keep the subprocesses of an overlap run observable. They live
-beside the Node harness itself in `_overlap`, which holds the driver they call
-back into; every suite imports each name from the module that owns it.
-"""
+"""The overlap harness's client-process diagnostics."""
 import json
 import os
 import subprocess
@@ -16,12 +11,12 @@ import _drain  # noqa: E402
 import _util  # noqa: E402
 from _clientstate import assert_clients_exited, client_states  # noqa: E402
 
-# `_overlap_clients` drives the harness in `_overlap`, so importing that
+# `_overlap` is imported in the function that calls back, since importing that
 # module at the top would be a cycle (`pylint` reads R0401 as fatal, and CI
-# treats it so). It is imported inside the one function that calls back.
+# treats it so).
 
 # Publication and healthy exits may move together: expiry on a killed client's
-# pipes means a broken drain, not a busy runner; the parameter only forces it.
+# pipes means a broken drain, not a busy runner.
 _CLIENT_COMMAND_WAIT_S = 15
 _FAILED_CLIENT_GRACE_S = 1
 
@@ -36,7 +31,6 @@ def _wait_for_client_commands(queue, count):
 
 
 def client_env():
-    """A client environment, minus any bridge coordinates this process has."""
     env = {name: value for name, value in os.environ.items()
            if not name.startswith('DAEDALUS_')}
     for key in ('TOKEN', 'ID'):
@@ -46,12 +40,8 @@ def client_env():
 
 
 def _client_failure_diagnostics(bridge_log, docroot):
-    """The announcement, the log tail and the deliveries, for one diagnosis.
-
-    The announcement is selected out of the whole log rather than left to the
-    tail: a client dying mid-request makes the bridge print enough afterwards
-    to push it out of the window.
-    """
+    # The announcement is taken from the whole log, not the tail: a client
+    # dying mid-request makes the bridge print enough to push it out.
     announced = _util.listening_line(bridge_log) or 'no announcement captured'
     tail = ''.join(bridge_log[-40:]).strip() or 'no bridge log captured'
     root = Path(docroot) / 'results' / 'deliveries'
@@ -73,7 +63,6 @@ def _client_failure_diagnostics(bridge_log, docroot):
 def run_same_id_client_overlap(tmp, completion_order, client_argv, env,
                                token, background, *,
                                stop_clients_after_enqueue=False):
-    """Drive real same-id CLI clients and preserve both failure surfaces."""
     import _overlap  # noqa: E402  pylint: disable=import-outside-toplevel
 
     owners = ('owner-a', 'owner-b')
@@ -117,9 +106,8 @@ def run_same_id_client_overlap(tmp, completion_order, client_argv, env,
                     f'{states}\n'
                     f'{_client_failure_diagnostics(bridge_log, docroot)}'
                 ) from failure
-            # The client's own `--timeout` bounds it, so waiting here needs no
-            # wall-clock margin of its own: one that outlived its result would
-            # only be killed while about to finish on its own.
+            # The client's own `--timeout` bounds it, so no wall-clock margin
+            # here.
             states = client_states(processes, grace=None)
             try:
                 assert_clients_exited(states, posted)

@@ -11,7 +11,6 @@ from _bridge import BRIDGE_ENV, TOK, _patch_env, _util  # noqa: E402
 
 
 def test_distinct_delivery_results_are_independently_consumable(tmp):
-    """Each delivery id keeps its own result instead of sharing the slot."""
     first_did = '1700000000000_000001'
     second_did = '1700000000001_000002'
     with _util.bridge(tmp, env=BRIDGE_ENV) as (base, docroot):
@@ -68,7 +67,6 @@ def test_distinct_delivery_results_are_independently_consumable(tmp):
 
 
 def test_delivery_namespace_cannot_collide_with_a_compatibility_slot(tmp):
-    """A dotted tab target cannot turn a delivery directory into a slot."""
     did = '1700000000000_000099'
     with _util.bridge(tmp, env=BRIDGE_ENV) as (base, docroot):
         status, body = _util.post_json(base + '/result', {
@@ -91,7 +89,6 @@ def test_delivery_namespace_cannot_collide_with_a_compatibility_slot(tmp):
 
 
 def test_compatibility_consume_ignores_invalid_legacy_delivery_metadata(tmp):
-    """An old invalid delivery id cannot turn a successful consume into 500."""
     result = {
         'token': TOK, 'tabId': 'legacy-invalid', 'id': 'legacy-result',
         'result': 'kept', 'error': None, 'ts': 1,
@@ -112,7 +109,6 @@ def test_compatibility_consume_ignores_invalid_legacy_delivery_metadata(tmp):
 
 
 def test_compatibility_consume_retries_are_bounded(tmp):
-    """A changing delivery id cannot hold a result worker indefinitely."""
     patch_dir = Path(tmp) / 'spin-patch'
     patch_dir.mkdir()
     patch_gate = Path(tmp) / 'spin-gate'
@@ -168,14 +164,8 @@ def test_compatibility_consume_retries_are_bounded(tmp):
 
 
 def test_bounded_consume_fallback_still_honours_expected(tmp):
-    """Exhausting the retries must not discard the caller's precondition.
-
-    Every retry consumes with the caller's `expected` generation. The path
-    taken once the retries run out has to do the same: a conditional consume
-    that names a generation no longer in the slot must leave that slot alone,
-    or the caller that owns the newer result loses it — which is the failure
-    this whole feature exists to remove.
-    """
+    # The fallback after the retries run out must keep honouring `expected`,
+    # or the owner of a newer result loses it.
     patch_dir = Path(tmp) / 'spin-patch'
     patch_dir.mkdir()
     patch_gate = Path(tmp) / 'spin-gate'
@@ -228,8 +218,6 @@ def test_bounded_consume_fallback_still_honours_expected(tmp):
 
 
 def test_delivery_results_evict_oldest_per_tab(tmp):
-    """The per-tab delivery store retains only its configured newest
-    results."""
     env = {**BRIDGE_ENV, 'DAEDALUS_MAX_DELIVERY_RESULTS': '2'}
     cases = (
         ('bounded', [f'170000000000{i}_00000{i}' for i in (1, 2, 3)]),
@@ -263,7 +251,6 @@ def test_delivery_results_evict_oldest_per_tab(tmp):
 
 
 def test_delivery_write_cannot_race_compatibility_cleanup(tmp):
-    """A retry cannot be unlinked by cleanup of the replaced slot."""
     did = 'retry-after-restart'
     tab = 'cleanup-race'
     gate_dir = Path(tmp) / 'cleanup-gate'
@@ -336,7 +323,6 @@ def test_delivery_write_cannot_race_compatibility_cleanup(tmp):
 
 
 def test_delivery_stamp_survives_restart_with_an_earlier_wall_clock(tmp):
-    """A persisted future stamp keeps a new post from immediate eviction."""
     tab = 'restart-clock'
     dids = ('old-a', 'old-b')
     env = {**BRIDGE_ENV, 'DAEDALUS_MAX_DELIVERY_RESULTS': '2'}
@@ -368,7 +354,6 @@ def test_delivery_stamp_survives_restart_with_an_earlier_wall_clock(tmp):
 
 
 def test_failed_delivery_stamp_skips_eviction_with_distinct_stamps(tmp):
-    """A failed stamp leaves distinct persisted mtimes untouched."""
     patch_dir = Path(tmp) / 'utime-patch'
     patch_dir.mkdir()
     patch_gate = Path(tmp) / 'utime-gate'
@@ -445,7 +430,6 @@ def test_failed_delivery_stamp_skips_eviction_with_distinct_stamps(tmp):
 
 
 def test_delivery_eviction_failure_still_returns_success(tmp):
-    """A failed trim cannot drop the already stored POST response."""
     patch_dir = Path(tmp) / 'eviction-patch'
     patch_dir.mkdir()
     (patch_dir / 'sitecustomize.py').write_text(
@@ -477,7 +461,6 @@ def test_delivery_eviction_failure_still_returns_success(tmp):
 
 
 def test_compatibility_consume_removes_the_same_delivery_result(tmp):
-    """Consuming a slot does not leave its delivery copy behind."""
     did = '1700000000000_000007'
     with _util.bridge(tmp, env=BRIDGE_ENV) as (base, _docroot):
         status, body = _util.post_json(base + '/result', {
@@ -501,14 +484,9 @@ def test_compatibility_consume_removes_the_same_delivery_result(tmp):
 
 
 def test_a_retried_result_never_replaces_a_newer_one(tmp):
-    """A lost 200 makes the extension re-POST; that must not undo the next
-    result.
-
-    background.js retries a result POST up to three times on a transient
-    failure, and a response lost after the server stored it looks exactly like
-    one that never arrived. The retry carries the same delivery id, so the
-    bridge can tell a repeat from a fresh result and leave both slots alone.
-    """
+    # background.js retries a result POST up to three times; a response lost
+    # after the server stored it looks like one that never arrived, and the
+    # retry's delivery id is how the bridge tells a repeat from a fresh result.
     with _util.bridge(tmp, env=BRIDGE_ENV) as (base, docroot):
         first = {'token': TOK, 'tabId': 'extension', 'id': 'a',
                  'result': 'first', 'error': None, 'ts': 1,
@@ -520,7 +498,6 @@ def test_a_retried_result_never_replaces_a_newer_one(tmp):
         assert status == 200 and peeked['id'] == 'a', (status, peeked)
         first_generation = peeked['resultGeneration']
 
-        # The same delivery id twice is one result, whatever else has landed.
         status, body = _util.post_json(base + '/result', first)
         assert status == 200 and body == {'ok': True, 'duplicate': True}, (
             status, body)
@@ -537,7 +514,6 @@ def test_a_retried_result_never_replaces_a_newer_one(tmp):
         status, body = _util.post_json(base + '/result', first)
         assert status == 200 and body == {'ok': True, 'duplicate': True}, (
             status, body)
-        # Both slots still hold B: its waiter is still able to read it.
         status, owner = _util.get_json(
             base + f'/result?token={TOK}&tab=extension')
         assert status == 200 and owner['id'] == 'b', (status, owner)

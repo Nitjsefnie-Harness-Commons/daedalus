@@ -1,13 +1,6 @@
 #!/usr/bin/env python3
-"""A version whose value is the empty string still binds, and still competes.
-
-A site in scripts/check_versions.py that quantified its value class
-one-or-more would give a zero-length value no second match at all: a
-duplicate carrying '' would come back consistent, --print would hand out the
-first value, and --set would rewrite past it. These tests drive the checker
-against trees that spell a version as nothing, and pin the two gates that
-refuse them.
-"""
+"""A version whose value is the empty string still binds, and still
+competes."""
 import re
 import sys
 from pathlib import Path
@@ -22,11 +15,8 @@ from _version_contract import (  # noqa: E402
 
 
 def _duplicate_the_status_line_version(copy_root, second_value='9.9.9'):
-    """Add a second dashboard status-line version span in the COPY.
-
-    `second_value=''` adds a span whose value is the empty string, which a
-    one-or-more value class would turn into no second match at all.
-    """
+    # An empty value must still count as a second match; a one-or-more value
+    # class would miss it.
     dashboard = copy_root / 'dashboard' / 'index.html'
     text = dashboard.read_text(encoding='utf-8')
     dashboard.write_text(
@@ -35,7 +25,6 @@ def _duplicate_the_status_line_version(copy_root, second_value='9.9.9'):
 
 
 def _assert_duplicate_refused(result, desc):
-    """The exact-once refusal names the site and both competing values."""
     assert result.returncode != 0, (result.returncode, result.stdout,
                                     result.stderr)
     assert 'matches 2 times' in result.stderr, result.stderr
@@ -45,7 +34,6 @@ def _assert_duplicate_refused(result, desc):
 
 
 def _assert_spelling_refused(result):
-    """The spelling gate names '' as a version no site can carry."""
     assert result.returncode != 0, (result.returncode, result.stdout,
                                     result.stderr)
     assert "''" in result.stderr, result.stderr
@@ -79,8 +67,6 @@ def test_check_versions_refuses_an_empty_version_duplicate(tmp):
 
 
 def test_check_versions_print_refuses_an_empty_value_duplicate(tmp):
-    """--print must not hand out a value while a second, empty assignment
-    competes with the first, so stdout stays empty."""
     copy_root = Path(tmp) / 'tree'
     checker = _copy_versioned_tree(copy_root)
     _path, _desc, _pattern = checker.SITES[2]
@@ -94,9 +80,6 @@ def test_check_versions_print_refuses_an_empty_value_duplicate(tmp):
 
 
 def test_check_versions_set_refuses_an_empty_value_duplicate(tmp):
-    """--set must refuse a tree an empty duplicate has made ambiguous, and
-    must not rewrite the file holding it. Both argparse spellings of
-    the flag take the same refusal: the separated token and `--set=<value>`."""
     copy_root = Path(tmp) / 'tree'
     checker = _copy_versioned_tree(copy_root)
     _path, _desc, _pattern = checker.SITES[2]
@@ -114,7 +97,6 @@ def test_check_versions_set_refuses_an_empty_value_duplicate(tmp):
 
 
 def test_check_versions_refuses_a_tree_of_empty_versions(tmp):
-    """Agreement alone cannot make an invalid version carryable."""
     for scope, version in (('canonical', ''), ('all', ''), ('all', '9.9.9a')):
         copy_root = Path(tmp) / 'tree'
         checker = _copy_versioned_tree(copy_root)

@@ -1,12 +1,6 @@
 #!/usr/bin/env python3
-"""The CSS injector panel, run rather than read.
-
-`dashboard/sections/css-injector.js` injects and removes CSS through
-`chrome.scripting` and keeps its session list in `localStorage`. The
-harness mounts the shipped section over the real `dashboard/api.js` and
-`_util.js` in Node, drives the form and the session table, and reads every
-request body beside the rendered cells and the store.
-"""
+"""The CSS injector panel (`dashboard/sections/css-injector.js`) mounted in
+Node and driven."""
 import json
 import sys
 from pathlib import Path
@@ -21,7 +15,6 @@ TABS = ("const TABS = [{ tabId: 11, title: 'first tab',\n"
         "  url: 'https://one.example.com/one' },\n"
         "  { tabId: 22, title: '', url: 'https://two.example.com/two' }];\n")
 
-# The store the mount reads, and the plan for the one GET it makes.
 SEEDED = TABS + (
     "const SEEDED = [{ css: 'b{--seed:2}', tabId: '', allFrames: false,\n"
     "  ts: 1750000000000 },\n"
@@ -33,10 +26,9 @@ SEEDED = TABS + (
 
 TABS_ONLY = TABS + "drive.route('/tabs', { json: TABS });\n"
 
-# `bindTabSelector` is called with a placeholder and no `errorLabel`, so
-# both of its failure paths return without touching the select. These two
-# setups are how a scenario reaches them: no token at all, and a `/tabs`
-# the bridge answers with a status, which `api.js:58` turns into a throw.
+# No `errorLabel` is passed to `bindTabSelector`, so both failure paths
+# (no token, `/tabs` answered with a status that `api.js:58` throws on)
+# return without touching the select.
 NO_TOKEN = "localStorage.removeItem('daedalus-token');\n"
 TABS_FAILING = ("const TABS = [{ tabId: 11, title: 'first tab',\n"
                 "  url: 'https://one.example.com/one' }];\n"
@@ -59,11 +51,7 @@ SETTLED = ('await bounded(settle(), "after the click",'
 
 
 def scenario(body, *, setup=SEEDED, answers=(), plan=shared.COMMAND):
-    """One child: seed the token, plan every answer, mount, then drive.
-
-    `setup` lands first because the answer table is written in the scope
-    `setup` defines.
-    """
+    # `setup` lands first: the answer table is written in the scope it defines.
     return ('(async () => {\n' + shared.SEED + shared.PRELUDE
             + shared.open_section(SECTION[0]) + setup + plan
             + shared.results(*answers)
@@ -79,10 +67,8 @@ def _store(report):
 
 
 def test_the_tab_list_says_nothing_when_there_is_no_token(_tmp):
-    """`bindTabSelector` returns before `api.get('/tabs')` when the token
-    is empty: no request, no toast, and the MARKUP's own `(active tab)`
-    option -- the `placeholder` append sits on the success path and never
-    runs here. Nothing is pressed."""
+    # The `placeholder` append is on the success path, so the markup's own
+    # `(active tab)` stays. Nothing is pressed.
     report = _run(SETTLED + 'sectionReport({ options:'
                   ' container.find("[data-role=tab]")'
                   '.options.map((o) => o.textContent),\n'
@@ -95,9 +81,7 @@ def test_the_tab_list_says_nothing_when_there_is_no_token(_tmp):
 
 
 def test_the_tab_list_says_nothing_when_the_bridge_refuses_it(_tmp):
-    """This section passes no `errorLabel`, so a 500 leaves the markup's
-    own `(active tab)` option and toasts nothing: what the bridge said is
-    nowhere on the panel. Nothing is pressed."""
+    # What the bridge said is nowhere on the panel. Nothing is pressed.
     report = _run(SETTLED + 'sectionReport({ options:'
                   ' container.find("[data-role=tab]")'
                   '.options.map((o) => o.textContent),\n'
@@ -108,9 +92,7 @@ def test_the_tab_list_says_nothing_when_the_bridge_refuses_it(_tmp):
 
 
 def test_the_tab_list_labels_a_tab_with_its_id_and_two_spaces(_tmp):
-    """The option label is the id, TWO spaces, and the title falling back
-    to the url. A tab whose title is empty is offered by its url, so a
-    label built from the title alone would offer a nameless option."""
+    # A tab with an empty title is offered by its url.
     report = _run('const sel = container.find("[data-role=tab]");\n'
                   + SETTLED
                   + 'sectionReport({ options: sel.options'
@@ -126,9 +108,7 @@ def test_the_tab_list_labels_a_tab_with_its_id_and_two_spaces(_tmp):
 
 
 def test_injecting_sends_the_css_and_neither_tab_nor_frames_by_default(_tmp):
-    """`buildFields` adds `tabId` and `allFrames` only when the control
-    holds something, so the way to say "the active tab, top frame only" is
-    the absence of both keys rather than a defaulted pair."""
+    # "Active tab, top frame only" is the absence of both keys.
     report = _run('container.find("[data-role=css]").value = "a{color:red}";\n'
                   'button("INJECT").click();\n' + SETTLED
                   + 'sectionReport({ toasts: toasts() });\n',
@@ -143,9 +123,7 @@ def test_injecting_sends_the_css_and_neither_tab_nor_frames_by_default(_tmp):
 
 
 def test_a_selected_tab_and_a_checked_box_reach_the_command(_tmp):
-    """The counterpart of the pair above: a chosen tab arrives as a
-    NUMBER and a checked box as `true`, and the session record keeps both
-    so the row's own remove can aim at the same target later."""
+    # The record keeps both so the row's own remove can aim at the same target.
     report = _run('container.find("[data-role=tab]").value = "11";\n'
                   'container.find("[data-role=all]").checked = true;\n'
                   'container.find("[data-role=css]").value = "a{color:red}";\n'
@@ -162,9 +140,7 @@ def test_a_selected_tab_and_a_checked_box_reach_the_command(_tmp):
 
 
 def test_a_textarea_holding_only_whitespace_is_refused(_tmp):
-    """The emptiness guard is on the TRIMMED value while the field itself
-    is sent untrimmed, so a textarea of spaces is empty and a value with
-    meaningful leading whitespace is not."""
+    # The guard trims; the sent value does not.
     report = _run('container.find("[data-role=css]").value = "  \\n\\t ";\n'
                   'button("INJECT").click();\n' + SETTLED
                   + 'button("REMOVE").click();\n' + SETTLED
@@ -178,8 +154,6 @@ def test_a_textarea_holding_only_whitespace_is_refused(_tmp):
 
 
 def test_the_css_reaches_the_command_with_its_own_whitespace(_tmp):
-    """`f.css = cssEl.value || ''` does not trim, so a rule the operator
-    indented reaches the bridge exactly as they typed it."""
     report = _run('container.find("[data-role=css]").value ='
                   ' "  a{\\n  color: red; }  ";\n'
                   'button("INJECT").click();\n' + SETTLED
@@ -191,11 +165,8 @@ def test_the_css_reaches_the_command_with_its_own_whitespace(_tmp):
 
 
 def test_a_failed_inject_keeps_the_record_it_reserved(_tmp):
-    """`save()` runs BEFORE `extCmd('inject-css')` -- the reserve order the
-    ordering case pins -- so the record is in the store when the command
-    is refused. The refusal MARKS it `failed` and the row shows the state;
-    the success limb, the flag left off, is the exact key set in
-    `test_a_selected_tab_and_a_checked_box_reach_the_command`."""
+    # `save()` runs before the command, so the refusal marks the stored record
+    # `failed` instead of removing it.
     report = _run('container.find("[data-role=css]").value = "a{color:red}";\n'
                   'button("INJECT").click();\n' + SETTLED
                   + 'sectionReport({ toasts: toasts(),\n'
@@ -214,11 +185,9 @@ def test_a_failed_inject_keeps_the_record_it_reserved(_tmp):
 
 
 def test_a_concurrent_store_write_survives_the_inject_refusal(_tmp):
-    """The marking write re-reads the store instead of writing back the
-    pre-command array, one inject per limb: a record another window added
-    during the flight must survive the marking -- it is a live rule's
-    only path to an exact match -- and a record another window removed
-    must not be resurrected by a stale write-back."""
+    # The marking write re-reads the store. A record another window added
+    # mid-flight must survive (it is a live rule's only path to an exact
+    # match); one another window removed must not be resurrected.
     report = _run(
         'const KEY = "daedalus-dash-css-sessions";\n'
         'const realFetch = globalThis.fetch;\n'
@@ -271,9 +240,8 @@ def test_a_concurrent_store_write_survives_the_inject_refusal(_tmp):
 
 
 def test_a_failed_remove_leaves_the_session_store_alone(_tmp):
-    """The toolbar REMOVE is the plain command: its failure toasts and the
-    store is not touched, which is the asymmetry the session row's own
-    remove breaks below."""
+    # Unlike the session row's own remove below, the toolbar REMOVE never
+    # touches the store.
     report = _run('container.find("[data-role=css]").value = "a{color:red}";\n'
                   'button("REMOVE").click();\n' + SETTLED
                   + 'sectionReport({ toasts: toasts() });\n',
@@ -287,8 +255,7 @@ def test_a_failed_remove_leaves_the_session_store_alone(_tmp):
 
 
 def test_a_session_rows_remove_aims_at_what_the_row_recorded(_tmp):
-    """The row rebuilds its own fields from the stored entry, not the
-    form; a row with no tab and no frames flag carries neither key."""
+    # The row rebuilds its fields from the stored entry, not the form.
     # The second click runs on the REBUILT tree, not a detached button.
     report = _run('container.all().filter(\n'
                   '  (el) => el.tag === "button" &&\n'
@@ -306,10 +273,8 @@ def test_a_session_rows_remove_aims_at_what_the_row_recorded(_tmp):
 
 
 def test_a_row_remove_that_failed_keeps_the_local_session(_tmp):
-    """A refused `remove-css` leaves the record alone: removeCSS needs an
-    exact match and the record is the only place the string is kept. A
-    handler that always deletes fails here; one that never deletes fails
-    in the success case beside it."""
+    # removeCSS needs an exact match and the record is the only place the
+    # string is kept.
     report = _run('const del = button("remove", container);\n'
                   'del.click();\n' + SETTLED
                   + 'const rows = rowTexts(container.all()[0]);\n'
@@ -330,8 +295,6 @@ def test_a_row_remove_that_failed_keeps_the_local_session(_tmp):
 
 
 def test_a_row_remove_that_succeeded_deletes_it_and_says_so(_tmp):
-    """The half the failure case needs: the same row, the same splice, and
-    a toast naming the removal rather than an error."""
     report = _run('const del = button("remove", container);\n'
                   'del.click();\n' + SETTLED
                   + 'const rows = rowTexts(container.all()[0]);\n'
@@ -342,9 +305,8 @@ def test_a_row_remove_that_succeeded_deletes_it_and_says_so(_tmp):
     assert len(_store(report)) == 1, report
 
 
-# A `setItem` that refuses the sessions key, installed AFTER `SEEDED`
-# seeded it. A key guard is unobservable here: `save()` is the only
-# `setItem` and STORE_KEY the only key it writes.
+# A `setItem` that refuses the sessions key, installed after `SEEDED` seeded
+# it. `save()` is the only `setItem`, so a key guard is unobservable here.
 QUOTA = ("const realSet = localStorage.setItem;\n"
          "localStorage.setItem = (key, value) => {\n"
          "  if (String(key) === 'daedalus-dash-css-sessions') {\n"
@@ -357,11 +319,9 @@ QUOTA = ("const realSet = localStorage.setItem;\n"
 
 
 def test_a_store_that_refuses_the_write_never_reaches_the_command(_tmp):
-    """The half the failed-command case cannot show: nothing is sent at
-    all, because `save()` runs first and its `setItem` throws. Both halves
-    are asserted -- no command on the wire, and the store byte-for-byte as
-    it was -- since a handler that caught the refusal and injected anyway
-    would pass the first by luck alone."""
+    # `save()` runs first and throws. Both the empty wire and the unchanged
+    # store are asserted: a handler that injected anyway would pass the first
+    # by luck.
     report = _run('container.find("[data-role=css]").value = "a{color:red}";\n'
                   'button("INJECT").click();\n' + SETTLED
                   + 'sectionReport({ toasts: toasts(),\n'
@@ -379,10 +339,9 @@ def test_a_store_that_refuses_the_write_never_reaches_the_command(_tmp):
 
 
 def test_the_record_is_in_the_store_before_the_command_is_sent(_tmp):
-    """The ordering is observed, not asserted: both orders settle to the
-    same store, and only the store as the command leaves the wire tells
-    them apart. Three is two seeds plus the reservation; writing after the
-    answer would read two."""
+    # Both orders settle to the same store, so only the store as the command
+    # leaves the wire tells them apart: three is two seeds plus the
+    # reservation.
     body = ('const atSend = [];\n'
             'const realFetch = globalThis.fetch;\n'
             'globalThis.fetch = async (target, init) => {\n'
@@ -403,15 +362,12 @@ def test_the_record_is_in_the_store_before_the_command_is_sent(_tmp):
 
 
 def test_a_row_remove_the_store_refuses_says_so_and_keeps_the_row(_tmp):
-    """`remove-css` has already answered, so a `setItem` that throws here
-    costs a record and not a rule: caught and toasted, and the table is
-    not re-rendered onto a store it cannot write."""
+    # `remove-css` already answered, so the failed write costs a record, not a
+    # rule: it is toasted and the table is not re-rendered.
     report = _run('button("remove", container).click();\n' + SETTLED
                   + 'sectionReport({ toasts: toasts(),\n'
                     '  rows: rowTexts(container.all()[0]) });\n',
                   setup=SEEDED + QUOTA, answers=(REMOVED_13,))
-    # The removal itself succeeded, and the operator is told the record is
-    # the thing that did not happen.
     assert shared.types(report) == ['remove-css'], report
     assert report['toasts'][-1] == {
         'type': 'err',
@@ -423,11 +379,9 @@ def test_a_row_remove_the_store_refuses_says_so_and_keeps_the_row(_tmp):
 
 
 def test_a_full_session_list_refuses_the_next_injection(_tmp):
-    """The store holds twenty records and the twenty-first injection is
-    refused before anything is sent: a cap applied-but-unrecorded would be
-    a rule the operator can only take off by retyping. Twenty successful
-    injections are the other half -- a panel that always refuses fails on
-    the first, one that never refuses on the twenty-first."""
+    # The twenty-first injection is refused before anything is sent: an applied
+    # but unrecorded rule could only be removed by retyping it. Twenty
+    # successes are the other half, against a panel that always refuses.
     body = ('const css = container.find("[data-role=css]");\n'
             'const inject = async () => {\n'
             '  for (let i = 0; i < 21; i += 1) {\n'
@@ -441,8 +395,6 @@ def test_a_full_session_list_refuses_the_next_injection(_tmp):
             'sectionReport({ rows: rowTexts(container.all()[0]),'
             ' toasts: toasts() });\n')
     report = _run(body, setup=TABS_ONLY, answers=(INJECTED_9,))
-    # Twenty commands, and the twenty-first injection never reached the
-    # wire, so the rule it named is not sitting on a page unrecorded.
     assert shared.types(report).count('inject-css') == 20, report
     assert len(report['toasts']) == 21, report
     assert report['toasts'][-1] == {
@@ -458,10 +410,8 @@ def test_a_full_session_list_refuses_the_next_injection(_tmp):
 
 
 def test_the_preview_collapses_whitespace_before_it_caps(_tmp):
-    """The cell runs `truncate(s.css.replace(/\\s+/g, ' '), 100)`, so the
-    collapse happens FIRST and the cap counts the collapsed string. A cap
-    applied to the raw value would cut inside a run of newlines and show
-    a different hundred characters entirely."""
+    # Collapse comes first, so the cap counts the collapsed string; a cap on
+    # the raw value would cut inside a run of newlines.
     parts = ['a{color:red}', 'b{color:blue}', 'c{color:green}']
     parts += ['s' + str(i) + '{e:' + str(i) + '}' for i in range(20)]
     raw = '\n\n\t'.join(parts[:3]) + '\n' + '   '.join(parts[3:])
@@ -482,9 +432,7 @@ def test_the_preview_collapses_whitespace_before_it_caps(_tmp):
 
 
 def test_a_row_renders_the_tab_the_frames_and_a_local_time(_tmp):
-    """Three of the five cells, read off the stored entry: `tabId || '—'`,
-    `allFrames ? 'all' : 'top'`, and a local `HH:MM:SS`. The time is
-    zone-dependent, so its SHAPE is pinned, not a literal."""
+    # The time is zone-dependent, so its shape is pinned, not a literal.
     report = _run('sectionReport({ rows: rowTexts(container.all()[0]) });\n',
                   setup=SEEDED)
     rows = report['rows'][1:]
@@ -498,9 +446,7 @@ def test_a_row_renders_the_tab_the_frames_and_a_local_time(_tmp):
 
 
 def test_the_load_button_refills_the_form_from_the_row(_tmp):
-    """The row's `load` is how an operator re-injects the same rule after
-    the page navigated, so it has to put the css, the tab and the frames
-    flag back on the form rather than only showing the row."""
+    # `load` is how an operator re-injects the same rule after navigation.
     report = _run(SETTLED + 'button("load", container).click();\n' + SETTLED
                   + 'sectionReport({ css:\n'
                     '  container.find("[data-role=css]").value,\n'
@@ -515,9 +461,7 @@ def test_the_load_button_refills_the_form_from_the_row(_tmp):
 
 
 def test_a_store_that_will_not_parse_renders_the_empty_state(_tmp):
-    """The one catch in the module that renders nothing: unreadable JSON
-    reads as an empty list, so a corrupted store shows `none.` rather
-    than an error pane or a crash."""
+    # Unreadable JSON reads as an empty list, not an error pane or a crash.
     plan = (TABS + "drive.route('/tabs', { json: TABS });\n"
             + "localStorage.setItem('daedalus-dash-css-sessions',"
             " '{not json');\n")
@@ -529,9 +473,7 @@ def test_a_store_that_will_not_parse_renders_the_empty_state(_tmp):
 
 
 def test_a_bus_tab_event_repopulates_the_select_and_keeps_the_choice(_tmp):
-    """`bindTabSelector` registers inside `mount`; the event must reach a
-    real `/tabs` fetch, which is what separates a registered listener from
-    a missing one. A selection survives only while its tab is offered."""
+    # Counting the `/tabs` fetches separates a registered listener from none.
     report = _run(SETTLED
                   + 'const before = REQUESTS.length;\n'
                     'container.find("[data-role=tab]").value = "11";\n'
@@ -550,9 +492,6 @@ def test_a_bus_tab_event_repopulates_the_select_and_keeps_the_choice(_tmp):
 
 
 def test_an_internal_bus_event_repopulates_nothing(_tmp):
-    """`ev.__internal` is filtered out before the three lifecycle types are
-    read, so an event carrying it repopulates nothing -- the filter is the
-    difference between a synthetic event and a real one."""
     report = _run(SETTLED
                   + 'const before = REQUESTS.length;\n'
                     'bus.emit({ type: "tab-updated", __internal: true });\n'
@@ -578,10 +517,8 @@ def _store_after(js, *, setup, answers=()):
 
 
 def test_two_overlapping_injections_cannot_both_pass_the_cap_check(_tmp):
-    """The overlap IS the claim -- a sequential pair would pin nothing.
-    `click()` does not await the handler, so the first INJECT hangs at its
-    `await` while the second runs the cap check over the written record
-    and is refused."""
+    # The overlap is the claim: `click()` does not await the handler, so the
+    # second INJECT runs the cap check over the first's written record.
     report = _store_after(
         'const css = container.find("[data-role=css]");\n'
         'css.value = "a{--first}";\n'
@@ -600,14 +537,10 @@ def test_two_overlapping_injections_cannot_both_pass_the_cap_check(_tmp):
 
 
 def test_a_row_remove_finds_its_record_after_the_store_moves(_tmp):
-    """Spliced out by the CONTENTS of the record the row was built from,
-    not the position it was rendered at -- and a record already gone by
-    click time is spliced not at all. The store is re-read at click time
-    and the stream fans out to every window, so the scenario has a second
-    window remove the record between render and click. A missing
-    `findIndex` is -1, a valid `splice` index meaning LAST, so an
-    unguarded splice takes the record it did not come for; dropping the
-    `at < 0` guard and restoring the index both die here."""
+    # The record is found by content at click time, and a second window
+    # removes it between render and click. A missing `findIndex` is -1, which
+    # `splice` takes as LAST, so the `at < 0` guard and the content lookup both
+    # die here.
     report = _store_after(
         'const KEY = "daedalus-dash-css-sessions";\n'
         'localStorage.setItem(KEY, JSON.stringify([\n'
@@ -621,10 +554,8 @@ def test_a_row_remove_finds_its_record_after_the_store_moves(_tmp):
 
 
 def test_a_store_holding_a_valid_non_array_reads_as_an_empty_list(_tmp):
-    """`{}` is valid JSON, so it passes the `catch` the corrupt-store guard
-    is built on: the mount's row map calls `.slice` first and the panel
-    dies at the table; the cap check would have waved the same `undefined`
-    through."""
+    # `{}` is valid JSON, so it passes the corrupt-store `catch`; without the
+    # array check the mount's `.slice` kills the panel at the table.
     report = _store_after(
         'container.find("[data-role=css]").value = "a{color:red}";\n'
         'button("INJECT").click();\n' + SETTLED,
@@ -640,14 +571,9 @@ def test_a_store_holding_a_valid_non_array_reads_as_an_empty_list(_tmp):
 
 
 def test_remove_drops_a_failed_record_and_refuses_a_live_one(_tmp):
-    """One refused injection reserves a record the row's own remove takes
-    away WITHOUT the worker: the panel holds no confirmation the rule is
-    live, and asking the worker anyway would leave the record stuck.
-    The next click is the seeded LIVE record, which still goes to the
-    worker first and stays put when the worker refuses -- the
-    refuse-before-splice order. The flag and the row's
-    failed state are pinned by
-    `test_a_failed_inject_keeps_the_record_it_reserved`."""
+    # A failed record has no confirmed live rule, so its remove skips the
+    # worker. The live seeded record still goes to the worker first and stays
+    # when refused.
     report = _store_after(
         'container.find("[data-role=css]").value = "a{color:red}";\n'
         'button("INJECT").click();\n' + SETTLED

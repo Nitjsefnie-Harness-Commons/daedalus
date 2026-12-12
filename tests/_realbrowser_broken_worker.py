@@ -1,12 +1,4 @@
-"""The property that a worker loading broken fails rather than skips.
-
-Not a suite itself — pytest only collects `test_*.py`.
-
-This is the mechanism tests/test_real_browser_eval.py's
-`test_a_worker_that_loads_broken_is_a_failure_not_a_skip` runs against a
-real browser. A test function cannot live in a helper — being collected is the
-point — so the mechanism lives here and the suite holds a test that calls it.
-"""
+"""A worker that loads broken fails rather than skips."""
 import shutil
 import sys
 from pathlib import Path
@@ -18,20 +10,14 @@ from _realbrowser import (BrowserEnvironmentSkipped,  # noqa: E402
 from _repo import EXTENSION_ROOT  # noqa: E402
 
 BROKEN_WORKER_TOKEN = 'workerboottok'
-# The verdict is certain - the ready probe can never go true - so the short
-# patience only skips waiting for it.
+# The ready probe can never go true, so a short wait loses nothing.
 BROKEN_WORKER_PATIENCE = 2.0
 
 
 def broken_worker_extension(tmp):
-    """The extension copied and broken the way a real MV3 worker breaks.
-
-    Appended, and conditioned on being a real MV3 worker: the script still
-    installs and answers, and what breaks is the extension's own state. A
-    top-level throw instead makes Chrome retire the registration, which is
-    what the control extension tells apart from a machine that cannot
-    reach a worker at all.
-    """
+    # Appended and gated on chrome.runtime.id: a top-level throw would make
+    # Chrome retire the registration, which looks like a machine with no
+    # worker.
     broken = Path(tmp) / 'broken-extension'
     shutil.copytree(EXTENSION_ROOT, broken)
     worker = broken / 'background.js'
@@ -43,14 +29,9 @@ def broken_worker_extension(tmp):
 
 
 def assert_broken_worker_is_a_failure(tmp, bridge_url, pages):
-    """Enter the fixture on a broken extension and require a failure.
-
-    A worker that answers is one the browser has reached, so what it says
-    about itself is the extension's own behaviour and fails. A worker that
-    cannot be reached at all is decided by the control extension: the machine
-    skips only when the control fails to load too. Any other skip is a broken
-    extension reported as a broken machine, and is itself the failure.
-    """
+    # An unreachable worker is decided by the control extension: the machine
+    # skips only when the control fails to load too; any other skip is a
+    # broken extension reported as a broken machine.
     browser_requirements()  # skips honestly where no browser exists
     reported = None
     try:

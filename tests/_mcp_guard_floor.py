@@ -1,26 +1,5 @@
-"""The raise site every MCP tool refusal must witness, read from the source.
-
-Nothing in TOOL_REFUSALS says which guard a case exists for, so deleting one
-used to assert nothing. This reads every raise the modules the composition
-can import spell and makes each site an obligation of the tools that reach
-it, keyed (dotted module, function, condition). The import closure that
-decides which modules those are lives beside it, in _mcp_import_closure.
-
-Its limits, so nobody reads more into it than it does. It witnesses raise
-sites that exist in the source; a guard deleted together with its declaration
-is invisible to it, and for a guard nothing else pins, that deletion is
-invisible everywhere. Reach is lexical — closure cells, defaults,
-`__wrapped__`, module globals — so a site reached any other way is refused by
-the pin run, not missed. A site's condition is the innermost statement that
-decides whether the raise runs, and every test the walk reads on the way up
-feeds the `or` refusal, so a compound condition hides in no `try`, `with` or
-`else` body; a statement the walk does not classify — a `match` case, whose
-pattern is not a test expression — refuses the scan instead of naming a site.
-A refusal written as `return {'error': ...}` — the
-convention at daedalus_mcp/tools_css.py `unblock_requests` — never raises
-and an `assert` states an invariant rather than refusing an argument; both
-are off this floor.
-"""
+"""Reads every raise the composition's modules spell, so each MCP tool refusal
+needs a witness."""
 import ast
 import collections
 import dis
@@ -106,9 +85,8 @@ def joined(first, second):
         raise RuntimeError('a conjunction is one condition')
 '''
 
-# Every raise shape the scan can meet, and the one key each resolves to. The
-# `assert` states an invariant rather than refusing an argument and spells no
-# site — the set equality is what holds that open.
+# The `assert` in GUARD_SHAPES spells no site; the set equality is what holds
+# that open.
 GUARD_SHAPE_SITES = {
     ('guard_shapes', '', "raise ValueError('at module level')"),
     ('guard_shapes', 'guard', 'value < 1'),
@@ -140,7 +118,6 @@ def middle(value):
 
 
 def _contains_or(test):
-    """True when an `or` appears anywhere in the test expression."""
     return any(isinstance(node, ast.BoolOp) and isinstance(node.op, ast.Or)
                for node in ast.walk(test))
 
@@ -154,23 +131,21 @@ def _enclosing_function(node, parents):
 
 
 def _unguarded_text(node):
-    """Names a raise no statement in its chain decides. A bare re-raise
-    unparses to `raise` wherever it stands, so it carries its line rather
-    than colliding."""
+    # A bare re-raise unparses to `raise` anywhere, so it carries its line to
+    # avoid collisions.
     if node.exc is None:
         return f'bare raise at line {node.lineno}'
     return ast.unparse(node)
 
 
-# Enclosing statements that do not decide whether a raise runs: a try and its
-# handlers, else and finally; a with; a class body, a scope rather than a
-# condition; an except handler, which the try already covers; and a loop, whose
-# iterable the caller does not set. A loop's `else` is not read either: a `for`
-# has no test to negate, and both loops run their `else` on "no break
-# happened", which is no source expression — `while`'s is read as `not (test)`,
-# an over-approximation of the same thing. A form in neither this table nor the
-# controlling predicates is refused, so the next statement Python adds fails
-# the scan rather than keying a site on the raise's own text.
+# Enclosing statements that do not decide whether a raise runs. A loop's
+# iterable
+# is not set by the caller; a loop's `else` runs on "no break happened", which
+# is
+# no source expression (`while`'s is read as `not (test)`, an
+# over-approximation).
+# A form in neither this table nor _controlling_test is refused, so a statement
+# Python adds later fails the scan rather than keying on the raise's own text.
 TRANSPARENT_STATEMENTS = (
     ast.AsyncFor, ast.AsyncWith, ast.ClassDef, ast.ExceptHandler, ast.For,
     ast.Try, ast.TryStar, ast.With,
@@ -178,14 +153,8 @@ TRANSPARENT_STATEMENTS = (
 
 
 def _controlling_test(statement, child, module, lineno):
-    """The test deciding whether `child` runs inside `statement`, as
-    (test, negated); None when the statement decides nothing.
-
-    `negated` marks the branch a test does not guard — an `else`, an `elif`
-    chain's terminal, a `while`'s else — where the raise runs once the test
-    is false. An `or` anywhere in a loop's iterable is not read, because the
-    caller does not set it.
-    """
+    # `negated` marks the branch a test does not guard (an `else`, a `while`'s
+    # else), where the raise runs once the test is false.
     if isinstance(statement, (ast.If, ast.While)):
         return statement.test, child in statement.orelse
     if isinstance(statement, TRANSPARENT_STATEMENTS):
@@ -201,21 +170,11 @@ def _controlling_test(statement, child, module, lineno):
 
 
 def _raise_condition(node, parents, module):
-    """The condition key, the `or` its chain carries, and whether a
-    controlling statement gave the key, for one raise.
-
-    The walk reads the chain of enclosing statements up to the enclosing
-    function: the innermost statement that decides the raise names the key,
-    and every test it reads on the way is read for an `or`, so a compound
-    condition hides in no nesting. A chain that decides nothing keys on the
-    raise's own text.
-
-    Two limits the key carries. A bare `raise` under a controlling
-    predicate keys on that predicate like any other site, so the
-    `bare raise at line N` spelling survives only where nothing decides it;
-    and a `while True:` body keys on `True`, which is deterministic but names
-    no meaningful guard condition.
-    """
+    # The innermost deciding statement names the key; every test on the way up
+    # is
+    # read for an `or`. A chain that decides nothing keys on the raise's own
+    # text.
+    # A `while True:` body keys on `True`, which names no meaningful condition.
     key = None
     or_test = ''
     child = node
@@ -236,15 +195,9 @@ def _raise_condition(node, parents, module):
 
 
 def _module_guard_sites(path, root):
-    """Every raise site one module spells, keyed by (file, line).
-
-    Each value is ((module, function, condition), or_test), where or_test is
-    the controlling test the `or` refusal names, or '' where the chain holds
-    none. Two shapes a site key cannot tell apart are refused here instead of
-    collapsed: two raises on one physical line — a traceback names the line,
-    not the statement — and two sites in one function resolving to one key,
-    each refused with the remedy its own key takes.
-    """
+    # Value is ((module, function, condition), or_test); or_test is '' when the
+    # chain holds no `or`. Two raises on one line, or two sites in one function
+    # with one key, are refused rather than collapsed.
     tree = ast.parse(path.read_text(encoding='utf-8'))
     parents = {child: node for node in ast.walk(tree)
                for child in ast.iter_child_nodes(node)}
@@ -285,12 +238,7 @@ def _module_guard_sites(path, root):
 
 
 def tool_guards(paths, root):
-    """Every raise site the given modules spell, keyed by (file, line).
-
-    Reading the source is what makes a deleted refusal case visible. An
-    `assert` states an invariant rather than refusing an argument, and is
-    left out.
-    """
+    # An `assert` states an invariant, not a refusal, and is left out.
     sites = {}
     for path in paths:
         sites.update(_module_guard_sites(Path(path), root))
@@ -298,7 +246,6 @@ def tool_guards(paths, root):
 
 
 def nested_code_objects(code):
-    """A code object and every code object nested in it."""
     pending = [code]
     seen = set()
     while pending:
@@ -313,7 +260,6 @@ def nested_code_objects(code):
 
 
 def _repo_function(function, root):
-    """True for a plain function defined in this repository, tests excluded."""
     path = Path(function.__code__.co_filename).resolve()
     try:
         relative = path.relative_to(Path(root).resolve())
@@ -323,16 +269,10 @@ def _repo_function(function, root):
 
 
 def tool_code_objects(tool, root):
-    """Every code object a tool's reachable code can execute from this
-    repository, tests excluded.
-
-    The walk follows the tool's own and nested code, functions in closure
-    cells, function-valued defaults, `__wrapped__` links, and module-level
-    functions found under the names its code loads. Functions held inside
-    default containers and callables found any other way are outside the
-    property; a site reached only through one is refused by the pin run,
-    never missed.
-    """
+    # Reach is lexical: closure cells, function defaults, `__wrapped__` and
+    # loaded
+    # module globals. A site reached any other way is refused by the pin run,
+    # not missed.
     root = Path(root).resolve()
     pending = [tool]
     seen_functions = set()
@@ -372,12 +312,9 @@ def tool_code_objects(tool, root):
 
 
 def reachable_guards(sites, codes):
-    """The raise sites a tool's own code objects can raise from, as their
-    keys. A reached site whose chain holds an `or` is refused: the refusal
-    names the test it read, not the site's key, which may be an inner
-    statement of its own, so wrapping the test in a `try`, a `with` or an
-    `else` body does not hide it. A test spelled `not (a and b)` is one
-    condition and one site like any other."""
+    # A reached site whose chain holds an `or` is refused, naming the test
+    # read,
+    # so wrapping it in a `try`, `with` or `else` body does not hide it.
     reached = {}
     for code in codes:
         filename = str(Path(code.co_filename).resolve())
@@ -400,18 +337,13 @@ def reachable_guards(sites, codes):
 
 
 def guard_keys(sites):
-    """The (module, function, condition) keys a site mapping spells."""
     return [key for key, _or_test in sites.values()]
 
 
 def witnessed_guard(sites, raised):
-    """The innermost scanned raise site on the traceback, as its (module,
-    function, condition) key.
-
-    Frames between the catch and the raise appear on the traceback at their
-    call lines, so the walk keeps going: the first matching frame can be a
-    call that merely shares its line with a raise site.
-    """
+    # Keeps walking: the first matching frame can be a call that merely shares
+    # its
+    # line with a raise site.
     fired = None
     trace = raised.__traceback__
     while trace is not None:
@@ -425,12 +357,9 @@ def witnessed_guard(sites, raised):
 
 
 def unwitnessed_guard_gaps(tool, reached, witnessed):
-    """Guards a tool reaches that neither its cases nor the allowlist cover.
-
-    A guard witnessed through a sibling does not discharge this tool: deleting
-    a tool's entries would otherwise hide behind whichever sibling shares the
-    helper. A stale entry is refused.
-    """
+    # A guard witnessed through a sibling does not discharge this tool, or
+    # deleting
+    # its entries would hide behind a sibling sharing the helper.
     spelled = list(reached)
     witnessed = set(witnessed)
     allowed = set(UNWITNESSED_GUARDS.get(tool, ()))
@@ -444,24 +373,16 @@ def unwitnessed_guard_gaps(tool, reached, witnessed):
 
 
 def guards_off_the_tool_surface(sites, reached):
-    """Guard keys no registered tool's own code reaches."""
     return set(guard_keys(sites)) - {
         key for keys in reached.values() for key in keys.values()}
 
 
 def missing_citations(table, root):
-    """The citation and stated-gap defects a table spells.
-
-    A citation is data: its suite is parsed with `ast` and the named test
-    function must be a plain `def` — the runner refuses an async one —
-    defined at module level there under the `test_`
-    prefix pytest's `python_functions` selects on, so a helper it never
-    runs pins nothing; a suite path that names no file is absent the same
-    way. A None citation is a stated gap, and the
-    class is data too: a None row whose key no STATED_GAPS entry covers
-    reports, and a STATED_GAPS entry whose row cites a test or is gone is
-    stale and reports, so an unreasoned retirement cannot ship green.
-    """
+    # The cited test must be a plain module-level `def test_*` (the runner
+    # refuses
+    # an async one), or it pins nothing. A None citation is a stated gap that
+    # needs
+    # a STATED_GAPS entry, and a stale entry reports.
     missing = []
     stated = set()
     for entry in table:
@@ -491,9 +412,9 @@ def missing_citations(table, root):
 
 
 def stranded_guards(reached, witnessed):
-    """Every tool's unwitnessed or stale guard pins; `witnessed` is (tool,
-    guard) pairs, and the filter back to the owner makes each tool's own
-    entries load-bearing."""
+    # `witnessed` is (tool, guard) pairs; filtering to the owner makes each
+    # tool's
+    # own entries load-bearing.
     stranded = {}
     for tool, keys in reached.items():
         gaps = unwitnessed_guard_gaps(
@@ -504,11 +425,9 @@ def stranded_guards(reached, witnessed):
 
 
 def duplicate_witness_gaps(pairs):
-    """The (tool, site) pairs more than one refusal case witnesses.
-
-    A count above one means a case has no condition of its own to refuse,
-    and deleting it ships green — the silence this reports.
-    """
+    # A count above one means a case has no condition of its own, so deleting
+    # it
+    # would ship green.
     counts = collections.Counter(pairs)
     return [
         f'{tool}: {count} refusal cases witness {key!r}; one witness per '
@@ -518,7 +437,6 @@ def duplicate_witness_gaps(pairs):
 
 
 def guard_shape_probe(directory, source=GUARD_SHAPES, name='guard_shapes'):
-    """A source string written, scanned and imported, for the floor's tests."""
     path = Path(directory) / f'{name}.py'
     path.write_text(source, encoding='utf-8')
     spec = importlib.util.spec_from_file_location(name, path)
@@ -528,15 +446,17 @@ def guard_shape_probe(directory, source=GUARD_SHAPES, name='guard_shapes'):
 
 
 UNWITNESSED_GUARDS = {
-    # Per REGISTERED TOOL, keyed by the (module, function, condition) triple
-    # the scan spells, so an entry cannot exempt a same-named function in
-    # another module; a stale entry (unreachable, or witnessed by the tool's
-    # own case) is refused. navigate, reload, title and url hand _send_eval a
-    # constant id and code, so neither guard fires from them. ping's,
-    # segment_status's and the tab openers' branches need a poll body, HTTP
+    # Per registered tool, keyed by the full triple so an entry cannot exempt a
+    # same-named function elsewhere; a stale entry is refused. navigate,
+    # reload,
+    # title and url pass _send_eval a constant id and code, so neither guard
+    # fires.
+    # ping's, segment_status's and the tab openers' branches need a poll body,
+    # HTTP
     # status or expired wait the refusal driver cannot set; they are pinned by
-    # test_ping_raises_the_bridge_error, the test_segment_status_refuses_*
-    # pair and test_a_client_reads_why_a_tool_failed_and_never_a_crash.
+    # test_ping_raises_the_bridge_error, the test_segment_status_refuses_* pair
+    # and
+    # test_a_client_reads_why_a_tool_failed_and_never_a_crash.
     'navigate': {('daedalus_mcp.tools_eval', '_send_eval', 'not cmd_id'),
                  ('daedalus_mcp.tools_eval', '_send_eval', 'not code')},
     'reload': {('daedalus_mcp.tools_eval', '_send_eval', 'not cmd_id'),
@@ -561,10 +481,7 @@ UNWITNESSED_GUARDS = {
          'unanswered.__cause__ is not None')}),
 }
 
-# The site keys whose table row cites None, each to the issue that tracks
-# the gap. missing_citations holds the mapping both ways: a None row with
-# no entry here reports, and an entry whose row cites a test or is gone
-# reports as stale.
+# Site keys whose table row cites None, each to the issue that tracks the gap.
 STATED_GAPS = {}
 
 CARRY = ('tests/test_mcp_live_tools.py::test_a_client_reads_why_a_tool_'
@@ -576,12 +493,11 @@ POLL, WAITS, ARGS, LOAD, LIFE, FETCH, SHOT = (
         'screenshot_quality'))
 
 GUARDS_OFF_THE_TOOL_SURFACE = {
-    # Every raise the scanned modules spell that no registered tool's own
-    # code reaches, compared both ways: an undeclared raise and a stale
-    # declaration both fail. The fourth field names the test that pins the
-    # guard - verified by planting the guard's failure and watching that
-    # test go red - or None for a stated gap; STATED_GAPS names the issue
-    # each gap is tracked under.
+    # Raises no registered tool's own code reaches; an undeclared raise and a
+    # stale
+    # declaration both fail. The fourth field is the test that pins the guard,
+    # or
+    # None for a stated gap.
     ('daedalus_mcp.server', 'start_in_thread', "_start_state['started']",
      'tests/test_mcp_server_serve.py::'
      'test_start_in_thread_rejects_a_second_start'),

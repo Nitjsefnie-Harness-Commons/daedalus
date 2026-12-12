@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Track the HTML parser context needed by the version-region scanner."""
+"""HTML parser context for the version-region scanner."""
 import re
 
 
@@ -24,12 +24,10 @@ _HTML_TEXT_MODES = {
 
 
 def html_text_mode(tag_name):
-    """The HTML text parsing mode for `tag_name`, if it has one."""
     return _HTML_TEXT_MODES.get(tag_name)
 
 
 def html_tag_name(text, start, end):
-    """The lowercase name of an opening tag, or an empty string."""
     i = start + 1
     if i >= end or not text[i].isalpha():
         return ''
@@ -120,7 +118,8 @@ def attribute_value(text, start, end, wanted):
 
 
 def html_tag(text, start, regions):
-    """Record the quoted attribute values of one tag."""
+    # Appends each quoted attribute value to `regions` and returns the index
+    # past the tag.
     end = len(text)
     quote = None
     opening = 0

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""What each journey CARRIES, against what the product carries."""
+"""What each journey carries, against what the product carries."""
 import ast
 import re
 import sys
@@ -13,27 +13,13 @@ from _journey_contract import (  # noqa: E402
 )
 
 
-# Every resized journey, and two separate claims per row.
-#
-# The first three columns are the journeys module's constant, the size this
-# file holds for it, and the word the module's own comment beside that
-# constant has to contain — the basis, written where a reader meets the
-# number.
-#
-# The last two are the product claim: the file that has to exist, and the
-# CALL that file has to still make, matched as a call. A call rather than a
-# name, because the name survives a rename in a comment: with
-# `captureVisibleTab` renamed at its one call site and the citation left
-# saying the word, a word search stays green — the same false green as a
-# basis nobody can re-derive. `None` is where there is no product claim to
-# make and the basis is a property of the content rather than of this tree.
-#
-# The third column is checked in the product file too, not only in the
-# journeys module. A call and a SIZE are two different claims, and the tab
-# count is only in the second: `chrome.tabs.query({}, …)` carries no `10`,
-# the extension's own comment at `scheduleRegisterAllTabs` does. A pin that
-# checked only the call would let the product change its statement of a
-# 10-url session to a 30-url one without a word.
+# Columns: constant, size pinned here, word its basis comment must contain
+# (also checked in the product file), product file, CALL regex that file must
+# still make, module holding the constant. The call is matched as a call
+# because a name survives a rename in a comment. The tab count is only in the
+# extension's comment at `scheduleRegisterAllTabs`, not in
+# `chrome.tabs.query({}, …)`. `None` means the basis is a property of the
+# content, not of this tree.
 BASES = (
     ('SHOT_CAPTURE_BYTES', 196608, 'captureVisibleTab',
      'extension/worker/capture.js',
@@ -50,22 +36,15 @@ BASES = (
 
 
 def _journeys_module(which):
-    """One of the two modules a journey lives in, by its own name."""
     sys.path.insert(0, str(_journey_contract.ROOT / 'tests'))
     try:
-        imported = __import__(which)  # the module under test, by its own name
+        imported = __import__(which)
     finally:
         sys.path.pop(0)
     return imported
 
 
 def _cited_comment(module, name):
-    """The comment block around `name`, which is where its basis is stated.
-
-    Both the block above the constant and the one under it, since either is
-    where a basis written beside the number it justifies lands, and neither
-    is where a reader would look anywhere else.
-    """
     lines = Path(module.__file__).read_text(encoding='utf-8').splitlines()
     start = next((index for index, line in enumerate(lines)
                   if line.startswith(f'{name} = ')), None)
@@ -88,18 +67,10 @@ def _cited_comment(module, name):
 
 
 def test_every_resized_payload_carries_the_size_it_was_given(tmp):
-    """The pinned size and the size the journey builds are the same number.
-
-    Asserting the constant alone would pass against a generator that ignored
-    it, and asserting the generator alone would pass against a constant
-    nobody raised a tolerance for. So both are read, and each row is read
-    from the module the table NAMES rather than from one module by
-    assumption — the fan-out's two counts live in `_journeys` beside the
-    journey that uses them, and a control that only ever looked in
-    `_journey_typed` passed against both of them inflated to eight times
-    their basis.
-    """
     del tmp
+    # Each row is read from the module the table names: a check that only
+    # looked in `_journey_typed` passed with the fan-out's counts inflated
+    # eightfold.
     for name, size, _token, _product, _call, which in BASES:
         module = _journeys_module(which)
         assert getattr(module, name) == size, (
@@ -107,11 +78,8 @@ def test_every_resized_payload_carries_the_size_it_was_given(tmp):
             f'file pins says {size}: a payload past the size the product '
             'produces is a number nobody measured')
     typed = _journeys_module('_journey_typed')
-    # `4 * -(-n // 3)` and not `4n // 3`: base64 emits one character per
-    # three bytes plus a `=` pad per remainder, so the length of an ENCODING
-    # is the ceiling. `(4n) // 3` holds only for a multiple of three and would
-    # refuse a 4 MiB capture — a valid encoding of exactly that size — as if it
-    # were a bad body.
+    # base64 length is a ceiling: `4n // 3` holds only for a multiple of
+    # three and would refuse a valid encoding of a 4 MiB capture.
     assert len(typed.SHOT_CAPTURE_B64) == 4 * -(
         -typed.SHOT_CAPTURE_BYTES // 3), (
         'the capture body the journey posts is not the base64 of a capture '
@@ -121,8 +89,7 @@ def test_every_resized_payload_carries_the_size_it_was_given(tmp):
         assert len(typed.segment_payload(index)) == typed.SEG_BODY_BYTES, (
             f'segment {index} is not the pinned size: '
             f'{len(typed.segment_payload(index))}')
-    # The fan-out's BOTH halves, on the same argument as the capture's: a
-    # constant nothing builds is a number nothing reads.
+    # A constant nothing builds is a number nothing reads.
     fanout = _journeys_module('_journeys')
     assert len(fanout._dashboard_tabs()) == fanout.FANOUT_TABS, (
         'the tab list the fan-out posts is not the pinned tab count: '
@@ -130,25 +97,12 @@ def test_every_resized_payload_carries_the_size_it_was_given(tmp):
 
 
 def test_every_basis_is_still_the_call_it_cites(tmp):
-    """The product still CALLS what the basis says it calls, and still
-    says the FIGURE it names, in a file that has to exist.
-
-    Matched as a call, in a file that has to exist. A word search does not
-    survive the move a basis pin exists for: with `captureVisibleTab` renamed
-    at its one call site and the citation left saying the word, the suite
-    would stay 3/3 — so the number would stay quoted from something the
-    product no longer does. The recogniser is anchored on the call and on its
-    arguments where an argument carries the size (`periodInMinutes: 0.5`),
-    because a heartbeat that still fires but fires twice a minute is a
-    different basis, not the same one.
-
-    The segment size is the row with no product claim to resolve: an HLS
-    segment's length is a property of the encode a page happens to be
-    watching rather than of anything in this tree. What is asked of that row
-    is the prose basis under the constant, which is the only place a reader
-    can re-derive it from.
-    """
     del tmp
+    # A word search survives renaming the call site, so the recogniser is
+    # anchored on the call, and on its argument where that carries the size
+    # (`periodInMinutes: 0.5`). The segment size has no product claim: an HLS
+    # segment's length belongs to the encode being watched, so only its prose
+    # basis is checked.
     for name, _size, token, product, call, _which in BASES:
         if product is None:
             assert call is None, (
@@ -164,12 +118,8 @@ def test_every_basis_is_still_the_call_it_cites(tmp):
             f'the basis for {name} names a file that is not in the tree: '
             f'{product}')
         text = target.read_text(encoding='utf-8')
-        # TWO claims, two sentences: the file must still make the call the
-        # basis rests on, and must still say the NUMBER the basis names. The
-        # call alone is not enough — the tab count is nowhere in
-        # `chrome.tabs.query({}, …)`, only in the extension's own comment
-        # saying a session is a 10-url open_tabs, so a pin that checked the
-        # call alone let the product triple its statement of one silently.
+        # The call alone is not enough: the tab count is only in the
+        # extension's own comment, not in `chrome.tabs.query({}, …)`.
         assert re.search(call, text), (
             f'{name} is sized from {product}, which no longer makes the call '
             f'{call!r}: the number is quoted from something the product no '
@@ -181,21 +131,10 @@ def test_every_basis_is_still_the_call_it_cites(tmp):
 
 
 def test_every_basis_is_still_stated_beside_its_number(tmp):
-    """The basis is written where a reader meets the number.
-
-    The call above is about the product; this one is about the journeys
-    module. A size whose constant carries no comment saying where it came
-    from is a number a reader has to take on trust, and the call in the
-    product says what the product does — not what this journey decided a
-    session is.
-
-    Folded before matching, because a citation quoted from a wrapped line of
-    prose arrives here wrapped too, and a control that could not read its own
-    citation would be fixed by editing the citation.
-    """
     del tmp
     for name, _size, token, _product, _call, which in BASES:
         module = _journeys_module(which)
+        # Folded: a citation from wrapped prose arrives wrapped.
         cited = ' '.join(_cited_comment(module, name).split())
         assert token in cited, (
             f'{name} carries no basis saying {token!r} beside it, so the '
@@ -203,19 +142,10 @@ def test_every_basis_is_still_stated_beside_its_number(tmp):
 
 
 def test_the_capture_body_travels_under_a_header_and_not_in_the_body(tmp):
-    """A capture at the pinned size cannot carry its credential in its body.
-
-    A body-carried token is only accepted below
-    `DAEDALUS_MAX_UNAUTHENTICATED_BODY` (64 KiB by default), and a larger
-    body with no `Authorization` header is answered 401 without being read.
-    At a 1x1 PNG the upload journey's token rode in its body; at a real
-    capture's size that same call is a refusal, so the journey would be
-    measuring the refusal — and a refusal this shape reports as an ordinary
-    journey failure rather than as the shape it is. The call is read out of
-    the module's own tree, so this control is about the call rather than
-    about a string that happens to be near it.
-    """
     del tmp
+    # A body-carried token is accepted only below
+    # `DAEDALUS_MAX_UNAUTHENTICATED_BODY` (64 KiB by default); a larger body
+    # with no `Authorization` header is answered 401 unread.
     typed = _journeys_module('_journey_typed')
     assert typed.SHOT_CAPTURE_B64 != '', 'the capture body is empty'
     assert len(typed.SHOT_CAPTURE_B64) > 64 * 1024, (
@@ -248,22 +178,11 @@ def test_the_capture_body_travels_under_a_header_and_not_in_the_body(tmp):
 
 
 def test_no_journey_buys_its_own_headroom_from_a_product_setting(tmp):
-    """A journey may not raise a product constant to make its own budget.
-
-    The fan-out session has to publish every event before the subscription
-    opens, and `command_queue.gc_loop` unlinks anything older than
-    `DAEDALUS_CMD_TTL` (90 s by default) whether or not a window is attached.
-    The window is therefore the whole publish loop, and a slow runner could
-    spend it. The two available moves are both wrong: raising the TTL
-    measures a bridge configured unlike every other one, and cutting the
-    session to fit sizes the journey to an infrastructure ceiling instead of
-    to the product.
-
-    This control says which way it went, so a reviewer is not left inferring
-    it. `bridge_env` is the one place a journey's bridge is configured, so
-    it is where a journey would quietly do it.
-    """
     del tmp
+    # `command_queue.gc_loop` unlinks anything older than `DAEDALUS_CMD_TTL`
+    # (90 s by default), so a slow runner can spend the publish window.
+    # Raising the TTL would measure a bridge configured unlike the others;
+    # `bridge_env` is where a journey would do it quietly.
     journeys_module = _journeys_module('_journeys')
     environment = journeys_module.bridge_env(journeys_module.COMMAND_TOKEN)
     for setting in ('DAEDALUS_CMD_TTL', 'DAEDALUS_MAX_BODY_SIZE',
@@ -279,29 +198,16 @@ def test_no_journey_buys_its_own_headroom_from_a_product_setting(tmp):
 
 
 def _product_default():
-    """The TTL default the bridge ships with, read by path.
-
-    By path and not by import: the suite process puts `tests/` on the path
-    without the repository root, so a top-level `daedalus_bridge` import is
-    a resolution this file cannot rely on, and the same loader every other
-    helper here uses is what makes the read work from anywhere.
-    """
+    # By path: the suite puts `tests/` on the path without the repository
+    # root, so a top-level `daedalus_bridge` import cannot be relied on.
     source = _journey_contract.ROOT / 'daedalus_bridge' / 'env_config.py'
     return _util.load(source, 'journey_env_config_contract').CMD_TTL_DEFAULT
 
 
 def test_the_ceiling_the_session_is_measured_against_is_the_products(tmp):
-    """The TTL the fan-out message compares against comes from the product.
-
-    It is three times over the message now — the printed figure, the branch
-    that chooses between two sentences, and the prose beside the constant —
-    and the branch is load-bearing rather than decorative, because the
-    literal decides which of the two a reader is sent to. So the number is
-    read from the module that ships it rather than written out, and this
-    says both things: that the journeys module carries no literal of its
-    own, and that what it reads is the value the product ships with.
-    """
     del tmp
+    # The literal decides which of two messages a reader is sent to, so the
+    # journeys module reads the TTL from the product instead of stating it.
     fanout = _journeys_module('_journeys')
     source = Path(fanout.__file__).read_text(encoding='utf-8')
     assert 'CMD_TTL_DEFAULT' in source, (
@@ -316,8 +222,7 @@ def test_the_ceiling_the_session_is_measured_against_is_the_products(tmp):
         f'the ceiling the message compares against is '
         f'{fanout.CMD_TTL_DEFAULT} and the product ships with '
         f'{_product_default()}')
-    # And the product is where the number lives: the bridge reads its own
-    # setting through this same constant rather than through a literal.
+    # The bridge reads its own setting through the same constant.
     assert 'CMD_TTL_DEFAULT)' in Path(
         _journey_contract.ROOT / 'daedalus_bridge' / 'config.py'
     ).read_text(encoding='utf-8'), (
@@ -326,16 +231,9 @@ def test_the_ceiling_the_session_is_measured_against_is_the_products(tmp):
 
 
 def test_the_command_ttl_default_is_the_one_the_documentation_states(tmp):
-    """The number is the PRODUCT's decision, and AGENTS.md is where it is
-    written down: the control above pins that one place states it and
-    everything else reads it -- a hoist, not a value -- so the value
-    itself is pinned by this one, against the published number, read back
-    rather than held as a literal that a rename moves with the first.
-    Changing the default without changing what the documentation says
-    fails here rather than at a real run, where neither direction is
-    visible in the journey's own count.
-    """
     del tmp
+    # The value is pinned against AGENTS.md, read back rather than held as a
+    # literal that a rename would move too.
     documented = re.findall(
         r'DAEDALUS_CMD_TTL[^.]{0,40}?default (\d+)',
         (_journey_contract.ROOT / 'AGENTS.md').read_text(
@@ -350,15 +248,8 @@ def test_the_command_ttl_default_is_the_one_the_documentation_states(tmp):
 
 
 def _session_frames(events):
-    """The frames a run of this shape publishes, oldest first.
-
-    Every `/sync-tabs` publishes a `tab-synced` and the `/register` on top
-    of them publishes the `tab-updated` this journey reads its way to, so a
-    session of `FANOUT_EVENTS` events arrives as exactly that many frames and
-    the wanted one is LAST. That ordering is the journey's own determinism:
-    everything is published before the subscription opens, so the drain's
-    first pass delivers all of it.
-    """
+    # The wanted `tab-updated` frame is last: everything is published before
+    # the subscription opens, so the drain's first pass delivers all of it.
     journeys = _journeys_module('_journeys')
     synced = {'type': 'tab-synced', 'kind': 'event',
               'count': journeys.FANOUT_TABS}
@@ -369,20 +260,13 @@ def _session_frames(events):
 
 
 def _fanout_fakes(events, served):
-    """The bridge the fan-out journey meets: a post, a stream, and a reader.
-
-    `served` is how many of those frames the reader will actually get, so a
-    control can hand the journey a session whose events went missing without
-    editing the journey — which is the shape the TTL removes, and the one the
-    assertion below exists to notice.
-    """
+    # `served` is how many frames the reader gets, so a session whose events
+    # went missing (what the TTL causes) needs no edit to the journey.
     journeys = _journeys_module('_journeys')
     frame_queue = _session_frames(events)[:served]
     closed = []
 
     class _Response:
-        """A response the fake closes on behalf of the journey."""
-
         def close(self):
             closed.append(True)
 
@@ -404,14 +288,10 @@ def _fanout_fakes(events, served):
 
 
 def _drive_dashboard_fanout(events, served):
-    """Run the journey's own body against the fakes, and hand back what it
-    returned or the refusal it raised."""
     journeys = _journeys_module('_journeys')
     posts, stream, next_data, closed = _fanout_fakes(events, served)
-    # Planted ON the journeys module, beside `_util`: the bridge helper is
-    # reached as the module attribute the journeys module imported, so a
-    # second copy loaded here would be planted in the wrong place and the
-    # journey would go to the network.
+    # Planted on the journeys module: it reaches the bridge helper as its own
+    # attribute, so a copy loaded here would send the journey to the network.
     bridge = SimpleNamespace(stream_response=stream,
                              next_stream_data=next_data)
     try:
@@ -423,13 +303,6 @@ def _drive_dashboard_fanout(events, served):
 
 
 def test_the_fan_out_reads_every_event_and_notices_one_that_never_arrived(tmp):
-    """The session's length is read as an exact count, and the reader's
-    bound is the session's length. The frames are the journey's own body
-    driven over a fake bridge, `FANOUT_EVENTS` of them, the wanted one
-    last -- a control that only reads the module's constants catches none
-    of what this drives, and each pin has to survive a session that is
-    the right shape and fail one that is not.
-    """
     del tmp
     journeys = _journeys_module('_journeys')
     # The bound is the session plus the one frame that ends the read, so
@@ -450,10 +323,8 @@ def test_the_fan_out_reads_every_event_and_notices_one_that_never_arrived(tmp):
     assert rendered['events'].count('tab-synced') \
         == journeys.FANOUT_HEARTBEATS, rendered['events']
 
-    # One event short of the syncs, and the journey says so rather than
-    # measuring a session that never happened. The wanted frame still
-    # arrives — this is a session whose events went missing, not one the
-    # reader walked past — so what has to notice is the count.
+    # The wanted frame still arrives, so the count is what has to notice the
+    # missing event.
     try:
         _drive_dashboard_fanout(journeys.FANOUT_EVENTS - 1,
                                 journeys.FANOUT_EVENTS - 1)

@@ -1,13 +1,6 @@
 #!/usr/bin/env python3
-"""What authority a page gets through the GM relay, and what it does not.
-
-The shim is injected into every matching page, so the service worker's
-relay answers to any site the user visits, not to a userscript the user
-installed. What the worker does on the page's behalf is therefore bounded
-here: a relayed request goes out without the user's cookies, and a relayed
-tab open reaches only web URLs. These run the shipped worker in a Node VM
-against a fake browser that records what the worker asked it to do.
-"""
+"""What authority a page gets through the GM relay: no cookies, web URLs only
+(shipped worker in a Node VM)."""
 import sys
 from pathlib import Path
 
@@ -349,7 +342,6 @@ run().then((result) => {
 
 
 def _run_relay_authority(mode):
-    """Drive the worker's page-facing relay under Node and read back."""
     plan = {
         'planned': [RELAYED] if mode == 'fetch' else [],
         'relayHosts': [RELAY_HOST],
@@ -368,18 +360,10 @@ def _run_relay_authority(mode):
 
 
 def test_a_relayed_page_request_carries_no_cookies(tmp):
-    """A page's GM.xmlhttpRequest goes out with `credentials: 'omit'`.
-
-    The relay called `fetch(url, opts)` with the default credentials mode.
-    The extension holds host permission for every URL, so from the service
-    worker that fetch is same-origin to every host and Chrome attaches the
-    user's cookies to it. Tampermonkey grants that authority to installed
-    userscripts; here every matching page had it, and could read and post to
-    the user's logged-in sessions on any other site through the worker.
-
-    There is no page-controllable opt-in: a flag the page sets is not a
-    boundary, and the relay has no way to tell a userscript from the site.
-    """
+    # With host permission for every URL the worker's fetch is same-origin to
+    # every host, so default credentials would attach the user's cookies for
+    # any page. No page-set flag can opt in: the relay cannot tell a userscript
+    # from the site.
     del tmp
     outcome = _run_relay_authority('fetch')
     assert len(outcome['fetches']) == 1, outcome
@@ -388,23 +372,13 @@ def test_a_relayed_page_request_carries_no_cookies(tmp):
     # The credentials mode rides the record beside the gate's full-URL key.
     assert request['request'] == RELAYED, request
     assert request['credentials'] == 'omit', request
-    # Still a working relay: the request went out and its answer came back.
     assert outcome['answer'] == {'status': 200, 'error': None}, outcome
 
 
 def test_a_page_can_open_only_web_urls(tmp):
-    """`GM.openInTab` opens web URLs only, with the `active` the page sent.
-
-    `chrome.tabs.create` accepts URLs a page could never navigate to itself,
-    and the relay handed it the page's URL unread — so a page could open
-    `chrome://` pages, or a `javascript:` URL, with the extension's authority.
-    A refused URL is answered `{error}` and never reaches the browser, and
-    every outcome answers exactly once. Both web schemes drive a control
-    each, and `active` — true, false, or left out for the default — is
-    observed at the create call independently of scheme, so a gate narrowed
-    to `https:`, a forced foreground, or an `active` derived from the
-    scheme fails too.
-    """
+    # `chrome.tabs.create` accepts URLs a page cannot navigate to itself
+    # (`chrome://`, `javascript:`). `active` (true, false, omitted) is checked
+    # independently of scheme.
     del tmp
     outcome = _run_relay_authority('open')
     by_url = {item['url']: item for item in outcome['outcomes']}
@@ -433,13 +407,8 @@ def test_a_page_can_open_only_web_urls(tmp):
 
 
 def test_a_refused_tab_creation_answers_an_error(tmp):
-    """A `tabs.create` that fails answers `{error}` rather than throwing.
-
-    Chrome reports a refused creation by setting `chrome.runtime.lastError`
-    and invoking the callback with no tab. The callback read `tab.id` off
-    that undefined, so it threw, `sendResponse` never fired, and the error
-    went unchecked — the page waited on an answer nothing would send.
-    """
+    # Chrome reports a refusal by setting `lastError` and calling back with no
+    # tab.
     del tmp
     outcome = _run_relay_authority('create-refused')
     assert outcome['outcomes'] == [{
@@ -453,14 +422,8 @@ def test_a_refused_tab_creation_answers_an_error(tmp):
 
 
 def test_a_non_string_url_is_refused_before_tab_creation(tmp):
-    """A non-string `openTab` URL answers an error and never reaches create.
-
-    `new URL` stringifies whatever it is handed, so the protocol gate alone
-    would read a one-element array as a web URL and hand that array itself
-    to `chrome.tabs.create`. The real API refuses a non-string url argument
-    with a synchronous TypeError, the listener would propagate it, and the
-    page would be left with no answer at all.
-    """
+    # `new URL` stringifies its argument, so a one-element array would pass
+    # the protocol gate; the real API then throws a synchronous TypeError.
     del tmp
     outcome = _run_relay_authority('open-guard')
     array_shape, object_shape = outcome['outcomes'][:2]
@@ -474,12 +437,7 @@ def test_a_non_string_url_is_refused_before_tab_creation(tmp):
 
 
 def test_a_synchronous_tab_create_refusal_answers_an_error(tmp):
-    """A synchronous `tabs.create` refusal answers `{error}`, not a throw.
-
-    Chrome can refuse the call itself, before any callback is scheduled. The
-    listener catches that exception and answers `{error}`, so the page is
-    never left waiting on an answer nothing would send.
-    """
+    # Chrome can refuse the call itself, before any callback is scheduled.
     del tmp
     outcome = _run_relay_authority('create-sync-throw')
     assert outcome['outcomes'] == [{
@@ -493,12 +451,6 @@ def test_a_synchronous_tab_create_refusal_answers_an_error(tmp):
 
 
 def test_a_web_url_still_opens_with_one_answer(tmp):
-    """A valid web URL opens: one create, one answer.
-
-    Guards the success path beside the failure paths' string gate and
-    invocation guard: the URL travels to create as the string the page
-    sent, and the success shape is `{tabId}`.
-    """
     del tmp
     outcome = _run_relay_authority('open-guard')
     assert outcome['outcomes'][2] == {
@@ -513,12 +465,7 @@ def test_a_web_url_still_opens_with_one_answer(tmp):
 
 
 def test_a_non_string_url_is_refused_before_download(tmp):
-    """A non-string `download` URL answers an error and never downloads.
-
-    The real API refuses a non-string url argument with a synchronous
-    TypeError. The gate refuses the value before `chrome.downloads.download`
-    is called, so that exception never reaches the listener.
-    """
+    # The real API throws a synchronous TypeError on a non-string url.
     del tmp
     outcome = _run_relay_authority('download-guard')
     array_shape, control = outcome['outcomes']
@@ -527,8 +474,6 @@ def test_a_non_string_url_is_refused_before_download(tmp):
     assert array_shape['error'] == 'download requires a string URL', (
         array_shape)
     assert array_shape['downloadId'] is None, array_shape
-    # Only the string control reached the API: the gate answers the array
-    # before an invocation that cannot succeed.
     assert outcome['downloaded'] == ['https://example.com/f'], outcome
     assert outcome['downloadCalls'] == 1, outcome
     assert control == {
@@ -541,12 +486,8 @@ def test_a_non_string_url_is_refused_before_download(tmp):
 
 
 def test_a_synchronous_download_refusal_answers_an_error(tmp):
-    """A synchronous `downloads.download` refusal answers `{error}`.
-
-    Chrome can refuse the call itself, before any callback is scheduled, so
-    the callback that answers `lastError` refusals never runs. The listener
-    catches that exception and answers `{error}` itself.
-    """
+    # Chrome can refuse the call itself, so the `lastError` callback never
+    # runs.
     del tmp
     outcome = _run_relay_authority('download-sync-throw')
     assert outcome['outcomes'] == [{
@@ -560,12 +501,8 @@ def test_a_synchronous_download_refusal_answers_an_error(tmp):
 
 
 def test_a_refused_download_answers_an_error(tmp):
-    """A `lastError` download refusal answers `{error}` exactly once.
-
-    The callback's invocation sits inside the try that answers synchronous
-    refusals. This pins the callback's answer so the guard cannot regress
-    it.
-    """
+    # The callback's invocation sits inside the try that answers synchronous
+    # refusals.
     del tmp
     outcome = _run_relay_authority('download-refused')
     assert outcome['outcomes'] == [{
@@ -579,16 +516,8 @@ def test_a_refused_download_answers_an_error(tmp):
 
 
 def test_a_download_url_outside_the_web_schemes_is_refused(tmp):
-    """`GM.download` refuses anything but http: and https:.
-
-    A download runs with the profile's cookies, so a page-chosen URL the
-    page could not fetch itself borrows the extension's authority — the
-    same authority the openTab twin already gates. A URL the parser refuses
-    folds into the same refusal, the API is never invoked, and every
-    outcome answers exactly once. Each accepted web scheme drives its own
-    control under a distinct filename, so a gate narrowed to `https:`
-    alone fails the suite.
-    """
+    # A download runs with the profile's cookies; each web scheme gets its own
+    # control and filename so a gate narrowed to `https:` fails.
     del tmp
     outcome = _run_relay_authority('download-scheme')
     file_refusal, script_refusal, unparseable, https_control, http_control = (

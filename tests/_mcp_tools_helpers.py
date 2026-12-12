@@ -1,15 +1,7 @@
-"""Loading the MCP server with its bridge replaced by a recording probe.
-
-Not a suite itself — pytest only collects `test_*.py`.
-
-`daedalus_mcp.server` binds its transport at import, so a case that wants to
-drive a tool against a bridge it controls has to load the module with
-`BridgeSession` and `MCPServer` already patched. That patch, the registry it
-installs and the probe that replaces the bridge are one inseparable unit, so
-they live together here: a second copy of the probe is a second bridge, and
-two bridges answering the same queue is the exact class of defect this
-module keeps out.
-"""
+"""Loading the MCP server with its bridge replaced by a recording probe."""
+# `daedalus_mcp.server` binds its transport at import, so BridgeSession and
+# MCPServer must be patched before it loads. Keep one copy of the probe: two
+# bridges answering the same queue is the defect this module keeps out.
 import importlib
 import sys
 from pathlib import Path
@@ -117,7 +109,6 @@ class BridgeProbe:
         return {'bridge': self.marker}
 
     def _enqueued(self, args, kwargs):
-        """The command a bridge would have published, `_did` and all."""
         cmd_id, cmd_type = args[0], args[1]
         fields = {key: value for key, value in kwargs.items()
                   if key not in ('timeout', 'include_roundtrip', 'wait')}
@@ -139,7 +130,6 @@ class BridgeProbe:
 
 
 def _load_composition(marker):
-    """The MCP server loaded with the bridge behind it replaced by a probe."""
     mcpserver = importlib.import_module('mcp.server.mcpserver')
     mcp_transport = importlib.import_module('daedalus_mcp.transport')
 

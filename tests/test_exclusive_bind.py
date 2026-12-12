@@ -1,23 +1,5 @@
 #!/usr/bin/env python3
-"""The listeners refuse to share a port a live listener already holds.
-
-Windows reads SO_REUSEADDR as consent to share the port with any socket
-that asks, so a second bridge with a different data root could bind the
-port a live bridge holds — uncovered by the data-root lock, which only
-covers one root. The MCP front end sets the same flag on its own socket.
-On Windows both listeners take SO_EXCLUSIVEADDRUSE instead; on every other
-platform the SO_REUSEADDR bind is kept byte-for-byte, because POSIX needs
-it for a quick restart through TIME_WAIT.
-
-The rest of this suite covers the MCP front end's serve loop. Its
-`Server` subclass arms no timer while nothing is asked of it, so the work
-uvicorn's 0.1 s loop does — refreshing the cached `Date` header, and
-consulting `limit_max_requests` and `callback_notify` — runs per request
-instead, and a refusal from the auth middleware or from uvicorn's own
-parser reads that cached list too. The controls pin where the refresh
-lands, when it lands relative to the app, and that no timer is armed
-while idle.
-"""
+"""The listeners refuse to share a port a live listener already holds."""
 import asyncio
 import contextlib
 import io
@@ -33,9 +15,7 @@ import _mcp_load  # noqa: E402
 import _util  # noqa: E402
 
 suite_scope = _mcp_load.token_env
-# A fixed instant, so a Date assertion compares bytes instead of carrying a
-# margin. 2001-09-09T01:46:40Z, far enough from any plausible boundary
-# that a header read back in local time cannot land on the same second.
+# 2001-09-09T01:46:40Z: a Date assertion compares bytes with no margin.
 FROZEN = 1000000000.0
 
 
@@ -44,8 +24,6 @@ def _frozen_date(at):
 
 
 class _StubSocket:
-    """Records the calls a bind path makes, without an OS behind it."""
-
     def __init__(self, created):
         self.events = []
         self.created = created
@@ -64,14 +42,8 @@ class _StubSocket:
 
 
 class _StubSocketModule:
-    """The socket names the win32 branches read, minus the OS behind them.
-
-    SO_EXCLUSIVEADDRUSE exists only in Windows CPython, so a test that
-    drives the win32 arm on another platform supplies its own name. The
-    value never reaches an operating system here; only that the branch read
-    this name and no other is what the assertions pin.
-    """
-
+    # SO_EXCLUSIVEADDRUSE exists only in Windows CPython; the value never
+    # reaches an OS, the assertions pin only that the branch read this name.
     AF_INET = socket.AF_INET
     SOCK_STREAM = socket.SOCK_STREAM
     SOL_SOCKET = socket.SOL_SOCKET
@@ -106,12 +78,6 @@ def _bridge_instance(mod, created, address):
 
 
 def test_the_windows_bridge_arm_excludes_the_port(tmp):
-    """The win32 bind disables reuse and takes the exclusive option first.
-
-        The module's own platform name drives the arm, so a Linux or macOS
-        runner takes the branch a Windows bridge takes.
-
-        """
     for windows in (True, False):
         mod = _load_server(Path(tmp) / str(windows))
         created = []
@@ -135,13 +101,8 @@ def test_the_windows_bridge_arm_excludes_the_port(tmp):
 
 
 def test_the_posix_bridge_listener_keeps_reuse_address(tmp):
-    """getsockopt on the bound socket is the only proof that survives the
-        factory: the flag is applied by the standard library inside the bind
-        the bridge overrides, so no call record of the override's own shows
-        it. Darwin reports the flag as the option's bit value (4), Linux as
-        1; zero is unset on both.
-
-        """
+    # getsockopt is the only proof: the standard library applies the flag
+    # inside the bind the bridge overrides. Darwin reports 4, Linux 1.
     if sys.platform == 'win32':
         _util.skip('the Windows arm is pinned by the recorded binds')
     with _daedalus_env.isolated({
@@ -174,9 +135,6 @@ def test_the_windows_mcp_arm_excludes_the_port(tmp):
 
 
 def test_the_posix_mcp_arm_keeps_the_reuse_path(tmp):
-    """Darwin reports the flag as the option's bit value (4), Linux as 1;
-    zero is unset on both.
-    """
     del tmp
     _mcp_load._need_deps()
     mod = _mcp_load._load_mcp_at_port('http://127.0.0.1:1', 0)
@@ -195,23 +153,14 @@ def test_the_posix_mcp_arm_keeps_the_reuse_path(tmp):
 
 
 def test_the_armed_bridge_platform_value_matches_the_host(tmp):
-    """The bridge's platform read must arm on Windows and stay off elsewhere.
-
-        Every other test here overwrites the platform name, so a corrupted
-        read — an inverted comparison, a hoisted False — would pass this whole
-        suite on Linux while silently reintroducing the defect on Windows.
-        This pin loads the module fresh and holds the read against the host,
-        which is what bites on the Windows legs. It needs no MCP dependencies,
-        so it stands on its own.
-
-        """
+    # Every other test overwrites WIN32, so only this fresh load catches a
+    # corrupted platform read.
     mod = _load_server(Path(tmp) / 'armed-bridge')
     expected = sys.platform == 'win32'
     assert mod.WIN32 == expected, (mod.WIN32, sys.platform)
 
 
 def test_the_armed_mcp_platform_value_matches_the_host(tmp):
-    """The front end's platform read, held to the host the same way."""
     del tmp
     _mcp_load._need_deps()
     mod = _mcp_load._load_mcp_at_port('http://127.0.0.1:1', 59980)
@@ -220,17 +169,12 @@ def test_the_armed_mcp_platform_value_matches_the_host(tmp):
 
 
 def _idle_front_end():
-    """The MCP front end module, loaded with the real uvicorn importable."""
     _mcp_load._need_deps()
     return _mcp_load._load_mcp_at_port('http://127.0.0.1:1', 0)
 
 
 def _spin(turns):
-    """Advance the running loop `turns` times without waiting on wall time.
-    Every wait in these tests is a hand-off the loop already schedules — an
-    Event the loop is about to deliver, a coroutine's first step — so a
-    fixed number of turns says "the loop had every chance" and never "the
-    machine was fast enough"."""
+    # A fixed number of loop turns, never wall time.
     async def spin():
         for _ in range(turns):
             await asyncio.sleep(0)
@@ -238,7 +182,6 @@ def _spin(turns):
 
 
 def _send_http(app, headers=(), path='/mcp'):
-    """Drive one HTTP request through an ASGI app, returning what it sent."""
     sent = []
     scope = {
         'type': 'http', 'asgi': {'version': '3.0'}, 'http_version': '1.1',
@@ -261,12 +204,8 @@ def _send_http(app, headers=(), path='/mcp'):
 
 
 def _armed_timer_delays(build):
-    """Run `build(armed)` on a loop that records every timer it arms. `await
-    wait_for(x, 0.1)` arms a timeout the moment it is entered and a wait on
-    an Event arms none; `call_at` is where both spellings go through, and
-    `call_soon` touches neither. Recorded on the loop itself, so the
-    assertion is on a property and never on how fast the machine was.
-    Returns the coroutine's result beside the recording."""
+    # `wait_for(x, 0.1)` arms a timer and an Event wait arms none; both go
+    # through `call_at`, which `call_soon` does not touch.
     loop = asyncio.new_event_loop()
     armed = []
     original = loop.call_at
@@ -283,13 +222,8 @@ def _armed_timer_delays(build):
 
 
 class _WaitCounter:
-    """Stands where the serve loop's Event stands, counting its waits.
-
-    A loop that wakes itself calls `wait` again on every wake, and a loop
-    that spins on `sleep(0)` never calls it at all. Counting the waits
-    tells those apart without a clock, and without depending on the
-    recorder below being honest.
-    """
+    # A re-waiting loop counts more than one wait and a sleep(0) spin counts
+    # none, so the count needs no clock.
 
     def __init__(self, event):
         self._event = event
@@ -307,20 +241,13 @@ class _WaitCounter:
 
 
 def _freeze_the_front_end_clock(mod, at=FROZEN):
-    """Pin the front end's clock so a Date assertion needs no margin.
-    `daedalus_mcp.server` reads `time.time()` and nothing else out of the
-    `time` module, so replacing the module is enough. The header is then
-    compared byte for byte against `formatdate(at, usegmt=True)`, which is
-    what makes `usegmt=False` observable: under `TZ=UTC` a local-time
-    rendering of the same instant is byte-identical to the GMT one."""
+    # The server reads only `time.time()` from `time`. Byte comparison makes
+    # `usegmt=False` observable: under `TZ=UTC` local time renders identically.
     mod.time = types.SimpleNamespace(time=lambda: at)
     return at
 
 
 def test_serve_hands_uvicorn_a_derived_server(tmp):
-    """`_serve` must hand `run` a subclass, not uvicorn's own Server: the
-    derived class itself is the thing pinned here, and the fake base
-    carries neither of the two members the derived one owns."""
     del tmp
     _mcp_load._need_deps()
     mod = _mcp_load._load_mcp_at_port('http://127.0.0.1:1', 0)
@@ -336,7 +263,6 @@ def test_serve_hands_uvicorn_a_derived_server(tmp):
 
 
 def _idle_server(mod, config=None, date_header=True):
-    """A real IdleServer on a real uvicorn config, ready to be driven."""
     import uvicorn
     if config is None:
         config = uvicorn.Config(mod.mcp.streamable_http_app(),
@@ -356,9 +282,6 @@ def _config_with_probe_headers():
 
 
 def test_the_tick_omits_the_date_when_the_config_disables_it(tmp):
-    """`date_header=False` means no Date, as uvicorn's own tick reads it. The
-    other arm of `_default_headers`; every other case runs with the header
-    on."""
     del tmp
     server = _idle_server(_idle_front_end(), date_header=False)
     headers = dict(server.server_state.default_headers)
@@ -366,12 +289,8 @@ def test_the_tick_omits_the_date_when_the_config_disables_it(tmp):
 
 
 def test_the_serve_loop_parks_on_one_wait_and_arms_no_timer(tmp):
-    """No timer while idle, one wait, and a return on either exit. A poll
-    needs wall time to reach its first tick, so counting ticks cannot
-    separate the two loops; what the loop does while it waits can. A
-    re-waiting loop counts more than one wait and a sleep(0) spin counts
-    none. The exit arrives after entry in the first drive and before it in
-    the second, which the clear at entry would otherwise swallow."""
+    # The exit arrives after entry in the first drive and before it in the
+    # second, which the clear at entry would otherwise swallow.
     del tmp
     mod = _idle_front_end()
 
@@ -403,8 +322,8 @@ def test_the_serve_loop_parks_on_one_wait_and_arms_no_timer(tmp):
 
 
 def test_the_timer_recorder_sees_a_timer_when_one_is_armed(tmp):
-    """The recorder's own positive control: arm one and be seen. Without it
-        the idle assertion passes against a recorder that records nothing."""
+    # Positive control: without it the idle assertion passes against a
+    # recorder that records nothing.
     del tmp
 
     async def drive(_armed):
@@ -415,10 +334,8 @@ def test_the_timer_recorder_sees_a_timer_when_one_is_armed(tmp):
 
 
 def test_a_request_refreshes_the_date_header_the_cycle_already_holds(tmp):
-    """A served request re-derives the Date on the list the cycle captured
-        below is that object, taken the way a cycle takes it: the
-        protocols concatenate what they got when the response starts, so a
-        refresh that rebinds never reaches it."""
+    # Protocols concatenate the list they captured when the response starts,
+    # so a refresh that rebinds never reaches it.
     del tmp
     from starlette.applications import Starlette
     mod = _idle_front_end()
@@ -441,12 +358,8 @@ def test_a_request_refreshes_the_date_header_the_cycle_already_holds(tmp):
 
 
 def test_the_tick_runs_before_the_app_reads_the_headers(tmp):
-    """The refresh lands ahead of the app, not behind it. The response is
-    assembled from the cached list as the app sends its start message, so a
-    tick after the app hands back the staleness the in-place refresh exists
-    to remove. The app below reads the list at the moment it is called and
-    answers with what it saw — which is the only subject that can tell the
-    two orders apart."""
+    # The response is assembled from the cached list at the app's start
+    # message, so a tick after the app returns stale headers.
     del tmp
     from starlette.applications import Starlette
     from starlette.responses import PlainTextResponse
@@ -471,9 +384,8 @@ def test_the_tick_runs_before_the_app_reads_the_headers(tmp):
 
 
 def test_the_request_tick_keeps_the_list_the_cycles_captured(tmp):
-    """Eleven ticks in, the bound list is still the one the cycles hold.
-        uvicorn's own on_tick REBINDS default_headers on every tenth
-        counter, orphaning the object every in-flight cycle captured."""
+    # uvicorn's own on_tick rebinds default_headers on every tenth counter,
+    # orphaning the list in-flight cycles captured.
     del tmp
     mod = _idle_front_end()
     frozen = _freeze_the_front_end_clock(mod)
@@ -493,9 +405,8 @@ def test_the_request_tick_keeps_the_list_the_cycles_captured(tmp):
 
 
 def test_a_connection_refreshes_the_headers_a_parser_refusal_answers(tmp):
-    """A connection refreshes before uvicorn's parser can refuse a request.
-        A malformed request line is answered by the protocol itself, from
-        the cached list read live, never reaching the middleware at all."""
+    # A malformed request line is answered by the protocol from the cached
+    # list, never reaching the middleware.
     del tmp
     _mcp_load._need_deps()
     mod = _mcp_load._load_mcp_at_port('http://127.0.0.1:1', 0)
@@ -523,11 +434,8 @@ def test_a_connection_refreshes_the_headers_a_parser_refusal_answers(tmp):
 
 
 def test_the_serve_loop_honours_the_max_requests_limit(tmp):
-    """`limit_max_requests` ends the serve, checked per request. uvicorn
-    decides it inside `on_tick`, so a request tick that stopped consulting
-    `on_tick` would silently drop the limit. The request that takes the
-    served total to the limit is the one that sets `should_exit`, and the
-    ones after it keep it set."""
+    # uvicorn decides the limit inside `on_tick`; a request tick that stopped
+    # calling it would silently drop the limit.
     del tmp
     import uvicorn
     from starlette.applications import Starlette
@@ -550,10 +458,8 @@ def test_the_serve_loop_honours_the_max_requests_limit(tmp):
 
 
 def test_the_serve_loop_runs_the_configured_callback_notify(tmp):
-    """`callback_notify` still fires, on uvicorn's own once-per-ten gate.
-    `on_tick` only reaches the callback on a counter divisible by ten, so
-    the counter the request tick advances is load-bearing: a tick that
-    passed a constant would either never notify or notify on every request."""
+    # `on_tick` reaches the callback only on a counter divisible by ten, so a
+    # tick passing a constant would never notify or always notify.
     del tmp
     import uvicorn
     from starlette.applications import Starlette
@@ -578,9 +484,8 @@ def test_the_serve_loop_runs_the_configured_callback_notify(tmp):
 
 
 def test_startup_populates_the_headers_a_below_asgi_refusal_sends(tmp):
-    """`startup` fills the cache before any request can be answered. A request
-    uvicorn refuses below ASGI never reaches the middleware, so the cached
-    headers it answers with have to be in place from startup."""
+    # A request uvicorn refuses below ASGI never reaches the middleware, so
+    # the cache must be filled at startup.
     del tmp
     import uvicorn
     mod = _idle_front_end()
@@ -606,8 +511,7 @@ def test_startup_populates_the_headers_a_below_asgi_refusal_sends(tmp):
 
 
 def test_the_tick_middleware_skips_a_non_http_scope(tmp):
-    """Only an HTTP request ticks. Starlette routes every scope type through
-        the stack, so the lifespan startup and shutdown would each tick."""
+    # Starlette routes every scope type through the stack, lifespan included.
     del tmp
     from starlette.applications import Starlette
     mod = _idle_front_end()
@@ -636,8 +540,7 @@ def test_the_tick_middleware_skips_a_non_http_scope(tmp):
 
 
 def test_the_tick_middleware_sits_outside_the_bearer_auth_middleware(tmp):
-    """The tick is on the outside of the auth middleware, and must be. Read
-    off the stack `_serve` built, not off the order the two are added in."""
+    # Read off the built stack, not off the order the two are added in.
     del tmp
     _mcp_load._need_deps()
     mod = _mcp_load._load_mcp_at_port('http://127.0.0.1:1', 0)
@@ -652,9 +555,6 @@ def test_the_tick_middleware_sits_outside_the_bearer_auth_middleware(tmp):
 
 
 def test_a_refused_request_still_refreshes_the_date_header(tmp):
-    """A request refused on auth answers with the Date it just refreshed. The
-        clock moves between building the app and driving the refusal, so a
-        tick that does not run there leaves the previous instant's date."""
     del tmp
     _mcp_load._need_deps()
     mod = _mcp_load._load_mcp_at_port('http://127.0.0.1:1', 0)

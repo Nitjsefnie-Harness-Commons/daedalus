@@ -1,32 +1,4 @@
-"""The Node VM harness the hotfix replay scope controls run in.
-
-A tab id names a tab, not a document. Chrome gives every document in a tab
-its own identity, and a message from a content script carries that identity
-in `sender.documentId`; a document that navigates, or that a prerender
-swaps in or activates, leaves the request aimed at something the tab no
-longer holds. So the double here models DOCUMENTS: an injection target is
-resolved the way Chrome resolves it, a bare `tabId` lands on whatever holds
-the tab at injection time, a `documentIds` target lands on the document it
-names and is refused once that document is gone, and a CDP expression is
-evaluated in the tab's LIVE document. A control therefore reads which
-document received which fix.
-
-A target shape the double does not model is refused, never ignored — a stub
-that quietly accepted what it does not model is how a false green is
-manufactured. The two shapes it does model are the two production uses:
-`{tabId}` and `{tabId, documentIds}`.
-
-The CDP expression is evaluated through `node:repl`, the same V8 Chrome's
-REPL mode is: a top-level `await` settles and a top-level `var` or function
-declaration lands in the document's global. An evaluation that could not
-tell a statement-list guard from an IIFE wrapper cannot hold the control
-that exists for exactly that difference.
-
-A case asks for a fault by naming it — `attach`, `cdpRefused`,
-`injectedError`, `storageReadFails`, `recordVersion` — and each is refused
-shaped rather than ignored. `commands` and `store` are the two spellings of
-the typed command list, and a case naming both is refused, not resolved.
-"""
+"""Node VM harness modelling tab documents; unmodelled shapes are refused."""
 import json
 import shutil
 import sys
@@ -672,13 +644,6 @@ async function waitFor(predicate) {
 
 
 def run_hotfix_case(case):
-    """Run one hotfix replay case and read the answer the worker produced.
-
-    The case names the tab's documents, which one the content script asked
-    from, and where a navigation lands relative to the replay. Nothing about
-    the property is decided here; this only builds the browser the shipped
-    worker runs against and reports what each document received.
-    """
     node = shutil.which('node')
     assert node, 'node is required to execute the hotfix replay harness'
     result = run_node_program(

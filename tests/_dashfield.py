@@ -1,13 +1,4 @@
-"""`field()`'s label association: the Node harness and the check it earns.
-
-Not a suite itself — pytest only collects `test_*.py`.
-
-The source scan in tests/test_dashboard_accessibility.py proves each
-control is built inside a `field()` call; it cannot prove `field()` writes
-a `for` that resolves. The harness proving the second half, and the check
-reading its output, live here, so an importing suite runs the mechanism
-without executing another suite's body.
-"""
+"""`field()`'s label association: the Node harness and the check it earns."""
 import json
 
 import _dashnode
@@ -100,18 +91,15 @@ def _wanted(entry, field_name, wanted):
 
 
 def field_association_failures(seen):
-    """Every way `field()` failed to associate a label with its control.
+    """Every way `field()` failed to associate a label with its control; empty
+    is the pass.
 
-    Messages rather than asserts, so a suite can run the same check
-    against a planted defect as against the harness: the whole point of
-    the check is that a `field()` which stopped emitting `for` is
-    rejected, and only a check that can be handed a bad reading proves
-    it. An empty list is the pass.
+    Returns messages rather than asserting, so a suite can hand it a planted
+    defect.
     """
     failures = []
-    # `styled` earns the same three checks as the others: the `for` the
-    # helper adds has to survive alongside the caller's own attributes
-    # rather than replace them.
+    # `styled`: the added `for` must survive alongside the caller's own
+    # attributes.
     for key in _FIELD_KEYS:
         entry = seen.get(key)
         if entry is None:
@@ -136,15 +124,14 @@ def field_association_failures(seen):
         failures.append(f"first: label text is {first.get('labelText')!r}, "
                         "not the field name 'url'")
 
-    # An id the caller already chose is kept: overwriting it would break
-    # whatever else names that element.
+    # An id the caller chose is kept: overwriting it would break whatever else
+    # names it.
     preset = seen.get('preset') or {}
     for field_name in ('controlId', 'labelFor'):
         problem = _wanted(preset, field_name, 'chosen-id')
         if problem:
             failures.append(f'preset: {problem}')
 
-    # The alignment cell is presentation, and says so.
     for field_name, wanted in (('spacerTag', 'span'),
                                ('spacerHidden', 'true'),
                                ('spacerClass', 'label-spacer')):

@@ -17,27 +17,23 @@ import yamlanchor  # noqa: E402
 
 
 def _step_with_field(field, prefix=''):
-    """A one-step workflow whose step carries `field` before an `if`."""
     return (f'{prefix}jobs:\n sample:\n  steps:\n'
             f'   - {field}\n     if: z\n')
 
 
 def _names(source):
-    """The decoded name of every step in the sample job."""
     items = workflow_step_items(source, 'sample')
     assert items is not None, source
     return [item.name for item in items]
 
 
 def _identities(source):
-    """The decoded id of every step in the sample job."""
     items = workflow_step_items(source, 'sample')
     assert items is not None, source
     return [item.identity for item in items]
 
 
 def _reader_refused(source, detail):
-    """Require the sample job's steps to be refused, naming `detail`."""
     try:
         workflow_step_items(source, 'sample')
     except YAMLReadError as error:
@@ -77,7 +73,7 @@ def test_parse_alias_refuses_a_malformed_alias_spelling(tmp):
 
 
 def test_the_non_specific_tag_is_refused_in_every_scalar_form(tmp):
-    """Bare `!` needs schema/tag resolution outside this bounded reader."""
+    # Bare `!` needs schema/tag resolution outside this bounded reader.
     del tmp
     for field in (
             'name: ! 5', 'name: ! true', 'name: ! null',
@@ -94,7 +90,7 @@ def test_the_non_specific_tag_is_refused_in_every_scalar_form(tmp):
 
 
 def test_a_string_tagged_number_and_bool_decode_to_strings(tmp):
-    """`!!str` is the one tag whose resolution is guaranteed text."""
+    # `!!str` is the one tag whose resolution is guaranteed text.
     del tmp
     for field, decoded in (('name: !!str 5', '5'),
                            ('name: !!str true', 'true')):
@@ -115,7 +111,7 @@ def test_a_quoted_name_after_properties_keeps_hash_sign_text(tmp):
 
 
 def test_a_quoted_name_continued_past_a_property_is_a_boundary(tmp):
-    """A multiline quoted scalar is an unsupported boundary, not invalid."""
+    # A multiline quoted scalar is an unsupported boundary, not invalid.
     del tmp
     _reader_refused(
         _step_with_field('name: &a "one\n          two"'),
@@ -137,11 +133,8 @@ def test_step_id_accepts_every_property_spelling(tmp):
 
 
 def test_anchored_block_scalar_name_decodes_like_the_plain_block(tmp):
-    """An anchored block header still opens a block, body lines and all.
-
-    The body's unclosed quote is content inside a block and an unterminated
-    scalar outside one, so a scan blind to the header refuses the file.
-    """
+    # The body's unclosed quote is content inside a block, an unterminated
+    # scalar outside one: a scan blind to the header refuses the file.
     del tmp
     body = ('jobs:\n sample:\n  steps:\n'
             '   - name: {header}\n'
@@ -442,8 +435,7 @@ def test_a_colon_bearing_decoy_in_a_quoted_scalar_defines_no_target(tmp):
 
 
 def test_a_quote_opening_after_a_property_may_continue_at_column_zero(tmp):
-    """A quote opening after a property still owns its continuation line,
-    and a line inside the quote never becomes a duplicate mapping key."""
+    # A line inside the quote must not become a duplicate mapping key.
     del tmp
     source = ('anchors:\n gate: &a "one\njobs: two"\n'
               'jobs:\n sample:\n  steps:\n   - name: plain\n     if: z\n')
@@ -483,7 +475,7 @@ def test_an_alias_to_a_sequence_is_refused(tmp):
 
 
 def test_an_alias_to_a_flow_collection_names_the_collection(tmp):
-    """A flow child is neither a block mapping nor a plain scalar."""
+    # A flow child is neither a block mapping nor a plain scalar.
     del tmp
     for child in ('[x]', '{k: v}', '{a}'):
         source = _step_with_field(
@@ -505,7 +497,7 @@ def test_a_malformed_alias_is_refused(tmp):
 
 
 def test_an_alias_carrying_an_anchor_is_refused(tmp):
-    """An alias is a complete node; PyYAML refuses properties on one."""
+    # An alias is a complete node; PyYAML refuses properties on one.
     del tmp
     _reader_refused(
         _step_with_field('name: &x *b'),
@@ -517,12 +509,8 @@ def test_an_alias_carrying_an_anchor_is_refused(tmp):
 
 
 def test_a_tag_with_no_value_is_refused(tmp):
-    """A contentless node is no scalar this reader decodes as a name.
-
-    PyYAML reads `!!str` alone as the empty string, but the reader takes
-    name and id fields as scalar values to match policy against, and the
-    untagged empty field refuses the same way.
-    """
+    # PyYAML reads `!!str` alone as the empty string, but this reader takes
+    # name and id as scalar values to match policy against.
     del tmp
     _reader_refused(
         _step_with_field('name: !!str'), 'step name has no scalar value')

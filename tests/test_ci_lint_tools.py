@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
-"""
-The binaries a suite skips on must be installed in every job that runs it.
-"""
+"""The binaries a suite skips on must be installed in every job that runs
+it."""
 import hashlib
 import os
 import re
@@ -24,15 +23,10 @@ from _suite_jobs import NAMES, _door_jobs, _runner_doors  # noqa: E402
 from _wfgraph import _tests_yml  # noqa: E402
 
 ROOT = _util.ROOT
-# The name the shared installer writes what it installed under, and where
-# the script lives. Both live with the mechanisms in
-# `tests/_lint_tool_mechanisms.py`; the refusals below name them.
 LINT_TOOLS_ENV = 'DAEDALUS_LINT_TOOLS'
-# The doors that reach the suites without FINDING them: a fixed list of
-# suite paths written in the step, so a suite added tomorrow cannot walk
-# through one of these at all. What each entry owes is that its list stays
-# true — the suites it names are the suites it runs — and nothing about
-# installing tools, because nothing new can arrive through it.
+# Doors that name a fixed list of suites rather than finding them: a new suite
+# cannot enter
+# through one, so each entry owes only that its list stays true.
 SUITE_DOORS: dict[tuple[str, str], str] = {
     ('size-baseline.yml', 'size-baseline'):
         'runs no suite: its only tests/ references are size-ratchet '
@@ -45,23 +39,11 @@ SUITE_DOORS: dict[tuple[str, str], str] = {
 
 
 def test_every_spelling_of_an_absence_guard_is_read_as_one_operation(tmp):
-    """No suite is invisible because its author spelled the guard differently.
-
-    Driven through the derivation rather than planted in `tests/`, because
-    the question is what the recognisers read and every shape would
-    otherwise be a tracked change. One of these is the two-step
-    truthiness guard that reads as a PRESENCE test — a suite skipping on a
-    binary no job installs — and the control missed it for a whole wave.
-
-    The NAME says "every spelling" and `GUARDED_ON` does not deliver
-    that: it is a list of witnesses, one per way the recogniser's
-    structure can fail, and the list is evidence rather than the gate.
-    Adding a shape turns this red, which is exactly what a witness is
-    for — a recogniser that cannot see a shape nobody thought of fails
-    nothing — but a reader must not take the name as a completeness claim
-    the table does not carry. The shapes still open, and the reason each
-    is not a row here, are named beside the table.
-    """
+    # Driven through the derivation, not planted in `tests/`, where every shape
+    # would be a
+    # tracked change. `GUARDED_ON` is a list of witnesses, not a completeness
+    # claim: a shape
+    # nobody thought of fails nothing.
     del tmp
     for label, body in GUARDED_ON.items():
         skipped, present = _derive_tool_roles([_PREAMBLE + body + '\n'])
@@ -73,14 +55,8 @@ def test_every_spelling_of_an_absence_guard_is_read_as_one_operation(tmp):
 
 
 def test_an_asserted_tool_is_a_requirement_and_not_a_skip(tmp):
-    """The other half of the distinction, so the fix is not one-sided.
-
-    The two-step idiom every helper in the tree uses is
-    `found = which(X); if not found: skip`. Reading anything that mentions
-    the name as a skip would file `assert found, '...'` as a tool the
-    suites tolerate the absence of, and demand an install for a binary
-    every job already has.
-    """
+    # Reading any mention of the name as a skip would file `assert found,
+    # '...'` as a tolerated absence.
     del tmp
     for label, body in REQUIRED_ON.items():
         skipped, present = _derive_tool_roles([_PREAMBLE + body + '\n'])
@@ -90,19 +66,14 @@ def test_an_asserted_tool_is_a_requirement_and_not_a_skip(tmp):
 
 
 def test_a_tool_the_tree_also_asserts_is_still_required(tmp):
-    """A skip is a skip, whatever another function says about the binary.
-
-    The required set is not `skipped - present`: the argument that a tool in
-    both is covered by a control that fails rather than skips is one the
-    derivation cannot check — it cannot tell an assert the tree always
-    reaches from one behind a condition that is false on every ordinary
-    run. Under that subtraction a `which('jq')` + skip arm grows the skip
-    set, jq is in the present set because of the assert behind
-    `needs_jq_stub`, and the control stays green with no job installing jq.
-    The sharper case is a FileNotFoundError skip, which that subtraction
-    reads as a tool the tree has DECIDED may not be absent: it inverts the
-    site.
-    """
+    # The required set is not `skipped - present`: the derivation cannot tell
+    # an assert the
+    # tree always reaches from one behind a condition false on every ordinary
+    # run, so under
+    # that subtraction jq (asserted behind `needs_jq_stub`) would stay green
+    # with no job
+    # installing it. A FileNotFoundError skip would be read as a decided-absent
+    # tool.
     del tmp
     for label, body in BOTH_ON.items():
         source = [_PREAMBLE + body + '\n']
@@ -113,11 +84,7 @@ def test_a_tool_the_tree_also_asserts_is_still_required(tmp):
 
 
 def _require_resolvable(tools):
-    """Every recorded tool must resolve on PATH, or this fails.
-
-    A skip here would be the defect this control exists to close: the runner
-    reports a skip as a pass, so a broken install would read as a clean gate.
-    """
+    # A skip would read as a pass, hiding a broken install.
     missing = [tool for tool in tools if shutil.which(tool) is None]
     assert not missing, (
         f'the installer recorded {", ".join(missing)} in ${LINT_TOOLS_ENV}, '
@@ -128,21 +95,13 @@ def _require_resolvable(tools):
 
 def test_every_suite_running_job_installs_the_tools_its_suites_may_skip_on(
         tmp):
-    """A suite that skips on a missing binary skips on every leg, always.
-
-    `needs:` sequences jobs without sharing an environment between them, so
-    the job that lints the workflows hands the suite jobs nothing. An
-    installer step in one of them leaves the others skipping silently.
-
-    The job set is the DERIVED one, not the two sanctioned runner
-    basenames. A job that reaches the suites by any other discovery
-    mechanism is a job a suite added tomorrow walks through, and a control
-    that cannot see it cannot hold it to anything.
-    """
+    # `needs:` shares no environment between jobs, so an installer step in one
+    # job leaves the
+    # others skipping silently. The job set is derived, not the two runner
+    # basenames.
     del tmp
     found = _runner_doors()
-    # Not vacuous: an enumeration that finds nothing is the same green a
-    # correct one does not produce, so the set has to be bigger than one.
+    # Guards against a vacuous enumeration.
     assert len(found) >= 2, (
         f'only {len(found)} job(s) find their suites, so this control is '
         'reading a set too small to be the whole set of them: '
@@ -168,19 +127,14 @@ def test_every_suite_running_job_installs_the_tools_its_suites_may_skip_on(
 
 
 def _unjournalled_sentence():
-    """What the suites actually skip on, for a message that must be true.
-
-    The message names the derived set, not the installer's declaration: the
-    two differ whenever a declared tool has no suite that skips on it, and a
-    message naming the declaration would assert skips no suite performs.
-    """
+    # The derived set, not the installer's declaration, which may list a tool
+    # no suite skips on.
     unjournalled = sorted(_unjournalled())
     return (', '.join(unjournalled) if unjournalled
             else 'no tool this control can currently derive')
 
 
 def test_the_installer_declares_a_tool_and_the_suites_state_one(tmp):
-    """Both halves of the derivation are read, so neither can read empty."""
     del tmp
     skipped, present = _tool_roles()
     assert skipped, (
@@ -199,23 +153,13 @@ def test_the_installer_declares_a_tool_and_the_suites_state_one(tmp):
 
 
 def test_no_job_reaches_the_suites_by_a_door_this_control_does_not_name(tmp):
-    """The job set is closed: what the walk derives, plus what it cannot.
-
-    `_door_jobs` reads each step's resolved inputs and follows the tracked
-    file a step runs, so a third `scripts/ci/` runner, a shell loop over
-    `tests/*.py`, `unittest discover -s tests`, a `with:`-passed path and a
-    `.yaml` workflow are all routes it sees. What it cannot see is a route
-    whose reach lives outside this repository — a composite action, a
-    container entry point — and that bound belongs in the table beside the
-    doors it does see, not in a claim this control cannot make.
-
-    The two kinds are judged differently, which is why they are two
-    things. A `runner` door FINDS its suites, so a suite added tomorrow
-    walks through it and the control above holds it to the installer step.
-    A `names` door runs a list written in the step, so nothing new can
-    arrive through it and the only thing owed is that the list stays true
-    — which is what its reason says.
-    """
+    # `_door_jobs` cannot see a route whose reach lives outside this repository
+    # (a composite
+    # action, a container entry point). A `runner` door finds its suites and is
+    # held to the
+    # installer step by the control above; a `names` door runs a fixed list and
+    # owes only that
+    # the list stays true.
     del tmp
     named_doors = {(source, job) for source, job, _runs, mechanism
                    in _door_jobs() if mechanism == NAMES}
@@ -232,21 +176,11 @@ def test_no_job_reaches_the_suites_by_a_door_this_control_does_not_name(tmp):
 
 
 def test_every_tool_the_installer_recorded_resolves_on_path(tmp):
-    """What the installer says it installed has to be there afterwards.
-
-    Gated on the variable the installer writes, so this reaches the `test`
-    and `publish` jobs in `tests.yml` and `release.yml`, and nowhere else:
-    those two are the jobs whose steps run
-    `python scripts/ci/install_lint_tools.py`.
-    Off a CI leg the installer has not run and there is no subject to
-    check. A leg where it DID run and the binary is still missing fails
-    below rather than skipping — the whole defect is a check that reported
-    success having verified nothing.
-
-    The early return is a SKIP carrying its reason, not a bare pass. A run
-    log has to distinguish "ran, and every tool resolved" from "did not
-    run", so the control never reports nothing about itself.
-    """
+    # Gated on the variable the installer writes, so it reaches only the `test`
+    # and `publish`
+    # jobs in `tests.yml` and `release.yml`. Off such a leg it is a skip with a
+    # reason, so a
+    # log tells "ran" from "did not run".
     del tmp
     recorded = os.environ.get(LINT_TOOLS_ENV)
     if recorded is None:
@@ -258,12 +192,8 @@ def test_every_tool_the_installer_recorded_resolves_on_path(tmp):
 
 
 def test_a_recorded_tool_path_cannot_find_is_reported_as_a_failure(tmp):
-    """The failure branch of the check above, reached on every run.
-
-    The gate above only runs where the installer ran, so nothing else
-    exercises what it does when a tool is missing. Driving it here is what
-    makes that branch tested rather than merely written.
-    """
+    # The gate above runs only where the installer ran, so its failure branch
+    # is driven here.
     del tmp
     absent = 'daedalus-no-such-tool'
     try:
@@ -278,25 +208,10 @@ def test_a_recorded_tool_path_cannot_find_is_reported_as_a_failure(tmp):
 
 
 def test_the_installed_build_is_the_one_the_actionlint_job_pins(tmp):
-    """The job's pin and the installer's are one build, and this says so.
-
-    Both spell `ACTIONLINT_VERSION` in a different file, and a pin spelled
-    twice drifts — the reason the installer reads shellcheck's version out
-    of `requirements-test.txt` instead. Its own comment says why this one
-    keeps two.
-
-    What makes the drift SILENT is this suite's own subject. The
-    workflow-lint suites read the JOB's pin, compare it against the
-    installed binary, and SKIP on a mismatch: with the fork build on PATH
-    and the job pin reverted to `1.7.12`, test_ci_workflows reports 31/33
-    with exit 0, two of them skipping. "Two" is the two whose VERDICT the
-    mismatch decides, not the two that reach the binary: three tests launch
-    actionlint under a divergence, and one of the three
-    (`test_a_lint_run_without_shellcheck_is_skipped`) runs a full lint and
-    never reaches the version arm at all. A skip is a pass to every runner
-    and every aggregate, so the disagreement is pinned here, where it is an
-    assertion failure.
-    """
+    # The workflow-lint suites compare the job's pin against the installed
+    # binary and skip on
+    # a mismatch, and a skip counts as a pass, so a pin drift is silent
+    # anywhere but here.
     del tmp
     installer = _util.load(INSTALLER_SOURCE, 'lint_installer_pins')
     job = _tests_yml()
@@ -310,31 +225,16 @@ def test_the_installed_build_is_the_one_the_actionlint_job_pins(tmp):
         f'{installer.ACTIONLINT_VERSION}; the workflow-lint suites SKIP when '
         'the two disagree, so a divergence here is a green run that linted '
         'nothing')
-    # The URL is a SUBSTRING of the job's, not the other way round, so this
-    # is one arm and not a disjunction: the job spells the release base and
-    # appends `/v${DAEDALUS_ACTIONLINT_VERSION}/...`, so its own line contains
-    # the
-    # installer's RELEASE. An `or <org> in job` beside it would be
-    # satisfied by that same occurrence whichever way this points.
-    #
-    # The base the step NAMES, not the file and not merely the step's text:
-    # a whole-file substring is satisfied by a comment quoting the old URL,
-    # and a step-scoped one is satisfied too, because the run block is a
-    # `>-` scalar that keeps its `#` lines. What is compared is
-    # the base on a non-comment line, and exactly one of them.
-    #
-    # ADMITTED SUBSET, and what it cannot see. This reads LINES, not shell.
-    # A base ASSEMBLED FROM PARTS or split across a continuation is refused
-    # rather than seen: neither puts the whole base on one line, so this
-    # over-refuses a shape it might have accepted. A base consumed through a
-    # variable the control does handle — the whole base on one line, read
-    # once, is exactly what it looks for. What it cannot see is the residue:
-    # a step that names the base correctly on one line and then fetches
-    # elsewhere through another variable. It is not a silent pass in
-    # practice — the pinned sha256 fails on bytes that are not the ones
-    # verified — so what this bounds is the JOB, not the download. Red is
-    # the safe direction, and a line-based reading cannot do better than
-    # this without a shell evaluator.
+    # Compare the base on a non-comment line, exactly one: the run block is a
+    # `>-` scalar that
+    # keeps its `#` lines, so a comment quoting the old URL would satisfy a
+    # substring check.
+    # Reads lines, not shell: a base assembled from parts or split across a
+    # continuation is
+    # refused (over-refusal is the safe direction), and a step that fetches
+    # elsewhere through
+    # another variable is unseen, though the pinned sha256 still fails on
+    # foreign bytes.
     downloaded = [line.strip() for line
                   in _actionlint_job_step('Install actionlint').splitlines()
                   if not line.lstrip().startswith('#')]
@@ -352,10 +252,8 @@ def test_the_installed_build_is_the_one_the_actionlint_job_pins(tmp):
 
 def test_a_transient_transfer_failure_is_retried_and_the_next_attempt_serves(
         tmp):
-    """The defect this retry exists for: one slow connect must not kill the
-    install step — run 36907637031 died at the socket timeout, no test
-    collected. The payload is what the SECOND attempt served, so a loop that
-    kept the first failure is caught by the value as well as the count."""
+    # The payload is the second attempt's, so a loop that kept the first
+    # failure fails on value as well as count.
     del tmp
     for failures in (
             [urllib.error.URLError(TimeoutError('timed out')),
@@ -377,12 +275,8 @@ def test_a_transient_transfer_failure_is_retried_and_the_next_attempt_serves(
 
 def test_the_attempt_count_is_the_bound_and_the_last_failure_is_what_raises(
         tmp):
-    """Every attempt failing raises the LAST failure, and asks no more than
-    the count allows. Two properties because they are the two halves of one
-    loop exit: the bound stops the asking, and the bare `raise` propagates
-    the object the final attempt threw rather than a new one. The pause is
-    recorded rather than stubbed out here because this is the one row that
-    reaches the attempt with no retry left to wait for."""
+    # The pause is recorded, not stubbed: this is the one row that reaches the
+    # attempt with no retry left.
     del tmp
     installer = _util.load(INSTALLER_SOURCE, 'lint_installer_retry')
     asset = installer.actionlint_asset
@@ -418,13 +312,8 @@ def test_the_attempt_count_is_the_bound_and_the_last_failure_is_what_raises(
 
 
 def test_a_digest_mismatch_is_refused_on_the_transfer_it_fetched(tmp):
-    """The pinned-sha256 guarantee, through `install_actionlint`.
-
-    `_verify` runs on the bytes the transfer returned, so the refusal names
-    that payload's digest and not some other. One call: a digest that does not
-    verify is not a transfer that failed transiently, and asking again would
-    be asking for the same wrong bytes.
-    """
+    # One call: a digest mismatch is not a transient failure, and asking again
+    # gets the same bytes.
     del tmp
     payload = b'bytes that are not the pinned release asset'
     installer, transfer, _, asset = _installer_and_transfer([payload])
@@ -449,10 +338,8 @@ def test_a_digest_mismatch_is_refused_on_the_transfer_it_fetched(tmp):
 
 
 def test_an_oversize_payload_is_refused_after_one_call(tmp):
-    """The size bound is a verdict on what was served, not a failed
-    transfer. The payload is one byte over MAX_TRANSFER, and the call count is
-    asserted as well as the refusal: a loop that caught its own size refusal
-    would reach the stand-in's refusal instead."""
+    # The call count is asserted too: a loop that caught its own size refusal
+    # would ask again.
     del tmp
     installer, transfer, _, asset = _installer_and_transfer(
         lambda i: [b'x' * (i.MAX_TRANSFER + 1)])
@@ -473,11 +360,6 @@ def test_an_oversize_payload_is_refused_after_one_call(tmp):
 
 
 def test_a_4xx_is_asked_once_and_propagates(tmp):
-    """A status below 500 is the server answering about this asset.
-
-    A tag with no published asset 404s, and asked again it answers the same,
-    so this is the half of the boundary where a second ask buys nothing.
-    """
     del tmp
     _, transfer, name, asset = _installer_and_transfer(
         lambda i: [_http_error(i, 404, 'Not Found')])
@@ -503,13 +385,10 @@ def test_a_4xx_is_asked_once_and_propagates(tmp):
 
 
 def test_a_retry_waits_the_window_the_status_asked_for(tmp):
-    """The gap between attempts, proved by the wait the installer chose.
-
-    `time.sleep` is stood in for and recorded, so the subject is the
-    value passed to it, never how long the machine took to give it back.
-    Three transfers pin four things: a header under the growth, between
-    it and the ceiling, over the ceiling, and one that cannot be parsed.
-    """
+    # `time.sleep` is recorded, so the value passed is asserted, not elapsed
+    # time. The transfers
+    # cover a Retry-After under the growth, between growth and ceiling, over
+    # the ceiling, and unparseable.
     del tmp
     installer, transfer, name, asset = _installer_and_transfer(
         lambda i: [

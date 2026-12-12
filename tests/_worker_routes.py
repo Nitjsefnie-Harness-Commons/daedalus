@@ -1,13 +1,6 @@
-"""The extension worker's command route table, in one copy.
+"""The extension worker's command route table, in one copy."""
 
-``(worker module, published handler, command type)`` per row. The module
-boundary suite reads the module and symbol columns; the command-type
-enumeration guard reads the third and checks it against the switch in
-``dispatchCommand`` and against what every shipped client transmits. The
-inventory lives here so neither suite keeps a private copy that can drift
-from the other.
-"""
-
+# Rows are (worker module, published handler, command type).
 ROUTES = [
     ('worker/capture.js', 'handleScreenshot', 'screenshot'),
     ('worker/cookies.js', 'handleCookies', 'cookies'),

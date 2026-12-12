@@ -1,13 +1,6 @@
 #!/usr/bin/env python3
-"""The dashboard event stream is a fan-out subscription, not addressed.
-
-Several dashboard windows on one token each receive every event published
-while they are connected. Registration keeps both alive (neither replaces the
-other), the drain keeps a per-connection cursor so removal waits for every
-live subscriber, and the client drops a replayed event id. The controls below
-pin each limb; the drain's stop-and-retry behaviour is in
-test_dashboard_drain_blocking.
-"""
+"""The dashboard event stream is a fan-out subscription: every window on one
+token receives every event."""
 import itertools
 import json
 import os
@@ -20,9 +13,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import _dashfetch  # noqa: E402
 import _dashnode  # noqa: E402
 from _repo import ROOT  # noqa: E402
-# Shared wiring lives in _fanout so the drain-blocking suite uses the same
-# by-path loader and queue helpers; imported under the local names the
-# controls below use.
 from _fanout import (  # noqa: E402
     DASHBOARD,
     captured_stdout as _captured,
@@ -33,10 +23,8 @@ from _fanout import (  # noqa: E402
 
 
 def _order():
-    """The real daedalus_bridge.queue_order the loaded command_queue mints
-    with. It only enters sys.modules once a by-path command_queue has been
-    loaded (which imports it), so it is fetched lazily; the instance is the
-    shared, cached one."""
+    # queue_order enters sys.modules only after a by-path command_queue has
+    # loaded, so it is fetched lazily.
     if str(ROOT) not in sys.path:
         sys.path.insert(0, str(ROOT))
     from daedalus_bridge import queue_order
@@ -44,10 +32,6 @@ def _order():
 
 
 def test_two_dashboard_subscriptions_both_receive_one_event(tmp):
-    """The RED this suite exists for: a second window must not kill the
-    first, and one published event reaches both. On the base the second
-    register kills the first, so the first never drains to completion and
-    the second sees the event alone."""
     service, drain = _service('fanout_two_windows')
     token = 'tok'
     qdir = _queue(service, tmp, token)
@@ -72,8 +56,6 @@ def test_two_dashboard_subscriptions_both_receive_one_event(tmp):
 
 
 def test_a_second_dashboard_subscription_logs_no_replacement(tmp):
-    """Registering a peer window must not print a REPLACED line. Every
-    other named tab still logs one — that is the control beside it."""
     service, _ = _service('fanout_no_replacement_log')
     token = 'tok'
     _a_id, a_killed = service.register(token, DASHBOARD)
@@ -83,7 +65,6 @@ def test_a_second_dashboard_subscription_logs_no_replacement(tmp):
     assert not b_killed.is_set()
     assert 'REPLACED' not in out.getvalue(), out.getvalue()
 
-    # The other direction: an ordinary named tab still replaces.
     _c_id, c_killed = service.register(token, 'chrome1')
     with _captured() as out:
         _d_id, d_killed = service.register(token, 'chrome1')
@@ -93,10 +74,8 @@ def test_a_second_dashboard_subscription_logs_no_replacement(tmp):
 
 
 def test_the_dashboard_exemption_is_the_exact_name(tmp):
-    """A name that merely starts with (or case-folds to) the dashboard
-    target is an ordinary addressed stream: it replaces its predecessor
-    and logs the line. A prefix match in the exemption would let these
-    through as subscriptions and the control fails."""
+    # A prefix match in the exemption would let these names through as
+    # subscriptions.
     service, _ = _service('fanout_exact_name')
     for tab in ('dashboard2', 'Dashboard', 'dashes'):
         _first_id, first_killed = service.register('tok', tab)
@@ -110,9 +89,7 @@ def test_the_dashboard_exemption_is_the_exact_name(tmp):
 
 
 def test_removal_waits_for_every_live_subscriber_then_reclaims(tmp):
-    """A consumes three entries while B is behind: the files stay. Once B
-    consumes them the directory empties. The directory itself is the
-    evidence at both points, not a counter."""
+    # The directory itself is the evidence at both points, not a counter.
     service, drain = _service('fanout_join_removal')
     token = 'tok'
     qdir = _queue(service, tmp, token)
@@ -143,9 +120,6 @@ def test_removal_waits_for_every_live_subscriber_then_reclaims(tmp):
 
 
 def test_a_peer_that_unregisters_stops_blocking_removal(tmp):
-    """A subscription that disconnects stops being live, so whatever it
-    left behind is reclaimed by the next drain: once the only remaining
-    live subscriber holds a cursor at or past the entry, it goes."""
     service, drain = _service('fanout_peer_unregister')
     token = 'tok'
     qdir = _queue(service, tmp, token)
@@ -166,9 +140,6 @@ def test_a_peer_that_unregisters_stops_blocking_removal(tmp):
 
 
 def test_the_removal_join_is_token_scoped(tmp):
-    """One token's behind-subscriptions do not block another token's
-    reclaim. A subscription on `tok2` that never drained must not keep a
-    `tok1` entry that its own only subscriber has already consumed."""
     service, drain = _service('fanout_token_scope')
     q1 = _queue(service, tmp, 'tok1')
     entry = _write_event(q1, '0000000000001_00000001', type='result')
@@ -183,10 +154,8 @@ def test_the_removal_join_is_token_scoped(tmp):
 
 
 def test_a_never_draining_peer_does_not_starve_the_first_window(tmp):
-    """A second window that connects and never drains costs the first
-    window nothing: the first still receives, and the queue stays bounded
-    by the collector's TTL sweep rather than by the join, because the
-    sweep reclaims an expired entry regardless of any cursor."""
+    # The collector's TTL sweep bounds the queue, because it reclaims an
+    # expired entry regardless of any cursor.
     service, drain = _service('fanout_not_starve')
     cq = service.command_queue
     token = 'tok'
@@ -210,10 +179,8 @@ def test_a_never_draining_peer_does_not_starve_the_first_window(tmp):
 
 
 def test_a_fresh_subscription_receives_entries_queued_when_it_connected(tmp):
-    """Seeded at the head of the retained queue, a window that opens
-    receives the events already waiting. Seeding at the end would skip
-    them — and the end-to-end stream suite depends on this, because it
-    posts a /result and only then opens the stream."""
+    # Seeding at the end would skip waiting events; the end-to-end stream suite
+    # posts a /result before opening the stream.
     service, drain = _service('fanout_fresh_gets_queued')
     token = 'tok'
     qdir = _queue(service, tmp, token)
@@ -229,11 +196,8 @@ def test_a_fresh_subscription_receives_entries_queued_when_it_connected(tmp):
 
 
 def test_a_failed_frame_write_leaves_the_entry_and_the_cursor(tmp):
-    """The frame is written BEFORE any removal, and the cursor advances
-    only after that write, so a peer that vanishes mid-write leaves the
-    event queued and the cursor where it was: the next drain redelivers
-    it. Advancing the cursor before the write, or unlinking before it, both
-    destroy the event on a failed write and are caught here."""
+    # Advancing the cursor or unlinking before the write would destroy the
+    # event on a failed write.
     service, drain = _service('fanout_failed_write')
     token = 'tok'
     qdir = _queue(service, tmp, token)
@@ -263,26 +227,16 @@ def test_a_failed_frame_write_leaves_the_entry_and_the_cursor(tmp):
 
 
 def test_a_failed_write_with_a_past_peer_loses_no_event(tmp):
-    """The same guarantee when the removal join is satisfiable at write
-    time.
-
-    A single-subscriber fixture can never reach the unlink arm on a failed
-    write (the current connection is the only subscriber and has not
-    advanced yet, so the join is false), so advancing the cursor before the
-    write is caught but unlinking before it is not. Here a peer has already
-    consumed the event, so the join is satisfiable once this connection
-    advances: unlinking before the write would destroy an event that
-    nothing could redeliver. Both the advance-before-write and
-    unlink-before-write mutations are caught.
-    """
+    # A single-subscriber fixture cannot reach the unlink arm on a failed write
+    # (the join is false); a peer already past the event makes the join
+    # satisfiable, so unlink-before-write is caught too.
     service, drain = _service('fanout_failed_write_peer')
     token = 'tok'
     qdir = _queue(service, tmp, token)
     entry = _write_event(qdir, '0000000000001_00000001', type='result')
     _a_id, a_killed = service.register(token, DASHBOARD)
     _b_id, b_killed = service.register(token, DASHBOARD)
-    # The peer consumes the event first: it is now past it, so the join is
-    # satisfiable and the unlink arm is reachable.
+    # The peer consumes the event first, making the join satisfiable.
     assert drain.drain_dashboard(qdir, token, b_killed, command_ttl=90,
                                  frame_writer=lambda _d: None) == 1
     assert entry.exists(), 'the peer removed the event out from under A'
@@ -306,12 +260,8 @@ def test_a_failed_write_with_a_past_peer_loses_no_event(tmp):
 
 
 def test_a_foreign_named_dashboard_entry_is_delivered_not_skipped(tmp):
-    """A dashboard queue entry whose name is not the bridge's own grammar
-    — a stale file from a differently-formatted producer — is handled
-    correctly: the drain does not raise on it, and does not silently drop
-    it as already-consumed. A fresh subscription delivers it (its name sorts
-    after the empty seed cursor), and a following drain does not redeliver
-    it."""
+    # A stale file from a differently-formatted producer sorts after the empty
+    # seed cursor, so a fresh subscription delivers it once.
     service, drain = _service('fanout_foreign_name')
     token = 'tok'
     qdir = _queue(service, tmp, token)
@@ -331,10 +281,8 @@ def test_a_foreign_named_dashboard_entry_is_delivered_not_skipped(tmp):
 
 
 def test_a_second_drain_with_the_same_cursor_delivers_nothing(tmp):
-    """Resetting the cursor each drain would redeliver an entry this
-    connection already consumed. The entry has to still be on disk across
-    the two drains for the second pass to be able to see it, so a peer
-    registers but never drains and holds the removal back."""
+    # A peer that registers but never drains keeps the entry on disk across
+    # both drains.
     service, drain = _service('fanout_same_cursor')
     token = 'tok'
     qdir = _queue(service, tmp, token)
@@ -355,8 +303,6 @@ def test_a_second_drain_with_the_same_cursor_delivers_nothing(tmp):
 
 
 def test_an_expired_entry_is_removed_for_everyone_and_never_delivered(tmp):
-    """The TTL rule takes an expired entry independently of any cursor, so
-    neither subscriber receives it and neither leaves it behind."""
     service, drain = _service('fanout_ttl_everyone')
     token = 'tok'
     qdir = _queue(service, tmp, token)
@@ -379,17 +325,9 @@ def test_an_expired_entry_is_removed_for_everyone_and_never_delivered(tmp):
 
 
 def test_this_drain_reclaims_an_expired_entry_despite_a_stuck_peer(tmp):
-    """The TTL limb of the unlink disjunction, isolated.
-
-    The drain unlinks an entry when `data is None` (this drain found it
-    expired or non-event) OR when every live subscription has passed it. In
-    every other expired fixture the second limb is also satisfied, so
-    substituting `False` for the first limb leaves them green while the
-    runtime stops reclaiming an expired entry whenever a stuck peer holds the
-    join false. This fixture holds the join false — a registered peer that
-    never drains — so only the drain's own age check can reclaim, which is
-    what the TTL-DROP line and the unlink on THIS drain prove.
-    """
+    # Isolates the TTL limb of the unlink condition: elsewhere the
+    # every-subscription-past limb also holds, so replacing the TTL limb with
+    # `False` would stay green.
     service, drain = _service('fanout_ttl_own_drain')
     token = 'tok'
     qdir = _queue(service, tmp, token)
@@ -397,8 +335,7 @@ def test_this_drain_reclaims_an_expired_entry_despite_a_stuck_peer(tmp):
     old = time.time() - 500
     os.utime(stale, (old, old))
     _a_id, a_killed = service.register(token, DASHBOARD)
-    # This peer never drains, so every_subscription_past is False and only
-    # the TTL limb can satisfy the unlink.
+    # This peer never drains, so only the TTL limb can satisfy the unlink.
     _b_id, _b_killed = service.register(token, DASHBOARD)
     delivered = []
 
@@ -414,9 +351,6 @@ def test_this_drain_reclaims_an_expired_entry_despite_a_stuck_peer(tmp):
 
 
 def test_an_expired_entry_past_a_subscriber_cursor_is_not_delivered(tmp):
-    """A subscription whose cursor already holds at or past an entry is
-    never handed that entry again, expired or not, and the entry does not
-    linger."""
     service, drain = _service('fanout_ttl_past_cursor')
     token = 'tok'
     qdir = _queue(service, tmp, token)
@@ -439,19 +373,9 @@ def test_an_expired_entry_past_a_subscriber_cursor_is_not_delivered(tmp):
 
 
 def test_two_events_across_the_counter_overflow_are_both_delivered(tmp):
-    """The counter-boundary control, AT the boundary that matters.
-
-    Seed the shared counter at 999999, the last six-digit value: 999999
-    formats as six digits but 1000000 as seven, and '1' < '9', so a
-    six-digit field would invert the byte order, the second event would
-    fall below the first window's cursor, and it would be dropped. The
-    twenty-digit field keeps the order across that transition.
-    (A high seed such as 10**19 would not distinguish the widths: both
-    values already format to twenty digits and ascend either way — the
-    overflow is only observable at the six-to-seven transition.) Both
-    events are delivered, neither file is unlinked, and the stem-format
-    expectation still holds at the seeded value.
-    """
+    # 999999 formats as six digits and 1000000 as seven, and '1' < '9', so a
+    # six-digit field would invert byte order across the transition; a seed
+    # such as 10**19 would not show it.
     for seed in (None, 999999):
         service, drain = _service('fanout_counter_boundary')
         cq = service.command_queue
@@ -537,15 +461,12 @@ process.stdout.write(JSON.stringify({ seen, unplanned: UNPLANNED }));
 
 
 def test_the_client_drops_a_replayed_event_id(_tmp):
-    """With fan-out a reconnecting window re-receives whatever a slower
-    peer still had queued, so sse.js keeps a bounded set of dispatched
-    event ids and drops a frame it already dispatched. The harness drives
-    the shipped module: it feeds a duplicate id and a new one, and the
-    duplicate must not reach the listener. Deleting the dedup makes the
-    seen list [e1, e1, e2]."""
+    # A reconnecting window re-receives what a slower peer still had queued, so
+    # sse.js must drop a dispatched id; without the dedup the seen list is [e1,
+    # e1, e2].
     result = _dashnode.run_dashboard_node(_DEDUP_HARNESS)
     seen = json.loads(result.stdout)
-    # The fake's only route is the one target above, named exactly, so an
-    # empty record is a claim that `sse.js` asked for nothing else.
+    # The fake's only route is the one target above, so an empty record means
+    # `sse.js` asked for nothing else.
     assert seen['unplanned'] == [], seen
     assert seen['seen'] == ['e1', 'e2'], seen

@@ -1,14 +1,6 @@
 #!/usr/bin/env python3
-"""The worker stream connector's retry backoff, its auth-refusal stop,
-and the ledger-readiness gate that keeps the stream closed until the
-persisted dedup ledger has been read at boot.
-
-Each test loads the shipped worker modules in a Node VM with a stubbed
-chrome and drives the real boot path (loadConfig, then startStream)
-against a bridge fake whose /stream answers come from the plan. The
-harness records the timers stream.js schedules, so assertions read the
-delays the code chose — never a wall-clock margin.
-"""
+"""The worker stream connector's retry backoff, auth-refusal stop and ledger
+gate."""
 import json
 import shutil
 import sys
@@ -28,12 +20,11 @@ BRIDGE = 'https://bridge.example.com'
 NEW_TOKEN = 'tok-2'
 NEW_BRIDGE = 'https://other.example.com'
 # A CONNECTED stream re-registers the tab list (as do boot and the
-# heartbeat alarm), and a dispatched command posts its result. Counts and
-# the permitted origins below come from each scenario's recording.
+# heartbeat alarm), and a dispatched command posts its result.
 SYNC = 'POST /sync-tabs'
 RESULT = 'POST /result'
 TWO = [SYNC, SYNC]
-# The resumed-bridge scenario legitimately posts the same route to two.
+# The resumed-bridge scenario posts the same route to two origins.
 BOTH = [BRIDGE, NEW_BRIDGE]
 
 
@@ -428,17 +419,9 @@ def _drive(plan):
 
 
 def _run(plan):
-    """Two checks carry coverage; a third names the route in the message.
-
-    `badOrigins` is the only thing that catches a request to an origin the
-    plan did not name: the origin gate spends no route allowance, so the
-    MULTISET below is blind to it. The multiset check catches any route
-    whose count differs from the declared multiset, over or under. The
-    `refused` check is NOT a third direction: multiset equality implies
-    every route's seen count equals its declared one, which is exactly
-    when the fake refuses nothing — so it is kept for the route it names
-    in the failure, not for coverage it adds.
-    """
+    # `badOrigins` alone catches an undeclared origin (the multiset check is
+    # blind to it). `refused` adds no coverage beyond the multiset check; it
+    # only names the offending route in the failure.
     outcome = _drive(plan)
     assert outcome['badOrigins'] == [], (
         'bridge origin(s) the scenario did not permit:',
@@ -467,7 +450,6 @@ def test_a_connected_stream_resets_the_backoff(tmp):
 
 
 def test_an_auth_refusal_stops_the_reconnect(tmp):
-    """A wrong credential is not transient: stop until it is replaced."""
     del tmp
     for status in (401, 400):
         outcome = _run({'scenario': 'stop', 'statuses': [status],
@@ -479,7 +461,6 @@ def test_an_auth_refusal_stops_the_reconnect(tmp):
 
 
 def test_the_auth_stop_tears_down_the_watchdog_interval(tmp):
-    """The refused attempt's watchdog does not tick into the stop."""
     del tmp
     for status in (401, 400):
         outcome = _run({'scenario': 'stop', 'statuses': [status],
@@ -490,7 +471,6 @@ def test_the_auth_stop_tears_down_the_watchdog_interval(tmp):
 
 
 def test_a_silent_stream_reconnects_through_the_backoff(tmp):
-    """The watchdog counts as a failed attempt, not a free reconnect."""
     del tmp
     outcome = _run({'scenario': 'watchdog', 'statuses': ['silent'],
                     'planned': TWO})
@@ -499,7 +479,6 @@ def test_a_silent_stream_reconnects_through_the_backoff(tmp):
 
 
 def test_a_killed_connection_counts_toward_the_backoff(tmp):
-    """A non-abort reader failure counts once from its connect reset."""
     del tmp
     outcome = _run(
         {'scenario': 'killed', 'statuses': ['ok', 'kill', 'kill'],
@@ -508,7 +487,6 @@ def test_a_killed_connection_counts_toward_the_backoff(tmp):
 
 
 def test_a_clean_data_carrying_eof_still_retries_at_1000(tmp):
-    """A good connection keeps its EOF retry at the flat 1 s scale."""
     del tmp
     outcome = _run({'scenario': 'eof-data', 'statuses': ['ok-data', 503],
                     'planned': TWO})
@@ -516,7 +494,6 @@ def test_a_clean_data_carrying_eof_still_retries_at_1000(tmp):
 
 
 def test_rejected_connects_grow_to_the_cap(tmp):
-    """An unreachable bridge never connects, so the counter only grows."""
     del tmp
     outcome = _run({'scenario': 'unreachable',
                     'statuses': ['down'] * 6, 'planned': [SYNC]})
@@ -547,7 +524,6 @@ def test_a_new_bridge_url_resumes_connecting(tmp):
 
 
 def test_a_connected_stream_reopens_the_stopped_pair(tmp):
-    """The success that cleared the stop lets the old pair be retried."""
     del tmp
     outcome = _run({'scenario': 'reopen',
                     'statuses': [401, 'ok', 503],
@@ -559,9 +535,8 @@ def test_a_connected_stream_reopens_the_stopped_pair(tmp):
 
 
 def test_a_keepalive_connect_during_the_ledger_read_starts_no_stream(tmp):
-    """A keepalive port connect inside the ledger-read window must stay
-    idle: the stream it would open dispatches against an empty dedup
-    ledger, and boot then opens a second stream over it."""
+    # A stream opened in the window would dispatch against an empty dedup
+    # ledger, and boot would then open a second one over it.
     del tmp
     outcome = _run({'scenario': 'ledger-window', 'trigger': 'connect',
                     'holdLedger': True, 'statuses': ['silent'],
@@ -571,7 +546,6 @@ def test_a_keepalive_connect_during_the_ledger_read_starts_no_stream(tmp):
 
 
 def test_a_heartbeat_alarm_during_the_ledger_read_starts_no_stream(tmp):
-    """The heartbeat alarm races boot the same way a port connect does."""
     del tmp
     outcome = _run({'scenario': 'ledger-window', 'trigger': 'alarm',
                     'holdLedger': True, 'statuses': ['silent'],
@@ -581,9 +555,6 @@ def test_a_heartbeat_alarm_during_the_ledger_read_starts_no_stream(tmp):
 
 
 def test_boot_opens_the_stream_once_with_the_ledger_loaded(tmp):
-    """Boot's own start is the one the gate admits: one fetch, and the
-    ledger it read decides dedup — a persisted delivery id is skipped,
-    a fresh one dispatches."""
     del tmp
     outcome = _run({'scenario': 'ledger-window', 'holdLedger': True,
                     'deliver': 'commands',
@@ -595,9 +566,8 @@ def test_boot_opens_the_stream_once_with_the_ledger_loaded(tmp):
 
 
 def test_a_failed_ledger_read_still_opens_the_stream(tmp):
-    """The gate closes on an unread ledger, not a failed one: a rejected
-    read is tolerated (the in-memory ledger still dedups), and the
-    boot start must go through."""
+    # The gate closes on an unread ledger, not a failed one: the in-memory
+    # ledger still dedups.
     del tmp
     outcome = _run({'scenario': 'boot-ledger', 'failLedger': True,
                     'statuses': ['silent'], 'planned': TWO})
@@ -605,8 +575,7 @@ def test_a_failed_ledger_read_still_opens_the_stream(tmp):
 
 
 def test_a_worker_without_a_stored_ledger_still_opens_the_stream(tmp):
-    """A fresh install has no ledger row at all: the gate must still open
-    once the read has answered empty, and never lock the stream out."""
+    # A fresh install has no ledger row at all.
     del tmp
     outcome = _run({'scenario': 'boot-ledger', 'noLedger': True,
                     'statuses': ['silent'], 'planned': TWO})
@@ -614,8 +583,6 @@ def test_a_worker_without_a_stored_ledger_still_opens_the_stream(tmp):
 
 
 def test_a_post_boot_token_change_still_reconnects_after_the_gate(tmp):
-    """Once the ledger read has completed, the healthy reconnect paths
-    are untouched: a token change still tears down and reopens."""
     del tmp
     outcome = _run({'scenario': 'ledger-window', 'trigger': 'token-change',
                     'holdLedger': True, 'statuses': ['silent'],

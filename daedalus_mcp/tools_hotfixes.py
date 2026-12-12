@@ -23,15 +23,14 @@ def register(mcp, bridge):
                 'clear_scope asks for the scope to go, so it cannot travel '
                 'with a match pattern')
         fields: dict = {'fixId': fix_id, 'code': code}
-        # The extension keeps a re-stored fix's flag and its scope only when
-        # the field is absent, so an unstated choice must not travel as one.
+        # The extension keeps a re-stored fix's flag and scope only when the
+        # field is absent.
         if permanent is not None:
             fields['permanent'] = permanent
         if clear_scope:
             fields['clearScope'] = True
-        # Not a truthy guard: an empty pattern is the extension's refusal to
-        # read, and dropping it here would keep the old scope and report
-        # success.
+        # Not a truthy guard: dropping an empty pattern would keep the old
+        # scope and report success; the extension refuses it.
         if match is not None:
             fields['match'] = match
         return await bridge.ext_cmd(

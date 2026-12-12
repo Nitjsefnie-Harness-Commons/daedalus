@@ -1,14 +1,5 @@
-"""The contract both log-safe implementations in this tree must satisfy.
-
-A test-case table, not a runner helper: it exercises the `log_safe` module
-the bridge and MCP entry points share, against the behavior-identical copy
-`scripts/gen_gitignore.py` keeps because the repository root is not on its
-import path. Their suites run this one table against both implementations,
-and an MCP-suite meta-test proves a deliberately divergent standalone copy
-fails it: values that must pass through in full, values that must be
-backslash-escaped, and values whose rendering must hit the fixed fallback
-rather than raise or escape to the caller as a non-string.
-"""
+"""Test-case table both log-safe implementations (`log_safe` and
+`scripts/gen_gitignore.py`'s copy) must satisfy."""
 
 
 def log_safe_cases():
@@ -17,8 +8,6 @@ def log_safe_cases():
             raise RuntimeError('broken __str__')
 
     class EvilStr(str):
-        """str() returns this subclass unchanged, so .encode() dispatches to
-        it."""
         # The invalid shape is the point: handing self back so the caller's
         # .encode() runs this subclass's code outside any guard.
         def __str__(self):  # pylint: disable=invalid-str-returned
@@ -28,12 +17,10 @@ def log_safe_cases():
             raise RuntimeError('evil encode')
 
     class BadFormat:
-        """What a hostile decode() hands back: interpolating it raises."""
         def __format__(self, _spec):
             raise RuntimeError('evil format')
 
     class HostileChain(str):
-        """str() returns this unchanged; decode() returns a non-string."""
         def __str__(self):  # pylint: disable=invalid-str-returned
             return self
 
@@ -44,12 +31,8 @@ def log_safe_cases():
             return BadFormat()
 
     class EvilRepr:
-        """No `__str__` of its own, so `str()` and f-strings reach this.
-
-        The runner reports a subject's own exit code, so a `SystemExit`
-        carrying one of these reaches `repr()` on the report line, the one
-        input class that report line has to survive.
-        """
+        # The runner reports a subject's own exit code, so a SystemExit
+        # carrying one reaches repr() on the report line.
         def __repr__(self):
             raise RuntimeError('evil repr')
 

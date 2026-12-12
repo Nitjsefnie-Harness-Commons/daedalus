@@ -1,4 +1,4 @@
-"""Keep result printing with the encoding policy that makes it safe."""
+"""Result printing and the stdio encoding policy."""
 import json
 import os
 import sys
@@ -7,7 +7,7 @@ from .result_view import public_result
 
 
 def _output_markers():
-    """Decorative markers must not abort output on legacy console encodings."""
+    # Decorative markers must not abort output on legacy console encodings.
     fancy = {'in': '\u2190', 'out': '\u2192', 'warn': '\u26a0'}
     encoding = getattr(sys.stdout, 'encoding', None) or 'ascii'
     try:
@@ -19,10 +19,9 @@ def _output_markers():
 
 
 def configure_stdio():
-    """Preserve terminal encodings; give pipe/file consumers predictable UTF-8.
-
-    PYTHONIOENCODING is an explicit operator choice and takes precedence.
-    Replacement errors prevent unencodable caller data from aborting output.
+    """Terminals keep their encoding; pipes and files get UTF-8.
+    PYTHONIOENCODING is an explicit operator choice and wins; replacement
+    errors keep unencodable caller data from aborting output.
     """
     pinned = bool(os.environ.get('PYTHONIOENCODING'))
     for stream in (sys.stdout, sys.stderr):
@@ -38,7 +37,7 @@ def configure_stdio():
             continue
 
 
-# Choose markers after configuration to avoid ASCII fallbacks on UTF-8 pipes.
+# Markers follow configuration to avoid ASCII fallbacks on UTF-8 pipes.
 configure_stdio()
 
 MARK = _output_markers()
@@ -56,7 +55,6 @@ def validate_result(res):
 
 
 def _format_eval_world(world):
-    """Present the wire `world` value only as an execution channel."""
     return f'channel={world}'
 
 

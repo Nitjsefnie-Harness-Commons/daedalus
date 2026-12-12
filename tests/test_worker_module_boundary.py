@@ -58,11 +58,10 @@ _WORKER_NON_COMMAND_OWNERSHIP = (
      ('chrome.runtime.onMessage.addListener',)),
 )
 _WORKER_REDECLARATION_EXCEPTIONS = (
-    # Add one reviewed intentional top-level redeclaration per line.
+    # One reviewed intentional top-level redeclaration per line.
 )
-# The runtime observer runs the shipped background, whose boot opens the SSE
-# stream (answered 503) and syncs the tab list before the observer's
-# synchronous work.
+# The shipped background's boot opens the SSE stream (answered 503) and syncs
+# the tab list before the observer's own work.
 _BOOT_PLAN = {'planned': ['POST /sync-tabs'], 'planned_stream': [503]}
 
 
@@ -138,7 +137,6 @@ def _background_top_level_kinds(source):
 
 
 def test_background_has_only_the_residual_worker_surface(tmp):
-    """The split leaves only orchestration and worker boot at top level."""
     del tmp
     source = (ROOT / 'extension' / 'background.js').read_text(encoding='utf-8')
     assert not re.search(r'^\s*//\s*@version\b', source, re.MULTILINE)
@@ -159,12 +157,8 @@ def test_background_has_only_the_residual_worker_surface(tmp):
 
 
 def test_typed_tabs_command_is_not_served(tmp):
-    """Dispatching a typed tabs command posts the unknown-command error.
-
-    Every shipped client lists tabs through the bridge's GET /tabs route,
-    so the dispatched command must reach the default arm and post its
-    error, whatever spelling or shape a reintroduced arm uses.
-    """
+    # Shipped clients list tabs through the bridge's GET /tabs route, so a
+    # `tabs` command must reach the default arm whatever shape an arm takes.
     del tmp
     posted = run_extension_command_result(
         {'id': 'tabs-command-pin', 'type': 'tabs'})['posted']
@@ -177,7 +171,6 @@ def test_typed_tabs_command_is_not_served(tmp):
 
 
 def test_non_command_worker_ownership_is_structural(tmp):
-    """Non-command exports and listener sites have declared owners."""
     del tmp
     modules = [row[0] for row in _WORKER_NON_COMMAND_OWNERSHIP]
     symbols = [symbol for _, owned, _ in _WORKER_NON_COMMAND_OWNERSHIP
@@ -207,9 +200,7 @@ def test_non_command_worker_ownership_is_structural(tmp):
             continue
         details = runtime[relative]
         exported = _directive_names(sources[relative], 'exported')
-        # Each key names one problem kind. Three carry a list of names; the
-        # fourth carries a per-listener mapping, so the two shapes are kept in
-        # separate variables and merged.
+        # Three kinds carry name lists, the listener kind a mapping.
         name_problems = {
             'missing bindings': sorted(set(owned) - set(details['bindings'])),
             'missing exports': sorted(set(owned) - exported),
@@ -231,33 +222,12 @@ def test_non_command_worker_ownership_is_structural(tmp):
 
 
 def test_each_worker_capability_lives_in_its_own_module(tmp):
-    """Every exported handler has one replaceable runtime dispatch route.
-
-    The existing VM harness records the paths the worker actually asks
-    `importScripts` to load; that observation defines the module inventory.
-    Each module's export directives, apart from symbols in the positive
-    non-command ownership contract, define its handlers. Before probing, the
-    guard requires unique handler ownership and exact, duplicate-sensitive
-    route-symbol coverage. A route row for an unloaded module is also refused.
-    The command types come from the shared route table, which
-    test_worker_command_types checks against the dispatch switch and against
-    every shipped client in both directions.
-
-    The probe checks replaceability first. A separate runtime observation
-    requires one function-instantiation write before source execution and no
-    later assignment to the published handler.
-
-    Routing is observed when the sentinel is called; the original handler's
-    promise is deliberately not awaited because this guard checks routing, not
-    completion. The probe proves dispatch reaches the module, not that the
-    module is the only code doing the work; retained background duplicates are
-    constrained by the final size ratchet. Dispatch through an alias captured
-    at load time is rejected because replacing the published symbol cannot
-    update the captured reference.
-
-    A module function that delegates back to an implementation in background
-    also passes, because the module is genuinely on the runtime route.
-    """
+    # The probe proves dispatch reaches the module, not that the module is the
+    # only code doing the work; retained background duplicates fall to the size
+    # ratchet. The original handler's promise is not awaited: this checks
+    # routing, not completion. An alias captured at load time is rejected
+    # because replacing the published symbol cannot update it. A module
+    # function delegating back to background also passes: it is on the route.
     del tmp
     routes = ROUTES
     duplicate_routes = sorted(
@@ -411,7 +381,6 @@ def test_each_worker_capability_lives_in_its_own_module(tmp):
 
 
 def test_capability_batch_restores_every_original_handler(tmp):
-    """An earlier route's sibling mutation is reported, then restored."""
     extension = Path(tmp) / 'extension'
     shutil.copytree(ROOT / 'extension', extension)
     background_path = extension / 'background.js'
@@ -447,17 +416,9 @@ def test_capability_batch_restores_every_original_handler(tmp):
 
 
 def test_worker_module_directives_resolve_to_worker_symbols(tmp):
-    """Best-effort directive check against runtime worker symbols.
-
-    Export-derived exact route-symbol coverage and the per-handler runtime
-    probe are the primary guarantee. Command types are the shared route
-    table's, checked as an exhaustive inventory by
-    test_worker_command_types. This secondary graph catches
-    ordinary typos cheaply. Usage remains a best-effort text check: an object
-    method key can look like a consumer, and a regex body is blanked rather
-    than read. The platform allowlist is trusted input, not proof of a
-    platform global.
-    """
+    # Secondary, best-effort text check that catches typos: an object method
+    # key can look like a consumer, a regex body is blanked rather than read,
+    # and the platform allowlist is trusted input.
     del tmp
     worker_sources = _worker_sources()
     runtime, shared = _runtime_observations()
@@ -536,12 +497,6 @@ def test_worker_module_directives_resolve_to_worker_symbols(tmp):
 
 
 def test_classic_worker_top_level_declarations_are_unique(tmp):
-    """Reject collisions in the classic worker's shared global namespace.
-
-    The exception tuple is narrow, duplicate-sensitive reviewed input. Source
-    is executed in isolated contexts for ownership and in load order for
-    lexical redeclaration errors; no declaration grammar is maintained here.
-    """
     del tmp
     duplicate_exceptions = sorted(
         name for name, count
@@ -585,13 +540,9 @@ def test_classic_worker_top_level_declarations_are_unique(tmp):
 
 
 def test_worker_imports_match_worker_modules(tmp):
-    """The honest worker loads every shipped module exactly once.
-
-    The loader inventory comes from Node vm and is not a security boundary:
-    host functions expose their realm intrinsics, so deliberately hostile
-    worker source can forge the trace. This guard catches honest split drift;
-    it does not prove resistance to the worker's author.
-    """
+    # The loader inventory comes from Node vm and is no security boundary:
+    # hostile worker source can forge the trace. This catches honest drift
+    # only.
     del tmp
     imported = [path.resolve() for path in observe_extension_worker_paths()]
     duplicates = sorted(
@@ -615,7 +566,6 @@ def test_worker_imports_match_worker_modules(tmp):
 
 
 def test_runtime_observer_skips_degenerate_candidate_names(tmp):
-    """Empty, whitespace, and escape-text properties are not bindings."""
     root = Path(tmp)
     background = root / 'background.js'
     background.write_text('const backgroundMarker = true;\n',
@@ -636,7 +586,6 @@ def test_runtime_observer_skips_degenerate_candidate_names(tmp):
 
 
 def test_limitation_unknown_lexical_name_is_not_attributed(tmp):
-    """A lexical-only name with no candidate source is not attributed."""
     root = Path(tmp)
     background = root / 'background.js'
     background.write_text('const backgroundMarker = true;\n',

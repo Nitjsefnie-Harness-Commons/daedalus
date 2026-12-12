@@ -1,13 +1,8 @@
 /* exported registerTab, registerAllTabs */
 /* global config, configured, bridgeHeaders */
 
-// One place for the tab-registry control plane's error handling. fetch
-// resolves normally for 401, 413 and 500, so a caller that only catches
-// network errors reads a refusal as a success, and the server's registry
-// can sit stale with nothing said about it anywhere.
-//
-// Returns the parsed answer, or null when the request was refused or never
-// arrived. The response detail is bounded: it is a diagnostic, not a payload.
+// fetch resolves normally for 401, 413 and 500, so error handling is centralised
+// here. Returns the parsed answer, or null when refused or never arrived.
 async function registryPost(path, payload) {
   try {
     const resp = await fetch(config.serverUrl + path, {
@@ -44,12 +39,9 @@ async function registerTab(chromeTabId) {
     title: tab.title || '',
   });
   // /register is update-only: `updated: false` means the server has no such
-  // tab, so refreshing it did nothing. A full sync is what supplies it, and
-  // scheduleRegisterAllTabs coalesces, so a burst of these costs one.
+  // tab, and a full sync supplies it.
   if (answer && answer.updated === false) scheduleRegisterAllTabs();
 }
-
-// ─── Tab tracking ───
 
 const _registerTimers = new Map();
 function scheduleRegisterTab(chromeTabId) {
@@ -72,20 +64,14 @@ chrome.tabs.onCreated.addListener((tab) => {
 
 chrome.tabs.onRemoved.addListener((tabId) => {
   if (configured()) {
-    // Immediate removal + full sync to ensure clean state
     registryPost('/unregister', { token: config.token, tabId: String(tabId) });
     scheduleRegisterAllTabs();
   }
 });
 
-// ─── Register all tabs ───
-
-// Coalesce burst syncs. Opening N tabs fires onCreated N times, and each sync
-// is a chrome.tabs.query plus a POST carrying the ENTIRE tab list: a
-// 10-url open_tabs would otherwise make 10 full-registry uploads racing the
-// result POST on the same service-worker event loop. The 30s heartbeat
-// re-syncs anyway, so losing a coalesced trailing sync to a worker shutdown
-// is self-correcting.
+// Coalesces burst syncs: each is a full tab-list POST, and N opened tabs fire
+// onCreated N times. The 30s heartbeat re-syncs, so a sync lost to worker
+// shutdown self-corrects.
 let _syncTimer = null;
 function scheduleRegisterAllTabs() {
   if (_syncTimer) return;
@@ -96,7 +82,6 @@ function scheduleRegisterAllTabs() {
 }
 
 function registerAllTabs() {
-  // Boot calls this once and the heartbeat alarm calls it every 30 seconds.
   if (!configured()) return;
   chrome.tabs.query({}, (tabs) => {
     const tabList = tabs
@@ -104,8 +89,7 @@ function registerAllTabs() {
       .map(t => ({
         tabId: String(t.id), url: t.url || '', title: t.title || '',
       }));
-    // Sync replaces entire server registry — removes ghost tabs from prior
-    // sessions
+    // Replaces the whole server registry, dropping ghost tabs.
     registryPost('/sync-tabs', { token: config.token, tabs: tabList });
   });
 }

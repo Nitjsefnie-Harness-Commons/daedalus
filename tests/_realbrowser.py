@@ -1,13 +1,4 @@
-"""Driving a real Chrome with the unpacked extension loaded.
-
-Not a suite itself — pytest only collects `test_*.py`.
-
-Starting a browser, finding its DevTools endpoint, waiting for OUR service
-worker among whatever else is running, serving the test pages and evaluating
-in them: the machinery every real-browser test needs before it can assert
-anything. A browser that will not start is a skip; a worker that loads broken
-is a failure.
-"""
+"""Driving a real Chrome with the unpacked extension loaded."""
 import contextlib
 import errno
 import json
@@ -57,45 +48,14 @@ NODE_WEBSOCKET_PROBE = (
     f'{json.dumps(WEBSOCKET_ABSENT_TOKEN)})')
 WINDOWS_COMMAND_TOO_LONG = 206
 
-# The two children this module keeps a bound at, and the bound composed for
-# each. The module launches a third — the browser itself, through
-# `_start_browser` in `_launch_and_reach`, with no `timeout=` at its call
-# site. These two are hang detectors, not health margins:
-# `NODE_WEBSOCKET_PROBE` starts Node, reads one global and writes one of two
-# tokens, and the E2BIG diagnostic runs the interpreter on an empty program.
-# Neither can reach outside the suite, so a bound here is for a WEDGED child,
-# never a slow one.
-#
-# The samples are measured with the machine BUSY, because a wall-clock bound is
-# two margins — the child's real cost, and the runner's busyness — and only the
-# second is what a bare number measures. A sample that cannot express the
-# second is a sample of the first, which is what the literal was: the bare `10`
-# this replaces sat at 3.4x `NODE_PROBE`'s slowest sample and at 0.63x
-# `MINIMAL_SPAWN`'s — ONE `NODE_PROBE_TIMEOUT` served both before this
-# branch, so the two ratios are 10/2.944 and 10/15.904. The first is
-# tight, which is the argument for not typing a number. The second is the
-# stronger one: that literal sat UNDER the child it was guarding, which is
-# the edge this change cuts at and the one its table records a crossing on.
-#
-# The band is one busy process per core on a 12-core host. `MINIMAL_SPAWN` also
-# records an oversubscribed band, and that is where the one real crossing in
-# this module is: at three processes per core the same child reached 15.9s,
-# which is past the 10 it used to wear, and a detector that ignored that band
-# would be the new false alarm.
-#
-#   SITE_HANG_MULTIPLE        5      a wedged child, not a slow one
-#   NODE_PROBE_SAMPLES_S      2.944  max, idle then busy
-#   NODE_PROBE_DEADLINE_S     15     round(2.944 * 5)
-#   MINIMAL_SPAWN_SAMPLES_S   15.904 max, idle then busy then oversubscribed
-#   MINIMAL_SPAWN_DEADLINE_S  80     round(15.904 * 5)
-#
-# `MINIMAL_SPAWN` has no stall control at its COMPOSED figure — its site is
-# reached only through a launch that failed with E2BIG, and no kept suite
-# reaches it, so nothing ever waits 80s for this child. Its FIGURE is not
-# typed at the call site: it is `round()`ed from the slowest sample of the
-# recorded table below and the shared `SITE_HANG_MULTIPLE` in
-# `tests/_node_launch_routing.py`, so a reader re-derives it from the
-# measurement rather than believing it.
+# Hang detectors for the two children bounded here; the browser itself
+# (`_start_browser`) has no timeout. Neither child can reach outside the suite,
+# so a bound is for a WEDGED child, never a slow one: SITE_HANG_MULTIPLE times
+# the slowest sample, measured with the machine busy. The bare 10 these
+# replace sat under the minimal spawn it guarded: at three processes per core
+# on a 12-core host that child reached 15.9s. The minimal-spawn site is
+# reached only after an E2BIG launch failure that no kept suite triggers, so
+# nothing waits its full bound.
 NODE_PROBE_SAMPLES_S = (0.654, 0.300, 0.173, 0.379,
                         2.944, 0.846, 1.899, 0.984)
 NODE_PROBE_SLOWEST_S = max(NODE_PROBE_SAMPLES_S)
@@ -120,8 +80,8 @@ def _raise_start_failure(label, executable, why):
         raise AssertionError(
             f'{label} command was too large to start: {executable}') from why
     if why.errno == errno.E2BIG:
-        # E2BIG combines argv and environment size; a minimal Python spawn
-        # observes whether the inherited environment alone crosses the limit.
+        # E2BIG covers argv plus environment; a minimal spawn shows whether
+        # the environment alone crosses the limit.
         try:
             minimal = subprocess.run(
                 [sys.executable, '-c', ''], cwd=ROOT, capture_output=True,
@@ -137,11 +97,8 @@ def _raise_start_failure(label, executable, why):
                 'the cause is undetermined because a minimal spawn failed'
             ) from minimal_failure
         except subprocess.TimeoutExpired as minimal_failure:
-            # BEFORE the `SubprocessError` arm, which this one shadows:
-            # `TimeoutExpired` IS a `SubprocessError`, and a `TimeoutExpired`
-            # with a known deadline is reported as that deadline, not as an
-            # undetermined cause. The detector's own failure carries the child
-            # and its output.
+            # Before the `SubprocessError` arm: `TimeoutExpired` is a
+            # subclass, and a known deadline is reported as such.
             raise node_bound_expiry(
                 minimal_failure, MINIMAL_SPAWN_DEADLINE_S,
                 f' while diagnosing {label}: {executable}') from why
@@ -177,15 +134,12 @@ def browser_requirements():
     except OSError as why:
         _raise_start_failure('Node WebSocket probe', node, why)
     except subprocess.TimeoutExpired as why:
-        # The interpreter started, so its fixed program failing to terminate
-        # is the harness's defect rather than a missing machine capability —
-        # and `NodeBoundExceeded` is an `AssertionError`, so the distinction
-        # that skips the whole real-browser surface is preserved. What it
-        # adds over a bare `AssertionError` is the deadline, the child and
-        # the output the child produced before it stopped answering.
+        # Node started, so a hang is the harness's defect, not a missing
+        # capability; `NodeBoundExceeded` is an `AssertionError`, so it fails
+        # rather than skips.
         raise node_bound_expiry(why, NODE_PROBE_DEADLINE_S) from why
-    # Exit status only says whether our program ran; distinct stdout tokens
-    # carry the capability answer without conflating it with probe failure.
+    # Exit status says only whether our program ran; the tokens carry the
+    # capability answer.
     if websocket.returncode != 0:
         raise AssertionError(
             f'Node WebSocket probe failed: {node}; '
@@ -202,16 +156,9 @@ def browser_requirements():
 
 
 def _wait_for_devtools(profile, process, declared):
-    """Wait for the DevTools endpoint, the page, and a background worker.
-
-    Everything this waits on is the browser starting, not the extension
-    behaving, so an environment where it does not arrive skips rather than
-    fails — see real_extension_page for where that boundary sits.
-    """
+    # Waiting on the browser starting, not the extension: a miss skips.
     port_file = Path(profile) / 'DevToolsActivePort'
-    # A cold runner's first browser start is slower than every later one: the
-    # ubuntu legs timed out here on the first browser test of the run and
-    # reached the same browser without trouble in the ones after it.
+    # A cold runner's first browser start is slower than every later one.
     deadline = time.time() + 30
     seen = 'it never wrote a DevTools port'
     while time.time() < deadline:
@@ -235,18 +182,15 @@ def _wait_for_devtools(profile, process, declared):
                 except (OSError, ValueError) as why:
                     seen = f'listing its targets failed: {why}'
         time.sleep(0.05)
-    # `raise` rather than `_util.skip(...)` at this one site. The helper is
+    # `raise` rather than `_util.skip(...)`, which is
     # annotated NoReturn and pylint honours it, but a reader — and at least
-    # one scanner — sees a function that returns a triple on one path and
-    # falls off the end on the other. The raise says what happens without
-    # asking anyone to resolve an annotation in another module.
+    # one scanner — sees a path that falls off a function returning a triple.
     raise BrowserEnvironmentSkipped(
         'this browser never exposed the fixture page and an '
         f'extension service worker over DevTools — {seen}')
 
 
 def declared_worker(extension):
-    """Return the validated manifest worker path relative to the extension."""
     extension = Path(extension).resolve()
     manifest_path = extension / 'manifest.json'
     try:
@@ -276,7 +220,6 @@ def declared_worker(extension):
 
 @contextlib.contextmanager
 def _environment_verdicts_closed():
-    """Turn an environment skip after configuration into a hard failure."""
     try:
         yield
     except BrowserEnvironmentSkipped as why:
@@ -295,23 +238,17 @@ def _launch_and_reach(node, browser, loaded, profile, worker_script,
     page, workers, devtools_port = _wait_for_devtools(
         profile, process, worker_script)
     page_target = page['webSocketDebuggerUrl']
-    # Load the page before waiting on the worker. An MV3 worker goes
-    # dormant on its own after about thirty idle seconds, and evaluating
-    # in it over CDP does not wake it — on a slow machine the worker
-    # that DevTools listed a moment ago can already be gone, and the
-    # wait then polls a target nothing will ever answer. The content
-    # script's keepalive port is an event the worker listens for, so
-    # loading the page is what revives it, exactly as an ordinary
-    # browsing session does.
+    # Load the page first: an MV3 worker goes dormant after about 30 idle
+    # seconds and CDP evaluation does not wake it, but the content script's
+    # keepalive port does.
     request_marker = _fixture_request_marker(page_url)
     try:
         cdp_call(node, page_target, 'Page.navigate', {'url': page_url})
     except CDPTimeout as why:
         request_arrived = _fixture_request_arrived(
             page_url, request_marker)
-        # Arrival is an independent in-process observation, but it cannot
-        # identify whether the browser, CDP transport, or repository kept
-        # the navigation reply from arriving before the deadline.
+        # Arrival cannot tell whether the browser, CDP transport or
+        # repository withheld the reply.
         raise FirstNavigationTimeout(
             page_url, request_arrived) from why
     worker_target = _reached_worker(
@@ -326,35 +263,19 @@ def real_extension_page(tmp, bridge_url, token, page_url,
                         worker_ready_patience=30.0, page_ready_timeout=15.0):
     """Yield (node, page target, tab id) for a real page under the extension.
 
-    Every test that reaches a real browser comes through here, so this is
-    where the one boundary lives. Getting a usable browser is an environment
-    question: the binaries have to exist, and Chromium has to start, expose
-    DevTools and run the unpacked extension's service worker. None of that
-    is a claim about this repository, so where it does not happen the test
-    skips with the reason — a browser that cannot be launched, cannot run an
-    MV3 service worker (decided by loading a control extension beside ours,
-    never assumed from the absence), or is refused a profile is a property of
-    the machine.
-
-    From the configuration step on, the browser has demonstrably worked and
-    everything asserted is the extension's own behaviour, so those stay hard
-    failures. Waiting for __evalPageReady is on that side of the line because
-    the readiness script is repository-owned. A timeout in the earlier first
-    navigation remains undetermined and is represented by
-    FirstNavigationTimeout. Skipping the environment costs no coverage of the
-    extension source itself: this suite also runs background.js, content.js
-    and page.js under Node, which does not need a browser and fails outright
-    if that source is broken.
-
-    The two ready waits keep their production deadlines by default
-    (`worker_ready_patience=30.0`, `page_ready_timeout=15.0`); a test that
-    pins a classification rather than patience passes smaller values.
+    The one environment boundary: a browser that cannot launch, expose
+    DevTools, run an MV3 worker (decided by a control extension, never assumed
+    from the absence) or get a profile skips with the reason. From
+    configuration on, the browser has demonstrably worked, so failures
+    (__evalPageReady included, its script is ours) are hard; a timeout in the
+    first navigation stays undetermined (FirstNavigationTimeout). The ready
+    waits default to production deadlines; a test pinning a classification
+    passes smaller values.
     """
     node, browser = browser_requirements()
     extension = (extension_root or EXTENSION_ROOT).resolve()
     worker_script = declared_worker(extension)
-    # Ours last: a browser that carries an extension of its own lists that
-    # one first, which is the order the CI legs see.
+    # Ours last: a browser's own extension lists first, as on the CI legs.
     loaded = ','.join(str(Path(item).resolve())
                       for item in (*extra_extensions, extension))
     started = []
@@ -406,17 +327,10 @@ def real_extension_page(tmp, bridge_url, token, page_url,
 
 def _reached_worker(node, browser, workers, devtools_port, worker_script,
                     patience=30.0):
-    """Return the target after this extension's worker answers its probe.
-
-    Two clocks guard the one loop, and only one of them is a patience. A
-    worker that has answered no evaluation leaves the machine question open:
-    whether this browser can reach a worker at all. That clock keeps its full
-    thirty seconds from the start of the wait and is deliberately not a
-    parameter; that patience is what keeps a cold runner from being read as a
-    broken extension. Once a worker answers, contact is demonstrated and what
-    is still pending is the extension's own boot, given `patience` seconds
-    from that first answer.
-    """
+    # Two clocks: until a worker answers, the machine question stays open
+    # and keeps a fixed 30 s (deliberately not a parameter, so a cold runner
+    # is not read as a broken extension); after the first answer the
+    # extension's own boot gets `patience` seconds.
     never_answered_deadline = time.time() + 30
     answered_deadline = None
     last_error = 'no evaluation was attempted'
@@ -453,20 +367,15 @@ def _reached_worker(node, browser, workers, devtools_port, worker_script,
 def _configured_fixture(node, bridge_url, token, worker_target,
                         devtools_port, worker_script, page_target, page_url,
                         page_ready_timeout=15.0):
-    """Configure the reached worker, load the page, and yield the tab."""
     storage = json.dumps({
         'daedalus-token': token,
         'daedalus-server': bridge_url,
     })
-    # loadConfig() is memoized for the worker's lifetime, so a storage write
-    # reaches the in-memory `config` only through the change-driven onChanged
-    # listener. Awaiting loadConfig() FIRST settles any in-flight boot
-    # generation before the write, so nothing reassigns `config` from a stale
-    # pre-write snapshot afterwards; the write then changes the settled values
-    # and its onChanged is the last writer. The other order would let a boot
-    # read slower than this write clobber `config`, after which the serverUrl
-    # never recovers (storage already holds the target, so no onChanged
-    # re-fires for it) and the verdict stays false for the whole budget.
+    # loadConfig() is memoized, so a storage write reaches `config` only via
+    # onChanged. Awaiting loadConfig() first settles any in-flight boot, so
+    # the write is the last writer; the other order lets a slow boot read
+    # clobber `config` for good (storage already holds the target, so
+    # onChanged never re-fires).
     configure = (
         '(async () => { await loadConfig(); '
         + 'await chrome.storage.local.set(' + storage
@@ -527,7 +436,6 @@ def _configured_fixture(node, bridge_url, token, worker_target,
 
 
 def hostile_eval_matrix(tmp):
-    """Return five eval shapes from the fully poisoned real page."""
     token = 'cdpevaltok'
     matrix = {}
     with _util.bridge(

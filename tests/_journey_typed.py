@@ -1,21 +1,4 @@
-"""The typed-command and page-facing journeys the ratchet measures.
-
-Not a suite itself — pytest only collects `test_*.py`, and
-`tests/_journeys.py` is what runs a journey. This module is the other half
-of that registry.
-
-Each journey drives the REAL bridge through `_util.bridge()`, plays the
-extension itself — there is no browser and no Chrome in the counted
-process — and returns a plain JSON-able dict. `sha256_of` over that dict is
-the shape contract, so every input here is fixed: token, tab, command id,
-code, result payload. A counter measured over moving inputs is a counter
-over the harness.
-
-The journeys run on the journey's MAIN thread, because `rendering_of` calls
-them there and `role_of` reads thread 1 as `MAIN` at any size. A worker is
-reserved for setup that must be excluded, and nothing in this module uses
-one.
-"""
+"""The typed-command and page-facing journeys the ratchet measures."""
 import base64
 import hashlib
 import json
@@ -31,16 +14,8 @@ SHOT_TAB = 'journeyshotab'
 
 
 def _high_entropy(size, seed):
-    """`size` deterministic bytes that look like compressed media.
-
-    A PNG's IDAT and an HLS segment's transport stream are both
-    high-entropy, so a stand-in for either has to be: a body of one
-    repeated block would compress against any future transport and would
-    read as padding where the real thing is not. A linear congruential
-    generator over fixed moduli gives a body no two runs can differ on and
-    no clock, uuid or `random` can put in — the same requirement every
-    other fixed input in this module is under.
-    """
+    # A PNG's IDAT and an HLS segment are high-entropy, so a repeated block
+    # would compress and read as padding. An LCG keeps every run identical.
     words = []
     state = seed & 0xFFFFFFFF
     for _ in range(size // 4):
@@ -49,125 +24,72 @@ def _high_entropy(size, seed):
     return b''.join(words)
 
 
-# Chrome's own tab id, which is NOT the routing tab. The bridge strips `tab`
-# before publishing, so a sender that put its browser tab there would arrive
-# with nothing; keeping the two distinct is what makes the rendering say
-# which field actually travelled. It is a STRING because
-# `path_safety.unsafe_component` refuses a non-string, and POST /result
-# checks `tabId` with it — a bare int is answered 400.
+# Chrome's own tab id, NOT the routing tab: the bridge strips `tab` before
+# publishing. A STRING because `path_safety.unsafe_component` refuses a
+# non-string and POST /result checks `tabId` with it (a bare int is 400).
 SHOT_CHROME_TAB = '1458'
 SHOT_ID = 'journey-shot-1'
 SHOT_FILE = 'capture.png'
-# The size of the capture this journey hands the bridge, in bytes of image.
-# The basis is `captureVisibleTab` — extension/worker/capture.js photographs
-# the ACTIVE tab of a window with `format: 'png'` and posts the base64 of the
-# data URL with the prefix stripped, and a 1280x720 viewport of ordinary web
-# content is a PNG in the low hundreds of kilobytes. 192 KiB sits inside that
-# band rather than at its edge, and it is the number the tolerance and the
-# recorded count are measured against: a payload past the size the product
-# produces is a number nobody measured, and a payload under it is the
-# defect this journey is sized to rule out.
+# Bytes of image. extension/worker/capture.js (`captureVisibleTab`) posts a
+# PNG of the active tab, and a 1280x720 page is a PNG in the low hundreds of
+# KiB; 192 KiB sits inside that band, and the recorded count is measured
+# against it.
 SHOT_CAPTURE_BYTES = 196608
-# A capture's body is base64, so the JSON envelope is 4/3 of this: 256 KiB,
-# which is four times `DAEDALUS_MAX_UNAUTHENTICATED_BODY`. That is why the
-# upload below carries its credential in a header — at a 1x1 PNG the body
-# form is accepted, and at a real capture's size the same call is answered
-# 401 without the body ever being read.
+# Base64 makes the envelope 4/3 of this: 256 KiB, four times
+# `DAEDALUS_MAX_UNAUTHENTICATED_BODY`, so the upload carries its credential
+# in a header (a body-carried one is answered 401 unread at this size).
 SHOT_CAPTURE_B64 = base64.b64encode(
     _high_entropy(SHOT_CAPTURE_BYTES, 0x5EEDC0DE)).decode('ascii')
-# A body this size takes longer to hand over than `request`'s 10 s default
-# allows on a loaded runner, and a timeout here would read as a journey that
-# failed rather than as one that waited.
+# Past `request`'s 10 s default on a loaded runner.
 SHOT_TIMEOUT = 120
 
-# CDP: a typed command whose result is a real protocol response rather than
-# the two-key body the eval journeys carry.
 CDP_TOKEN = 'journeycdp'
 CDP_TAB = 'journeycdptab'
 CDP_ID = 'journey-cdp-1'
 CDP_METHOD = 'Runtime.evaluate'
 CDP_PARAMS = {'expression': 'document.querySelectorAll("*").length',
               'returnByValue': True, 'awaitPromise': False}
-# How many element snapshots the response carries. A `Runtime.evaluate` over a
-# real page answers with one entry per matched node, so the count is what
-# makes the body the size a CDP response actually is.
+# One entry per matched node, as a real `Runtime.evaluate` answers.
 CDP_NODES = 200
 
-# Net capture: the largest result BODY any of these journeys posts, and every
-# part of the POST /result path scales with it — the depth scan reads the raw
-# bytes, the parse builds the tree, and the credential pop and
-# re-serialisation walk it again before the slot and the delivery copy are
-# written. It is the body this journey measures, not the whole of its
-# recorded budget; `net_capture`'s docstring says what rides along with it.
+# The largest result BODY any journey posts; every part of the POST /result
+# path scales with it.
 NET_TOKEN = 'journeynet'
 NET_TAB = 'journeynettab'
 NET_ID = 'journey-net-1'
-# Two thousand requests, each carrying headers and a body: a 3.3 MB envelope,
-# which only an Authorization header can carry — see `net_capture`.
+# A 3.3 MB envelope, which only an Authorization header can carry.
 NET_REQUESTS = 2000
 NET_BODY_CHARS = 1200
 
-# Segment relay: the page-facing routes, which never touch the command
-# queue. A fixed job name is safe because every journey is measured in
-# its own process against a fresh temporary data root.
+# A fixed job name is safe: each journey runs in its own process against a
+# fresh data root.
 SEG_TOKEN = 'journeyseg'
 SEG_JOB = 'journeyseg'
 SEG_COUNT = 5
-# The size of one HLS segment, in bytes. An HLS segment is a few seconds of
-# one encode, so its length is set by the stream a page happens to be
-# watching rather than by anything in this tree — a typical encode lands
-# within an order of magnitude of a megabyte per segment, and that is the
-# band the size below is taken from.
-#
-# The caps it has to sit under, each by its own margin and not one blanket
-# figure: `DAEDALUS_MAX_BODY_SIZE` (64 MiB) bounds the request, so a
-# segment over it is a refusal and a journey that asserted one would be
-# measuring the refusal rather than the relay — that is 64x;
-# `DAEDALUS_MAX_SEGMENTS_PER_JOB` (10000) bounds the count, which this
-# journey uses five of — 2000x; and `DAEDALUS_MAX_SEGMENT_JOB_SIZE` (4 GiB)
-# bounds the job, and this journey's whole job is five segments — 800x.
+# One HLS segment, in bytes: a typical encode is within an order of
+# magnitude of a megabyte. It sits under `DAEDALUS_MAX_BODY_SIZE` (64 MiB,
+# 64x), and the journey's five segments are under
+# `DAEDALUS_MAX_SEGMENTS_PER_JOB` (10000, 2000x) and
+# `DAEDALUS_MAX_SEGMENT_JOB_SIZE` (4 GiB, 800x).
 SEG_BODY_BYTES = 1048576
-# ONE body, posted once per segment. The relay path is measured per request,
-# and a body regenerated per index would put megabytes of harness work into
-# a count the bridge is not responsible for — work no page does either, since
-# a page relays bytes it was handed. Nothing downstream of `POST /segment`
-# reads a segment's content, so what the count is sensitive to is its length.
+# ONE body posted per segment: regenerating it would put harness work into
+# the count. Nothing behind `POST /segment` reads content, only length.
 SEG_BODY = _high_entropy(SEG_BODY_BYTES, 0x5EC7A1)
-# Five megabytes of POST is past `request`'s 10 s default on a loaded runner,
-# and a timeout there would read as a failed journey rather than a slow one.
+# Five MiB of POST is past `request`'s 10 s default on a loaded runner.
 SEG_TIMEOUT = 300
 
 
 def screenshot(base, docroot):
-    """A capture stored the way the extension stores one, and read back.
-
-    The `filename` form is the one that pins. Left to itself the route
-    mints `<ms>_<counter>.<fmt>` from a clock and a per-process counter, so
-    the `path` the result would carry — and the read-back keyed on it —
-    would be a different string on every run.
-
-    The capture is a real capture's SIZE, sized from `SHOT_CAPTURE_BYTES`,
-    and the credential travels in an `Authorization` header because of it:
-    the base64 of that capture is four times
-    `DAEDALUS_MAX_UNAUTHENTICATED_BODY`, so a body-carried credential is
-    answered 401 without the body being read. A journey that asserted that
-    would be measuring the refusal rather than the store.
-
-    ITS RECORDED BUDGET IS AN ORDER OF MAGNITUDE ABOVE `command-round-trip`'s,
-    and that is a constant rather than a defect. This journey excludes the
-    front end's import and nothing else, so the bridge's uvicorn serve loop
-    is counted alongside its own work: measured here at 87 million
-    instructions against 6.6 million on the request thread doing the
-    capture, the loop is the larger share of the total. Both figures are a
-    developer box's, about 12.7% hot against the runner that records the
-    budgets and on a different toolchain, so they are not the runner's.
-
-    The exclusion list is the import alone. Roles come from what a thread
-    executed, so this journey's own work is a `request` thread at any size,
-    and no journey excludes `request`; `classify` refuses two threads of an
-    excluded role rather than dropping one. The list is kept as it is
-    because the recorded count was measured under it.
-    """
+    """Store a capture the way the extension does, and read it back."""
+    # The `filename` form pins the `path`; the route would otherwise mint
+    # `<ms>_<counter>.<fmt>` from a clock and counter. The credential goes in
+    # a header because of the capture's size (see `SHOT_CAPTURE_BYTES`).
+    # The recorded budget is an order of magnitude above
+    # `command-round-trip`'s: only the front end's import is excluded, so the
+    # uvicorn serve loop is counted (87M instructions against 6.6M on the
+    # request thread, on a developer box about 12.7% hot against the runner).
+    # No journey excludes `request`, because `classify` refuses two threads
+    # of an excluded role.
     del docroot
     status, raw = _bridge.put_command(base, {
         'token': SHOT_TOKEN,
@@ -205,10 +127,8 @@ def screenshot(base, docroot):
     })
     assert status == 200, (status, raw)
 
-    # `delivery=` needs no `tab=`: with none the store searches every
-    # `deliveries/<token>_*` directory the token owns, which is the only way
-    # to read this back — the result was filed under a tab id the caller
-    # knows as a number, not as a name.
+    # Without `tab=`, `delivery=` searches every `deliveries/<token>_*`
+    # directory; the result was filed under a tab id known only as a number.
     status, slot = _util.get_json(
         base + '/result?token=' + SHOT_TOKEN
         + '&delivery=' + frame['_did'])
@@ -238,17 +158,8 @@ def screenshot(base, docroot):
 
 
 def _cdp_response():
-    """A `Runtime.evaluate` answer shaped like the one a page produces.
-
-    One entry per matched node, each carrying the handful of fields a remote
-    object reports. This is the size difference the journey exists for: a CDP
-    result is an order of magnitude past the two-key body the eval journeys
-    post, so the parse, the credential pop, the re-serialisation and both
-    writes are measured on a body of a realistic size rather than on a token.
-
-    Every entry is a fixed formula over the index — never a clock, a uuid or
-    `random`.
-    """
+    # A CDP result is an order of magnitude past the eval journeys' two-key
+    # body. Every entry is a fixed formula over the index.
     nodes = []
     for index in range(CDP_NODES):
         node = f'node-{index:04d}'
@@ -274,20 +185,11 @@ def _cdp_response():
 
 
 def cdp_result(base, docroot):
-    """A typed CDP command answered with a real protocol response.
-
-    The bridge dispatches nothing itself — `tab` only chooses the queue — so
-    `method` and `params` travel in the command body and the field names
-    matter to the rendering rather than to the route.
-
-    ITS RECORDED BUDGET IS NEAR A BILLION INSTRUCTIONS, and that is not a
-    defect to go looking for. The bridge's constant serve loop is counted
-    alongside this journey's own work and the front end's bootstrap import
-    is not, which is the rule every journey runs under — an exclusion list
-    may never cover work the journey itself caused — and the same deal of
-    counting a constant rather than dropping it. A role comes from the
-    process the thread ran in.
-    """
+    # The bridge dispatches nothing: `tab` only chooses the queue, so
+    # `method` and `params` matter to the rendering, not the route.
+    # The recorded budget is near a billion instructions because the
+    # bridge's constant serve loop is counted and only the front end's
+    # import is excluded.
     del docroot
     status, raw = _bridge.put_command(base, {
         'token': CDP_TOKEN,
@@ -306,11 +208,9 @@ def cdp_result(base, docroot):
     assert frame.get('method') == CDP_METHOD, frame
     assert frame.get('params') == CDP_PARAMS, frame
 
-    # The header is not decoration at this size either. A body-carried
-    # token is only accepted below `DAEDALUS_MAX_UNAUTHENTICATED_BODY`
-    # (64 KiB), and this body is 42 KB today with 35% of the ceiling to
-    # spare — a handful more nodes and the same code starts answering 401
-    # unread, which would fail the journey rather than measure the bridge.
+    # A body-carried token is only accepted below
+    # `DAEDALUS_MAX_UNAUTHENTICATED_BODY` (64 KiB); this body is 42 KB, and a
+    # few more nodes would be answered 401 unread.
     payload = _cdp_response()
     status, raw = _util.post_json(base + '/result', {
         'token': CDP_TOKEN,
@@ -329,9 +229,7 @@ def cdp_result(base, docroot):
     assert slot.get('id') == CDP_ID, slot
     assert slot.get('result') == payload, slot
 
-    # The rendering records the SHAPE of the body that came back, and its
-    # two ends rather than all two hundred nodes: enough that a per-entry
-    # change moves the number, without a record nobody can read a diff of.
+    # The shape and the two end nodes, not all two hundred.
     stored = slot.get('result', {})
     remote = stored.get('result', {})
     nodes = stored.get('deep', {}).get('nodes', [])
@@ -356,17 +254,8 @@ def cdp_result(base, docroot):
 
 
 def _net_capture_buffer():
-    """The capture buffer the service worker hands back, headers and bodies.
-
-    This is the body the journey is FOR: the depth scan reads the raw bytes,
-    the parse builds the tree, the credential pop and the re-serialisation
-    walk it again, and the slot and the delivery copy are both written from
-    it, so a per-byte regression a typical-size result hides shows here.
-
-    Two thousand requests at NET_BODY_CHARS apiece is a 3.3 MB envelope —
-    enough to be the large case. Every entry is a fixed formula over the
-    index, never a clock, a uuid or `random`.
-    """
+    # The large case: a per-byte regression a typical result hides shows
+    # here. Every entry is a fixed formula over the index.
     entries = []
     for index in range(NET_REQUESTS):
         seed = f'request-{index:06d}-body-'
@@ -395,19 +284,9 @@ def _net_capture_buffer():
 
 
 def _capture_digest(entries):
-    """A digest of the buffer that came back, over a fixed spelling.
-
-    Deliberately NOT `_journeys.canonical`, for two reasons. The bytes the
-    bridge SERVES are the wrong source: they carry `resultGeneration` and
-    `roundtrip_ms`, which are per-run by design, so digesting them makes the
-    rendering different on every run — the one thing a rendering may not be.
-    And re-serialising to reach a canonical form would mean keeping a second
-    copy of that spelling in step with the first.
-
-    Spelling each entry out field by field has neither problem: every field
-    present is covered, so a new one in the buffer moves the digest without
-    this being edited.
-    """
+    # Not `_journeys.canonical`: the bytes the bridge serves carry per-run
+    # `resultGeneration` and `roundtrip_ms`, and re-serialising would keep a
+    # second spelling in step. Field by field covers any field added later.
     rows = []
     for entry in entries:
         flat = {key: value for key, value in entry.items()
@@ -419,26 +298,12 @@ def _capture_digest(entries):
 
 
 def net_capture(base, docroot):
-    """A capture buffer answered at the size the service worker holds it.
-
-    The credential travels in an `Authorization` header, and that is not a
-    style choice: a body-carried token is only accepted for a body within
-    `DAEDALUS_MAX_UNAUTHENTICATED_BODY` (64 KiB by default), and anything
-    larger with no header is answered 401 without being read. A real capture
-    is megabytes, so the same trap holds for any real PNG.
-
-    What its recorded budget holds is this journey's own side of the work —
-    reading the capture buffer back and digesting it field by field, net of
-    the fixed background — and the bridge's own handling of the capture
-    beside it.
-
-    Why this journey excludes the front-end import but not the bridge's
-    request slot, what that slot costs against the recorded count, and
-    what rides along as the named residual are stated beside `EXCLUDED`
-    in `scripts/ci/journey_threads.py`. That file is compiled by the
-    counter's runner only — no measured child's import closure reaches
-    `scripts/ci/` — so the prose there costs a journey count nothing.
-    """
+    """Answer a capture buffer at the size the service worker holds it."""
+    # The credential goes in a header: a body-carried token is accepted only
+    # within `DAEDALUS_MAX_UNAUTHENTICATED_BODY` (64 KiB by default), and a
+    # larger body without one is answered 401 unread.
+    # Why the front-end import is excluded but not the request slot is stated
+    # beside `EXCLUDED` in `scripts/ci/journey_threads.py`.
     del docroot
     status, raw = _bridge.put_command(base, {
         'token': NET_TOKEN,
@@ -467,9 +332,7 @@ def net_capture(base, docroot):
     }, headers=auth, timeout=120)
     assert status == 200, (status, raw)
 
-    # Read back through `delivery=` and compared whole, so a byte the bridge
-    # lost or altered on the way through fails the journey rather than being
-    # absorbed into the count.
+    # Compared whole, so an altered byte fails instead of entering the count.
     status, slot = _util.get_json(
         base + '/result?token=' + NET_TOKEN + '&delivery=' + frame['_did'],
         timeout=120)
@@ -493,38 +356,18 @@ def net_capture(base, docroot):
 
 
 def segment_payload(index):
-    """One HLS segment's bytes, as the page would hand them over.
-
-    The same body at every index, for the reason `SEG_BODY` records.
-    """
     del index
     return SEG_BODY
 
 
 def segment_relay(base, docroot):
-    """A capability minted, five segments stored under it, and the status.
-
-    These are the page-facing routes, so nothing here goes through the command
-    queue: the page never holds the bridge token, and the minted capability
-    is what authorizes a write. The `sig` is `secrets.token_urlsafe(32)` and
-    is not deterministic, so it is excluded from the rendering and only `ok`
-    is recorded.
-
-    Each segment is a real segment's SIZE, sized from `SEG_BODY_BYTES` and
-    cited there. A segment of 800 characters would leave no thread of this
-    journey above the background every child shares, so its own work would not
-    be separable from it and the count would measure the harness's plumbing
-    rather than the relay.
-
-    ITS RECORDED BUDGET IS AN ORDER OF MAGNITUDE ABOVE `command-round-trip`'s,
-    and for the same reason `screenshot`'s is: only the front end's import
-    is excluded, so the bridge's uvicorn serve loop is counted as the
-    constant it is. `classify` refuses two threads of an excluded role
-    rather than dropping one, so such a count comes back unavailable and the
-    gate exits 1; a role comes from what the thread executed, so no growth
-    can put this journey's own work in one, and it counts whatever it costs.
-    The import alone stays the robust list.
-    """
+    """Mint a capability, store five segments under it, read the status."""
+    # Page-facing routes: nothing goes through the command queue; the page
+    # never holds the bridge token. `sig` is `secrets.token_urlsafe(32)`, so
+    # only `ok` is rendered. A tiny segment would leave no thread above the
+    # shared background and the count would measure harness plumbing.
+    # The recorded budget is an order of magnitude above
+    # `command-round-trip`'s for the reason `screenshot`'s is.
     status, minted = _util.post_json(base + '/segment-job', {
         'token': SEG_TOKEN, 'job': SEG_JOB,
     })
@@ -533,10 +376,8 @@ def segment_relay(base, docroot):
     sig = minted.get('sig')
     assert isinstance(sig, str) and sig, minted
 
-    # The header form, not `&sig=`: every in-repo client sends the capability
-    # that way, and a query string is the one place a proxy access log would
-    # carry it. The body is the raw segment, so the content type is set here
-    # rather than defaulted to JSON.
+    # The header form, not `&sig=`: a query string lands in proxy access
+    # logs. The body is raw, so the content type is not the JSON default.
     auth = {'X-Daedalus-Segment-Sig': sig}
     written = []
     for index in range(SEG_COUNT):
@@ -546,16 +387,14 @@ def segment_relay(base, docroot):
             payload, headers={**auth, 'Content-Type':
                               'application/octet-stream',
                               }, timeout=SEG_TIMEOUT)
-        # The status first: `post_json` parses the body, and a refusal that is
-        # not JSON raises out of the helper before the pairing that would
-        # have named it ever gets built.
+        # `post_json` parses the body, so a non-JSON refusal would raise
+        # before the status is named.
         assert status == 200, (status, body)
         written.append({'seg': index, 'status': status, 'ok': body.get('ok'),
                         'bytes': len(payload)})
 
-    # Read the stored bytes back off the data root rather than leaving `bytes`
-    # as what was posted: a write that stored the wrong number of bytes
-    # renders identically otherwise.
+    # A write that stored the wrong number of bytes would otherwise render
+    # identically.
     for row in written:
         stored_path = (Path(docroot) / 'segments' / SEG_JOB
                        / f'{row["seg"]:06d}.ts')

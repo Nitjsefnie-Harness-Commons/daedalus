@@ -1,5 +1,4 @@
-"""Console argument policy over whole sources; the mask carries lexical
-state."""
+"""Console argument policy over whole sources."""
 import re
 
 from _jsread import blank_js_comments, js_bracket_end
@@ -58,9 +57,7 @@ def _console_arguments(mask):
 
 
 def _refuses_argument_reads(text, mask, start, end):
-    """Whether the region mask[start:end] reads the token without the prefix
-    exemption; `text` is the source the mask was built from, latin1-mapped
-    so its offsets are the mask's byte offsets."""
+    # `text` is latin1-mapped so its offsets are the mask's byte offsets.
     access = re.compile(
         r'\.\s*([\w$]+)|(?<=[\w$)\]])\s*(?:\?\.\s*)?\[')
     prefix = re.compile(
@@ -105,8 +102,6 @@ def _logs_bridge_token(source, mask):
 
 
 def _token_log_offenders(source, mask):
-    """(line number, line text) per console sink or tagged template this
-    source may log the whole token through."""
     encoded = source.encode('utf-8').decode('latin1')
     lines = source.split('\n')
     offenders = []

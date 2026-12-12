@@ -1,10 +1,5 @@
 #!/usr/bin/env python3
-"""PUT /command admission — what a retried command id enqueues.
-
-A sibling of tests/test_command_queue.py, which is at its size ceiling. The
-same fixture style: a real bridge() no extension is draining, and the queue
-directory is read as evidence of what admission published.
-"""
+"""PUT /command admission for a retried command id."""
 import json
 import sys
 from pathlib import Path
@@ -32,9 +27,8 @@ def test_a_retried_put_answers_the_original_delivery_as_duplicate(tmp):
         assert len(published) == 1, published
         stored = json.loads(published[0].read_text(encoding='utf-8'))
         assert stored == {'id': 'same-id', 'code': '1', '_did': first['did']}
-        # The answer names what was enqueued, so a caller that has to answer
-        # the command never reads the queue for it. The coalesced answer
-        # names the live file too, since its `did` IS that file's name.
+        # The coalesced answer names the live file too: its `did` is the
+        # file's name.
         assert first['command'] == stored, (first, stored)
         assert second['command'] == stored, (second, stored)
 
@@ -56,6 +50,5 @@ def test_a_put_with_the_same_id_but_a_new_payload_enqueues_fresh(tmp):
         payloads = [json.loads(path.read_text(encoding='utf-8'))
                     for path in published]
         assert [p['code'] for p in payloads] == ['1', '2'], payloads
-        # Each answer names its own delivery rather than a shared one.
         assert [answer['command'] for answer in (first, second)] == payloads, (
             first, second, payloads)

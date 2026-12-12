@@ -1,10 +1,4 @@
-"""Environment-free HTTP constants and parsers shared by both front ends.
-
-The parsers live in this environment-free module so the MCP front end can
-share them without importing server.py. Importing server.py requires its
-environment, runs module-level configuration, and imports daedalus_mcp.server
-at startup; this module reads no environment until a parser is called.
-"""
+"""Environment-free constants and parsers shared by both front ends."""
 import math
 import os
 
@@ -13,31 +7,20 @@ import os
 # reaches this threshold.
 REFUSED_BODY_DRAIN = 65536
 
-# The command TTL's default, stated here rather than beside the read that
-# consumes it. `config.py` cannot be imported to ask — it exits without
-# `DAEDALUS_DIR` — and the journey harness that has to know the ceiling it
-# publishes its events inside does not set that. So the number the product
-# ships with lives in the module that reads no environment until a parser is
-# called, and both sides read it from here rather than from a literal.
+# config.py exits without DAEDALUS_DIR and the journey harness does not set
+# it, so the shipped default lives here, which reads no environment until a
+# parser is called.
 CMD_TTL_DEFAULT = 90
 
 
 def debug_timing():
-    """Whether per-phase timing is on, for `segment_store` and `exec_timing`.
-
-    Both snapshot it at import; only '1' turns it on, so 0 turns it off.
-    """
+    # segment_store and exec_timing snapshot this at import.
     return os.environ.get('DAEDALUS_DEBUG_TIMING') == '1'
 
 
 def env_int(name, default, minimum, maximum=None):
-    """Read one integer setting and stop startup with a specific error.
-
-    A malformed value is reported by name at startup rather than as an
-    import-time ValueError traceback, and a negative body size is refused: it
-    would make every non-negative Content-Length exceed the configured maximum
-    and refuse every request the front end receives.
-    """
+    # Startup stops with a message naming the variable, not an import-time
+    # ValueError traceback.
     raw = os.environ.get(name, str(default))
     requirement = (
         f'an integer from {minimum} to {maximum}' if maximum is not None
@@ -47,13 +30,14 @@ def env_int(name, default, minimum, maximum=None):
     except ValueError:
         raise SystemExit(
             f'{name} must be {requirement}; got {raw!r}') from None
+    # A negative body size would make every Content-Length exceed the
+    # maximum and refuse every request.
     if value < minimum or (maximum is not None and value > maximum):
         raise SystemExit(f'{name} must be {requirement}; got {raw!r}')
     return value
 
 
 def env_positive_float(name, default):
-    """Read one finite positive floating-point setting or stop startup."""
     raw = os.environ.get(name, str(default))
     try:
         value = float(raw)

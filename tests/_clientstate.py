@@ -1,16 +1,10 @@
-"""What each same-id client was doing when the overlap harness gave up.
-
-The overlap harness reports only its own timeout, so these helpers read the
-client processes at the moment it matters: a client still running past its
-grace is killed and its held pipes given a bounded release, and any failed
-client raises at most one diagnostic assertion naming every owner involved.
-"""
+"""What each same-id client was doing when the overlap harness gave up."""
 import subprocess
 
 
-# A killed client's inherited pipes can be held by a grandchild; the bound
-# leaves room for a slow release without letting a broken drain stall the
-# diagnosis. It stands alone so tuning another timeout cannot weaken it.
+# A grandchild can hold a killed client's pipes; the bound is its own constant
+# so
+# tuning another timeout cannot weaken it.
 _KILLED_CLIENT_PIPE_RELEASE_S = 20
 
 
@@ -27,23 +21,10 @@ def client_states(processes, grace: float | None,
                   _KILLED_CLIENT_PIPE_RELEASE_S):
     """What each same-id client was doing when the harness gave up.
 
-    The harness reports only its own timeout, and the `finally` below kills
-    both clients and discards what they said — so a run where a client left
-    before its result arrived is indistinguishable from one where the result
-    never came. This is the difference, read at the moment it matters.
-
-    Each client gets `grace` seconds to exit normally, or waits unboundedly
-    when `grace` is `None`, which is what a caller whose client self-bounds
-    passes. A client still running at expiry is killed and gets
-    `killed_pipe_release` seconds for inherited pipes to close; even a second
-    drain timeout is recorded in that client's state instead of escaping and
-    hiding every diagnostic collected.
-
-    A client the helper killed records no `returncode`. The status read after
-    that kill is the kill's own — Windows `Popen.kill()` is
-    `TerminateProcess(handle, 1)`, POSIX's raises SIGKILL and records `-9` —
-    so reporting it as the client's outcome would describe one process as
-    both still running and exited non-zero.
+    `grace=None` waits unboundedly. A client still running at expiry is killed;
+    even a second drain timeout is recorded in its state, not raised.
+    A killed client records no `returncode`: the status read after the kill is
+    the kill's own (`TerminateProcess(handle, 1)` on Windows, -9 on POSIX).
     """
     states = {}
     for owner, proc in processes.items():
@@ -66,8 +47,7 @@ def client_states(processes, grace: float | None,
                 try:
                     proc.wait(timeout=killed_pipe_release)
                 except subprocess.TimeoutExpired:
-                    # Preserve the recorded drain failure instead of replacing
-                    # it with another exception from this diagnostic helper.
+                    # Keep the recorded drain failure.
                     pass
         states[owner] = {
             'stillRunning': killed,
@@ -80,11 +60,7 @@ def client_states(processes, grace: float | None,
 
 
 def assert_clients_exited(states, posted):
-    """Raise at most one diagnostic assertion for any failed client.
-
-    A client that outlived its grace and one that exited non-zero having
-    written output are different failures, but both are not clean exits.
-    """
+    """Raise at most one diagnostic assertion for any failed client."""
     running = [owner for owner, state in states.items()
                if state['stillRunning']]
     if running:

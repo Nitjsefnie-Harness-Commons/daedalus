@@ -1,9 +1,5 @@
 #!/usr/bin/env python3
-"""The worker's origin-allowlisted segment-job mint and its allowlist.
-
-A page reaches `POST /segment-job` only through the service worker, and the
-worker mints only for an origin an operator has allowed.
-"""
+"""The worker's origin-allowlisted segment-job mint and its allowlist."""
 import re
 import sys
 from pathlib import Path
@@ -26,10 +22,9 @@ INVALID_ORIGIN = 'Missing or invalid origin (http(s) origin required)'
 SEGMENT = 'POST /segment-job'
 SYNC = 'POST /sync-tabs'
 RESULT = 'POST /result'
-# Every scenario's recording, from a run of the shipped worker: boot opens the
-# stream and syncs the tab list, then the scenario's own work posts its
-# result. A scenario with no stored bridge URL never gets boot past its
-# config, and declares no request at all.
+# Recorded from the shipped worker: boot opens the stream and syncs tabs, then
+# the scenario posts.
+# With no stored bridge URL boot stops at config and makes no request.
 BOOT_STREAM = (503,)
 MINT_PLAN = [SYNC, SEGMENT]
 REFUSED_PLAN = [SYNC]
@@ -198,7 +193,6 @@ run().then((result) => {
 
 
 def _run_mint(plan, planned_stream=BOOT_STREAM):
-    """Drive the worker under Node with one plan and read back."""
     outcome = run_gate(require_node(), _MINT_HARNESS,
                        [str(EXTENSION_ROOT / 'background.js')], cwd=ROOT,
                        plan=plan)
@@ -226,12 +220,6 @@ def _sender(origin: Optional[str] = ALLOWED):
 
 def _mint_plan(allowlist, sender, message, answer=None, planned=None,
                **extra):
-    """A mint scenario's plan: boot's sync plus the mint post.
-
-    `planned` names the requests for a scenario that never reaches the
-    bridge at all (its default), or names none when no bridge URL is
-    configured and boot itself makes no request.
-    """
     plan = {
         'store': {} if allowlist is None else {ORIGINS_KEY: allowlist},
         'sender': sender,
@@ -251,12 +239,7 @@ def _command(command_type, **fields):
 
 
 def _declared_cap():
-    """The allowlist's count cap as the shipped module declares it.
-
-    Read out of the production source, so a boundary derived from it moves
-    with the cap rather than restating it, and a module that declares no
-    cap fails here instead of the boundary silently passing.
-    """
+    # Read from the production source so boundaries move with the cap.
     source = (EXTENSION_ROOT / 'worker' / 'segment_mint.js').read_text(
         encoding='utf-8')
     match = re.search(r'const SEGMENT_ORIGIN_CAP = (\d+);', source)
@@ -265,17 +248,15 @@ def _declared_cap():
 
 
 def _seed_origins(count):
-    # The scheme is a separate piece: a shipped literal whose host starts at
-    # the interpolation brace reads as a non-allowlisted host to the release
-    # scanner, which stops reading the URL there.
+    # The release scanner stops reading a URL at an interpolation brace and
+    # would flag a host starting there.
     scheme = 'https://'
     return [scheme + f'seed{index}.example.com' for index in range(count)]
 
 
 def _refused(outcome, message):
-    """A refusal is exactly `{error}`, and the plan proved it never reached
-    the bridge: a mint post outside the scenario's plan is refused by the
-    gate, which the whole-list check would have failed on."""
+    # A mint post outside the plan is refused by the gate and fails the
+    # whole-list check.
     assert len(outcome['answers']) == 1, outcome
     answer = outcome['answers'][0]
     assert isinstance(answer, dict), f'reply channel dropped: {answer!r}'
@@ -284,7 +265,6 @@ def _refused(outcome, message):
 
 
 def test_a_listed_origin_gets_a_sig_through_one_bridge_post(tmp):
-    """The round trip: allowlisted sender, one POST, answer exactly {sig}."""
     del tmp
     outcome = _run_mint(_mint_plan(
         [ALLOWED], _sender(), {'type': 'segmentJob', 'job': 'job_1'},
@@ -315,7 +295,6 @@ def test_an_empty_or_absent_allowlist_refuses_every_origin(tmp):
 
 
 def test_an_unlisted_origin_learns_nothing_else(tmp):
-    """The allowlist is checked before the job and the bridge config."""
     del tmp
     outcome = _run_mint(_mint_plan(
         [ALLOWED], _sender(OTHER), {'type': 'segmentJob'}))
@@ -331,7 +310,6 @@ def test_an_unlisted_origin_learns_nothing_else(tmp):
 
 
 def test_a_sender_without_an_origin_is_refused(tmp):
-    """No fallback to the sender's tab or URL: absent origin fails closed."""
     del tmp
     outcome = _run_mint(_mint_plan(
         [ALLOWED], _sender(None), {'type': 'segmentJob', 'job': 'job_1'}))
@@ -339,13 +317,8 @@ def test_a_sender_without_an_origin_is_refused(tmp):
 
 
 def test_a_stored_entry_is_compared_verbatim_never_canonicalised(tmp):
-    """The store is canonical by construction; the reader trusts it as is.
-
-    The mint canonicalises the sender's origin, so a non-canonical spelling
-    can only be on the stored side. An entry with a path or an uppercase
-    host is not what the sender's origin will ever equal, and the reader
-    must not rescue it by canonicalising what it read.
-    """
+    # The sender's origin is canonicalised, so a non-canonical entry never
+    # equals it; the reader must not rescue it.
     del tmp
     for spelling in ('https://Allowed.example.com', ALLOWED + '/',
                      ALLOWED + '/play'):
@@ -365,7 +338,6 @@ def test_a_missing_empty_or_non_string_job_is_refused(tmp):
 
 
 def test_an_unconfigured_bridge_is_reported_without_a_fetch(tmp):
-    """No server URL: say so rather than fetch a relative path."""
     del tmp
     plan = _mint_plan(
         [ALLOWED], _sender(), {'type': 'segmentJob', 'job': 'job_1'},
@@ -407,7 +379,6 @@ def test_an_unreachable_bridge_is_reported_with_its_reason(tmp):
 
 
 def test_a_storage_failure_answers_an_error_not_silence(tmp):
-    """A throwing store still answers: a page waiting forever is the bug."""
     del tmp
     outcome = _run_mint(_mint_plan(
         [ALLOWED], _sender(), {'type': 'segmentJob', 'job': 'job_1'},
@@ -416,7 +387,6 @@ def test_a_storage_failure_answers_an_error_not_silence(tmp):
 
 
 def _commands(commands, store=None, concurrent=None):
-    """Dispatch commands, declaring boot's sync plus one result per command."""
     dispatched = len(commands) + len(concurrent or [])
     plan = {'store': store or {}, 'commands': commands,
             'planned': [SYNC] + [RESULT] * dispatched}
@@ -450,7 +420,6 @@ def test_allowing_a_listed_origin_again_changes_nothing(tmp):
 
 
 def test_allow_refuses_anything_but_an_http_origin(tmp):
-    """Each refusal names the exact error and leaves the store as it was."""
     del tmp
     cases = [{'origin': value} for value in (
         'ftp://x', 'allowed.example.com', 'chrome-extension://abc', '', 42)]
@@ -463,7 +432,6 @@ def test_allow_refuses_anything_but_an_http_origin(tmp):
             'id': 'x', 'result': None, 'error': INVALID_ORIGIN,
         }], (fields, outcome)
         assert outcome['stored'] == [ALLOWED], (fields, outcome)
-        # The same refusal on an empty store creates nothing.
         outcome = _commands([_command('allow-segment-origin', **fields)])
         assert outcome['posted'][0]['error'] == INVALID_ORIGIN, (
             fields, outcome)
@@ -471,7 +439,6 @@ def test_allow_refuses_anything_but_an_http_origin(tmp):
 
 
 def test_allow_admits_the_origin_that_fills_the_cap(tmp):
-    """The entry that brings the list to exactly the cap is admitted."""
     del tmp
     cap = _declared_cap()
     seeds = _seed_origins(cap - 1)
@@ -486,12 +453,8 @@ def test_allow_admits_the_origin_that_fills_the_cap(tmp):
 
 
 def test_allow_refuses_the_origin_past_the_cap_without_evicting(tmp):
-    """The refusal names the cap and the store is untouched: no eviction.
-
-    Silently dropping an entry would make an origin the operator permitted
-    stop being permitted, with the failure surfacing at `GM.segmentJob` and
-    pointing nowhere near the real cause.
-    """
+    # Evicting would silently un-permit an origin, surfacing at `GM.segmentJob`
+    # far from the cause.
     del tmp
     cap = _declared_cap()
     seeds = _seed_origins(cap)
@@ -505,7 +468,6 @@ def test_allow_refuses_the_origin_past_the_cap_without_evicting(tmp):
 
 
 def test_revoke_still_succeeds_at_the_cap_and_frees_a_slot(tmp):
-    """A cap that also blocked the revoke path would be a new trap."""
     del tmp
     cap = _declared_cap()
     seeds = _seed_origins(cap)
@@ -522,7 +484,6 @@ def test_revoke_still_succeeds_at_the_cap_and_frees_a_slot(tmp):
 
 
 def test_allow_re_adds_a_listed_origin_at_the_cap_as_a_no_op(tmp):
-    """An idempotent re-add at the cap is a no-op, not a refusal."""
     del tmp
     cap = _declared_cap()
     seeds = sorted(_seed_origins(cap - 1) + [ALLOWED])
@@ -599,11 +560,8 @@ def test_origins_added_out_of_order_are_stored_sorted(tmp):
 
 
 def test_two_allows_in_flight_at_once_both_land(tmp):
-    """Two read-modify-write cycles dispatched together must serialise.
-
-    Without the lock both read the empty store, both answer `added`, and
-    only the later write survives.
-    """
+    # Without the lock both read the empty store, both answer `added`, and only
+    # the later write survives.
     del tmp
     outcome = _commands([], concurrent=[
         _command('allow-segment-origin', origin=ALLOWED, id='a'),
@@ -618,13 +576,10 @@ def test_two_allows_in_flight_at_once_both_land(tmp):
 
 
 def test_a_list_behind_an_in_flight_allow_sees_the_write(tmp):
-    """A list dispatched while an allow's write is pending waits for it.
-
-    The stream dispatches frames without awaiting, so an operator's
-    allow-then-list arrives back to back. The fake parks the allow's
-    storage write until both commands are in flight; a list outside the
-    lock reads the store before that write and answers the old array.
-    """
+    # The stream dispatches frames without awaiting; the fake parks the allow's
+    # write until
+    # both are in flight, so a list outside the lock would answer the old
+    # array.
     del tmp
     outcome = _run_mint({
         'store': {},

@@ -1,20 +1,8 @@
-// Fill a React-controlled <input> with a value that React will see.
-//
-// Why this is needed: React wraps the DOM element's `value` setter to track changes
-// via its internal event system. Setting `input.value = "..."` directly bypasses
-// React's tracker — the DOM shows the new value but React state stays stale, and
-// the onChange handler never fires — so a React-controlled form ignores a plain
-// assignment no matter what the rendered input looks like afterwards.
-//
-// Fix: call the native HTMLInputElement.prototype value setter (the "real" one,
-// before React swapped it), then dispatch an 'input' event so React's delegated
-// listener picks it up.
-//
-// Template vars (python str.replace):
-//   __SELECTOR__  CSS selector for the input (e.g. 'input[name="email"]' or
-//                 'input[autocomplete="one-time-code"]')
-//   __VALUE__     the value to fill (single-quote safe — escape backslashes and
-//                 single quotes before substituting)
+// Fill a React-controlled <input>. React wraps the element's `value` setter, so a plain
+// assignment leaves React state stale and never fires onChange; the prototype's native
+// setter plus an 'input' event is what React's delegated listener sees.
+// Template vars (python str.replace): __SELECTOR__ (CSS selector), __VALUE__ (escape
+// backslashes and single quotes before substituting).
 
 function setReactInput(el, value) {
   const proto = Object.getPrototypeOf(el);

@@ -1,11 +1,6 @@
 #!/usr/bin/env python3
-"""The empty --rev refusal: one message, every mode, whatever the tree holds.
-
-A present-but-empty --rev builds the `:<path>` spec, which git reads as the
-index, so a run asking for a revision was answered about some other source.
-test_version_contract.py holds the checker's other contracts; this test lives
-here to keep that file under its 700-line ceiling.
-"""
+"""The empty --rev refusal: one message, every mode, whatever the tree
+holds."""
 import re
 import sys
 from pathlib import Path
@@ -18,10 +13,7 @@ from _version_contract import (  # noqa: E402
 
 
 def test_check_versions_refuses_an_empty_revision_name(tmp):
-    """--rev '' is a present --rev with no name in it, and the spec it builds
-    (`:<path>`) is what git reads as the index, so an empty --rev silently
-    describes something other than the revision the run asked for. Every
-    mode has to refuse it rather than answer about some other source."""
+    # An empty --rev builds the spec `:<path>`, which git reads as the index.
     copy_root, checker = _versioned_git_tree(tmp)
     for argv, normal_run in (
             (['--rev', ''], False), (['--rev='], False),

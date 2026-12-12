@@ -1,8 +1,5 @@
 #!/usr/bin/env python3
-"""Loading and configuring the MCP front end.
-
-Split from tests/test_mcp_server.py.
-"""
+"""Loading and configuring the MCP front end."""
 import asyncio
 import importlib.util
 import os
@@ -32,22 +29,14 @@ def _module_list_tabs(mod):
 
 
 def test_the_dependency_check_is_one_shared_definition(tmp):
-    """`DEPS`/`_need_deps` decide skip-or-run for every MCP suite at once.
-
-    The flag is put back in a `finally` on BOTH arms, because leaving it False
-    does not fail this test — it disarms every test that runs after it, which
-    is the same false green this control exists to prevent, one level down.
-    """
+    # DEPS is restored in a finally on both arms: leaving it False would
+    # silently disarm every later test instead of failing this one.
     del tmp
     assert _mcp_load.DEPS is DEPS, 'the suite reads a second dependency check'
-    # The suite-level alias bindings the comparison's other operand named are
-    # retired with the alias block, so the qualified form compares the shared
-    # module's members with themselves.
     # pylint: disable-next=comparison-with-itself
     assert _mcp_load._need_deps is _mcp_load._need_deps, _mcp_load._need_deps
     assert DEPS == all(importlib.util.find_spec(name) is not None
                        for name in ('httpx', 'mcp', 'starlette')), DEPS
-    # Present: the call returns, so no suite is silently disarmed.
     _mcp_load.DEPS = True
     try:
         _mcp_load._need_deps()
@@ -74,7 +63,6 @@ def test_the_dependency_check_is_one_shared_definition(tmp):
 
 
 def test_wait_for_mcp_refuses_a_non_mcp_listener(tmp):
-    """A foreign listener on the MCP port must fail, not authenticate."""
     with _util.bridge(tmp, env=_mcp_load.BRIDGE_ENV) as (base, _docroot):
         port = int(base.rsplit(':', 1)[1])
         try:
@@ -96,9 +84,6 @@ def test_module_imports_and_exposes_tools(tmp):
 
 
 def test_local_url_derives_from_the_bridge_port(tmp):
-    """The MCP bridge client follows DAEDALUS_PORT unless explicitly
-    overridden; DAEDALUS_LOCAL_URL remains the explicit override for a
-    standalone deployment."""
     del tmp
     _mcp_load._need_deps()
 
@@ -117,7 +102,6 @@ def test_local_url_derives_from_the_bridge_port(tmp):
 
 
 def test_fresh_mcp_modules_keep_distinct_bound_transports(tmp):
-    """Fresh callers share the transport class but retain their own bridges."""
     _mcp_load._need_deps()
     with _util.bridge(Path(tmp) / 'first',
                       env=_mcp_load.BRIDGE_ENV) as (first, _):
@@ -144,7 +128,8 @@ def test_fresh_mcp_modules_keep_distinct_bound_transports(tmp):
 
 def test_two_module_routing_regression_is_sensitive_to_url_blind_singleton(
         tmp):
-    """The observed second marker proves the URL-blind mutant is active."""
+    # Mutation check: with a URL-blind client the first module reads the
+    # second bridge's tabs.
     _mcp_load._need_deps()
     with _util.bridge(Path(tmp) / 'first',
                       env=_mcp_load.BRIDGE_ENV) as (first, _):
@@ -177,7 +162,6 @@ def test_two_module_routing_regression_is_sensitive_to_url_blind_singleton(
 
 
 def test_transport_clients_are_isolated_by_event_loop(tmp):
-    """A keep-alive client from one loop is not reused by another loop."""
     del tmp
     _mcp_load._need_deps()
 
@@ -222,11 +206,6 @@ def test_transport_clients_are_isolated_by_event_loop(tmp):
 
 
 def test_mcp_numeric_settings_fail_cleanly_at_startup(tmp):
-    """A bad MCP setting names itself instead of raising a bare ValueError.
-
-    A malformed value must not surface as an import-time traceback, and a
-    negative body size must not refuse every request.
-    """
     _mcp_load._need_deps()
     cases = (
         ('DAEDALUS_MCP_PORT', 'not-an-integer', 'integer from 0 to 65535'),
@@ -258,10 +237,6 @@ def test_mcp_numeric_settings_fail_cleanly_at_startup(tmp):
 
 
 def test_a_poisoned_shell_cannot_reach_the_in_process_loads(tmp):
-    """An invalid DAEDALUS_MCP_* value exported in the suite's own shell must
-    not refuse the in-process load before any test runs. The load sees the
-    caller's settings alone, never the suite process's environment.
-    """
     del tmp
     _mcp_load._need_deps()
     for name, value in (('DAEDALUS_MCP_PORT', 'abc'),
@@ -321,7 +296,6 @@ def test_mcp_and_bridge_config_use_one_env_parser(tmp):
 
 
 def test_mcp_uses_the_shared_log_safe_function(tmp):
-    """The MCP entry point must use the contract-tested shared renderer."""
     del tmp
     _mcp_load._need_deps()
     mod = _mcp_load._load_mcp('http://127.0.0.1:1')

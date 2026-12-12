@@ -1,12 +1,5 @@
 #!/usr/bin/env python3
-"""Save a file's bytes before planting a defect, and put them back after.
-
-A path-scoped VCS restore is a statement about the whole path: `git
-checkout -- f` also sets `f` to whatever HEAD holds, so undoing a planted
-probe with one silently discards the uncommitted work that path carried.
-This writes the bytes it read back instead, in one atomic step onto what
-the path resolves to, and refuses a store it cannot read.
-"""
+"""Save a file's bytes before planting a defect, and put them back after."""
 import argparse
 import hashlib
 import os
@@ -18,6 +11,8 @@ import tempfile
 import uuid
 from datetime import datetime, timezone
 
+# Bytes, not `git checkout -- f`: that also sets `f` to HEAD's content and
+# discards the uncommitted work the path carried.
 GIT_TIMEOUT = 30
 
 
@@ -38,7 +33,7 @@ def _git(path, *args):
 
 
 def _head_state(path):
-    """Clean, dirty, or 'unknown' - a signal, never a gate."""
+    # A signal, never a gate.
     try:
         inside = _git(path, 'rev-parse', '--is-inside-work-tree')
         if inside.returncode or inside.stdout.strip() != 'true':
@@ -53,13 +48,10 @@ def _head_state(path):
 
 
 def _publish(target, payload):
-    """Replace `target` in one step, never a partial file - the shape of
-    `daedalus_bridge/result_store.py`'s atomic publish. Truncate-then-write
-    needs write permission on the file; `os.replace` needs the directory's,
-    so a read-only target still restores."""
-    # Publish onto what the path resolves to: replacing the path itself
-    # would destroy a symlinked target and leave the file behind it
-    # holding the planted bytes.
+    # `os.replace` needs the directory's write permission, not the file's,
+    # so a read-only target still restores.
+    # Replacing a symlink itself would leave the file behind it holding the
+    # planted bytes.
     target = os.path.realpath(target)
     temp = os.path.join(
         os.path.dirname(target),
@@ -74,9 +66,8 @@ def _publish(target, payload):
                 os.chmod(target, stat.S_IMODE(os.stat(target).st_mode)
                          | stat.S_IWRITE)
             except OSError:
-                # A file we may not chmod is not necessarily one we may
-                # not replace, and raising here would replace the error
-                # that explains what happened with one about a flag.
+                # A file we may not chmod may still be replaceable; raising
+                # here would mask the real error.
                 pass
         os.replace(temp, target)
     except OSError:
@@ -88,9 +79,8 @@ def _publish(target, payload):
 
 
 def _differs_from(path, payload):
-    """True when the target's bytes differ, None when they could not be
-    read: a comparison that was not made is not one that found no
-    difference."""
+    # None when unreadable: a comparison not made is not a finding of no
+    # difference.
     if not os.path.exists(path):
         return True
     try:
@@ -110,7 +100,6 @@ def _recorded_field(entry, name):
 
 
 def _vouched_state(state):
-    """The recorded state this helper stands behind, or 'unknown'."""
     return state if state in ('clean', 'dirty') else 'unknown'
 
 
@@ -118,8 +107,8 @@ def _recorded_state(entry):
     return _vouched_state(_recorded_field(entry, 'head-state'))
 
 
-# Keyed by `_differs_from`'s own polarity, which is what every caller
-# reads: True is a difference, False is not, None is no comparison.
+# Keyed by `_differs_from`'s polarity: True differs, False does not, None is
+# no comparison.
 _WHAT_PUBLISHED = {
     True: 'the file did not already hold these bytes',
     False: 'the file already held these bytes',
@@ -129,8 +118,7 @@ _WHAT_PUBLISHED = {
 
 def _published_note(state, changed):
     clauses = [f'captured {state} against HEAD']
-    # `unknown` also covers a work tree whose status could not be read,
-    # and the bytes there may be exactly HEAD's.
+    # `unknown` also covers an unreadable status; the bytes may equal HEAD's.
     if state == 'dirty':
         clauses.append(
             "the published bytes are the worktree's, not what HEAD holds")
@@ -139,9 +127,8 @@ def _published_note(state, changed):
 
 
 def _stored_matches(path, entry):
-    """True, False, or None when either side could not be read: a store
-    that will not open its own bytes is not evidence that the file moved
-    on."""
+    # None when either side is unreadable: a store that will not open its
+    # bytes is no evidence that the file moved on.
     try:
         with open(os.path.join(entry, 'bytes'), 'rb') as handle:
             stored = handle.read()
@@ -152,7 +139,6 @@ def _stored_matches(path, entry):
 
 
 def _entry_advice(path, entry):
-    """Advice that never recommends a restore it cannot show is lossless."""
     matched = _stored_matches(path, entry)
     if matched is None:
         return ('but neither that copy nor the file could be read, so '
@@ -169,7 +155,6 @@ def _entry_advice(path, entry):
 
 
 def _entry_detail(entry):
-    """What the entry recorded; its directory is named by a hash."""
     parts = []
     for name, label in (('path', 'path'), ('saved-at', 'saved')):
         value = _recorded_field(entry, name)
@@ -182,18 +167,13 @@ def _entry_detail(entry):
 
 
 def _remove_entry(entry, restored=None):
-    """Discard `entry`, or name why it is still there.
-
-    `restore` reaches this after the bytes are published, so a refusal
-    that reads as a save to redo would send the operator back into a
-    store that already holds a copy; it names what did land instead.
-    """
+    # `restore` calls this after publishing, so a refusal names what landed
+    # rather than reading as a save to redo.
     try:
         shutil.rmtree(entry)
     except FileNotFoundError:
-        # The post-condition is that the entry is gone, and one already
-        # gone satisfies it: the race between the caller's check and
-        # this call. Refusing here would assert a copy that is not there.
+        # Already gone satisfies the post-condition (a race with the
+        # caller's check).
         return 0
     except OSError as why:
         done = f'{restored} was restored and ' if restored else ''
@@ -207,9 +187,8 @@ def clear(path, store):
     if not os.path.isdir(entry):
         return _refuse(f'no stored copy of {path} under {store}; there is '
                        'nothing to clear')
-    # Read before the removal, which takes the entry with it: printed
-    # afterwards so a refusal is not preceded by a line announcing a
-    # discard that did not happen.
+    # Read before the removal, printed after it, so a failed removal does not
+    # announce a discard.
     detail = _entry_detail(entry)
     refused = _remove_entry(entry)
     if refused:
@@ -241,9 +220,8 @@ def save(path, store):
         _publish(os.path.join(entry, 'head-state'),
                  f'{state}\n'.encode('ascii'))
     except OSError as why:
-        # Only an entry this attempt created is removed: a raced second
-        # save can pass the guard above and lose at makedirs, and the
-        # entry there is the first save's complete copy.
+        # Only an entry this attempt created is removed: a raced save that
+        # lost at makedirs must not delete the first save's copy.
         if created and _remove_entry(entry):
             return _refuse(f'cannot save {path}: {why}; the half-built '
                            f'entry is still at {entry}')
@@ -268,20 +246,16 @@ def restore(path, store):
                   encoding='ascii') as handle:
             mode = int(handle.read().strip(), 8)
         state = _recorded_state(entry)
-        # Decided from the bytes on disk before the publish, so the
-        # report never has to read back a write it cannot prove.
+        # Compared before the publish so the report needs no read-back.
         changed = _differs_from(path, payload)
         _publish(path, payload)
     except OSError as why:
         return _refuse(f'cannot restore {path}: {why}; the stored copy is '
                        f'still at {entry}')
-    # Past here the bytes are published, so no refusal may read as a
-    # restore that did not happen. The chmod must land before the entry
-    # goes: the entry carries the recorded mode. The publish above
-    # created the inode this chmod names, so its owner is this user and
-    # the call cannot be refused. It catches `OSError` as a class, for
-    # the shape where that does not hold - a share that reports an
-    # ownership the rename did not use.
+    # Past here the bytes are published, so no refusal may read as a restore
+    # that did not happen. The chmod lands before the entry goes, which
+    # carries the recorded mode. `OSError` is caught for a share that reports
+    # an ownership the rename did not use.
     try:
         os.chmod(path, mode)
     except OSError as why:

@@ -83,14 +83,9 @@ def _pyright_report(root):
 
 
 def _rel_key(raw, root):
-    """Return the repo-relative key `raw` names, raising ValueError outside.
-
-    ``git ls-files`` spells every tracked path with forward slashes on every
-    host, so the diagnostic set must agree with that spelling. Normalise the
-    separators first, then relativise: this yields the same forward-slash key
-    for the same file whichever separator the producer used, on every host,
-    rather than letting a ``str(Path)`` rendering pick the host's own.
-    """
+    # `git ls-files` spells tracked paths with forward slashes on every host,
+    # so separators are normalised before relativising; raises ValueError for
+    # a path outside `root`.
     posix = str(raw).replace('\\', '/')
     return Path(posix).relative_to(root).as_posix()
 
@@ -109,7 +104,6 @@ def _errors_by_file(report, root):
 
 
 def analyse(root=ROOT):
-    """Return pyright's analysed count, tracked errors, and its stderr."""
     report, stderr = _pyright_report(root)
     errored = _errors_by_file(report, root)
     tracked = tracked_test_modules(root)
@@ -123,7 +117,6 @@ def analyse(root=ROOT):
 
 
 def violations(counts, analysed, expected, baseline):
-    """Classify the analysed scope and every counted module's standing."""
     found = {'unanalysed': (), 'grown': {}, 'over': {}, 'missing': [],
              'graduated': []}
     if analysed != expected or expected == 0:
@@ -142,7 +135,6 @@ def violations(counts, analysed, expected, baseline):
 
 
 def tightened(baseline, counts):
-    """Return a lowered baseline mapping, or ``None`` when unchanged."""
     lowers = {rel: counts[rel]
               for rel, recorded in baseline.items()
               if rel in counts and 0 < counts[rel] < recorded}

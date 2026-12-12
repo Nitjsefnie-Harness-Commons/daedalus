@@ -1,10 +1,4 @@
-"""The jobs decode and file discovery both workflow-structure gates share.
-
-Every job is decoded by the complete mapping decoder, so a construct that
-decoder refuses never reaches a gate as an empty jobs set, and each job's
-header line travels with its decoded fields so a refusal or a violation
-names file, line and literal text.
-"""
+"""Jobs decode and file discovery shared by the workflow-structure gates."""
 import re
 from dataclasses import dataclass
 from pathlib import Path
@@ -23,8 +17,6 @@ WORKFLOW_EXTENSIONS = ('.yml', '.yaml')
 
 @dataclass(frozen=True)
 class Workflow:
-    """One workflow file's decoded jobs, headers, and bound spellings."""
-
     path: Path
     jobs: dict
     starts: dict
@@ -32,12 +24,10 @@ class Workflow:
 
 
 def bound_source(workflow, name):
-    """The raw text one job writes its bound with, or None when none."""
     return workflow.bounds.get(name)
 
 
 def _bound_source(lines, body, jobs_indent, name):
-    """The raw text after `timeout-minutes:` on one job's field line."""
     entry = _decoded_mapping_entry(lines, *body, jobs_indent, name)
     if entry is None:
         return None
@@ -62,7 +52,6 @@ def _bound_source(lines, body, jobs_indent, name):
 
 
 def workflow_files(directory=None):
-    """Every workflow file of both extensions, sorted, never an empty set."""
     root = ROOT / '.github' / 'workflows'
     if directory is not None:
         root = Path(directory)
@@ -78,18 +67,12 @@ _RUN_PATH_TOKEN = re.compile(r'^[A-Za-z0-9_./-]*$')
 
 
 def run_path_candidates(run_text):
-    """The repo-relative path candidates a decoded `run:` text carries.
-
-    The grammar: whitespace tokens, stripped of edge `"` `'` `(` `)` `;` `,`,
-    are candidates when every character is a letter, digit, underscore,
-    dot, slash or dash, the token carries a `/`, and it neither begins
-    `./`, `../` or `/` nor ends with one. Sorted, without duplicates.
-
-    The boundary: a green proves each named path is a tracked file at a
-    root checkout's layout; it does not prove the step executes, and every
-    job on current main checks out at the repository root (the one
-    `working-directory: dist` step in release.yml names no candidates).
-    """
+    # Tokens stripped of edge `"'();,` are candidates when made only of
+    # letters, digits, `_./-`, with a `/`, not starting `./`, `../` or `/`
+    # and not ending with one. A green proves each path is tracked at a root
+    # checkout's layout, not that the step executes; every job on main checks
+    # out at the root (release.yml's one `working-directory: dist` step names
+    # no candidates).
     candidates = set()
     for token in run_text.split():
         token = token.strip('\'"();,')
@@ -102,13 +85,11 @@ def run_path_candidates(run_text):
 
 
 def unresolved_run_paths(run_text, tracked):
-    """The candidates `tracked` (repo-relative paths) does not contain."""
     return [path for path in run_path_candidates(run_text)
             if path not in tracked]
 
 
 def jobs_mapping(workflow):
-    """Return every decoded job mapping, keyed by its decoded job key."""
     lines = _lines(workflow)
     jobs = _decoded_mapping_entry(lines, 0, len(lines), -1, 'jobs')
     if jobs is None:
@@ -117,7 +98,6 @@ def jobs_mapping(workflow):
 
 
 def load(path):
-    """Decode one workflow file's jobs, and locate each job's header."""
     try:
         return _decoded(path, path.read_text(encoding='utf-8'))
     except UnicodeDecodeError as error:
@@ -128,7 +108,6 @@ def load(path):
 
 
 def _decoded(path, source):
-    """Read one workflow's jobs, naming the job whose decode refused."""
     lines = _lines(source)
     jobs = _decoded_mapping_entry(lines, 0, len(lines), -1, 'jobs')
     if jobs is None:
@@ -149,7 +128,6 @@ def _decoded(path, source):
 
 
 def _located(path, error):
-    """Prefix a refusal with the file when it does not say so already."""
     message = str(error)
     if message.startswith(f'{path.name}:'):
         return error
@@ -157,7 +135,6 @@ def _located(path, error):
 
 
 def _jobs_value(lines, jobs):
-    """Decode the jobs value, and refuse one that classifies no job."""
     body = _section(lines, jobs.index, jobs.indent)
     value = _decode_complete_value(
         lines, jobs.index, body[1], jobs.indent, 'jobs', jobs.rest,
@@ -173,11 +150,8 @@ def _jobs_value(lines, jobs):
 
 
 def _header(lines, body, jobs_indent, name, fallback):
-    """Return one job's header line and text, or the jobs line's.
-
-    Only an inline flow-mapped jobs value leaves a job no header line of
-    its own, and there the jobs line is where that job lives.
-    """
+    # Only an inline flow-mapped jobs value leaves a job no header line of its
+    # own; the jobs line is then where it lives.
     entry = _decoded_mapping_entry(lines, *body, jobs_indent, name)
     if entry is None:
         return fallback

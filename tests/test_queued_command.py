@@ -1,11 +1,5 @@
 #!/usr/bin/env python3
-"""Controls for one-or-exact-set queue reads shared by CLI-driving suites.
-
-`_queueread` stands between suites and bridge command queues: transient
-refusals are absorbed, surviving refusals are raised as themselves, an
-unfilled queue times out, one read selects the oldest eligible entry, an exact
-set requires its full count, and a vanished entry is not retried.
-"""
+"""Controls for the `_queueread` queue reads shared by CLI-driving suites."""
 import ast
 import json
 import math
@@ -25,11 +19,6 @@ from _cmdqueue_faults import (  # noqa: E402
 
 
 def _denying_read(entry, times):
-    """A Path.read_text that refuses `entry` for the first `times` reads.
-
-    The refusal list lets a test pin that the seam retried rather than
-    failing at once.
-    """
     original = Path.read_text
     refusals = []
 
@@ -43,11 +32,6 @@ def _denying_read(entry, times):
 
 
 def _vanishing_read(entry, attempts):
-    """A Path.read_text whose first read of `entry` finds it gone.
-
-    `attempts` records every read of `entry`, so a test can pin that a
-    vanished entry reached the caller after exactly one read.
-    """
     original = Path.read_text
 
     def wrapper(candidate, *args, **kwargs):
@@ -62,11 +46,8 @@ def _vanishing_read(entry, attempts):
 
 
 def test_a_queue_read_retries_a_refusal_and_then_reads(tmp):
-    """The queue-entry read survives the refusal Windows reports on publish.
-
-    An open that lands while the bridge is renaming its temp over the final
-    name is denied and then works, so a correct run must not fail on it.
-    """
+    # Windows denies an open that lands while the bridge renames its temp file
+    # over the final name; the next open works.
     qdir = Path(tmp) / 'commands' / 'tok_extension'
     qdir.mkdir(parents=True)
     entry = qdir / '1700000000000_000001.json'
@@ -81,11 +62,8 @@ def test_a_queue_read_retries_a_refusal_and_then_reads(tmp):
 
 
 def test_a_queue_read_denied_for_good_fails_as_the_denial_it_is(tmp):
-    """A refusal that survives the bounded wait is raised, not swallowed.
-
-    A reader that swallowed it would report a queue that never filled, and
-    the failure has to name the file the bridge never made readable.
-    """
+    # Swallowing the denial would misreport a queue that never filled; the
+    # failure must name the unreadable file.
     qdir = Path(tmp) / 'commands' / 'tok_extension'
     qdir.mkdir(parents=True)
     entry = qdir / '1700000000000_000001.json'
@@ -107,12 +85,8 @@ def test_a_queue_read_denied_for_good_fails_as_the_denial_it_is(tmp):
 
 
 def test_a_queue_read_returns_the_oldest_entry(tmp):
-    """Of several entries the oldest is the one the read parses.
-
-    Queue names sort oldest first, so a reader that took the last entry
-    would hand the caller a command that was superseded before it was
-    answered.
-    """
+    # Queue names sort oldest first; the newest entry may already be
+    # superseded.
     qdir = Path(tmp) / 'commands' / 'tok_extension'
     qdir.mkdir(parents=True)
     for name, identifier in (('1700000000000_000001.json', 'older'),
@@ -125,11 +99,6 @@ def test_a_queue_read_returns_the_oldest_entry(tmp):
 
 
 def test_a_queue_read_skips_excluded_names_and_retries_refusal(tmp):
-    """The oldest entry outside the handled-name set is read safely.
-
-    A stale entry must not win merely because it sorts first, and the
-    eligible entry still needs the Windows denial retry.
-    """
     qdir = Path(tmp) / 'commands' / 'tok_extension'
     qdir.mkdir(parents=True)
     stale = qdir / '1700000000000_000001.json'
@@ -146,7 +115,6 @@ def test_a_queue_read_skips_excluded_names_and_retries_refusal(tmp):
 
 
 def test_a_multi_queue_read_retries_a_refusal_and_reads_all(tmp):
-    """A plural queue read retries a transient denial before its full set."""
     qdir = Path(tmp) / 'commands' / 'tok_extension'
     qdir.mkdir(parents=True)
     entries = [qdir / f'170000000000{i}_00000{i}.json' for i in (1, 2)]
@@ -165,12 +133,8 @@ def test_a_multi_queue_read_retries_a_refusal_and_reads_all(tmp):
 
 
 def test_a_multi_queue_read_requires_exact_count(tmp):
-    """Under-filled and over-filled queues return no partial command set.
-
-    The interval waited is pinned as well as the message: a reader that
-    stops sleeping still rejects at its attempt budget, so the message
-    alone passes a reader that never waited between its polls.
-    """
+    # The slept interval is pinned too: a reader that never sleeps still
+    # rejects at its attempt budget with the same message.
     timeout = 2.5 * _queueread.POLL_DELAY
     attempts = math.ceil(timeout / _queueread.POLL_DELAY)
     for available in (1, 3):
@@ -195,7 +159,6 @@ def test_a_multi_queue_read_requires_exact_count(tmp):
 
 
 def test_a_multi_queue_read_does_not_retry_a_vanished_entry(tmp):
-    """A vanished plural entry reaches the caller after its first read."""
     qdir = Path(tmp) / 'commands' / 'tok_extension'
     qdir.mkdir(parents=True)
     entries = [qdir / f'170000000000{i}_00000{i}.json' for i in (1, 2)]
@@ -217,7 +180,6 @@ def test_a_multi_queue_read_does_not_retry_a_vanished_entry(tmp):
 
 
 def test_a_multi_queue_read_denied_for_good_fails_as_the_denial_it_is(tmp):
-    """A plural read raises a persistent denial instead of timing out."""
     qdir = Path(tmp) / 'commands' / 'tok_extension'
     qdir.mkdir(parents=True)
     entry = qdir / '1700000000000_000001.json'
@@ -239,12 +201,8 @@ def test_a_multi_queue_read_denied_for_good_fails_as_the_denial_it_is(tmp):
 
 
 def test_mcp_suite_has_no_json_loads_of_read_text_results(tmp):
-    """Reject nested or assigned `read_text` results passed to `json.loads`.
-
-    This is a module-wide syntactic rule, not queue-path analysis. Assigned
-    names are matched within their lexical scope;
-    `json.load(path.open())` remains outside its scope.
-    """
+    # Syntactic only: assigned names match within their lexical scope, and
+    # `json.load(path.open())` is not covered.
     del tmp
     successors = (
         'test_mcp_server_load.py',
@@ -293,19 +251,9 @@ def test_mcp_suite_has_no_json_loads_of_read_text_results(tmp):
 
 
 def test_a_queue_read_spends_one_poll_delay_per_attempt(tmp):
-    """The wait's budget is poll attempts, not elapsed time.
-
-    A wall deadline spends the queue reader under a starved runner: the
-    reader polls `ceil(timeout / POLL_DELAY)` times and rejects at its
-    attempt budget with the pinned message whatever the wall clock did
-    in between. This pins that the whole wait spends (attempts - 1)
-    polling intervals, which is the property the name describes; the
-    per-interval cadence is the helper's, below.
-
-    What this pins is the TOTAL the attempt budget spends, and not the
-    cadence across passes; `_assert_slept_its_attempt_budget` carries the
-    record of what that gives up.
-    """
+    # The budget is `ceil(timeout / POLL_DELAY)` attempts, not wall time, so a
+    # starved runner cannot change the outcome. Pins the total slept, not the
+    # cadence across passes.
     qdir = Path(tmp) / 'commands' / 'tok_extension'
     qdir.mkdir(parents=True)
     for timeout, attempts in ((0.2, 4),
@@ -328,12 +276,6 @@ def test_a_queue_read_spends_one_poll_delay_per_attempt(tmp):
 
 
 def test_a_queue_read_times_out_on_a_queue_that_never_fills(tmp):
-    """A queue that never fills fails as a timeout naming what it wanted.
-
-    Returning nothing instead would read as a successful wait that found no
-    command, and the caller would carry on as if the bridge had refused to
-    queue anything at all.
-    """
     qdir = Path(tmp) / 'commands' / 'tok_extension'
     qdir.mkdir(parents=True)
     timeout = 0.2
@@ -351,12 +293,8 @@ def test_a_queue_read_times_out_on_a_queue_that_never_fills(tmp):
 
 
 def test_a_queue_read_does_not_retry_a_vanished_entry(tmp):
-    """A vanished entry is not the refusal the read retries.
-
-    The tolerance is for a Windows denial while the bridge publishes; an
-    entry that is gone is a different failure and reaches the caller
-    unsuppressed, after exactly one read.
-    """
+    # Only the Windows denial during publish is retried; a missing entry is a
+    # different failure.
     qdir = Path(tmp) / 'commands' / 'tok_extension'
     qdir.mkdir(parents=True)
     entry = qdir / '1700000000000_000001.json'

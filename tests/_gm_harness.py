@@ -1,14 +1,5 @@
 #!/usr/bin/env python3
-"""Node-VM harnesses for the GM storage boundary.
-
-The GM storage namespace, the per-origin and aggregate byte caps, and the
-single GM write queue live in the service worker
-(extension/worker/gm_storage.js), so every content frame forwards its GM
-messages there via chrome.runtime.sendMessage and the worker keys the
-partition on sender.origin. Frames also keep a direct handle on the shared
-store so the pre-fix content script can be driven against it for the cross-tab
-before-evidence.
-"""
+"""Node-VM harnesses for the GM storage boundary."""
 import json
 import shutil
 import subprocess
@@ -468,45 +459,20 @@ Promise.all(settled).then(() => {
 """
 
 
-# The bound on the child `_run_node` launches. It is a hang detector and not
-# a health margin, and the reasoning for that verdict is here because a
-# shipped module is not a probe and a reader is entitled to the argument:
+# The child `_run_node` launches is bounded as a hang detector, not a health
+# margin. It loads the shipped `content.js` and `page.js` into a fake window
+# whose `setInterval` and `setTimeout` arm nothing, and the harness force-exits
+# on its first write, so nothing can hold the event loop open: the cost is a
+# fixed unit of work and the bound only has to catch a wedged child. Samples
+# are the slowest of the three harnesses, measured idle then busy, because a
+# wall-clock bound is two margins. Deadline = round(max(samples) * 5), about
+# 90 s.
 #
-#   The child loads the SHIPPED `extension/content.js` and `page.js` into a
-#   fake window, so the question is whether a change to either could keep
-#   the event loop open. It cannot. Every handle one of them could hold it
-#   with is a no-op this harness installs — `setInterval` and `setTimeout`
-#   return 1 without arming anything, above, and their only timers are
-#   `content.js`'s keep-alive and `page.js`'s CSP poll and backstop — and
-#   the harness force-exits on its first write, so even a future module's
-#   keeper would not hold the child.
-#
-#   So the real cost is a fixed unit of work, and what a bound on it must
-#   cover is a WEDGED child, never a slow one. The samples are measured
-#   with the machine busy, because a wall-clock bound is two margins and a
-#   single hand-picked figure measures only the second. This one call site
-#   serves three harnesses, and the table is the SLOWEST child's: the other
-#   two cost a fraction of it, so one figure covers all three.
-#
-#   GM_CHILD_SAMPLES_S   the eight slowest-child runs, idle then busy
-#   GM_CHILD_SLOWEST_S   18.015  max of those
-#   SITE_HANG_MULTIPLE   5       a wedged child, not a slow one
-#   GM_CHILD_DEADLINE_S  90      round(18.015 * 5)
-#
-# The figure is re-derivable from the four lines above, and the expiry is a
-# named failure carrying the child's own output instead of a
-# `TimeoutExpired` that reaches the suite as an error naming the whole
-# command.
-#
-# One DEVIATION is on the record here, because the argument above concludes
-# the child is a fixed unit of work and the branch's own rule says such a
-# child carries no call-site `timeout=`. It keeps one anyway, and the reason
-# is architectural rather than behavioural: routing this site through
-# `tests/_noderun.py` pulls every module this one calls inside that
-# launcher's audited path. The figure is composed from the recorded
-# table below and the shared multiple in
-# `tests/_node_launch_routing.py`, rather than typed at the call site,
-# and the expiry is that module's named failure.
+# The call site keeps its own `timeout=` instead of routing through
+# `tests/_noderun.py`, which would pull every module this one calls into that
+# launcher's audited path. The deadline comes from the table below and the
+# shared multiple in `tests/_node_launch_routing.py`, and expiry is that
+# module's named failure.
 GM_CHILD_SAMPLES_S = (3.713, 3.810, 2.981, 4.005,
                       16.873, 7.637, 18.015, 7.419)
 GM_CHILD_SLOWEST_S = max(GM_CHILD_SAMPLES_S)
@@ -542,6 +508,5 @@ def run_failure():
 
 
 def run_dead_worker(dead_worker):
-    """GM outcomes over a service worker that never answers."""
     return _run_node(_DEAD_WORKER_HARNESS, with_page=True,
                      extra=(dead_worker,))

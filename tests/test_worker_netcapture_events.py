@@ -1,11 +1,6 @@
 #!/usr/bin/env python3
-"""extension/worker/netcapture.js — the limit reader and the CDP event handler.
-
-These two run where no command reaches: the handler only when a capture is
-already buffering, and the limit reader only through the command that calls
-it. Both are driven here; the handlers and the module registrations are in
-test_worker_netcapture.
-"""
+"""extension/worker/netcapture.js — the limit reader and the CDP event
+handler."""
 import sys
 from pathlib import Path
 
@@ -16,11 +11,8 @@ from _netcapture_harness import (  # noqa: E402
     response, run_capture, start)
 
 
-# ─── _netCaptureLimit ───
-# Every row is driven through the public command path: `maxRequests` arrives
-# as JSON, so a renamed private reader would not move any of them.
+# Rows use the public command path, so a renamed private reader moves none.
 def test_the_limit_defaults_to_one_thousand_for_three_absent_spellings(tmp):
-    # A dropped key, an explicit null and an empty string are three.
     outcome = run_capture([
         start(5), start(6, maxRequests=None), start(7, maxRequests='')])
     assert [cap['maxRequests'] for cap in outcome['state']['captures']] == [
@@ -61,11 +53,9 @@ def test_the_limit_refuses_every_value_below_one(tmp):
     assert outcome['state']['captures'] == [], outcome
 
 
-# ─── _netEventHandler ───
 def test_an_event_for_a_tab_with_no_capture_is_ignored(tmp):
-    # The silent path returns before it reads params at all. The FIRST
-    # answer is the witness: an event that published anything would make
-    # this start answer `already` over a capture nobody asked for.
+    # An event that published anything would make the first start answer
+    # `already` over a capture nobody asked for.
     outcome = run_capture([
         request(9, 'r1', 'https://a.example.com/one', 'DELETE',
                 {'X-Probe': 'r1'}),
@@ -142,7 +132,7 @@ def test_a_request_falls_back_to_the_initiator_type_without_a_url(tmp):
 
 
 def test_a_request_prefers_the_wall_time_over_the_protocol_timestamp(tmp):
-    # Both supplied: the timestamp arm would answer 1700000000500.
+    # The timestamp arm would answer 1700000000500.
     entry = buffered([start(), request(5, 'r1', 'https://a.example.com/a',
                                        'TRACE', {'X-Probe': 'r1'},
                                        wallTime=1700000000.5,
@@ -158,7 +148,7 @@ def test_a_request_multiplies_the_protocol_timestamp_by_one_thousand(tmp):
 
 
 def test_a_request_without_either_timestamp_reads_the_clock(tmp):
-    # Frozen clock: this pins what the code computed, not elapsed time.
+    # Frozen clock: pins the computed value, not elapsed time.
     entry = buffered([start(), request(5, 'r1', 'https://a.example.com/a',
                                        'POST', {'X-Probe': 'r1'})]
                      )[0]
@@ -261,7 +251,7 @@ def test_the_oldest_is_evicted_past_the_limit(tmp):
                  {'X-Probe': 'r2'}),
          request(5, 'r3', 'https://a.example.com/three', 'OPTIONS',
                  {'X-Probe': 'r3'})])
-    # Named, not just counted: a count alone is satisfied by pop().
+    # A count alone is satisfied by pop().
     assert [entry['requestId'] for entry in over] == ['r2', 'r3'], over
     assert [entry['url'] for entry in over] == [
         'https://a.example.com/two', 'https://a.example.com/three'], over

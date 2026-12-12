@@ -48,7 +48,6 @@ def _commit(message):
 
 
 def bump(version, successor=False):
-    """Rebuild the claim on current main when a fast-forward push races."""
     if not successor and len(version.split('.')) > 3:
         raise ValueError('release version must leave room for its .1 '
                          'successor within Chrome\'s four-segment limit')
@@ -59,6 +58,7 @@ def bump(version, successor=False):
     message = ('chore(release): stop main claiming the version release '
                f'{released} published' if successor else
                f'chore(release): claim {version} across every version site')
+    # Each attempt rebuilds the claim on current main when a push races.
     for attempt in range(1, ATTEMPTS + 1):
         _git('fetch', 'origin', 'main')
         _git('reset', '--hard', 'origin/main')
@@ -91,7 +91,6 @@ def bump(version, successor=False):
 
 
 def tag(version, sha):
-    """Publish an annotated release tag without replacing an existing tag."""
     repository = _credentials()
     name = f'v{version}'
     _git('-c', f'user.name={ratchet_push.AUTHOR}',
@@ -122,7 +121,6 @@ def _runs(read, repository, sha):
 
 def wait(read, repository, sha, *, release=False, timeout=2700, grace=300,
          interval=20):
-    """Use the release waiter's gate predicate, or require release success."""
     started = time.monotonic()
     kind = 'release' if release else 'gates'
     state = ''

@@ -1,20 +1,5 @@
 #!/usr/bin/env python3
-"""The aggregate job's verdict: which `needs` results gate this run.
-
-A cancelled dependency superseded by a strictly newer run of the same
-workflow gates nothing. Otherwise, report cancelled dependency jobs with
-an observed empty steps array and name the rerun remedy. Without that
-evidence, the existing deliberate-cancel failure stands.
-
-The supersession query reads the head branch from
-`github.event.pull_request.head.ref || github.ref_name` — the pushed
-branch on `push`, the pull request's head branch on `pull_request` —
-where a newer run of the same workflow appears in both events. One
-accepted edge: runs group by branch name, so a fork pull request
-reusing a branch name from another fork or the base repository is
-superseded by whatever newer run shares that name, even one testing
-different commits — a rare, accepted false green.
-"""
+"""The aggregate job's verdict: which `needs` results gate this run."""
 import json
 import os
 import re
@@ -28,33 +13,22 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]
                        / '.claude' / 'skills' / 'changing-daedalus'))
 from ci_gate import _started_key, _workflow_of  # noqa: E402
 
-# Both selectors are FILE NAMES. The actions API's workflow selector
-# takes `secrets.yml` or a numeric id and answers `Not Found` to the
-# path — which a gate that fails closed turns into a required check that
-# never once passes, or into a supersession query that never reaches the
-# API at all.
+# File names: the actions API's workflow selector answers `Not Found` to a
+# path, which a fail-closed gate turns into a check that never passes.
 WORKFLOW = 'tests.yml'
 SECRETS_WORKFLOW = 'secrets.yml'
 SECRETS_JOB = 'gitleaks'
 POLL_BOUND_ENV = 'DAEDALUS_SECRETS_POLL_BOUND_S'
-# One `gh` read, bounded, because a hung query must not outlive the bound
-# it is being counted against.
+# A hung query must not outlive the poll bound it is counted against.
 READ_TIMEOUT_S = 120
-# The poll bound IS the gitleaks job's own 10-minute backstop: no queueing is
-# left in it, so a scan unreported by then is refused rather than waited on.
-# A superseded cancellation spends two reads before the scan wait:
-# own_run and branch_runs. It returns before the current-run jobs read.
-# A poll can straddle the deadline, then scan_jobs reads the completed
-# scan's jobs: the polling path retains bound + 4 * READ_TIMEOUT_S.
-# At the default that read-budget allowance is 1080 s of the job's
-# 1200 s. Poll-sleep overshoot and reporting use the remaining allowance.
-# A non-superseded cancellation instead spends three bounded reads and
-# returns red; main never starts the secrets wait on that path.
+# The poll bound is the gitleaks job's own 10-minute backstop, with no
+# queueing left in it. A poll can straddle the deadline and then read the
+# scan's jobs, so the polling path takes bound + 4 * READ_TIMEOUT_S: 1080 s
+# of the job's 1200 s at the default.
 DEFAULT_POLL_BOUND_S = 600.0
 POLL_INTERVAL_S = 20.0
-# The 660 s cap keeps the polling path's read-budget allowance at
-# 1140 s, below the job's 1200 s ceiling, with room for poll-sleep
-# overshoot and reporting.
+# 660 s keeps that path at 1140 s, below the 1200 s ceiling, with room for
+# poll-sleep overshoot and reporting.
 MAX_POLL_BOUND_S = 660.0
 STRICT = frozenset(
     {'changes', 'pycodestyle', 'pylint', 'pyright', 'eslint',
@@ -108,7 +82,7 @@ def superseded(mine, runs):
 
 
 def decide(needs, mine=None, runs=None):
-    """Return (verdict, message); None evidence means the query failed."""
+    # None for mine or runs means the supersession query failed.
     hard, cancelled = classify_needs(needs)
     if not hard and not cancelled:
         return PASSED, ('All dependencies succeeded: '
@@ -212,11 +186,7 @@ def evaluate(needs, repository, run_id, branch, read):
 
 
 def scan_runs(repository, head_sha, read):
-    """The `secrets` workflow's runs on one head SHA; None when unanswerable.
-
-    Workflow-scoped by construction: the path is the query's own subject,
-    so no other workflow's run can answer this gate whatever it is named.
-    """
+    # Workflow-scoped by path, so no other workflow's run can answer this gate.
     if not (REPOSITORY.fullmatch(repository or '')
             and HEAD_SHA.fullmatch(str(head_sha or ''))):
         return None
@@ -228,7 +198,6 @@ def scan_runs(repository, head_sha, read):
 
 
 def scan_jobs(repository, run_id, read):
-    """The jobs of one workflow run; None when the read is unanswerable."""
     if not (REPOSITORY.fullmatch(repository or '') and _is_run_id(run_id)):
         return None
     return _runs_page(read, [
@@ -238,12 +207,10 @@ def scan_jobs(repository, run_id, read):
 
 
 def _runs_page(read, argv, field):
-    # None here means the transport refused, which is what keeps an
-    # unreadable query from reading as a repository with no runs. Entries
-    # the API did not identify are dropped before anything sorts them,
-    # because `_started_key` reads the id as an integer and a non-numeric
-    # one escapes as a traceback rather than a verdict; a page that
-    # carried only those is unanswerable rather than empty.
+    # None keeps an unreadable query from reading as a repository with no
+    # runs. Entries without a numeric id are dropped first because
+    # `_started_key` reads the id as an integer; a page of only those is
+    # unanswerable, not empty.
     items = []
     try:
         for chunk in _decode(read(argv)):
@@ -257,9 +224,7 @@ def _runs_page(read, argv, field):
 
 
 def _judge_scan(repository, run, read):
-    """Rule on one completed run's gitleaks JOB, which is what the verdict
-    is: a run's own conclusion summarises its jobs and is not one of them.
-    """
+    # The verdict is the gitleaks job's conclusion, not the run's.
     where = (f'run {run.get("id")} of {SECRETS_WORKFLOW} '
              f'({run.get("html_url") or "?"})')
     jobs = scan_jobs(repository, run.get('id'), read)
@@ -283,13 +248,9 @@ def _judge_scan(repository, run, read):
 
 
 def require_secret_scan(repository, head_sha, bound, read, clock, sleep):
-    """Wait for the `secrets` run on this SHA, then rule on its scan job.
-
-    Newest run on the SHA wins, and the comparison never leaves the SHA: a
-    re-push cancels the older run through secrets.yml's own concurrency
-    group, so the cross-branch rule the cancelled-dependency case needs
-    would excuse exactly that deliberate cancel.
-    """
+    # The comparison never leaves the SHA: a re-push cancels the older run
+    # through secrets.yml's concurrency group, and the cross-branch rule
+    # would excuse that deliberate cancel.
     deadline = clock() + bound
     while True:
         runs = scan_runs(repository, head_sha, read)
@@ -308,13 +269,8 @@ def require_secret_scan(repository, head_sha, bound, read, clock, sleep):
 
 
 def poll_bound():
-    """The seconds the scan wait may take, from the environment or not.
-
-    A value that is not a finite number inside the range is refused rather
-    than clamped: a wait that never expires is the failure it exists to
-    prevent, and a bound past the job's ceiling is a wait the runner ends
-    before it can report.
-    """
+    # Refused, not clamped: a wait that never expires is the failure the
+    # bound prevents, and one past the job's ceiling ends before reporting.
     raw = (os.environ.get(POLL_BOUND_ENV)
            or os.environ.get('SECRETS_POLL_BOUND_S'))
     if raw is None:
@@ -341,7 +297,6 @@ def gh_read(argv):
 
 
 def _secret_scan():
-    """The scan verdict, and every way refusing to know one fails closed."""
     try:
         bound = poll_bound()
     except QueryError as exc:
@@ -369,9 +324,8 @@ def main():
         or os.environ.get('HEAD_BRANCH', ''),
         gh_read)
     if verdict in GREEN:
-        # Only once the dependencies are green: the aggregate is red
-        # either way, and a failing suites job must not also spend the
-        # scan's whole bound waiting for a scan.
+        # Only on green dependencies: a failing suites job must not also
+        # spend the scan's whole bound waiting.
         scan, detail = _secret_scan()
         message = f'{message}; {detail}'
         verdict = PASSED if scan in GREEN else scan

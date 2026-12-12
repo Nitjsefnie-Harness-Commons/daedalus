@@ -1,10 +1,4 @@
-"""Decode the scalar subset of YAML the workflow checkout reader accepts.
-
-The module also owns the two jobs the structural walk leans on it for:
-splitting a mapping entry into its key and value text, and finding the
-physical lines a quoted, flow or block scalar spans so the caller skips
-them instead of reading them as structure.
-"""
+"""Decode the scalar subset of YAML the workflow checkout reader accepts."""
 
 import re
 
@@ -46,21 +40,13 @@ _SCHEMA_TYPED_NUMBER_OR_TIME = re.compile(
 
 
 class _ScalarReaderMixin:
-    """Decode scalar values for the structural workflow reader.
+    """Scalar decoding for the host `_WorkflowReader`, which must supply:
 
-    The mixin owns scalar decoding, mapping-entry splitting and value-span
-    detection. It requires from the host `_WorkflowReader`:
-
-    * `self.lines`, the workflow split into physical lines, and
-      `self.source_ends_with_line_break`, whether that source ended with a
-      line break — block scalar chomping at end of input needs it;
-    * `_refuse(what, index, context)` to raise the reader's refusal, with
-      the shape guards `_reject_prefix` and `_reject_scalar_shape`;
-    * `_looks_like_mapping(body)`, the reader's entry probe, which this
-      module's `_mapping_colon_position` answers;
-    * the line walk — `_indent(index, context)`, `_blank(index)` and
-      `_next_nonblank(start, end, context)` — and `_value_end(start, end,
-      parent_indent, context, check_tabs)` for the extent of a nested value.
+    * `self.lines` and `self.source_ends_with_line_break` (block scalar
+      chomping at end of input needs it);
+    * `_refuse`, `_reject_prefix`, `_reject_scalar_shape`;
+    * `_looks_like_mapping`, which `_mapping_colon_position` answers;
+    * `_indent`, `_blank`, `_next_nonblank` and `_value_end`.
     """
 
     def _scalar_blank(self, index):
@@ -102,14 +88,7 @@ class _ScalarReaderMixin:
         return text.rstrip(' \t')
 
     def _mapping_colon_position(self, body):
-        """The position of the entry colon in `body`, or None when it has
-        none.
-
-        Quote-aware, so a colon inside a quoted key or a quoted value's
-        prefix is not the entry colon. This is the one scan of the entry
-        text: `_mapping_colon` raises on the None this returns, and the
-        value-span checks read the position directly.
-        """
+        # Quote-aware: a colon inside a quoted key is not the entry colon.
         quote = None
         escaped = False
         doubled_quote = False
@@ -568,9 +547,8 @@ class _ScalarReaderMixin:
         if nested_value.startswith('|') or nested_value.startswith('>'):
             return self._block_scalar(nested_value, nested, indent, context)
         self._reject_scalar_shape(nested_value, nested, context)
-        # Not subsumed by `_decode_scalar`'s guard: the mapping probe below
-        # refuses a `{key: value}`-shaped nested value first, and naming the
-        # flow mapping is the accurate refusal.
+        # Not redundant with `_decode_scalar`'s guard: the mapping probe below
+        # would otherwise refuse a `{key: value}` value first, less accurately.
         self._reject_prefix(nested_value, nested, context)
         if self._looks_like_mapping(nested_value):
             self._refuse('mapping where scalar was required', nested, context)

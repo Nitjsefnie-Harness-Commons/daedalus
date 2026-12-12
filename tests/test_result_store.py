@@ -199,7 +199,6 @@ def test_result_store_owns_atomic_slots_and_delivery_dedup(tmp):
 
 
 def test_delivery_paths_use_the_retrying_parent_comparison(tmp):
-    """The real delivery caller retries a degraded parent spelling."""
     docroot = Path(tmp) / 'docroot'
     env = dict(os.environ)
     env.update({
@@ -246,11 +245,8 @@ def test_delivery_paths_use_the_retrying_parent_comparison(tmp):
 
 
 def test_the_store_needs_no_bridge_configuration(tmp):
-    """A results root is a parameter, so no `DAEDALUS_*` value is needed.
-
-    Importing `daedalus_bridge.config` with those stripped raises
-    `SystemExit`, so a store that still read it could not run here at all.
-    """
+    # Importing `daedalus_bridge.config` without `DAEDALUS_*` raises
+    # SystemExit, so a store that still read it could not run here.
     root = Path(tmp) / 'unconfigured' / 'results'
     root.mkdir(parents=True)
     env = {name: value for name, value in os.environ.items()
@@ -268,9 +264,7 @@ def test_the_store_needs_no_bridge_configuration(tmp):
     assert len(marked) == 1, (proc.stdout, proc.stderr)
     answer = json.loads(marked[0][len('UNCONFIGURED '):])
     assert answer['daedalus_env'] == [], answer
-    # Resolved on both sides: `under` returns the path it checked,
-    # and the runner happens to resolve the temp root it hands
-    # over, so this does not depend on that staying true.
+    # Resolved on both sides: `under` returns the path it checked.
     expected_dir = os.path.realpath(root / 'deliveries' / 'tok_extension')
     assert answer['dir'] == expected_dir, (answer, expected_dir)
     expected_file = os.path.realpath(
@@ -279,7 +273,6 @@ def test_the_store_needs_no_bridge_configuration(tmp):
 
 
 def _folded_and_exact(store, res_dir):
-    """The two spellings' delivery paths, the way `paths` ordered them."""
     folded, _folded_file = store.delivery_result_paths(
         res_dir, 'foldtoken', 'foo', '123_1')
     exact, _exact_file = store.delivery_result_paths(
@@ -288,15 +281,8 @@ def _folded_and_exact(store, res_dir):
 
 
 def test_on_a_case_sensitive_parent_the_two_spellings_are_two_targets(tmp):
-
-    """The control: where the parent folds nothing, `Foo` and `foo` differ.
-
-    Same fixture, no emulated parent, and the guard answers the same way for
-    both -- it refuses an alias, and a target that does not exist is not an
-    alias -- while the two names are two entries that the parent will keep
-    apart. This is the half that makes the folded verdict above a property
-    of the parent rather than of the assertion.
-    """
+    # Control for the folded verdict in test_case_fold_parent: with no
+    # emulated parent the two names stay two entries.
     _case_fold.require_case_sensitive(
         Path(tmp), 'two spellings of one tab are two targets',
         'test_case_fold_parent.test_the_guard_accepts_a_name_the_parent_folds')
@@ -309,15 +295,13 @@ def test_on_a_case_sensitive_parent_the_two_spellings_are_two_targets(tmp):
     assert folded.name == 'foldtoken_foo', folded.name
     assert exact.name == 'foldtoken_Foo', exact.name
     assert folded != exact, (folded, exact)
-    # The parent holds one entry and no spelling of it, which is the whole
-    # difference: the other spelling is not a name this parent resolves.
+    # The other spelling is not a name this parent resolves.
     assert not os.path.lexists(folded), folded
     assert sorted(p.name for p in (res_dir / 'deliveries').iterdir()) == [
         'foldtoken_Foo']
 
 
 def _symlinked_alias(tmp, name):
-    """One real directory and a symlink standing in for it, as the tree."""
     res_dir = Path(tmp) / 'results'
     real = res_dir / 'deliveries' / f'{name}_real'
     real.mkdir(parents=True)
@@ -330,7 +314,6 @@ def _symlinked_alias(tmp, name):
 
 
 def _refused_alias(store, res_dir, token, tab):
-    """Whether the store refused, and what its one refusal line said."""
     output = io.StringIO()
     refused = False
     with contextlib.redirect_stdout(output):
@@ -342,14 +325,8 @@ def _refused_alias(store, res_dir, token, tab):
 
 
 def test_a_symlinked_alias_is_refused(tmp):
-    """A name that stands in for a sibling directory is refused.
-
-    The guard's whole job. The folded form of it -- a parent that resolves
-    the alias to the entry by case as well -- is in
-    `test_case_fold_parent`, because it needs a parent that folds; this one
-    needs nothing but a filesystem that can hold a link, so it runs
-    everywhere the matrix does.
-    """
+    # The case-folding form is in `test_case_fold_parent`; this one needs only
+    # a filesystem that can hold a link.
     store = _util.load(
         _util.ROOT / 'daedalus_bridge' / 'result_store.py',
         'fixture_case_sensitive_alias')

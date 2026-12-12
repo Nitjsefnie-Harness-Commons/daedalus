@@ -1,15 +1,5 @@
 #!/usr/bin/env python3
-"""Every runner job of every workflow declares an effective timeout.
-
-A job added without `timeout-minutes` inherits GitHub's 360-minute
-default, so an unbounded job is a four-hour ceiling nobody chose. This
-gate classifies every job of both workflow extensions, refuses a
-construct it cannot classify, and refuses a workflow that classifies no
-job at all, rather than reporting success over nothing. A job with
-neither `runs-on` nor a job-level `uses` is not a runner job and is not
-asked for a bound; such a job is invalid, and the repository's pinned
-actionlint is the gate that refuses it.
-"""
+"""Every runner job declares a timeout (GitHub defaults to 360 min)."""
 import math
 import re
 import sys
@@ -29,14 +19,12 @@ _NUMBER = re.compile(
 
 
 def test_every_real_runner_job_declares_a_timeout(tmp):
-    """The gate's standing assertion over the shipped workflows."""
     del tmp
     violations = _timeout_violations()
     assert not violations, '\n'.join(violations)
 
 
 def test_the_real_workflows_classify_every_job(tmp):
-    """All nine shipped workflows decode, each naming its runner jobs."""
     del tmp
     for path in workflow_files():
         jobs = load(path).jobs
@@ -45,7 +33,6 @@ def test_the_real_workflows_classify_every_job(tmp):
 
 
 def test_the_gate_refuses_a_directory_with_no_workflow_files(tmp):
-    """A scan over nothing is a refusal, never a pass."""
     empty = Path(tmp) / 'workflows'
     empty.mkdir()
     try:
@@ -57,18 +44,15 @@ def test_the_gate_refuses_a_directory_with_no_workflow_files(tmp):
 
 
 def test_a_planted_unbounded_job_is_named_in_the_real_workflow(tmp):
-    """Planting the defect in a copy of the real workflow names the job."""
     violations = _timeout_violations(_planted(tmp))
     assert len(violations) == 1, violations
     assert 'aggregate' in violations[0], violations
     assert 'tests.yml:' in violations[0], violations
-    # That the real job DECLARES one is the point of this row; the
-    # value is the workflow's business, not this suite's.
+    # Only that the real job declares a bound matters, not its value.
     assert load(_REAL).jobs['aggregate']['timeout-minutes']
 
 
 def test_a_planted_unbounded_job_in_a_second_extension_is_named(tmp):
-    """Discovery covers `.yaml`, not only the `.yml` the tree spells."""
     root = _planted(tmp)
     (root / 'probe.yaml').write_text(
         'jobs:\n'
@@ -91,7 +75,6 @@ BOUNDED_JOB = (
 
 
 def test_each_unbounded_shape_is_named(tmp):
-    """Every shape that fails to bound a job is a named violation."""
     cases = {
         'no-bound': 'jobs:\n'
                     '  probe:\n'
@@ -150,10 +133,7 @@ CRASHING_UNDERSCORES = ('1_', '1__0', '1e_', '1e1_', '1_e3', '.5_', '5._',
 
 
 def test_an_underscore_spelling_float_rejects_is_refused(tmp):
-    """A shape the numeric read cannot decode is named, never raised.
-
-    The pinned actionlint refuses every spelling here.
-    """
+    # The pinned actionlint refuses every spelling here.
     for value in CRASHING_UNDERSCORES:
         source = 'jobs:\n' + BOUNDED_JOB.replace(
             'timeout-minutes: 5', f'timeout-minutes: {value}')
@@ -164,7 +144,6 @@ def test_an_underscore_spelling_float_rejects_is_refused(tmp):
 
 
 def test_an_overflowing_exponent_is_refused(tmp):
-    """A bound the numeric read cannot hold finitely bounds nothing."""
     source = 'jobs:\n' + BOUNDED_JOB.replace(
         'timeout-minutes: 5', 'timeout-minutes: 1e400')
     violations = _timeout_violations(_probe_workflow(tmp, 'overflow', source))
@@ -173,7 +152,6 @@ def test_an_overflowing_exponent_is_refused(tmp):
 
 
 def test_a_quoted_bound_is_refused(tmp):
-    """A bound spelled as a quoted string is refused, not decoded."""
     for value in ('"5"', "'5'"):
         source = 'jobs:\n' + BOUNDED_JOB.replace(
             'timeout-minutes: 5', f'timeout-minutes: {value}')
@@ -185,7 +163,6 @@ def test_a_quoted_bound_is_refused(tmp):
 
 
 def test_a_local_caller_is_checked_through_its_target(tmp):
-    """The bound is read from the called workflow, not the caller."""
     root = _planted(tmp)
     (root / 'caller.yml').write_text(
         'jobs:\n'
@@ -198,7 +175,6 @@ def test_a_local_caller_is_checked_through_its_target(tmp):
 
 
 def test_a_quoted_local_caller_target_is_not_read_as_external(tmp):
-    """The quoted target decodes to a local path, not an external one."""
     root = _planted(tmp)
     (root / 'caller.yml').write_text(
         'jobs:\n'
@@ -212,11 +188,8 @@ def test_a_quoted_local_caller_target_is_not_read_as_external(tmp):
 
 
 def test_a_defective_caller_still_hands_its_target_to_the_gate(tmp):
-    """Recording the caller's own violation does not end the walk.
-
-    The target is spelled with a name discovery does not pick up, so the
-    through-caller walk is the only route by which it can be reached.
-    """
+    # The target's name is not discovered, so only the through-caller walk
+    # reaches it.
     root = _planted(tmp)
     (root / 'caller.yml').write_text(
         'jobs:\n'
@@ -235,7 +208,7 @@ def test_a_defective_caller_still_hands_its_target_to_the_gate(tmp):
 
 
 def test_a_caller_cannot_carry_its_own_bound(tmp):
-    """Requiring a bound on a caller makes the workflow invalid."""
+    # A bound on a caller makes the workflow invalid.
     root = _planted(tmp)
     (root / 'caller.yml').write_text(
         'jobs:\n'
@@ -249,7 +222,6 @@ def test_a_caller_cannot_carry_its_own_bound(tmp):
 
 
 def test_an_external_caller_target_is_refused(tmp):
-    """A target this repository does not ship cannot be verified."""
     root = _planted(tmp)
     (root / 'caller.yml').write_text(
         'jobs:\n'
@@ -261,8 +233,7 @@ def test_an_external_caller_target_is_refused(tmp):
 
 
 def test_a_caller_naming_no_target_is_refused_not_passed(tmp):
-    """A bare `uses:` decodes like an absent one; the key's presence is
-    the signal, and the job is named rather than passed as no runner."""
+    # A bare `uses:` decodes like an absent one; the key marks a caller.
     root = _probe_workflow(tmp, 'null-caller', 'jobs:\n  call:\n    uses:\n')
     violations = _timeout_violations(root)
     assert len(violations) == 1, violations
@@ -272,7 +243,6 @@ def test_a_caller_naming_no_target_is_refused_not_passed(tmp):
 
 
 def test_an_external_caller_in_an_inline_job_is_refused(tmp):
-    """The issue's own inline spelling of the same external caller."""
     root = _planted(tmp)
     (root / 'flow.yml').write_text(
         'jobs: {call: {uses:'
@@ -284,7 +254,6 @@ def test_an_external_caller_in_an_inline_job_is_refused(tmp):
 
 
 def test_a_non_utf8_workflow_is_refused_not_raised(tmp):
-    """Bytes this repository does not ship are a refusal, not a crash."""
     root = _planted(tmp)
     (root / 'binary.yml').write_bytes(
         b'jobs:\n  probe:\n    runs-on: ubuntu\xff-latest\n')
@@ -305,7 +274,6 @@ def test_a_local_target_the_repository_does_not_ship_is_refused(tmp):
 
 
 def test_a_cyclic_pair_of_local_callers_is_checked_once(tmp):
-    """Recursion follows local callers without following it forever."""
     root = _planted(tmp)
     (root / 'caller.yml').write_text(
         'jobs:\n'
@@ -321,7 +289,6 @@ def test_a_cyclic_pair_of_local_callers_is_checked_once(tmp):
 
 
 def test_an_unclassifiable_workflow_is_refused_not_passed(tmp):
-    """A construct the reader cannot classify fails the gate loudly."""
     root = _planted(tmp)
     (root / 'refusal.yml').write_text(
         'jobs:\n'
@@ -335,20 +302,14 @@ def test_an_unclassifiable_workflow_is_refused_not_passed(tmp):
 
 
 def test_the_numeric_bound_spellings_are_acceptances(tmp):
-    """Fractional, exponent, plus and underscore forms are all accepted."""
     del tmp
     for spelling in ('5.0', '5e2', '+5', '5_000'):
         assert _positive_literal(spelling, 'probe.yml') is None, spelling
 
 
 def _planted(tmp):
-    """Copy tests.yml, minus the aggregate's bound, and its callee into `tmp`.
-
-    The bound is READ from the real workflow rather than written here: a
-    copy of that literal would turn each change to it into a dozen failures
-    in this file. The spelling comes from the reader too, so an inline
-    comment or a quoted scalar still plants.
-    """
+    # The bound is read from the real workflow, not copied here, so changing
+    # it does not fail a dozen tests; the reader supplies the spelling too.
     root = Path(tmp) / '.github' / 'workflows'
     root.mkdir(parents=True, exist_ok=True)
     source = _REAL.read_text(encoding='utf-8')
@@ -365,13 +326,6 @@ def _planted(tmp):
 
 
 def _timeout_violations(directory=None):
-    """Return one message per unbounded job or unclassifiable workflow.
-
-    A reusable-workflow caller is exempt from carrying a bound and is
-    followed into a local target, so an unbounded job cannot hide behind
-    one; an external target is refused, because it cannot be verified
-    from here.
-    """
     violations = []
     checked = set()
     for path in workflow_files(directory):
@@ -380,7 +334,6 @@ def _timeout_violations(directory=None):
 
 
 def _scan(path, violations, checked):
-    """Check one workflow, and through a local caller its target."""
     if path in checked:
         return
     checked.add(path)
@@ -399,7 +352,6 @@ def _scan(path, violations, checked):
 
 
 def _unbounded(workflow, name, job):
-    """Return the message for a job that fails to bound itself."""
     where = _where(workflow, name)
     runs_on = 'runs-on' in job
     uses = job.get('uses')
@@ -413,6 +365,7 @@ def _unbounded(workflow, name, job):
             return f'{where}: a caller cannot carry timeout-minutes'
         return None
     if not runs_on:
+        # Not a runner job; the pinned actionlint refuses it.
         return None
     if bound is None:
         return f'{where}: job {name!r} declares no timeout-minutes'
@@ -424,7 +377,6 @@ def _unbounded(workflow, name, job):
 
 
 def _local_target(workflow, name, job, violations):
-    """Resolve a local caller's target, refusing one that cannot be."""
     uses = job.get('uses')
     if uses is None:
         return None
@@ -444,24 +396,13 @@ def _local_target(workflow, name, job, violations):
 
 
 def _positive_literal(bound, where):
-    """Refuse a bound that is not a number greater than zero.
-
-    The accepted spellings are the numeric literals the repository's
-    pinned actionlint accepts for `timeout-minutes`, measured against it:
-    a plain, fractional, plus-signed or underscore-grouped decimal with
-    an optional exponent, underscores only where the numeric read takes
-    them, and a finite value. What the classifier cannot decode it
-    refuses, naming the value; a bound whose source opens with a quote
-    is refused for its spelling, because the pinned actionlint refuses
-    that shape and a divergence is resolved toward refusal. The residual
-    divergence is a bound whose source line does not carry the value's
-    spelling: a block scalar, where the field carries only the `>` or
-    `|` indicator — the strip forms yield a bare number the gate accepts
-    and the clip forms are refused only by their trailing newline — and
-    a job carried wholly inside a flow collection's continuation of the
-    jobs entry, which no field line is read from. There the decoded
-    value decides, and the pinned actionlint refuses the workflow.
-    """
+    # Accepted spellings are those the pinned actionlint accepts for
+    # `timeout-minutes`, measured against it; a divergence resolves toward
+    # refusal. Residual divergence: a block scalar's field line carries only
+    # the `>` or `|` indicator (strip forms yield a bare number the gate
+    # accepts, clip forms are refused only by their trailing newline), and a
+    # job inside a flow collection's continuation has no field line. There
+    # the decoded value decides, and actionlint refuses the workflow.
     if not isinstance(bound, str) or not _NUMBER.fullmatch(bound):
         return f'{where}: timeout-minutes {bound!r} does not bound the job'
     digits = re.sub(r'(?<=[0-9])_(?=[0-9])', '', bound.lstrip('+'))
@@ -478,6 +419,5 @@ def _positive_literal(bound, where):
 
 
 def _where(workflow, name):
-    """The file, line and literal header text one job sits at."""
     line, text = workflow.starts[name]
     return f'{workflow.path.name}:{line}: {text!r}'

@@ -21,7 +21,7 @@ REMOVAL_REMEDY = (
 
 
 def _require_full_history():
-    """A shallow or unreadable repository proves no judged range."""
+    # A shallow or unreadable repository proves no judged range.
     try:
         history = subprocess.run(
             ['git', '-C', str(Path(__file__).resolve().parents[2]),
@@ -35,7 +35,7 @@ def _require_full_history():
 
 
 def _subject_gone(path):
-    """Only git's unmatched-path status proves the subject is untracked."""
+    # Only git's unmatched-path status (1) proves the subject is untracked.
     try:
         proc = subprocess.run(
             ['git', '-C', str(Path(__file__).resolve().parents[2]),
@@ -48,7 +48,6 @@ def _subject_gone(path):
 
 def forbidden_moves(base, head,
                     removal_declarations=thresholds_removed.Declarations()):
-    """Compare validated documents."""
     moves = []
     for family in sorted(thresholds_removed.BASELINE_FAMILIES):
         before, after = base.get(family, {}), head.get(family, {})

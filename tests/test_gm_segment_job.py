@@ -1,12 +1,6 @@
 #!/usr/bin/env python3
-"""GM.segmentJob: the page's route to a job-scoped segment capability.
-
-The page asks, the content script relays, and the service worker decides.
-These run the shipped content and page scripts in a Node VM against a fake
-runtime that records what the relay sent and answers as the worker would,
-so what the page's promise settles to is pinned for every answer the worker
-can give — and for the two ways Chrome reports that it gave none.
-"""
+"""GM.segmentJob: page to content-script relay to worker, run in a Node VM
+against a fake runtime."""
 import json
 import shutil
 import sys
@@ -155,7 +149,6 @@ function answer(index) {
 
 
 def _drive(calls, answers, order=None):
-    """Run GM.segmentJob for each job in `calls` under a fake worker."""
     node = shutil.which('node')
     assert node, 'node is required to execute the extension segment relay'
     plan = {'calls': calls, 'answers': answers}
@@ -172,13 +165,8 @@ def _drive(calls, answers, order=None):
 
 
 def test_the_relay_sends_the_job_and_the_page_receives_the_sig(tmp):
-    """One message per mint, carrying exactly the job, answered with the sig.
-
-    The worker answers a `segmentJob` message with `{sig}`; the content
-    script relays it and the page's promise resolves to that string and
-    nothing else. The shape is pinned exactly: a relay that forwarded more
-    than the job would be a page choosing what the worker authorizes on.
-    """
+    # Pinned exactly: a relay forwarding more than the job would let the page
+    # choose what the worker authorizes on.
     del tmp
     outcome = _drive(['job_1'], [{'resp': {'sig': 'S'}}])
     assert outcome['sent'] == [{'type': 'segmentJob', 'job': 'job_1'}], (
@@ -190,7 +178,6 @@ def test_the_relay_sends_the_job_and_the_page_receives_the_sig(tmp):
 
 
 def test_a_worker_refusal_rejects_with_its_message(tmp):
-    """The worker's refusal reaches the page verbatim, as a rejection."""
     del tmp
     outcome = _drive(['job_1'], [{'resp': {'error': 'origin not allowed'}}])
     assert outcome['settled'] == [
@@ -200,12 +187,7 @@ def test_a_worker_refusal_rejects_with_its_message(tmp):
 
 
 def test_no_response_at_all_rejects_as_a_dead_worker(tmp):
-    """A callback with nothing in it is a failure, not a mint of undefined.
-
-    Chrome invokes the callback with no response when the worker never
-    answered; a relay that resolved on `resp.sig` would hand the page
-    `undefined` as its capability.
-    """
+    # Chrome calls back with no response when the worker never answered.
     del tmp
     outcome = _drive(['job_1'], [{'resp': None}])
     assert outcome['settled'] == [
@@ -213,7 +195,6 @@ def test_no_response_at_all_rejects_as_a_dead_worker(tmp):
 
 
 def test_an_undelivered_message_rejects_with_last_error(tmp):
-    """lastError is Chrome's only report of a message that never arrived."""
     del tmp
     outcome = _drive(
         ['job_1'], [{'lastError': 'Could not establish connection.'}])
@@ -223,7 +204,6 @@ def test_an_undelivered_message_rejects_with_last_error(tmp):
 
 
 def test_an_error_beside_a_sig_rejects_with_the_error(tmp):
-    """An answer carrying both `sig` and `error` is a refusal."""
     del tmp
     outcome = _drive(
         ['job_1'], [{'resp': {'sig': 'S', 'error': 'origin not allowed'}}])
@@ -234,7 +214,6 @@ def test_an_error_beside_a_sig_rejects_with_the_error(tmp):
 
 
 def test_last_error_outranks_a_response(tmp):
-    """lastError beside an answer wins over the answer, sig included."""
     del tmp
     outcome = _drive(['job_1'], [
         {'lastError': 'Could not establish connection.',
@@ -245,12 +224,10 @@ def test_last_error_outranks_a_response(tmp):
 
 
 def test_an_answer_without_a_sig_rejects(tmp):
-    """`{}` from the worker is neither a sig nor an error; it is refused."""
     del tmp
     outcome = _drive(['job_1'], [{'resp': {}}])
     assert outcome['settled'] == [
         {'state': 'rejected', 'value': NO_SIG}], outcome
-    # A sig that is present but not a nonempty string is the same case.
     outcome = _drive(['job_1'], [{'resp': {'sig': ''}}])
     assert outcome['settled'] == [
         {'state': 'rejected', 'value': NO_SIG}], outcome
@@ -260,11 +237,8 @@ def test_an_answer_without_a_sig_rejects(tmp):
 
 
 def test_concurrent_mints_settle_by_their_own_request_id(tmp):
-    """Two in-flight mints answered out of order each get their own sig.
-
-    The pending table is keyed by reqId, so the second call's answer
-    arriving first must settle the second promise, not the first.
-    """
+    # The pending table is keyed by reqId, so an out-of-order answer settles
+    # its own promise.
     del tmp
     outcome = _drive(
         ['job_a', 'job_b'],
@@ -280,12 +254,8 @@ def test_concurrent_mints_settle_by_their_own_request_id(tmp):
 
 
 def test_a_non_string_job_is_relayed_unvalidated(tmp):
-    """The worker is the one authority on what a job is.
-
-    Neither the page nor the content script checks the job: a non-string
-    goes across as-is and the worker's `Missing job` refusal is what the
-    page sees. Two validators would be two places to keep in agreement.
-    """
+    # Only the worker validates a job; a second validator would have to be kept
+    # in agreement.
     del tmp
     outcome = _drive([42], [{'resp': {'error': 'Missing job'}}])
     assert outcome['sent'] == [{'type': 'segmentJob', 'job': 42}], outcome

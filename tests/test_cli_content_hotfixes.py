@@ -1,26 +1,6 @@
 #!/usr/bin/env python3
-"""Every branch of do_store_hotfix, do_clear_hotfix, do_clear_hotfixes
-and do_set_permanent in daedalus_cli/commands_content.py.
-
-`tests/test_cli_hotfixes.py` already pins the scope forwarding for
-`store-hotfix` and the scope column of `list-hotfixes`, and
-`tests/test_cli_segment_origins.py` owns the three segment-origin
-handlers; neither is extended here. What this file adds is the branches
-those suites do not reach.
-
-`--match ''` is the centre of the file. An empty pattern must be sent for
-the extension to refuse, not dropped from the request: a truthiness test on
-the scope field would drop it, and the CLI, the MCP tool and the dashboard
-form would all report a fix stored unscoped for a pattern the operator had
-typed. The control below fails against such a test and passes against a
-presence test, and `''` is the only value that tells the two apart.
-
-`do_list_hotfixes` is here for one arm only. Its rows are rendered through
-`time.strftime` on a local timestamp, so a whole-string comparison of a row
-would bake this machine's timezone into the suite; `tests/test_cli_hotfixes.py`
-owns the two columns an operator can act on, and this file pins the empty
-listing, whose `No hotfixes stored` line no other suite asserts.
-"""
+"""Every branch of do_store_hotfix, do_clear_hotfix, do_clear_hotfixes and
+do_set_permanent."""
 import sys
 from pathlib import Path
 
@@ -34,6 +14,14 @@ sys.path.insert(0, str(_util.ROOT))
 run_cli = _cli_dispatch.run_cli
 run_cli_exit = _cli_dispatch.run_cli_exit
 
+# Scope forwarding and the list-hotfixes columns are pinned in
+# tests/test_cli_hotfixes.py; segment origins in
+# tests/test_cli_segment_origins.py.
+# `--match ''` must be sent so the extension can refuse it: a truthiness test
+# would drop it, and every front end would report a fix stored unscoped.
+# `''` is the only value that tells that test from a presence test.
+# do_list_hotfixes rows go through `time.strftime` on a local timestamp, so
+# only the empty listing is pinned here.
 TOK = 'clitok'
 SCOPE = '*://*.example.com/*'
 CODE = 'console.log(1)'
@@ -43,8 +31,6 @@ def _stored(**over):
     base = {'stored': 'fix', 'total': 1, 'permanent': False, 'match': None}
     return dict(base, **over)
 
-
-# ── do_store_hotfix ──────────────────────────────────────────────────
 
 def test_store_hotfix_sends_the_code_and_neither_flag_when_none_was_given(tmp):
     del tmp
@@ -81,12 +67,8 @@ def test_store_hotfix_sends_the_code_and_neither_flag_when_none_was_given(tmp):
 
 
 def test_store_hotfix_reads_its_source_out_of_the_file_it_was_given(tmp):
-    """`--file` sends the file's contents, newlines and all.
-
-    The source travels as the field's value, and the whole of it: a
-    handler that stripped or truncated the file would store a fix that
-    no longer parses.
-    """
+    # The whole file travels as the value; a stripped or truncated one would
+    # store a fix that no longer parses.
     source = '(() => {\n  const x = 1;\n})();\n'
     path = Path(tmp) / 'fix.js'
     path.write_text(source, encoding='utf-8')
@@ -103,14 +85,9 @@ def test_store_hotfix_reads_its_source_out_of_the_file_it_was_given(tmp):
     assert out == 'Stored hotfix "fix" [unscoped] (2 total)\n', repr(out)
 
 
-# ── do_clear_hotfix ──────────────────────────────────────────────────
-
 def test_do_clear_hotfix_reports_the_fix_it_cleared_and_what_remains(tmp):
-    """The one call, `fixId` alone, and the line with both counts.
-
-    `found` and `remaining` come from the extension, so the line is the
-    only way an operator learns that the id they typed was not there.
-    """
+    # `found` comes from the extension: the line is the only way an operator
+    # learns the id was not there.
     del tmp
     recorded, out = run_cli(
         ['clear-hotfix', 'fix'], [{'cleared': 'fix', 'found': True,
@@ -132,16 +109,9 @@ def test_do_clear_hotfix_reports_the_fix_it_cleared_and_what_remains(tmp):
         repr(out)
 
 
-# ── do_clear_hotfixes ────────────────────────────────────────────────
-
 def test_do_clear_hotfixes_sends_include_permanent_false_when_not_asked(tmp):
-    """The flag travels on every clear, `False` included.
-
-    The mirror of `permanent` on `store-hotfix`, and pinned in the
-    opposite direction: this handler states the decision explicitly
-    rather than leaving it to an absent field, so the counts the
-    extension returns describe a clear it was actually told to perform.
-    """
+    # Unlike `permanent` on store-hotfix, `includePermanent` is sent
+    # explicitly, `False` included.
     del tmp
     recorded, out = run_cli(
         ['clear-hotfixes'], [{'removed': 3, 'kept': 1}],
@@ -164,12 +134,8 @@ def test_do_clear_hotfixes_sends_include_permanent_false_when_not_asked(tmp):
 
 
 def test_do_clear_hotfixes_reports_the_wider_clear_without_the_counts(tmp):
-    """`--include-permanent` prints one sentence and ignores the counts.
-
-    The result deliberately carries a kept count of nine, so the line
-    being the wide sentence and not the counted one is pinned rather
-    than merely assumed from the flag.
-    """
+    # kept=9 in the result pins that the wide sentence, not the counted one, is
+    # printed.
     del tmp
     recorded, out = run_cli(
         ['clear-hotfixes', '--include-permanent'],
@@ -184,16 +150,9 @@ def test_do_clear_hotfixes_reports_the_wider_clear_without_the_counts(tmp):
     assert out == 'All hotfixes cleared (incl. permanent)\n', repr(out)
 
 
-# ── do_list_hotfixes ─────────────────────────────────────────────────
-
 def test_do_list_hotfixes_says_so_when_none_is_stored(tmp):
-    """The empty listing is a sentence and an early return.
-
-    One line, no timestamp: the twelve-wide cell and the strftime below
-    it are what make a row unpinnable here, and neither of them runs
-    on this arm. No other suite asserts this string, so a handler that
-    printed nothing at all for an empty buffer would pass every suite.
-    """
+    # No other suite asserts this line, so a handler printing nothing for an
+    # empty buffer would pass them all.
     del tmp
     recorded, out = run_cli(
         ['list-hotfixes'], [{'version': '1.0', 'fixes': []}],
@@ -204,16 +163,8 @@ def test_do_list_hotfixes_says_so_when_none_is_stored(tmp):
     assert out == 'No hotfixes stored\n', repr(out)
 
 
-# ── do_set_permanent ─────────────────────────────────────────────────
-
 def test_do_set_permanent_sends_the_flag_it_decoded_from_either_spelling(
         tmp):
-    """`true` travels as `True` and `false` as `False`, and both print.
-
-    The two spellings are the two arms of the same field, so they are
-    pinned together: a handler that sent the string it was given, or
-    that inverted the false spelling, would fail one of the two.
-    """
     del tmp
     recorded, on = run_cli(
         ['set-permanent', 'fix1', 'yes'],
@@ -241,12 +192,8 @@ def test_do_set_permanent_sends_the_flag_it_decoded_from_either_spelling(
 
 
 def test_do_set_permanent_exits_when_the_extension_found_no_such_fix(tmp):
-    """A refusal is an exit naming the id, with nothing rendered first.
-
-    The command still reached the extension -- the plan is checked
-    request by request as they arrive -- and the failure is the
-    extension's answer, not the CLI's.
-    """
+    # The command still reaches the extension; the failure is the extension's
+    # answer, not the CLI's.
     del tmp
     code, out = run_cli_exit(
         ['set-permanent', 'ghost', 'true'], [{'found': False}],

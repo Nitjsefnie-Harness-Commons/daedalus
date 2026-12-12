@@ -17,10 +17,8 @@ async function handleCdp(cmd) {
     chromeTabId = typeof chromeTabId === 'number'
       ? chromeTabId : parseInt(chromeTabId);
 
-    // The claim is the whole ownership rule: a capture or a kept session
-    // already holding the tab is joined rather than attached over, and this
-    // call gives back only the share it took. A kept session is the caller's
-    // own attachment to keep, so nothing is released for it.
+    // An existing attachment is joined, not attached over, and only this call's share is
+    // released. A kept session is the caller's to keep.
     const keep = !!cmd.keep_session;
     const claim = cdpClaimAttachment(chromeTabId, { keep });
     try {
@@ -73,12 +71,9 @@ async function _releaseCdpObjects(chromeTabId, ...values) {
   }
 }
 
-// Race one inspector settlement against a serviced bound: the sampler
-// re-arms every _CDP_SAMPLE_MS, and a worker the host starved is charged
-// at most one doubled interval per gap — never the wall length of the
-// time it never ran in. `timedOut` flips only when the guard rejects on
-// accrued serviced time, and `onLateResponse` then receives the
-// settlement the abandoned promise eventually brings.
+// The timeout counts serviced time only: each sample adds at most 2x _CDP_SAMPLE_MS, so a
+// starved worker is not charged for the time it never ran. After a timeout,
+// `onLateResponse` receives the abandoned promise's eventual settlement.
 function _raceCdpSettlement(work, onLateResponse) {
   let sampledAtMs = _cdpNow();
   let accruedMs = 0;
@@ -108,9 +103,8 @@ function _raceCdpSettlement(work, onLateResponse) {
   return Promise.race([work, guard]).finally(() => clearTimeout(samplerId));
 }
 
-// Read an inspector-held value by value and release every handle returned by
-// the protocol. This describes the CDP transport only: submitted source may
-// already have routed its value through page-controlled machinery.
+// Reads the value and releases every returned handle. This covers the CDP transport only:
+// submitted source may already have routed its value through page-controlled machinery.
 async function _cdpSettle(chromeTabId, remote) {
   if (!remote?.objectId) return { value: remote?.value, error: null };
   const settle = remote.subtype === 'promise'

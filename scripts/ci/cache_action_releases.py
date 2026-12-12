@@ -1,21 +1,5 @@
 #!/usr/bin/env python3
-"""Verify that every actions/cache pin is the release its comment names.
-
-The offline suites compare each pin with REVIEWED_CACHE_RELEASES, which is
-one more repository literal: a SHA and release that agree with each other
-pass whether or not the release exists. This resolves each pinned release
-through the GitHub API and fails closed on anything it cannot read.
-
-A line scanner recognises the pins and is the only source of the
-`# vX.Y.Z` comment: an inline `uses:` scalar with a trailing comment, or
-a `>-` / `|-` block with the comment on its header and one content line.
-It refuses a `uses:` value it cannot classify when that value or the line
-after it spells `actions/cache`, and any other non-comment line spelling
-an `actions/cache…@` reference. A file the scanner finds clean is then
-read by the repository's workflow decoder: every step whose decoded
-`uses` names a cache action must hold exactly one recognised pin with
-that value, and a file the decoder cannot read is refused by path.
-"""
+"""Verify that every actions/cache pin is the release its comment names."""
 import importlib
 import json
 import re
@@ -24,8 +8,8 @@ import sys
 from collections import namedtuple
 from pathlib import Path
 
-# By name from this script's directory, as CI runs it; a relative import
-# would have the type checker read the decoder a second time as a package.
+# Imported by name, as CI runs it: a relative import would make the type
+# checker read the decoder a second time as a package.
 workflow_yaml = importlib.import_module('workflow_yaml')
 
 DEFAULT_ROOT = Path(__file__).resolve().parents[2]
@@ -42,8 +26,8 @@ _COMMENT = r'(?:\s+#\s*(.*))?'
 _INLINE = re.compile(
     r'("[^"]*"|\'[^\']*\'|[^\s"\'#>|]\S*)' + _COMMENT + '$')
 _BLOCK_HEADER = re.compile(r'([>|]-)' + _COMMENT + '$')
-# The family is the repository: any path under it is a reference to
-# account for, whether or not it is one of the three actions.
+# Any path under actions/cache is a reference to account for, not only
+# the three actions.
 _REFERENCE = re.compile(
     r'(?<![A-Za-z0-9_./-])actions/cache(?:/[^\s@]*)?@', re.IGNORECASE)
 _COMMIT = re.compile(r'[0-9a-f]{40}')
@@ -99,7 +83,7 @@ def pins_in(root, path):
         else:
             token, comment = None, None
         if token is None:
-            # The next line is where a continued value would hide a pin.
+            # A continued value would hide its pin on the next line.
             shown = ' then '.join(
                 repr(part.strip()) for part in
                 [value, *lines[index + 1:index + 2]])
@@ -112,8 +96,6 @@ def pins_in(root, path):
         if pin is not None:
             pins.append(pin)
             accounted.update((index + 1, index + 2 if header else index + 1))
-    # Every line carrying a reference is a pin, a refusal or a comment;
-    # a spelling the grammar above did not classify is refused here.
     for number, line in enumerate(lines, 1):
         if (number not in accounted and not line.lstrip().startswith('#')
                 and _REFERENCE.search(line)):
@@ -160,8 +142,7 @@ def scan(root):
 
 
 def shape_refusal(pin):
-    """The regex is the only thing that admits a comment into a request
-    path."""
+    # The regexes are the only thing admitting a comment into a request path.
     where = f'{pin.path}:{pin.line}'
     if not _COMMIT.fullmatch(pin.ref):
         return (f'{where}: {pin.action}@{pin.ref} is not pinned to a '

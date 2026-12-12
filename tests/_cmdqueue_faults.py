@@ -20,21 +20,14 @@ _POLL_HEADROOM = 4
 def _poll_budget(timeout):
     """The poll ceiling a correct reader spends on `timeout`, with headroom.
 
-    A poll attempt costs no real time, so this decides nothing about
-    machine speed, and it is the backstop for the one shape the virtual
-    clock's guards cannot see: each is consulted from inside a call into
-    that clock, so a reader that stops calling it — or never entered it —
-    is charged by none. `_queueread.POLL_DELAY` aliases this module's.
-
-    Two version axes, measured on 3.11 through 3.14. The `ceil` is
-    float-sensitive on the products call sites pass
-    (`3 * POLL_DELAY / POLL_DELAY` ceils to 4, not 3), so a budget can
-    quietly gain a pass, always toward more headroom. And `_QUEUE_PROBES`
-    costs what pathlib's own internals cost: up to 3.12 a selector calls
-    `parent.is_dir()`, so one `glob` is two probes there and one on 3.13.
-    A control must therefore never assert a count of glob calls; the
-    ceiling itself is identical on every version.
+    Backstop for a reader that stops calling the virtual clock, which its
+    guards cannot see. `_queueread.POLL_DELAY` aliases this module's.
     """
+    # The `ceil` is float-sensitive (`3 * POLL_DELAY / POLL_DELAY` ceils to 4),
+    # always
+    # toward more headroom. Up to Python 3.12 one `glob` is two probes (a
+    # selector
+    # calls `parent.is_dir()`), one on 3.13: never assert a glob call count.
     attempts = math.ceil(timeout / _cmdqueue.POLL_DELAY)
     return _PROBES_PER_ATTEMPT * _POLL_HEADROOM * attempts
 
@@ -43,19 +36,11 @@ def _poll_budget(timeout):
 def _bounded_polls(max_polls, what=None):
     """Refuse the queue probe that would pass `max_polls` polls.
 
-    The patch is process-wide, and that has a failure direction in each
-    way. A reader reaching the queue through any other API — `os.listdir`
-    behind `Path.exists`, `iterdir`, either nested in another call or off
-    an aliased receiver — calls nothing here, spends nothing, and hangs.
-    A probe from outside the reader, on this process or on a thread it
-    shares, spends the reader's budget and is itself the call that
-    raises. `what` names the wait for the first reader of a traceback; it
-    cannot name either direction.
-
-    The uncounted direction is not pinned at all. No kept suite reads the
-    reader's source to ask which APIs it reaches the queue through: with
-    `_poll_queue_reads` rewritten onto `os.listdir`, `test_queued_command.py`
-    still passes.
+    The patch is process-wide: a reader reaching the queue through another API
+    (`os.listdir`, `iterdir`) spends nothing and hangs, and a probe from
+    outside
+    the reader spends its budget. No suite pins the uncounted direction.
+    `what` names the wait in a traceback.
     """
     originals = {name: getattr(Path, name) for name in _QUEUE_PROBES}
     spent = [0]
@@ -82,14 +67,8 @@ def _bounded_polls(max_polls, what=None):
 
 
 def _assert_slept_its_attempt_budget(events, attempts, poll_delay):
-    """The wait spent (attempts - 1) intervals, however it spent them.
-
-    The cadence across passes is deliberately NOT pinned. The reader has
-    no per-pass clock call, so a reader banking its whole wait into one
-    sleep, or splitting the total into three unequal chunks, is
-    indistinguishable here from one that spreads it evenly, and neither
-    is caught.
-    """
+    """The wait spent (attempts - 1) intervals; the cadence across passes is
+    not pinned."""
     total = sum(seconds for kind, seconds in events if kind == 'sleep')
     expected = (attempts - 1) * poll_delay
     assert abs(total - expected) < 1e-9, (attempts, total, expected, events)
@@ -98,10 +77,8 @@ def _assert_slept_its_attempt_budget(events, attempts, poll_delay):
 def _scope_map(tree):
     """Map every node to the lexical scope that encloses it.
 
-    Module, ClassDef, FunctionDef, AsyncFunctionDef and Lambda are scopes,
-    so a name bound in any of them is visible to what they contain. A
-    scope node maps to the scope ENCLOSING it, so walking the chain ends
-    at the Module rather than looping on it.
+    A scope node maps to the scope ENCLOSING it, so a chain walk ends at the
+    Module.
     """
     scope_by_node = {}
 
@@ -130,12 +107,7 @@ def _scope_map(tree):
 
 
 def _callee_name(node):
-    """The final identifier a call or value resolves to, or None.
-
-    A subscript and a call can both sit where the callee goes, so both
-    read; a name reached through either is still a name this guard has to
-    account for.
-    """
+    """The final identifier a call or value resolves to, or None."""
     func = node.func if isinstance(node, ast.Call) else node
     if isinstance(func, ast.Attribute):
         return func.attr
@@ -157,10 +129,8 @@ class _ModuleDefault:
 def _virtual_cmdqueue_clock(
         max_sleeps=None,
         wall_budget: float | None | _ModuleDefault = _ModuleDefault()):
-    """`wall_budget` has three states: omitted takes the module's value as it
-    stands when the control runs, a number is that caller's own, and None
-    means no such ceiling applies. `max_sleeps` is off when None.
-    """
+    """`wall_budget`: omitted takes the module's value at run time, a number is
+    the caller's, None is no ceiling."""
     budget = _RUNAWAY_WALL if isinstance(wall_budget, _ModuleDefault) \
         else wall_budget
     if budget is not None and (not math.isfinite(budget) or budget < 0):

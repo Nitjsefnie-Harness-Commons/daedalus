@@ -1,17 +1,9 @@
 (() => {
-// Destroy a page's HLS.js instance.
-//
-// Why: an HLS.js player that can no longer reach its segments does not stop
-// asking. It retries hard enough to saturate Chrome's per-host connection
-// pool, and every other request the page makes then queues behind it — so a
-// script doing its own fetching in the same tab crawls for reasons that look
-// like network trouble rather than like a player nobody told to stop.
-//
-// Finding the instance: players rarely expose it at a documented path, so this
-// scans `window` two levels deep for an object carrying both `.destroy()` and
-// `.levels`, which together are an HLS.js hallmark. `stopLoad()` and
-// `detachMedia()` come first because `destroy()` alone can leave an in-flight
-// fragment request running.
+// Destroy a page's HLS.js instance. A player that cannot reach its segments retries hard enough to
+// saturate Chrome's per-host connection pool, so the tab's other fetches crawl.
+// Players rarely expose the instance at a documented path, so scan `window` two levels deep for an
+// object with `.destroy()` and `.levels`. stopLoad() and detachMedia() come first because destroy()
+// alone can leave a fragment request running.
 
 const destroyed = [];
 
@@ -24,7 +16,6 @@ const kill = (hls, path) => {
   return true;
 };
 
-// Depth-2 scan: window.X.Y where Y has .destroy + .levels
 for (const k of Object.keys(window)) {
   try {
     const v = window[k];

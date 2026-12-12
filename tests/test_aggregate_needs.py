@@ -1,12 +1,6 @@
 #!/usr/bin/env python3
-"""A workflow's aggregate job depends on every job it must cover.
-
-Branch protection names one required check, the aggregate job. A job
-added beside it and left out of its `needs:` leaves branch protection
-covering less than CI runs while CI stays green, so this gate asserts the
-aggregate's `needs:` against the jobs the file declares, in both
-directions, and pins the declared exemptions to the workflow itself.
-"""
+"""The aggregate job must depend on every job it covers: branch protection
+requires only the aggregate."""
 import sys
 from pathlib import Path
 
@@ -19,8 +13,7 @@ from _yamlscalar import YAMLReadError  # noqa: E402
 AGGREGATE = 'aggregate'
 _REAL = ROOT / '.github' / 'workflows' / 'tests.yml'
 
-# What the real workflow is left with once the aggregate and its needs
-# are removed: every job is covered.
+# Empty: the real workflow leaves no job uncovered.
 EXEMPT = set()
 
 NEEDS_BLOCK = '    needs:\n      - probe\n'
@@ -29,26 +22,19 @@ PROBE = '  probe:\n' + RUNNER
 
 
 def test_the_real_aggregate_covers_exactly_its_jobs(tmp):
-    """The gate's standing assertion over the shipped workflows."""
     del tmp
     violations = _aggregate_violations()
     assert not violations, '\n'.join(violations)
 
 
 def test_the_declared_exemptions_are_the_jobs_left_over(tmp):
-    """The declared list is two-sided: it must match what is real."""
     del tmp
     assert not _exemption_drift(load(_REAL)), _exemption_drift(load(_REAL))
 
 
 def test_the_control_reads_the_shape_off_a_literal_oracle(tmp):
-    """The shape oracle is a literal set, read off a fixture by hand.
-
-    A `descendants` recomputed with the helper it judges would agree with
-    whatever that helper returned. `direct` pins the listed half of the
-    rule, `mid` and `leaf` the needs-closure half, `inner` and `outer` the
-    issue's downstream-only jobs, absent however far their needs reach.
-    """
+    # The expected set is a literal: recomputing it with the helper under test
+    # would always agree.
     source = ('jobs:\n'
               '  aggregate:\n    needs:\n'
               '      - direct\n      - suites\n'
@@ -72,7 +58,6 @@ def test_the_control_reads_the_shape_off_a_literal_oracle(tmp):
 
 
 def test_a_job_that_only_reaches_the_aggregate_downstream_is_named(tmp):
-    """The issue's repro: reaching the aggregate is not being covered."""
     source = ('jobs:\n'
               '  aggregate:\n' + NEEDS_BLOCK + RUNNER + PROBE
               + '  inner:\n    needs: aggregate\n'
@@ -86,7 +71,6 @@ def test_a_job_that_only_reaches_the_aggregate_downstream_is_named(tmp):
 
 
 def test_both_violation_classes_are_reported_for_one_aggregate(tmp):
-    """One run names every gap, so fixing one cannot hide the other."""
     source = ('jobs:\n'
               '  aggregate:\n'
               '    needs:\n'
@@ -100,12 +84,6 @@ def test_both_violation_classes_are_reported_for_one_aggregate(tmp):
 
 
 def test_the_comparison_is_step_name_agnostic(tmp):
-    """Steps are never consulted, so their spellings cannot move the set.
-
-    A duplicated `Check dependency results` step, with its fields in either
-    order, is held beside a genuine coverage gap to show the two do not
-    interact.
-    """
     steps = ('    steps:\n'
              '      - name: Check dependency results\n'
              '        run: echo aggregate\n'
@@ -126,7 +104,6 @@ def _scan_fixture(tmp, name, source):
 
 
 def test_an_explicit_key_jobs_form_is_refused_not_passed(tmp):
-    """The fail-open shape a real branch shipped: refusal, never silence."""
     source = ('? jobs\n'
               ':\n'
               '  aggregate:\n'
@@ -136,7 +113,6 @@ def test_an_explicit_key_jobs_form_is_refused_not_passed(tmp):
 
 
 def test_a_job_downstream_of_the_aggregate_is_named(tmp):
-    """Waiting on the aggregate is not being covered by it."""
     source = ('jobs:\n'
               '  aggregate:\n' + NEEDS_BLOCK + RUNNER + PROBE
               + '  downstream:\n    needs: aggregate\n'
@@ -149,7 +125,6 @@ def test_a_job_downstream_of_the_aggregate_is_named(tmp):
 
 
 def _aggregate_violations(directory=None):
-    """One message per job the aggregate does not cover, or unknown need."""
     violations = []
     for path in workflow_files(directory):
         try:
@@ -163,7 +138,6 @@ def _aggregate_violations(directory=None):
 
 
 def _gaps(workflow):
-    """Every gap in one aggregate job's coverage, not only the first."""
     needs = _needs_of(workflow.jobs)
     unknown = sorted(needs[AGGREGATE] - set(workflow.jobs))
     uncovered = sorted(
@@ -179,7 +153,6 @@ def _gaps(workflow):
 
 
 def _exemption_drift(workflow):
-    """What the declared exemptions are against one workflow's reality."""
     needs = _needs_of(workflow.jobs)
     leftover = set(workflow.jobs) - {AGGREGATE} - _descendants(needs)
     if leftover == EXEMPT:
@@ -190,7 +163,6 @@ def _exemption_drift(workflow):
 
 
 def _needs_of(jobs):
-    """Every job's needs as a set, refusing a shape that is not names."""
     needs = {}
     for name, job in jobs.items():
         value = job.get('needs', [])
@@ -204,7 +176,6 @@ def _needs_of(jobs):
 
 
 def _descendants(needs):
-    """Jobs the aggregate covers: those it lists and their needs-closure."""
     covered = set(needs[AGGREGATE])
     for name in needs[AGGREGATE]:
         covered |= _closure(needs, name)
@@ -212,7 +183,6 @@ def _descendants(needs):
 
 
 def _closure(needs, name):
-    """Every job one job reaches through its transitive needs."""
     seen = set()
     pending = list(needs.get(name, ()))
     while pending:
@@ -225,13 +195,11 @@ def _closure(needs, name):
 
 
 def _where(workflow):
-    """The file, line and literal header text of the aggregate job."""
     line, text = workflow.starts[AGGREGATE]
     return f'{workflow.path.name}:{line}: {text!r}'
 
 
 def test_a_non_utf8_workflow_is_refused_not_raised(tmp):
-    """Bytes the tree does not ship are a refusal, never a crash."""
     root = Path(tmp) / 'workflows'
     root.mkdir()
     (root / 'binary.yml').write_bytes(b'jobs:\n  probe:\n    runs-on: \xff\n')

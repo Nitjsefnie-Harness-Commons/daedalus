@@ -1,15 +1,10 @@
-// §10 CSS INJECT — inject + remove CSS per tab via chrome.scripting.
+// §10 CSS INJECT — inject and remove CSS per tab.
 
 import { h, field, clear, truncate, errMsg, toast, bindTabSelector } from './_util.js';
 import { api, extCmd, getToken } from '../api.js';
 
 const STORE_KEY = 'daedalus-dash-css-sessions';
-// The store is the panel's only record of what it injected, and
-// `chrome.scripting.removeCSS` needs an exact match: a record the cap
-// drops is a rule the operator can no longer take off. So the cap holds
-// at 20 and the twenty-first injection is refused rather than applied and
-// left unrecorded. The number in the refusal message is this constant, not
-// a copy of it.
+// removeCSS needs an exact match and the store is the only record, so at the cap an injection is refused rather than applied unrecorded.
 const STORE_MAX = 20;
 
 export function mount(container, bus) {
@@ -45,21 +40,13 @@ export function mount(container, bus) {
   function load() {
     try {
       const stored = JSON.parse(localStorage.getItem(STORE_KEY) || '[]');
-      // Valid JSON is not necessarily a list. Without this a `{}` store
-      // reads as a length of `undefined`, and the first thing to touch it is
-      // `renderSessions` at MOUNT, where the row map calls `.slice` on it --
-      // so the panel dies before a click is possible, at the table, blaming
-      // the table. The cap check would have been no better: it compares the
-      // same `undefined` against 20, which is false, and waves the store
-      // through.
+      // Valid JSON need not be a list: a `{}` store would break renderSessions at mount and pass the cap check.
       return Array.isArray(stored) ? stored : [];
     } catch { return []; }
   }
   function save(arr) { localStorage.setItem(STORE_KEY, JSON.stringify(arr.slice(-STORE_MAX))); }
 
-  // One writer for every post-mount store write: a failed write becomes
-  // the label toast the caller chose, and the return value tells the
-  // reserve path to stop.
+  // Returns false on a failed write, which the reserve path uses to stop.
   function persist(arr, label) {
     try {
       save(arr);
@@ -68,20 +55,14 @@ export function mount(container, bus) {
     } catch (e) { toast(label + errMsg(e), 'err'); return false; }
   }
 
-  // A stored record's identity is its full contents, `ts` included; both
-  // post-command store writes find their record with this.
+  // A record's identity is its full contents, `ts` included.
   function findByContents(all, record) {
     return all.findIndex((entry) => entry.css === record.css
       && entry.tabId === record.tabId && entry.allFrames === record.allFrames
       && entry.ts === record.ts);
   }
 
-  // Splice one row's record out by its CONTENTS, not by the position the
-  // row was rendered at. The store is re-read here, so anything that
-  // changed it between the render and the click moved every index after
-  // the one that changed; a `splice` on an index now past the end takes
-  // the LAST record instead, and a record already gone is -1, so nothing
-  // is spliced at all.
+  // By contents, not render-time index: the store may have changed since the render, shifting indices.
   function dropByContents(record) {
     const all = load();
     const at = findByContents(all, record);
@@ -114,11 +95,8 @@ export function mount(container, bus) {
           h('button', {
             class: 'ghost sm danger',
             onclick: async () => {
-              // A failed record carries no confirmation the rule is
-              // live, and asking the worker to remove it can leave the
-              // record stuck, so drop it here. A live record still goes
-              // to the worker first -- the record is the only way back to
-              // an exact match, so a refused removal leaves it in place.
+              // A failed record may never have been applied, and asking the worker to remove it can leave it stuck, so drop it locally.
+              // A live one goes to the worker first: a refused removal must keep the record, the only way back to an exact match.
               if (s.failed) {
                 toast('removed', 'ok');
                 dropByContents(s);
@@ -150,18 +128,13 @@ export function mount(container, bus) {
   root.querySelector('[data-role=inject]').addEventListener('click', async () => {
     const f = buildFields();
     if (!f.css.trim()) { toast('css is empty', 'warn'); return; }
-    // Before the command, not after it: applying the rule and then
-    // declining to record it is the same defect the cap is here to stop.
+    // Before the command: a rule applied and then not recorded cannot be removed.
     if (load().length >= STORE_MAX) {
       toast('session list full (' + STORE_MAX + ') — remove one first',
             'warn');
       return;
     }
-    // The record is reserved BEFORE the command, not written after it. A
-    // store that refuses the write then returns here, with nothing
-    // injected and nothing to record; the reverse order's failure is a
-    // rule applied to a page that nothing recorded, and that one the
-    // operator cannot take off at all.
+    // Reserve the record before the command: a refused write then leaves nothing injected.
     const sessions = load();
     sessions.push({ css: f.css, tabId: f.tabId || '', allFrames: !!f.allFrames, ts: Date.now() });
     if (!persist(sessions, 'session not recorded: ')) return;
@@ -170,16 +143,8 @@ export function mount(container, bus) {
       toast(`injected ${r && r.injected} chars → tab ${r && r.tabId}`, 'ok');
     } catch (e) {
       toast(errMsg(e), 'err');
-      // A command that failed leaves the reservation unconfirmed: mark
-      // it, so the row shows the state and its remove drops the record
-      // instead of asking the worker about a match the panel cannot
-      // prove is there. The store is RE-READ here rather than the
-      // pre-command array written back: another window may have added or
-      // removed records while the command was in flight, and a stale
-      // write would clobber or resurrect them. A record already gone
-      // stays gone -- the re-render is what takes its row off this
-      // window's table -- and a store that refuses the marking says so
-      // here rather than throwing out of this handler.
+      // Mark the unconfirmed reservation failed. Re-read the store: another window may have changed it
+      // during the command, and writing the old array back would clobber or resurrect records.
       const all = load();
       const at = findByContents(all, sessions[sessions.length - 1]);
       if (at < 0) { renderSessions(); return; }

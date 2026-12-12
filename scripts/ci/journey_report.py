@@ -1,33 +1,18 @@
-"""Every line of markdown the journey harness writes to a step summary.
-
-The third thing neither module that counts nor the module that decides owns:
-what a run SAYS about either. Each function here takes data and returns
-lines; writing them is the callers' business.
-
-Nothing here writes the artefact, and nothing here prints it either. A
-re-baseline is one command, `journey_rebaseline.py`, over the measurement the
-job uploaded, so the numbers a person reviews are the run's own measurement
-rather than a transcription of a table.
-"""
+"""Every line of markdown the journey harness writes to a step summary."""
 import os
 import sys
 from pathlib import Path
 
-# The counter module sits beside this one and is imported by its own name.
-# The path insert is this module's own, so it resolves whichever of the three
-# was imported first rather than only when `journey_budget` went before it.
+# This module's own path insert, so it resolves whichever sibling was imported
+# first.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import journey_artifact  # noqa: E402  pylint: disable=wrong-import-position
 import journey_counters  # noqa: E402  pylint: disable=wrong-import-position
 
 
-# The prose each gate speaks when it refuses. These live here, beside the
-# module that renders a run's own words, and `journey_budget.py` binds them
-# back by name: the gates that print them and the renderer that shows them
-# are the same responsibility split the rest of this module already follows.
-# The command, not a pointer at where it is printed: these remedies are read
-# on stderr, where a `check` run without `--summary` has printed nothing at
-# all. Named here in full, so the sentence is true wherever it is read.
+# `journey_budget.py` binds the remedies back by name. The command is spelled
+# out because they are read on stderr, where a `check` run without `--summary`
+# has printed nothing else.
 REBASELINE_COMMAND = (
     '`python3 scripts/ci/journey_budget.py rebaseline --measurements '
     '<counts.json>` writes the whole artefact from one measurement: the '
@@ -97,11 +82,7 @@ REMEDY_FOR = {'over': OVER_REMEDY, 'unmeasured': UNMEASURED_REMEDY,
 
 
 def probe_lines(found):
-    """The probe as a step summary, mirroring the JSON it printed.
-
-    The booleans are lowercased so a value a reader copies out of the
-    summary is the value the JSON carries, not Python's spelling of it.
-    """
+    # Booleans are lowercased to match the JSON, not Python's spelling.
     stat = found.get('perf_stat')
     lines = ['### Journey counter probe', '',
              'What this runner actually allows, measured rather than assumed.',
@@ -126,51 +107,19 @@ def probe_lines(found):
 
 
 def _reason(why):
-    r"""One table cell's worth of prose, escaped so the cell stays one cell.
-
-    Three cells are routed through here, and the three are the population:
-    a counter's reason, the journey NAME the verdict row leads with, and
-    the toolchain table's field and its two values. `journey_artifact`
-    bounds a journey's recorded COUNT and never its name, and on the
-    measured side nothing bounds the shas, thread names or toolchain
-    identities a run supplies, so those arrive carrying whatever their own
-    keys carried.
-
-    A fourth table in this module — the journeys that were never compared —
-    interpolates three cells that do NOT come through here and are safe
-    without it: a name from `_journeys.NAMES`, a literal tuple; a recorded
-    count admitted as a nonnegative int or `None`; and a median. Each is
-    bounded by its own producer, not by this escape.
-
-    A counter reports its reason in whichever of two shapes it has: a
-    sentence of its own when the refusal is one, and a returncode with the
-    tool's own stderr when the tool is what would not run. Neither is
-    rendered with `str()` — a cell holding `{...}` is a cell naming nothing.
-
-    The cell is ONE line of ONE table, so a newline the tool wrote is
-    collapsed and a pipe is escaped before the text goes in.
-    `journey_counters` records that stderr verbatim, so a newline and a
-    pipe both arrive on exactly the failure path this reason exists to
-    explain.
-
-    The escapes go on in that order, and the order is the point. A renderer
-    CONSUMES the escape: `\|` in the source is one `|` in the text a reader
-    sees, so the source bytes and the bytes in the cell are not the same
-    bytes. Escaping the pipe alone puts that escape beside a backslash the
-    tool already wrote, and the cell then shows something other than what
-    the tool printed. Doubling the backslashes FIRST is what makes the
-    display agree with what the tool printed: the run is of even length
-    whatever the tool wrote, so every pipe ends up behind an odd one.
-
-    What the controls pin is the ROW, at the inputs
-    `tests/test_journey_report.py` renders: four literal rows — a reason
-    carrying `|`, `\|`, `\\|` and a newline, a refusal carrying a newline
-    and a pipe, a journey name carrying a pipe, and a toolchain row whose
-    three cells carry a pipe, a backslash and a pipe. The property above is
-    wider than those four rows, and no renderer is consulted to establish
-    it: it is a claim about the order of two replaces, and the rows are
-    four samples of it.
-    """
+    # Escapes a cell so it stays one cell of one table. Used for a counter's
+    # reason, the journey name, and the toolchain table's cells: the recorded
+    # count is bounded by `journey_artifact`, but names and measured-side
+    # values are not. `journey_counters` records stderr verbatim, so a newline
+    # and a pipe arrive on the failure path this exists to explain.
+    # A reason is a sentence or a `{returncode, stderr}` dict; never `str()`
+    # it.
+    # Backslashes are doubled before pipes are escaped: a renderer consumes
+    # `\|` into `|`, so escaping the pipe alone beside a backslash the tool
+    # wrote would show something other than what it printed. The doubled run is
+    # of even length, so every pipe ends up behind an odd one.
+    # `tests/test_journey_report.py` pins four sample rows; the order of the
+    # two replaces is claimed, not checked against any renderer.
     if not why:
         return ''
     if isinstance(why, str):
@@ -182,21 +131,10 @@ def _reason(why):
 
 
 def verdict_lines(document, counts, found, why=None):
-    """One row per recorded journey, on a pass and on a fail alike.
-
-    The same table either way is the point: a reader deciding whether a red
-    is a regression needs the recorded number and this run's number on one
-    line, and a reader deciding whether a green can be trusted needs the
-    same line — so a run whose verdict changed does not also change what
-    there is to read. The budget is the gate's own arithmetic, not a
-    second copy of it.
-
-    `why` is the counter's own refusal, and it is a parameter rather than
-    something read out of `report` here because this module renders data it
-    is handed: the sentence a counter refused with is the only thing that
-    tells a reader WHICH step to go and look at, so it is carried into the
-    verdict cell of the row it explains.
-    """
+    # The same table on a pass and a fail: a reader judging a red or trusting a
+    # green needs the recorded and measured numbers on one line. `why` is the
+    # counter's refusal, which says which step to look at; it is carried into
+    # the verdict cell of the row it explains.
     over = found['over']
     unmeasured = found['unmeasured']
     unresolved = found.get('unresolved') or {}
@@ -205,17 +143,10 @@ def verdict_lines(document, counts, found, why=None):
              '| journey | count | budget | delta | verdict |',
              '|---|---|---|---|---|']
     for name in sorted(document['journeys']):
-        # The name is the row's first cell and reaches here carrying whatever
-        # characters the artefact's key carries: `journey_artifact` bounds the
-        # recorded COUNT and never the name. The reason's own escape, rather
-        # than a second scheme beside it.
+        # `journey_artifact` bounds the recorded count, never the name.
         shown = _reason(name)
-        # `None` here is a journey the artefact NAMES but has no count for
-        # yet: `_validated` admits a null recorded count rather than
-        # refusing it, and `violations()` and `tightened()` both skip that
-        # shape, so the rest of the check supports it and this row has to as
-        # well. Iterating this same mapping rules out an absent NAME, not a
-        # null VALUE.
+        # `None` is a journey named but with no count yet; `_validated`
+        # admits it and `violations()` and `tightened()` skip it.
         limit = journey_artifact.budget_of(document, name)
         budget = f'{limit:.0f}' if limit is not None else '—'
         measured = counts.get(name)
@@ -224,9 +155,8 @@ def verdict_lines(document, counts, found, why=None):
             measured = None
         elif name in unresolved:
             verdict = 'this run could not resolve it'
-            # `journey_gates` fills this with the refusal the run produced,
-            # so the row a reader of a failed run meets says WHICH step to
-            # look at rather than only that the journey went unresolved.
+            # `journey_gates` fills this with the run's refusal, which says
+            # which step to look at.
             refused = _reason(unresolved[name])
             if refused:
                 verdict = f'{verdict}: {refused}'
@@ -252,13 +182,8 @@ def verdict_lines(document, counts, found, why=None):
 
 
 def tighten_skipped_lines(subject):
-    """The one line a run that compared nothing leaves for a reader.
-
-    Not a pass: no count was measured against a recorded one, so nothing
-    was tightened and nothing was committed. A green journey-budget with no
-    commit is this case, and without it a reader has to infer it from the
-    absence of a diff.
-    """
+    # A green journey-budget with no commit is this case; without it a reader
+    # infers it from the absence of a diff.
     return [f'**The {subject} moved, so no count was compared and nothing '
             f'was tightened.**', '',
             'The recorded baseline was measured against something this run '
@@ -269,12 +194,7 @@ def tighten_skipped_lines(subject):
 
 
 def rounds_reading(rounds):
-    """How a run's own round count reads in a sentence that names it.
-
-    Rendered rather than interpolated, because every shape the rule refuses
-    is a shape a reader has to be able to hear: absent is not zero rounds,
-    and a float is not a whole number of rounds however close it is.
-    """
+    # Absent is not zero rounds, and a float is not a whole number of rounds.
     if rounds is None:
         return 'no round count'
     if isinstance(rounds, int):
@@ -283,18 +203,9 @@ def rounds_reading(rounds):
 
 
 def too_few_rounds_lines(rounds):
-    """The one line a run that measured too few rounds leaves for a reader.
-
-    Its own block beside `tighten_skipped_lines` because the FACT is a
-    different one, and a reader told the wrong fact goes looking in the
-    wrong place: that line says a recorded gate moved, so this run's counts
-    described something other than what was recorded and the runner image is
-    where to look. This one is about how many draws the run reports, and the
-    guard that reaches it takes a round count that is ABSENT, zero or
-    non-integral as readily as a single draw — so `rounds_reading` says what
-    the report carried, and nothing here claims a run measured every journey
-    correctly when it says nothing at all about that.
-    """
+    # Separate from `tighten_skipped_lines`, which says a recorded gate moved;
+    # this is about draw count, and the guard also catches an absent, zero or
+    # non-integral round count, hence `rounds_reading`.
     return [f'**This run measured {rounds_reading(rounds)}, and one draw is '
             'not a record: nothing was tightened.**', '',
             'A recorded count is a baseline, and one draw of every journey is '
@@ -307,15 +218,8 @@ def too_few_rounds_lines(rounds):
 
 
 def rebaseline_lines(run_id=None):
-    """The one line a rise is answered with, runnable as printed.
-
-    The run id is the workflow's own substitution, so the line a reader
-    copies is the line that works: `gh run download` fetches the
-    measurement this job measured, and the command writes the artefact from
-    it — this run's counts, shas, toolchain, exclusions and signature
-    table together, with the recorded tolerance left where a person put
-    it.
-    """
+    # The run id is the workflow's own substitution, so the printed command
+    # runs as copied.
     run = run_id or os.environ.get('GITHUB_RUN_ID') or '<run-id>'
     return ['A journey is over its budget, so raising the recorded counts is '
             'a decision this repository does not make for you. This run\'s '
@@ -330,18 +234,10 @@ def rebaseline_lines(run_id=None):
 
 def toolchain_lines(document, report, changed, remedy,
                     subject='toolchain'):
-    """The toolchain outcome as a step summary, in those words.
-
-    Not a regression and not a silent pass: the reader is told in the
-    summary that no count was compared and why, and the exit status is
-    success only because the tree did not regress.
-    """
     counter = document.get('counter')
     counts = (journey_counters.counts_of(report, counter) if counter else {})
     if changed:
-        # The same block serves a toolchain that moved and a set of excluded
-        # threads that changed: both say the recorded number and this run's
-        # are different quantities, and the table reads the same either way.
+        # One block serves every `subject`: the table reads the same.
         lines = ['### Journey budget', '',
                  f'**{subject} changed, re-baseline.**', '',
                  'No count was compared. The recorded counts were taken on '
@@ -351,18 +247,12 @@ def toolchain_lines(document, report, changed, remedy,
                  'step succeeds because the tree did not regress, not '
                  'because anything was within budget.', '',
                  '| field | recorded | measured |', '|---|---|---|']
-        # `was` is the RECORDED side in each of the four producers, and it
-        # is bounded there: `_validated_shas` admits only 64 lowercase hex,
-        # and `_validated_exclusions` holds a role to `journey_threads.ROLES`.
-        # `now` is the measured side, which `journey_budget.py` reads with
-        # `json.load` and no validation. `field` is a journey name out of
-        # either side except under `toolchain_diff`, where it iterates the
-        # static `TOOLCHAIN_FIELDS`. Each cell goes through the reason's
-        # escape anyway: an unescaped pipe spends the row, and the bounded
-        # ones are not worth a second argument. PLAIN cells, like the
-        # reason's, because a renderer CONSUMES `\|` outside a code span but
-        # not inside one — so a value the escape shows verbatim would read
-        # doubled between backticks.
+        # `now` is read by `journey_budget.py` with `json.load` and no
+        # validation, and `field` is a journey name unless the subject is the
+        # toolchain, so every cell is escaped. Plain cells, not code spans: a
+        # renderer consumes `\|` outside a span but not inside, so a value
+        # shown
+        # verbatim would read doubled between backticks.
         for field, (was, now) in sorted(changed.items()):
             lines.append(f'| {_reason(field)} | {_reason(str(was))} | '
                          f'{_reason(str(now))} |')

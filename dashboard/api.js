@@ -1,6 +1,4 @@
-// Daedalus dashboard — API wrapper. Reads token + server URL from localStorage.
-// All calls default to same-origin (empty server URL) since the dashboard is
-// served by the same server.py that exposes the endpoints.
+// Daedalus dashboard — API wrapper.
 
 const KEY_TOKEN = 'daedalus-token';
 const KEY_SERVER = 'daedalus-server';
@@ -12,8 +10,7 @@ export function setToken(t) {
   localStorage.setItem(KEY_TOKEN, (t || '').trim());
 }
 export function getServer() {
-  // Empty string = same origin. A cross-origin bridge needs a CORS-enabled
-  // reverse proxy in front of it; the bridge sends no CORS headers.
+  // Cross-origin needs a CORS-enabled reverse proxy: the bridge sends no CORS headers.
   return localStorage.getItem(KEY_SERVER) || '';
 }
 export function setServer(s) {
@@ -35,9 +32,7 @@ export function q(params) {
   return s ? '?' + s : '';
 }
 
-// The token rides in a header rather than in the request target. A reusable
-// credential written into a URL is retained by reverse-proxy access logs,
-// browser history and anything that copies the link; the header is not.
+// Header, not URL: a URL credential lands in proxy access logs and browser history.
 function authHeaders() {
   const token = getToken();
   return token ? { 'Authorization': 'Bearer ' + token } : {};
@@ -60,9 +55,7 @@ async function req(method, path, body) {
   return data;
 }
 
-// An <img src> cannot carry a header, so the bytes are fetched with one and
-// handed to the element as an object URL instead. The caller owns what comes
-// back and must URL.revokeObjectURL it once the element is gone.
+// <img src> cannot carry a header. The caller must URL.revokeObjectURL the result.
 export async function objectUrl(path) {
   const r = await fetch(url(path), { headers: authHeaders() });
   if (!r.ok) {
@@ -79,10 +72,7 @@ export const api = {
   del: (path, body) => req('DELETE', path, body),
 };
 
-// ─── Command execution (PUT /command + poll /result) ───
-//
-// Mirrors daedalus_mcp/server.py's _ext_cmd / _send_eval flow: write a command, then
-// poll for the result carrying that command delivery id. Field names must
+// Mirrors daedalus_mcp/server.py's _ext_cmd / _send_eval flow; field names must
 // match exactly (id, code, type, tab, token).
 
 let _idCounter = 0;
@@ -94,11 +84,8 @@ function nextId(prefix = 'dash') {
 
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 
-// Per-tab mutex. Commands do not collide -- they go to a per-target FIFO
-// directory -- but RESULTS still share one `{token}_{tab}` file, so two
-// concurrent calls against the same tab can cross-deliver: whichever poller
-// looks first sees the other's result. Serialize per tab; distinct tabs
-// proceed in parallel.
+// Per-tab mutex: results share one `{token}_{tab}` file, so concurrent calls on
+// one tab can cross-deliver. Commands go to per-target FIFO directories and do not collide.
 const _tabLocks = new Map();
 
 function withTabLock(tab, fn) {
@@ -113,16 +100,7 @@ function withTabLock(tab, fn) {
   return next;
 }
 
-/**
- * Run a command and wait for result.
- * @param {object} opts
- * @param {string} [opts.tab='extension'] — tab target ('extension' for typed cmds, chromeTabId for evals, '' for broadcast)
- * @param {string} [opts.type] — typed extension command (screenshot, cookies, net-capture, etc.)
- * @param {string} [opts.code] — JS code (for eval commands)
- * @param {string} [opts.id] — override command ID
- * @param {number} [opts.timeout=15000] — ms to wait for result
- * @param {object} [opts.fields] — extra command fields (tabId, url, name, pattern, etc.)
- */
+// tab: 'extension' for typed cmds, chromeTabId for evals, '' for broadcast.
 export async function runCommand({ tab = 'extension', type, code, id, timeout = 15000, fields = {} } = {}) {
   const token = getToken();
   if (!token) throw new Error('No token set (§12 Settings)');
@@ -142,9 +120,7 @@ export async function runCommand({ tab = 'extension', type, code, id, timeout = 
     const pollMs = 250;
     while (Date.now() - t0 < timeout) {
       await sleep(pollMs);
-      // Match both the command and its fresh delivery. Conditional consume
-      // then deletes only the generation just peeked; if another caller
-      // replaces the shared slot first, their result remains for them.
+      // Conditional consume deletes only the generation just peeked, so a result another caller put in the shared slot survives.
       const res = await api.get('/result' + q({ tab: tabParam }));
       if (!res || res.pending) continue;
       if (res.id !== cmdId || res.deliveryId !== deliveryId) continue;
@@ -166,7 +142,6 @@ export async function runCommand({ tab = 'extension', type, code, id, timeout = 
   });
 }
 
-// Shorthand: send a typed extension command and return the result.
 export async function extCmd(type, fields = {}, opts = {}) {
   const { result } = await runCommand({ tab: 'extension', type, fields, ...opts });
   return result;

@@ -32,8 +32,6 @@ class _InjectedFailure(Exception):
 
 
 class _PidProcess:
-    """The bridge grandchild, exposed through the poll contract tests need."""
-
     def __init__(self, pid):
         self.pid = pid
         self._handle = None
@@ -74,7 +72,6 @@ class _PidProcess:
                 if fields[0] == 'Z':
                     return 0
             except (IndexError, OSError):
-                # A malformed snapshot falls through to the portable probe.
                 pass
         try:
             os.kill(self.pid, 0)
@@ -271,7 +268,6 @@ def _assert_fixture_failure_cleanup(tmp, stage):
 
 
 def test_bridge_fixture_child_exits_when_its_parent_is_killed(tmp):
-    """Removing the fixture process must not leave its bridge behind."""
     if not hasattr(os, 'pipe'):
         _util.skip('os.pipe is unavailable')
     parent = None
@@ -292,7 +288,6 @@ def test_bridge_fixture_child_exits_when_its_parent_is_killed(tmp):
 
 
 def test_unwatched_bridge_survives_its_parent(tmp):
-    """Normal server starts remain independent of the launching process."""
     parent = None
     child = None
     info = None
@@ -312,12 +307,8 @@ def test_unwatched_bridge_survives_its_parent(tmp):
 
 
 def test_inherited_daedalus_exports_do_not_reach_the_unwatched_bridge(tmp):
-    """A directly spawned bridge starts clean whatever the shell exported.
-
-    `_unwatched_parent` builds the bridge child's environment from the
-    spawning process's own `os.environ`, so a `DAEDALUS_`-prefixed export
-    around the suite used to reach `server.py` and kill it at startup.
-    """
+    # A DAEDALUS_-prefixed export in the spawning environment once reached
+    # server.py and killed it at startup.
     prior = os.environ.get('DAEDALUS_STREAM_KEEPALIVE')
     os.environ['DAEDALUS_STREAM_KEEPALIVE'] = '0'
     try:
@@ -395,7 +386,6 @@ def test_bounded_port_wait_requires_expiry_failure(tmp):
 
 
 def test_the_bounded_exit_wait_expires_naming_the_child(tmp):
-    """The bounded exit wait expires naming pid, port, and watch state."""
     del tmp
 
     class LiveProcess:

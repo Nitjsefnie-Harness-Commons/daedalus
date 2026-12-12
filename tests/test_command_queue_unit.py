@@ -141,14 +141,8 @@ def test_notify_dashboard_publishes_an_event_and_wakes_the_token(tmp):
 
 
 def test_notify_dashboard_publishes_no_final_name_before_the_replace(tmp):
-    """A dashboard event's final name appears only with its full document.
-
-    The SSE drain delivers queue files by name, so a publisher that created
-    `<stem>.json` and filled it in place hands the dashboard stream a torn
-    frame -- a staged run observed the final file at five bytes. While the
-    writer holds the document, only the dot-prefixed temp may exist in the
-    queue directory.
-    """
+    # The SSE drain delivers by name: filling `<stem>.json` in place would
+    # hand the stream a torn frame, so only the dot-prefixed temp may exist.
     for event_type, forged in (
             ('tabs-synced', {}),
             ('result', {'id': 'forged-id', 'kind': 'not-an-event'})):
@@ -165,8 +159,7 @@ def test_notify_dashboard_publishes_no_final_name_before_the_replace(tmp):
             release.wait()
             real_replace(src, dst)
 
-        # command_queue calls through the shared daedalus_bridge.atomic_file
-        # module, so this attribute is the one _publish resolves at call time.
+        # _publish resolves this attribute at call time.
         queue.atomic_file.replace_atomically = replace_paused
         worker = threading.Thread(
             target=queue.notify_dashboard,
@@ -190,12 +183,9 @@ def test_notify_dashboard_publishes_no_final_name_before_the_replace(tmp):
 
 
 def test_the_notify_failure_line_redacts_the_credential(tmp):
-    """The failure diagnostic is not a second copy of the credential.
-
-    An OSError str() renders the path it failed on, and the queue
-    directory is named from the token, so a queue directory blocked by a
-    file spelled the whole credential on the [DASH-NOTIFY-FAIL] line.
-    """
+    # An OSError str() includes the path, and the queue directory is named
+    # from the token, so the [DASH-NOTIFY-FAIL] line could spell the
+    # credential.
     queue = _load_queue('command_queue_notify_redact')
     cmd_dir = Path(tmp) / 'commands'
     cmd_dir.mkdir()
@@ -209,12 +199,9 @@ def test_the_notify_failure_line_redacts_the_credential(tmp):
     assert 'tok-veri…' in line, line
 
 
-# Runs in a child whose preferred encoding is verified not to be UTF-8, then
-# publishes and drains two non-ASCII titles. In this process the check would
-# be decided by whatever locale the machine happens to have: on a UTF-8 host
-# the unfixed write_text is already UTF-8 and the defect is invisible. The
-# driver is a file rather than a -c argument, and spells its titles as code
-# points, because a C locale cannot carry either on the command line.
+# Runs in a child verified not to prefer UTF-8: on a UTF-8 host a write that
+# ignores the encoding is UTF-8 by accident. It is a file with titles spelled
+# as code points because a C locale cannot carry either on the command line.
 _NON_UTF8_DRAIN = """
 import json, locale, sys
 sys.path.insert(0, sys.argv[1])
@@ -266,7 +253,7 @@ def _drain_under_non_utf8_locale(tmp, queue_path, service_path):
         cwd=str(_util.ROOT), env=env, capture_output=True, text=True,
         encoding='utf-8', errors='replace', timeout=120)
     assert run.returncode == 0, (run.returncode, run.stdout, run.stderr)
-    # The drain logs each delivery to stdout; the report is the last line.
+    # The drain logs to stdout; the report is the last line.
     report = json.loads(run.stdout.strip().splitlines()[-1])
     if report['encoding'].lower().replace('-', '') == 'utf8':
         _util.skip('the interpreter cannot be put in a non-UTF-8 locale here')
@@ -274,16 +261,9 @@ def _drain_under_non_utf8_locale(tmp, queue_path, service_path):
 
 
 def test_notify_dashboard_delivers_non_ascii_titles_through_the_drain(tmp):
-    """A dashboard event must reach the drain whatever its title contains.
-
-    The drain decodes every entry as UTF-8, so an event written in the
-    locale code page is undecodable wherever that code page is not UTF-8:
-    `café` is left in place and re-read every tick until the TTL sweep,
-    and an emoji fails inside the write after a zero-byte file already
-    exists. Both lose the event. The child runs with a verified non-UTF-8
-    preferred encoding, because on a UTF-8 host a write that ignores the
-    encoding is UTF-8 by accident and the defect cannot be seen.
-    """
+    # The drain decodes entries as UTF-8, so an event written in a non-UTF-8
+    # locale code page is lost: `café` is re-read until the TTL sweep, and an
+    # emoji fails mid-write after a zero-byte file exists.
     report = _drain_under_non_utf8_locale(
         tmp, _util.ROOT / 'daedalus_bridge' / 'command_queue.py',
         _util.ROOT / 'daedalus_bridge' / 'stream_service.py')
@@ -328,12 +308,8 @@ def test_enqueue_atomically_publishes_a_waking_delivery(tmp):
 
 
 def test_an_identical_enqueue_scans_under_the_shared_lock(tmp):
-    """The dedup scan shares one lock section with the publish.
-
-    A scan that runs outside the lock reads the queue between another
-    producer's scan and its publish, so two identical enqueues can both
-    admit fresh deliveries — the defect this branch fixes, back as a race.
-    """
+    # A scan outside the lock's publish section lets two identical enqueues
+    # both admit fresh deliveries.
     queue = _load_queue('command_queue_dedup_lock')
     cmd_dir = Path(tmp) / 'commands'
     parked, gate = threading.Event(), threading.Event()
@@ -478,13 +454,8 @@ def test_an_expired_entry_is_not_a_live_duplicate(tmp):
 
 
 def test_hidden_and_temp_entries_are_not_live_duplicates(tmp):
-    """A crashed publish's temp and a hidden file are not deliveries.
-
-    `_live_duplicate` skips both names, so an identical payload in a
-    `<seq>.json.tmp` — the shape a crashed publisher leaves — cannot
-    absorb a retry onto a delivery the drain will never make: the drain
-    skips those names too.
-    """
+    # The drain skips these names, so `_live_duplicate` must too: a crashed
+    # publisher's `<seq>.json.tmp` must not absorb a retry.
     queue = _load_queue('command_queue_dedup_skip_names')
     cmd_dir = Path(tmp) / 'commands'
     qdir = cmd_dir / 'tok_tab'
@@ -510,14 +481,9 @@ def test_hidden_and_temp_entries_are_not_live_duplicates(tmp):
 
 
 def test_a_refused_entry_is_not_a_live_duplicate(tmp):
-    """An entry the drain would refuse is not a delivery to wait on.
-
-    The alias is the drain's own refusal shape: a symlinked queue name is
-    never delivered, so the identical payload behind it must not absorb a
-    retry. `open_command_candidate` refuses the linked name where
-    `O_NOFOLLOW` exists and by its identity check where it does not, so
-    the scan matches nothing on every platform.
-    """
+    # A symlinked queue name is never delivered, so its identical payload
+    # must not absorb a retry. `open_command_candidate` refuses it via
+    # `O_NOFOLLOW` or, without that, its identity check.
     queue = _load_queue('command_queue_dedup_refused')
     cmd_dir = Path(tmp) / 'commands'
     qdir = cmd_dir / 'tok_tab'

@@ -1,10 +1,5 @@
 #!/usr/bin/env python3
-"""Contracts for the per-thread rows a journey measurement carries.
-
-The journey budget records ONE instruction count per journey; these rows
-are what that sum was read from, kept so a later run can say WHICH THREAD
-carries a difference.
-"""
+"""Contracts for the per-thread rows a journey measurement carries."""
 import copy
 import json
 import sys
@@ -22,16 +17,14 @@ from _journey_contract import (  # noqa: E402
     planting,
 )
 
-# The name is spelled HERE rather than read out of the module that owns it,
-# because a control that read the name would pin only that the two agree —
-# which they would by construction — and a rename in either subject is a red.
+# Spelled here, not read from the owning module: reading it would pin only that
+# the two agree.
 FLAG = 'DAEDALUS_JOURNEY_THREAD_ROWS'
 
 ROWS_SOURCE = ROOT / 'scripts' / 'ci' / 'journey_thread_rows.py'
 
 
 def rows_module():
-    """The rows module, loaded by path like every other CI module here."""
     return _util.load(ROWS_SOURCE, 'journey_thread_rows_contract')
 
 
@@ -41,19 +34,16 @@ FUNCTIONS_SOURCE = ROOT / 'scripts' / 'ci' / 'journey_function_rows.py'
 
 
 def functions_module():
-    """The function-rows module, loaded by path like its neighbour."""
     return _util.load(FUNCTIONS_SOURCE, 'journey_function_rows_contract')
 
 
 def _profile_file(directory, name, text):
-    """One out-file with the text given, written where a round leaves one."""
     path = Path(directory) / name
     path.write_text(text, encoding='utf-8')
     return path
 
 
 def _profile(main, imported=3_000, served=5_000, request=2_000):
-    """One profile's rows, through the shared two-process fixture."""
     return _journey_contract.bridge_profile(
         main=main, request=request, imported=imported, served=served)
 
@@ -63,7 +53,6 @@ def _measured(rows):
 
 
 def _stubbed(main_by_journey, startup=7_000, bridge=100_000):
-    """A callgrind stand-in that hands back a profile for every journey."""
     def counting(name, root, workdir):
         del root, workdir
         if name == 'startup-only':
@@ -81,11 +70,8 @@ def _even_counts(value=200_000):
 
 def _run_measure(value, counting, rounds=1, shapes=None, flag=FLAG,
                  counter='valgrind-callgrind'):
-    """One `measure()` over a stubbed counter, with the flag as `value`.
-
-    `value` of `None` removes the variable, which is a state a setting has
-    and a dict that only ever assigns cannot express.
-    """
+    # `value` None removes the variable, which a dict that only assigns cannot
+    # express.
     counters = _journey_contract.counters()
     shape = shapes or (lambda names, root, r: (
         {name: ['sha'] * r for name in names}, None))
@@ -99,7 +85,6 @@ def _run_measure(value, counting, rounds=1, shapes=None, flag=FLAG,
 
 
 def test_a_measurement_the_classifier_refuses_carries_no_rows(tmp):
-    """No rows rather than rows with a guessed role."""
     del tmp
     rows = rows_module()
     floor = _journey_contract.threads().REQUEST_FROM
@@ -109,9 +94,8 @@ def test_a_measurement_the_classifier_refuses_carries_no_rows(tmp):
     assert kept is None, kept
     assert why is not None and str(floor - 1) in why, why
 
-    # And a journey whose samples cannot all be read carries NO entry
-    # rather than one of them: a `rounds` list shorter than the run is a
-    # reader comparing the wrong two samples.
+    # A `rounds` list shorter than the run would have a reader compare the
+    # wrong two samples.
     whole, round_why = rows.journey_rows(
         'mcp-exec', _measured(_profile(100_000)),
         [_measured(_profile(200_000)), _measured(thin)])
@@ -120,8 +104,6 @@ def test_a_measurement_the_classifier_refuses_carries_no_rows(tmp):
 
 
 def test_a_baseline_the_classifier_refuses_carries_no_entry(tmp):
-    """The BASELINE's refusal drops the journey, exactly as a round's
-    does: a half-measured journey is presented as a whole one."""
     del tmp
     rows = rows_module()
     names = journeys().NAMES
@@ -142,16 +124,14 @@ def test_a_baseline_the_classifier_refuses_carries_no_entry(tmp):
 
 
 def test_a_counter_that_hands_back_a_number_separates_no_threads(tmp):
-    """`syscalls` (and perf) report one number, and that number IS the
-    count the report carries: the arm that hands it back reads it."""
     del tmp
     counters = _journey_contract.counters()
     ran = {}
 
     def answering(name, root, workdir):
         del root, workdir
-        # A count that rises, because both fixed backgrounds come off the
-        # top of it, so every journey nets a positive residual.
+        # Rising, so every journey nets a positive residual after both fixed
+        # backgrounds.
         ran[name] = 1000 * len(ran) + 1000
         return ran[name], None
 
@@ -176,8 +156,6 @@ def test_a_counter_that_hands_back_a_number_separates_no_threads(tmp):
 
 
 def test_the_rows_change_no_recorded_count(tmp):
-    """The assertion that says the instrumentation measured nothing:
-    the reports must be the same document, byte for byte."""
     del tmp
     counting = _stubbed(_even_counts())
     without = copy.deepcopy(_run_measure(None, counting))
@@ -191,8 +169,6 @@ def test_the_rows_change_no_recorded_count(tmp):
 
 
 def test_the_function_switch_is_the_exact_string_one(tmp):
-    """Only the exact string `1` turns the rows on, so a workflow that
-    sets the variable to `0` turns them OFF rather than on."""
     del tmp
     functions = functions_module()
     with environment(FUNCTION_FLAG, '1'):
@@ -205,15 +181,10 @@ def test_the_function_switch_is_the_exact_string_one(tmp):
 
 
 def test_self_totals_sum_to_the_summary_and_calls_cost_lands_nowhere(tmp):
-    """THE numeric control: over files that carry cost lines, the self
-    totals of the declared functions sum to the files' own `summary:`
-    values -- every cost line accounted -- and the inclusive cost a
-    `calls=` line records at a call site lands in NO self total. The cost
-    lines after that arc are the caller's self again, no new `fn=` line
-    announcing them; the format's compressed bare `fn=(id)` re-selects
-    the function the id was declared for, and an id the file never
-    declared leaves the file out whole rather than bill its costs to a
-    neighbour."""
+    # Callgrind format: cost lines after a `calls=` arc are the caller's self
+    # again; bare
+    # `fn=(id)` re-selects an earlier declaration; an undeclared id drops the
+    # whole file.
     functions = functions_module()
     _profile_file(tmp, 'callgrind.x.torn', (
         'pid: 5\nthread: 1\ncmd: python3 x.py\nfn=(1) carried\n1 9\n'))
@@ -304,11 +275,9 @@ def test_self_totals_sum_to_the_summary_and_calls_cost_lands_nowhere(tmp):
 
 
 def test_every_preserved_profile_parses_whole(tmp):
-    """The control over the REAL profiles, all three preserved runs. The
-    excerpts carry no cost lines -- no line of the 27 files starts with a
-    digit, measured -- so the numeric control is the synthetic one beside
-    it, and the whole-file claim here is per file: the same slots the
-    count reader accepts, the same pid/thread/cmd, the same declared set."""
+    # The preserved excerpts carry no cost lines (no line of the 27 files
+    # starts with a
+    # digit), so the numeric control is the synthetic test above.
     del tmp
     functions = functions_module()
     threads = _journey_contract.threads()
@@ -327,9 +296,6 @@ def test_every_preserved_profile_parses_whole(tmp):
 
 
 def test_the_breakdown_is_a_cap_not_a_partition(tmp):
-    """`functions` keeps the top 64 by self total; the cap claims nothing
-    about what it left out, and ties order by name, so the names are read
-    in name order whatever order the file declared them in."""
     functions = functions_module()
     _profile_file(tmp, 'callgrind.c.1', (
         'pid: 3\nthread: 1\ncmd: c\npositions: line\nevents: Ir\n'
@@ -348,16 +314,14 @@ def test_the_breakdown_is_a_cap_not_a_partition(tmp):
     assert irs == list(range(70, 6, -1)), irs
     assert kept[0]['fn'] == 'fun0', kept[0]
     assert kept[-1]['fn'] == 'fun63', kept[-1]
-    # 66 functions of one self total, declared out of name order, so the
-    # kept list is the first 64 NAMES and not the first 64 declared.
+    # Ties are declared out of name order: the kept 64 are the first by name,
+    # not by declaration.
     tied = next(r for r in rows if r['pid'] == 4)
     assert [f['fn'] for f in tied['functions']] == [
         f'tie{n:02d}' for n in range(64)], tied
 
 
 def _writing(counting):
-    """A counter stub that also leaves the out-file a callgrind round
-    would, in the workdir the wiring reads at the round's end."""
     def writing(name, root, workdir):
         measured, why = counting(name, root, workdir)
         if name not in ('startup-only', 'bridge-only'):
@@ -370,11 +334,10 @@ def _writing(counting):
 
 
 def test_function_rows_are_wired_beside_the_count_only_when_on(tmp):
-    """`function_rows` sits under the counter entry beside `thread_rows`,
-    and only its own switch puts it there. A counter that counts the tree
-    whole -- `syscalls` -- leaves the same stale callgrind files in the
-    shared workdir and still carries no function rows: the breakdown is
-    the profile counter's."""
+    # `syscalls` counts the tree whole and leaves the same stale callgrind
+    # files in the
+    # shared workdir, yet carries no function rows: the breakdown is the
+    # profile counter's.
     writing = _writing(_stubbed(_even_counts()))
     with environment(FLAG, '1'):
         entry = _run_measure(None, writing, flag=FUNCTION_FLAG)[

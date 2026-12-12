@@ -89,9 +89,8 @@ export function mount(container, bus) {
     tbodyEl = body;
   }
 
-  // An event-driven refresh reconciles rows instead of rebuilding them, so
-  // an open editor or armed confirm survives events about other rows; a row
-  // whose own title or url changed is replaced, ending its stale interaction.
+  // Reconciles rows instead of rebuilding, so an open editor or armed confirm survives events about other rows.
+  // A row whose title or url changed is replaced, ending its stale interaction.
   function patch() {
     const rows = tabs.filter(visible);
     setCounter(rows);
@@ -140,8 +139,7 @@ export function mount(container, bus) {
     return tr;
   }
 
-  // A burst of events coalesces into one listing fetch; patch applies the
-  // final listing.
+  // A burst of events coalesces into one listing fetch.
   let refreshQueued = false;
   function scheduleRefresh() {
     if (refreshQueued) return;
@@ -194,13 +192,11 @@ export function mount(container, bus) {
 
   load();
 
-  // Refresh on tab-related events.
   bus.on((ev) => {
     if (ev.__internal) return;
     if (ev.type === 'tabs-synced' || ev.type === 'tab-updated' || ev.type === 'tab-unregistered') {
       scheduleRefresh();
     }
   });
-  // Periodic refresh for age column.
   setInterval(refresh, 15000);
 }

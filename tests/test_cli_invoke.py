@@ -1,13 +1,6 @@
 #!/usr/bin/env python3
-"""Suite for daedalus_cli — how the command resolves its configuration.
-
-The version banner, --help, the URL the environment hands the command,
-and the import that must succeed without an ambient _settings module.
-The CLI is run as a subprocess, the way a shell would run it, so what is
-checked is the configuration an operator's environment actually produces;
-only the token and tab precedence is read in-process off the transport
-module.
-"""
+"""Suite for daedalus_cli: how the command resolves its configuration, run as a
+subprocess."""
 import os
 import subprocess
 import sys

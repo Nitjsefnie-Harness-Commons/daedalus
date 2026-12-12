@@ -35,7 +35,6 @@ def _session(transport, token='mcptok', url='http://127.0.0.1:18001'):
 
 
 def _capture(coroutine, transport=None):
-    """Run one coroutine; with `transport`, close the run's real clients."""
     async def run():
         try:
             return await coroutine
@@ -204,7 +203,6 @@ def test_poll_skips_a_result_without_generation(tmp):
 
 
 def test_poll_retries_a_failed_or_refused_consume(tmp):
-    """A refused or failed consume is retried on the next peek's result."""
     del tmp
     transport = _transport()
     for failure in ({'consumed': False, 'resultGeneration': 'generation-2'},
@@ -228,7 +226,8 @@ def test_poll_retries_a_failed_or_refused_consume(tmp):
 
 
 def test_poll_survives_the_transport_error_family_on_the_peek(tmp):
-    """The clause admits TransportError itself, not members met so far."""
+    # The poll's except clause must admit TransportError itself, not only the
+    # members met so far.
     del tmp
     transport = _transport()
     session = _session(transport)
@@ -255,8 +254,8 @@ UNKNOWN = ('raised TimeoutError: no result within {}s, outcome unknown: '
 
 
 def test_poll_reports_an_unknown_outcome_after_a_failed_request(tmp):
-    """Past a failed request, a consume included, the deadline cannot say
-    whether the command ran."""
+    # Past a failed request, a consume included, the deadline cannot say
+    # whether the command ran.
     del tmp
     transport = _transport()
     for replies, expected in (
@@ -306,13 +305,8 @@ def test_poll_reports_an_unknown_outcome_after_a_failed_request(tmp):
 
 
 def test_poll_deadline_is_not_the_wall_clock(tmp):
-    """A wall-clock step backwards must not extend the wait.
-
-    The deadline runs on time.monotonic(), which an NTP correction cannot
-    move, so the wait ends at its timeout. The wall clock reads once and then
-    steps back an hour, so a poll that consults it for the deadline runs the
-    reply script dry instead of timing out on the session clock.
-    """
+    # The wall clock reads once and then steps back an hour: a poll that used
+    # it for the deadline would run the reply script dry.
     del tmp
     transport = _transport()
     session = _session(transport)
@@ -351,12 +345,6 @@ def test_poll_reports_timeout_when_no_attempt_is_admitted(tmp):
 
 
 def test_poll_honors_the_session_clock_for_loop_entry(tmp):
-    """A clock already past the deadline admits zero peeks.
-
-    Both of the loop's clock reads go through the session, so a clock
-    scripted past the deadline before the first entry check ends the
-    wait with no poll at all.
-    """
     del tmp
     transport = _transport()
     session = _session(transport)
@@ -374,12 +362,6 @@ def test_poll_honors_the_session_clock_for_loop_entry(tmp):
 
 
 def test_poll_admits_a_read_just_inside_the_deadline(tmp):
-    """A read strictly inside the deadline must still admit the poll.
-
-    The clock steps from clearly before to just inside the boundary,
-    then past it, so a deadline computed short from the timeout rejects
-    the inside read and the hand-over never happens.
-    """
     del tmp
     transport = _transport()
     session = _session(transport)
@@ -400,12 +382,6 @@ def test_poll_admits_a_read_just_inside_the_deadline(tmp):
 
 
 def test_poll_rejects_a_read_exactly_at_the_deadline(tmp):
-    """A read equal to the deadline does not admit a poll.
-
-    The clock steps exactly onto the deadline, where both loop reads
-    see it: either the entry check or the post-sleep spent check ends
-    the wait with nothing polled.
-    """
     del tmp
     transport = _transport()
     session = _session(transport)
@@ -431,12 +407,8 @@ def test_poll_rejects_a_read_exactly_at_the_deadline(tmp):
 
 
 def test_poll_bounds_the_peek_by_the_time_remaining(tmp):
-    """The peek carries what is left of the deadline, not the 30s default.
-
-    The shared client bounds each request at 30s, so a peek issued late
-    in the wait could outlive the caller's timeout by that much against
-    a stalled bridge.
-    """
+    # The shared client's 30s default would let a late peek outlive the
+    # caller's timeout against a stalled bridge.
     del tmp
     transport = _transport()
     session = _session(transport)
@@ -462,12 +434,6 @@ def test_poll_bounds_the_peek_by_the_time_remaining(tmp):
 
 
 def test_poll_ends_without_the_peek_when_the_ramp_spends_the_wait(tmp):
-    """A deadline crossed during the ramp sleep admits no peek.
-
-    The loop checked the clock only at entry, so the ramp could run past
-    the caller's timeout and send the peek out anyway, riding the
-    client's 30s default against a wait already spent.
-    """
     del tmp
     transport = _transport()
     session = _session(transport)
@@ -488,11 +454,6 @@ def test_poll_ends_without_the_peek_when_the_ramp_spends_the_wait(tmp):
 
 
 def test_poll_hands_over_a_success_just_inside_the_deadline(tmp):
-    """A peek admitted with almost nothing left still returns the result.
-
-    The spent checks and the remaining-time budget are about failure at
-    the boundary; a success just inside it must not be caught by them.
-    """
     del tmp
     transport = _transport()
     session = _session(transport)
@@ -519,11 +480,8 @@ def test_poll_hands_over_a_success_just_inside_the_deadline(tmp):
 
 
 def test_poll_lets_the_consume_ride_the_ordinary_client_timeout(tmp):
-    """The consume carries no remaining-time budget of its own.
-
-    It is what claims the result, so it stays bounded by the ordinary
-    client timeout, the CLI waiter's convention.
-    """
+    # The consume claims the result, so it keeps the ordinary client timeout
+    # (the CLI waiter's convention) instead of the remaining-time budget.
     del tmp
     transport = _transport()
     session = _session(transport)
@@ -571,9 +529,8 @@ def _shielded_environment():
 
 
 def test_poll_survives_a_failed_peek_from_a_real_front_end(tmp):
-    """The scripted controls raise ReadError; a real cut-off body is
-    httpx's RemoteProtocolError, a TransportError that is no ReadError.
-    Whole 502 and non-JSON pages fail a peek too."""
+    # The scripted controls raise ReadError; a real cut-off body is httpx's
+    # RemoteProtocolError, a TransportError that is no ReadError.
     del tmp
     transport = _transport()
     for status, body in ((200, None), (502, b'<html>502 Bad Gateway</html>'),
@@ -597,8 +554,8 @@ def test_poll_survives_a_failed_peek_from_a_real_front_end(tmp):
 
 
 def test_poll_reports_timeout_when_a_real_front_end_cuts_every_peek(tmp):
-    """Bounded by the deadline; the direct probe pins the family an
-    httpx that changes it would move out of the poll's clause."""
+    # The direct probe pins the exception family, which an httpx that changed
+    # it would move out of the poll's except clause.
     del tmp
     transport = _transport()
 

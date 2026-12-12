@@ -1,12 +1,5 @@
-"""The dashboard version site's markup fixtures, shared across its suites.
-
-Not a suite itself — pytest only collects `test_*.py`.
-
-Split out of tests/test_version_contract_dashboard_duplicates.py so
-test_version_contract_dashboard_spellings.py reads one copy of these
-instead of executing that whole suite to reach them. Every helper here
-writes only into the copy it is handed, never a repository path.
-"""
+"""Dashboard version-site markup fixtures shared across suites; not itself a
+suite."""
 import re
 
 from _version_contract import _run_checker
@@ -44,7 +37,6 @@ def _assert_duplicate_refused(result, desc, canonical, second_value):
 
 
 def _assert_one_dashboard_match(copy_root, checker, desc):
-    """Markup the matcher must ignore leaves the real site counted once."""
     result = _run_checker(copy_root)
     assert result.returncode == 0, (result.returncode, result.stdout,
                                     result.stderr)

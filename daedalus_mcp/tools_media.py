@@ -29,8 +29,7 @@ def register(mcp, bridge):
         if format:
             fields['format'] = format
         if quality is not None:
-            # Enforce the CLI's 1-100 range before the extension's fallback.
-            # Separate raises give each refusal case a distinct test witness.
+            # The CLI's 1-100 range, before the extension's fallback.
             if not isinstance(quality, int):
                 raise ValueError('quality must be an integer')
             if isinstance(quality, bool):
@@ -55,7 +54,7 @@ def register(mcp, bridge):
                 'size': result_blob.get('size', 0)}
         if not include_image:
             return meta
-        # Reused ids select whichever capture finished last; the path selects
+        # A reused id selects the last capture to finish; the path selects
         # this invocation's file.
         selector = {'path': path} if path else {'id': cmd_id}
         img_bytes = await bridge.get_raw('/screenshot', **selector)
@@ -150,8 +149,7 @@ def register(mcp, bridge):
     async def delete_upload(upload_id: str = '', filename: str = '') -> dict:
         """Delete uploads. No args → all for token; id only → all files under
     that id; id+filename → single file. Returns the server response."""
-        # A filename alone has no narrower target than the whole token, so it
-        # would delete every upload rather than the one file it names.
+        # Without an id the delete would cover every upload, not the one file.
         if filename and not upload_id:
             return {'error': 'filename requires upload_id'}
         body: dict = {}

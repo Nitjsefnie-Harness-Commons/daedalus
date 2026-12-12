@@ -1,20 +1,5 @@
 #!/usr/bin/env python3
-"""The liveness pipe a watcher child is handed, and what ends it.
-
-`gh_client.spawn_watched` and `gh_client.watch_parent` are the half of the
-module that has no `ci_wait` in it: the untracked watchers the skill ships
-rest on this guarantee, and the rows here measure it. The guarantee is the
-pipe's, not a parent id's - a pid against `os.getppid()` is re-parented on
-POSIX and historical on Windows, and a process-group kill orphans rather
-than ends - so the rows here are its two directions, on a real child: write
-end open and child alive, write end closed and gone. The platform arms are
-not faked: `os.name` is never patched, because patching it would claim a
-runtime this run is not. The coverage matrix unions the three platforms, so
-a row written for the platform it runs on measures the `nt` arms there and
-the POSIX arms here. Five rows reach inside the module, direct calls - a
-stray `os._exit` here takes the suite down: the `watch_parent` refusals and
-the four ending rows on `_end_inflight`, `_INFLIGHT_LOCK`, `_INFLIGHT` and
-`REAP_LIMIT`."""
+"""The liveness pipe a watcher child is handed, and what ends it."""
 import contextlib
 import errno
 import os
@@ -35,16 +20,19 @@ from _watcher_fixtures import RUNS_QUERY, runs_page  # noqa: E402
 ROOT = _util.ROOT
 SKILL = ROOT / '.claude' / 'skills' / 'changing-daedalus'
 
-# The bound a child is given to end after its parent closed the pipe: a
-# ceiling on a hang, not a margin on a result.
+# `os.name` is never patched: that would claim a runtime this run is not. A
+# row measures the `nt` arms on Windows and the POSIX arms here. Some rows call
+# module internals directly, where a stray `os._exit` takes the suite down.
+
+# A ceiling on a hang, not a margin on a result.
 LIFETIME = 60
 
-# What a child writes once armed - and all an unmarked child writes: a
-# second line would sit in a pipe that row never drains.
+# An unmarked child writes only this: a second line would sit in a pipe that
+# row never drains.
 ARMED = 'watching'
 
-# Tells the child to save coverage before it ends: `os._exit` runs no
-# atexit hook, so without this its covered lines read as never run.
+# `os._exit` runs no atexit hook, so the child saves coverage first or its
+# covered lines read as never run.
 SAVE = 'DAEDALUS_SAVE_BEFORE_EXIT'
 
 CHILD = '''import os, sys, time
@@ -68,8 +56,8 @@ time.sleep(300)
 REPORT = ('import os, sys; sys.stdout.write('
           'os.environ.get("DAEDALUS_WATCH_PARENT_FD", ""))')
 
-# A child asked to watch a name that is not a pipe. `regular` is opened
-# by the child itself: this process's own descriptor is not its copy.
+# `regular` is opened by the child itself: this process's descriptor is not
+# its copy.
 REFUSER = '''import os, sys
 sys.path.insert(0, {skill!r})
 import gh_client
@@ -81,8 +69,7 @@ gh_client.watch_parent()
 print('accepted', flush=True)
 '''
 
-# The poller child: a watcher holding one `gh` call in flight against
-# the fake, so EOF finds the direct child the ending reaches.
+# Holds one `gh` call in flight against the fake, so EOF finds a direct child.
 GH_POLLER = '''import os, sys, time
 sys.path.insert(0, {skill!r})
 import gh_client
@@ -96,9 +83,8 @@ while True:
     time.sleep(0.05)
 '''
 
-# The spawn-shim child: the poller with `subprocess.Popen` replaced by
-# a subclass that atomically publishes the child's pid the moment the real
-# spawn returns, then holds until a gate file appears - the mid-spawn window.
+# The poller with `Popen` subclassed to publish the child's pid as the real
+# spawn returns, then hold until a gate file appears: the mid-spawn window.
 SHIM_POLLER = '''import os, pathlib, subprocess, sys, time
 sys.path.insert(0, {skill!r})
 _real_popen = subprocess.Popen
@@ -123,12 +109,10 @@ while True:
     time.sleep(0.05)
 '''
 
-# What the marked ending writes before it calls the real one: `os._exit`
-# flushes nothing, so this line is the one witness the ending ran.
+# `os._exit` flushes nothing, so this line is the only witness the ending ran.
 ENDING = 'ending'
 
-# The marked poller: the ending wrapped; `_exit_at_eof` reads the
-# module global at call time, so the wrap holds.
+# `_exit_at_eof` reads the module global at call time, so the wrap holds.
 MARKED_POLLER = '''import os, sys, time
 sys.path.insert(0, {skill!r})
 import gh_client
@@ -156,7 +140,6 @@ def _client():
 
 
 def _watcher_child(tmp):
-    """What `ci_watch.py` does at the top of `main`, in two lines."""
     path = os.path.join(tmp, 'watched_child.py')
     with open(path, 'w', encoding='utf-8') as handle:
         handle.write(CHILD.format(skill=str(SKILL), armed=ARMED, save=SAVE))
@@ -172,10 +155,7 @@ def _still_open(descriptor):
 
 
 def _probe_agrees_with_the_pipe():
-    """Whether the check above can tell a closed descriptor from an open one:
-    without it, a row asserting `not _still_open(n)` passes just as happily
-    when `n` was never open at all. A pipe held and then closed answers both
-    ways before any row leans on it."""
+    # Without this, `not _still_open(n)` also passes when `n` was never open.
     read_fd, write_fd = os.pipe()
     assert _still_open(write_fd), write_fd
     os.close(read_fd)
@@ -190,15 +170,9 @@ def _ended(child):
 
 
 def _armed_line(child):
-    """The armed line, blocked on from the child's own output, bounded: the
-    read is the awaited primitive (a daemon thread relays the child's stdout,
-    the wait blocks on its arrival object, LIFETIME bounds without driving), on
-    expiry the child is killed and the failure names the bound, the state and
-    the output. Not bounded: a child a kill cannot end, whose drain thread then
-    outlives it. First line wins: `await_line` returns the first non-`None`
-    `matches` result and `str.strip` never returns `None`, so the value
-    compared against `ARMED` is the first captured line, stripped; a
-    diagnostic printed before arming therefore fails the row."""
+    # The first captured line must be ARMED, so a diagnostic printed before
+    # arming fails the row. A child a kill cannot end outlives its drain
+    # thread.
     drained = _child_ready.drain(child)
     armed = _child_ready.await_line(child, drained, str.strip, LIFETIME)
     if armed != ARMED:
@@ -209,11 +183,8 @@ def _armed_line(child):
 
 
 def test_a_spawn_hands_the_child_the_pipe_and_holds_the_other_end(tmp):
-    """One pipe per child: the child is handed the read end in its
-    environment, this process keeps the write end, and its own copy of
-    the read end is closed. The near miss is `env`: `spawn_watched`
-    takes it as a replacement, not an addition, so the read-back is
-    two-sided, one name short of this process's."""
+    # `spawn_watched` takes `env` as a replacement, not an addition, so the
+    # read-back is two-sided.
     client = _client()
     report = [sys.executable, '-c', REPORT]
     seen = {}
@@ -231,12 +202,10 @@ def test_a_spawn_hands_the_child_the_pipe_and_holds_the_other_end(tmp):
     handed = int(seen['value'])
     assert handed > 0, seen['value']
     if os.name != 'nt':
-        # This process's own descriptor; on Windows it is the HANDLE's
-        # number, which no `fstat` here can speak about.
+        # On Windows this is a HANDLE number, which `fstat` cannot test.
         assert not _still_open(handed), handed
 
-    # `PATH` is the one name the scoped environment leaves out; the
-    # interpreter being absolute, it is never looked up.
+    # `PATH` is the one name left out; the interpreter is absolute.
     assert 'PATH' in os.environ
     scoped = {name: value for name, value in os.environ.items()
               if name != 'PATH'}
@@ -256,14 +225,9 @@ def test_a_spawn_hands_the_child_the_pipe_and_holds_the_other_end(tmp):
 
 
 def test_the_child_ends_when_the_write_end_closes_and_not_before(tmp):
-    """The guarantee, both directions, on a real child: a byte down the
-    pipe is not the parent's death and must not end the child; then the
-    write end closes and the child ends - the only event a session-line
-    watcher of hours is ended by.
-
-    The interval between the assertions is the allowed not-yet shape:
-    a claim that something did NOT happen yet, over a window far longer
-    than ending a process could take; after it, a hang is a failure."""
+    # A byte down the pipe is not the parent's death and must not end the
+    # child; only closing the write end does. The 1 s not-yet window is far
+    # longer than ending a process takes.
     client = _client()
     child, write_fd = client.spawn_watched(
         [sys.executable, _watcher_child(tmp)],
@@ -285,13 +249,9 @@ def test_the_child_ends_when_the_write_end_closes_and_not_before(tmp):
 
 
 def test_a_spawn_that_could_not_start_leaks_no_descriptor(tmp):
-    """The refusal path, and both halves of it: the exception is the
-    caller's to see, and the write end is closed before it travels - a
-    caller that caught the failure and carried on would hold a pipe to a
-    process that does not exist, one the watcher never gives back.
-
-    The pair is recorded at the module's own `os`, so a descriptor already
-    held, or one `subprocess` opens, is never read as the module's leak."""
+    # The write end is closed before the exception travels, or a caller that
+    # carried on would hold a pipe to no process. Pipes are recorded at the
+    # module's own `os`, so other descriptors are not read as its leak.
     client = _client()
     _probe_agrees_with_the_pipe()
     absent = os.path.join(tmp, 'gh-that-was-never-installed')
@@ -318,11 +278,8 @@ def test_a_spawn_that_could_not_start_leaks_no_descriptor(tmp):
 
 
 def test_watch_parent_started_by_hand_leaves_the_process_alone(tmp):
-    """`watch_all.py`, the one watcher that does not call `watch_parent`, is
-    the process the other two watch - arming the pipe there would have it
-    watching itself. Nothing in this process sets the name the pipe travels
-    under, so the call returns without starting a thread; a reader that started
-    one anyway leaves a thread reading a descriptor nobody will ever close."""
+    # `watch_all.py` is the process the other watchers watch: arming there
+    # would have it watch itself. With the name unset no thread may start.
     del tmp
     client = _client()
     before = {thread.name for thread in threading.enumerate()}
@@ -331,13 +288,8 @@ def test_watch_parent_started_by_hand_leaves_the_process_alone(tmp):
 
 
 def test_a_name_that_is_not_an_inherited_pipe_is_refused(tmp):
-    """Every way the name can fail to be a pipe, each ending the watcher
-    rather than carrying on: not a descriptor at all, not a number, and
-    a perfectly good descriptor that belongs to a file, where a child
-    that accepted it would read somebody's file to its end and exit on
-    the next close that was nobody's parent. Each runs in a child, the
-    only place the third can be driven: accepting it starts the thread
-    whose `os._exit` would take this process down."""
+    # Each runs in a child: accepting a regular file would start the thread
+    # whose `os._exit` would take this process down.
     client = _client()
     plain = os.path.join(tmp, 'not-a-pipe')
     with open(plain, 'w', encoding='utf-8') as handle:
@@ -354,7 +306,6 @@ def test_a_name_that_is_not_an_inherited_pipe_is_refused(tmp):
 
 
 def _poller_child(tmp):
-    """The watcher the regression row runs: one that keeps gh in flight."""
     path = os.path.join(tmp, 'gh_poller.py')
     with open(path, 'w', encoding='utf-8') as handle:
         handle.write(GH_POLLER.format(skill=str(SKILL), armed=ARMED))
@@ -362,7 +313,6 @@ def _poller_child(tmp):
 
 
 def _pid_gone(pid, bound=LIFETIME):
-    """Bounded linear wait for a pid to leave the process table."""
     deadline = time.monotonic() + bound
     while time.monotonic() < deadline:
         try:
@@ -374,7 +324,6 @@ def _pid_gone(pid, bound=LIFETIME):
 
 
 def _marked_poller_child(tmp):
-    """The observed ending's watcher: the poller, ending wrapped."""
     path = os.path.join(tmp, 'marked_poller.py')
     with open(path, 'w', encoding='utf-8') as handle:
         handle.write(MARKED_POLLER.format(skill=str(SKILL), armed=ARMED,
@@ -383,10 +332,8 @@ def _marked_poller_child(tmp):
 
 
 def _alive_on_windows(pid):
-    """Whether Windows answers the pid alive: `os.kill(pid, 0)` is not a
-    probe there - signal 0 is CTRL_C_EVENT, aimed at the caller's own
-    console - so liveness is asked of `OpenProcess`, a pid it cannot
-    open reading as gone."""
+    # `os.kill(pid, 0)` is no probe on Windows (signal 0 is CTRL_C_EVENT at
+    # the caller's console), so ask `OpenProcess`; an unopenable pid is gone.
     import ctypes
     kernel32 = ctypes.windll.kernel32
     handle = kernel32.OpenProcess(0x1000, False, pid)
@@ -397,11 +344,8 @@ def _alive_on_windows(pid):
 
 
 def test_the_in_flight_gh_ends_with_its_watcher(tmp):
-    """On the real surfaces: a watcher process with a `gh`
-    call held in flight by the fake's gate, and the write end closing under it
-    - the `gh` process must end with its watcher, and the pid from the fake's
-    call log is what shows it. Off Windows: there the `gh` is `cmd.exe`, whose
-    python grandchild the ending's direct-child kill does not reach."""
+    # Off Windows only: there `gh` is `cmd.exe`, whose python grandchild the
+    # direct-child kill does not reach. The pid comes from the fake's call log.
     if os.name == 'nt':
         _util.skip('the gh process on Windows is cmd.exe, and the pid this '
                    'row can learn names its python grandchild instead')
@@ -437,14 +381,10 @@ def test_the_in_flight_gh_ends_with_its_watcher(tmp):
 
 
 def test_on_windows_an_eof_ends_a_watcher_blocked_in_a_gh_call(tmp):
-    """The Windows arm of the in-flight EOF ending: a watcher held inside a
-    `gh` call when the pipe closes ends through the module's own ending - the
-    wrapper this child installs writes the line then calls `_end_inflight`,
-    witnessing the production ending - and the process is gone at the row's own
-    bound. Not pinned: the gh process's death, the pid the fake logs naming the
-    python grandchild under `cmd.exe`, read only so cleanup can end it. The
-    POSIX twin, which skips the legs this row completes, is
-    `test_the_in_flight_gh_ends_with_its_watcher`."""
+    # The wrapper this child installs writes ENDING then calls `_end_inflight`,
+    # witnessing the production ending. Not pinned: the gh process's death; the
+    # logged pid names the python grandchild under `cmd.exe`, read only so
+    # cleanup can end it.
     if os.name != 'nt':
         _util.skip('the POSIX twin test_the_in_flight_gh_ends_with_its_'
                    'watcher proves this; this row is its Windows leg')
@@ -505,9 +445,8 @@ def test_on_windows_an_eof_ends_a_watcher_blocked_in_a_gh_call(tmp):
 
 
 def test_an_ending_without_a_child_in_flight_is_a_no_op(tmp):
-    """The ending runs at EOF even between two `gh` calls, so an empty
-    slot must reach the exit rather than raise on it."""
-
+    # The ending runs at EOF even between `gh` calls: an empty slot must not
+    # raise.
     del tmp
     client = _client()
     with client._INFLIGHT_LOCK:
@@ -516,15 +455,13 @@ def test_an_ending_without_a_child_in_flight_is_a_no_op(tmp):
 
 
 def test_an_ending_over_a_child_already_gone_is_a_no_op(tmp):
-    """A `gh` that completed before the EOF sits in the slot as a finished
-    process; the ending over it must be the harmless thing that is - kill sends
-    nothing at a reaped child, the wait returns at once."""
-
+    # A finished process in the slot: kill sends nothing at a reaped child and
+    # wait returns at once.
     del tmp
     client = _client()
     done = subprocess.Popen([sys.executable, '-c', 'pass'])
     done.wait()
-    # `setattr`: the module was executed from a path, as in the answers suite.
+    # `setattr`: the module is executed from a path.
     setattr(client, '_INFLIGHT', done)
     with client._INFLIGHT_LOCK:
         client._end_inflight()
@@ -533,11 +470,9 @@ def test_an_ending_over_a_child_already_gone_is_a_no_op(tmp):
 
 
 def test_the_reap_bound_ends_the_ending_without_the_child(tmp):
-    """The reap runs on the thread that must reach `os._exit`, so it is
-    bounded, stood in for the way the timing rule prescribes: a real child
-    whose reaping never completes. The record names the bound, and the
-    ending returns anyway - an unbounded reader never appends to `done`."""
-
+    # The reap runs on the thread that must reach `os._exit`, so it is bounded;
+    # a real child whose reaping never completes stands in. An unbounded wait
+    # would never append to `done`.
     client = _client()
     seen = {}
 
@@ -567,7 +502,6 @@ def test_the_reap_bound_ends_the_ending_without_the_child(tmp):
 
 
 def _shim_child(tmp, gate, pidfile):
-    """The watcher whose spawn is held just after the real one returns."""
     path = os.path.join(tmp, 'shimmed_watcher.py')
     with open(path, 'w', encoding='utf-8') as handle:
         handle.write(SHIM_POLLER.format(skill=str(SKILL), armed=ARMED,
@@ -576,13 +510,11 @@ def _shim_child(tmp, gate, pidfile):
 
 
 def test_an_eof_during_the_spawn_waits_out_the_registration(tmp):
-    """EOF landing between the gh child's birth and its registration must not
-    strand it. The child's Popen is shimmed to hold after the real spawn
-    returns, so the write end can close while the slot is still empty; the
-    ending must wait out the shim, take the registered child and kill it.
-    Without the lock the ending reads the empty slot and leaves, and the
-    mid-spawn gh outlives the process. The mid-row still-here claim is the
-    allowed not-yet kind, over a window far longer than ending a process."""
+    # Popen is shimmed to hold after the real spawn so the write end can close
+    # while the slot is empty; the ending must wait out the shim, take the
+    # registered child and kill it. Without the lock it reads the empty slot
+    # and leaves. The 1 s still-here window is far longer than ending a
+    # process.
     if os.name == 'nt':
         _util.skip('the gh process on Windows is cmd.exe, and the pid this '
                    'row can learn names its python grandchild instead')

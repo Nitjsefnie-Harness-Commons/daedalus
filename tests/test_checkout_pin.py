@@ -29,7 +29,6 @@ def test_checkout_census_covers_workflows_and_composite_actions(_tmp):
 
 
 def _assert_checkout_refs_safe(workflow, workflow_name='fixture.yml'):
-    """Apply the pin's conservative expression contract to one workflow."""
     offenders = []
     expressions = re.compile(r'\$\{\{(.*?)\}\}', re.DOTALL)
     identifier = r'[A-Za-z_][A-Za-z0-9_-]*'
@@ -89,7 +88,6 @@ def _assert_checkout_refs_safe(workflow, workflow_name='fixture.yml'):
 
 
 def test_checkout_pin_checks_all_contexts_and_identifier_segments(tmp):
-    """The pin checks step/job ids and every non-github context uniformly."""
     del tmp
     expressions = (
         '${{ steps.find_base_ref.outputs.point }}',
@@ -125,7 +123,6 @@ def test_checkout_pin_checks_all_contexts_and_identifier_segments(tmp):
 
 
 def test_checkout_pin_checks_mixed_case_checkout_actions(tmp):
-    """Action-name casing cannot hide an unsafe checkout ref from the pin."""
     del tmp
     failures = []
     for action in (
@@ -155,13 +152,8 @@ def test_checkout_pin_checks_mixed_case_checkout_actions(tmp):
 
 
 def test_checkout_pin_checks_contexts_after_a_github_access(tmp):
-    """A leading GitHub access cannot exempt later dotted accesses.
-
-    Every checkout in the shipped workflows spells its `ref:` as
-    `${{ github.sha }}`, so no real expression carries a second operand to
-    mutate. The shapes are carried here instead, one synthetic workflow per
-    shape rather than an edit of a shipped file.
-    """
+    # Shipped checkouts all use `${{ github.sha }}`, so the mixed shapes are
+    # synthetic.
     del tmp
 
     def checkout_of(ref, job='build'):
@@ -226,7 +218,6 @@ def test_checkout_pin_checks_contexts_after_a_github_access(tmp):
 
 
 def test_checkout_pin_allows_github_access_with_literal_fallback(tmp):
-    """A literal is safe, but it cannot hide a non-GitHub ref access."""
     del tmp
     safe_expression = "${{ github.head_ref || 'main' }}"
     workflow = (
@@ -261,7 +252,6 @@ def test_checkout_pin_allows_github_access_with_literal_fallback(tmp):
 
 
 def test_checkout_pin_ignores_comment_after_plain_scalar_quote(tmp):
-    """A comment cannot introduce a forbidden identifier into a safe ref."""
     del tmp
     workflow = (
         'name: plain quote oracle\n'
@@ -278,7 +268,6 @@ def test_checkout_pin_ignores_comment_after_plain_scalar_quote(tmp):
 
 
 def test_checkout_pin_skips_github_and_rejects_non_reference_expressions(tmp):
-    """GitHub refs are excluded; expressions the pin cannot decompose fail."""
     del tmp
     github = (
         'jobs:\n'
@@ -306,7 +295,6 @@ def test_checkout_pin_skips_github_and_rejects_non_reference_expressions(tmp):
 
 
 def test_checkout_pin_refuses_schema_equivalent_job_keys_before_refs(tmp):
-    """Typed job keys cannot union checkout refs before duplicate checks."""
     del tmp
     workflow = (
         'name: schema-equivalent jobs\n'
@@ -354,15 +342,8 @@ _TWO_JOBS = (
 
 
 def test_checkout_refs_refuses_a_duplicate_jobs_behind_a_quoted_key(tmp):
-    """The duplicate check reads the DECODED key, not the spelling.
-
-    Every other duplicate-`jobs` row in the tree spells the key plainly,
-    so each one proves the check fires without proving it fires on a key
-    written some other way. These two spell it quoted and escaped -- the
-    second a hex escape, the first with no escape at all -- because a
-    reader that compared the raw text rather than the decoded scalar
-    would read both as a new key and merge two job mappings.
-    """
+    # The check must compare the decoded key: raw text would read these as new
+    # keys and merge two job mappings.
     del tmp
     for spelling in ('"jo\\x62s":', '"jobs":'):
         workflow = _ONE_JOBS + spelling + '\n' + _TWO_JOBS
@@ -377,26 +358,13 @@ def test_checkout_refs_refuses_a_duplicate_jobs_behind_a_quoted_key(tmp):
 
 
 def test_checkout_refs_from_step_outputs_avoid_the_analyser_heuristic(tmp):
-    """No checkout's `ref:` may come from a name that reads like a head.
-
-    CodeQL's untrusted-checkout query reads an actions/checkout step as pulling
-    a pull request's untrusted head when its `ref:` comes from a `steps.*`
-    output whose name contains `head`, `branch`, `ref`, `sha` or `commit`. A
-    checkout that pulls the pull request's merge base or a release tag is
-    fetching trusted code, so the output carrying that ref is named `point`.
-    This pins the name class, so a rename back goes red here rather than in
-    the next default-branch analysis.
-
-    The pin is a conservative superset of the analyser heuristic's checked
-    identifier-name class for non-`github` dotted expressions: every segment
-    is checked, including step and needed-job ids and `secrets`, `inputs`,
-    `matrix` and `vars` contexts.
-    `vars` is intentionally over-approximated because CodeQL does not model
-    it. The query's regexpMatch is case-sensitive, so `BASE_REF` would evade
-    the analyser itself; the check tests each name as written and lowercased
-    because a human-readable spelling stays one rename away from tripping the
-    analyser.
-    """
+    # CodeQL's untrusted-checkout query flags a checkout ref from a `steps.*`
+    # output named like
+    # head/branch/ref/sha/commit, hence the `point` name. Superset of that
+    # heuristic: `vars` is
+    # over-approximated, and names are tested as written and lowercased because
+    # the query's
+    # regexpMatch is case-sensitive.
     workflows = sorted((ROOT / '.github' / 'workflows').glob('*.yml'))
     workflows += sorted((ROOT / '.github' / 'workflows').glob('*.yaml'))
     for path in workflows:

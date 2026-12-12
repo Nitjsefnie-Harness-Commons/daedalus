@@ -24,8 +24,6 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import _util  # noqa: E402
-# Aliased to the names these suites have always called them, so the
-# extraction is the only thing the call sites see.
 from _ci_wait_fixtures import (  # noqa: E402
     _ci_wait_run as _run,
     _ci_wait_clock as _Clock,
@@ -65,8 +63,6 @@ def _workflow_wait(mod, repo, sha, interval, bound, out, grace=300):
     return mod.wait(repo, sha, interval, bound, out, grace=grace,
                     required_checks=frozenset())
 
-
-# ---- the required-workflow expectation (issue 1217) ----
 
 def test_a_green_run_of_the_required_workflow_is_acceptable(tmp):
     del tmp
@@ -151,8 +147,6 @@ def test_a_resembling_name_does_not_satisfy_the_requirement(tmp):
         assert _workflow_verdict(runs) == ('incomplete', []), name
 
 
-# ---- the refusal on an incomplete set (issue 1217) ----
-
 def test_a_conflicting_head_refuses_before_the_grace_elapses(tmp):
     """A conflicting head builds no merge ref and dispatches no gate
     workflow. That is permanent rather than slow, so the refusal costs no
@@ -177,11 +171,8 @@ def test_a_conflicting_head_refuses_before_the_grace_elapses(tmp):
     assert '1122' in text, text
     assert 'tests' in text, text
     assert 'CONFLICTING' in text, text
-    # This is the one refusal that is about a merge, and the pull request
-    # is what makes it so: it names the pull request, its number and the
-    # state that keeps the workflow from being dispatched. The grace it did
-    # not spend is what tells it apart from the other refusal, which
-    # claims nothing about a pull request at all.
+    # The grace not spent tells this refusal apart from the one that names
+    # no pull request.
     assert 'DIRTY' in text, text
     assert 'grace' not in text, text
 
@@ -449,12 +440,9 @@ def test_a_failed_pull_request_lookup_still_refuses_on_the_grace(tmp):
 
     setattr(mod, 'ci_on', lambda repo, s: _state([
         _run(1, 'success', '2026-09-20T10:00:00Z', name='gate freshness')]))
-    # The transport, not the accessor: this control is about the REAL
-    # head_pull_requests propagating a failed read into the wait's handler.
-    # ONE run, and its own output is what is asserted: a second wait after
-    # restoring the real transport would turn the verdict on a live
-    # `gh api graphql` failing against a repository that does not exist.
-    # That second run also passed with `gh` off PATH: a false green.
+    # Patch the transport so the REAL head_pull_requests propagates the
+    # failure. A second wait on live `gh api graphql` also passed with `gh`
+    # off PATH, a false green.
     real = mod.gh_client.graphql
     setattr(mod.gh_client, 'graphql', _refuse)
     try:
@@ -506,9 +494,8 @@ def test_a_bound_shorter_than_the_grace_names_the_missing_gate(tmp):
     assert 'still open' not in text, text
     assert 'tests' in text, text
     assert '300s grace' in text, text
-    # The same two claims as the grace refusal, on the other exit: no
-    # pull request is named and no merge is asserted, because this path is
-    # reached with an open pull request, without one, and on main.
+    # No pull request named and no merge asserted: this path is reached with
+    # an open pull request, without one, and on main.
     assert 'pull request' not in text, text
     assert 'merge' not in text, text
 
@@ -558,8 +545,6 @@ def test_a_non_positive_grace_is_refused(tmp):
         assert err.getvalue() == (
             f'--grace must be positive, got {value}\n'), err.getvalue()
 
-
-# ---- the rot control ----
 
 def test_the_required_workflows_still_name_a_real_pull_request_gate(tmp):
     """A required name no workflow carries, or one whose workflow lost its
@@ -659,18 +644,12 @@ def test_both_contract_surfaces_agree_on_what_exit_four_means(tmp):
         assert 'so this head is not certified' in flat, name
         assert 'the merge was never dispatched' not in flat, name
         assert 'gates the merge was never dispatched' not in flat, name
-        # A COMPLETENESS check, not a phrase check: deleting a whole clause
-        # left the docstring listing 0, 2, 3, 4 with every suite green,
-        # which is how a contract drops a code and keeps a green suite
-        # saying it has not. Each surface carries the list in its own
-        # shape - one entry per line in the docstring, one wrapped
-        # paragraph in SKILL.md - so each is sliced the way it is written
-        # and then both are asked the same question.
+        # Completeness, not phrase: deleting a clause once left 0, 2, 3, 4
+        # listed with the suite green. Each surface is sliced as written.
         contract = _contract_of(text or '')
         for code in ('0', '1', '2', '3', '4'):
             assert re.search(rf'(?<![0-9]){code}(?![0-9])', contract), (
                 name, code, 'the contract lists no clause for this exit')
-    # The narrative about the cb67badf head is about a head that really was
-    # merge-gated, and is the one place the word belongs.
+    # The cb67badf narrative is about a head that really was merge-gated.
     assert 'gates the merge' in ' '.join((mod.__doc__ or '').split()), (
         'the cb67badf narrative no longer says what gates it')

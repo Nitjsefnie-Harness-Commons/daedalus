@@ -1,10 +1,4 @@
-"""The same-id overlap harness.
-
-The Node VM drives concurrent cookie commands through the shipped background
-worker on the shared gate. The client-process half — the scripted result
-server, the real same-id client overlap and the evidence they report — lives
-in `_overlap_clients`, which imports this module's driver.
-"""
+"""The same-id overlap harness: concurrent cookie commands in a Node VM."""
 import json
 import re
 import shutil
@@ -24,10 +18,9 @@ from _worker_sources import (  # noqa: E402
 
 _STEP_LINE = re.compile(r'^\[step\] (.+)$', re.MULTILINE)
 
-# The bridge origin a child is handed when no real result server is
-# configured. The gate refuses a request whose origin it does not permit, and
-# a relative `test-bridge` server URL has no origin at all, so the synthetic
-# path needs a real one for the gate to accept it.
+# The origin a child gets when no real result server is configured: the gate
+# refuses an origin it does not permit, and a relative `test-bridge` URL has
+# none.
 SYNTHETIC_BRIDGE = 'https://synthetic-bridge.example.com'
 SYNC = 'POST /sync-tabs'
 RESULT = 'POST /result'
@@ -367,29 +360,19 @@ function ownerPosted(owner) {
 
 _OVERLAP_INNER_WAIT_S = 15
 
-# The recording this harness's scenarios make, measured with a temporary
-# recorder (no tracked file changed): the shipped background's boot opens the
-# stream once, syncs the tab list once itself and once on the stream's connect,
-# then each dispatched command posts one result. A child with a real result
-# base forwards that one result route to the real server; a child without one
-# gets the gate's ordinary 200. The stream is answered `hang` — a connected 200
-# whose body never yields — so the boot fetch is one fetch, the count is the
-# same on every run, and the stream loop parks instead of reconnecting on a
-# wall clock. The temporary workers the suites splice in place of the
-# background (a `loadConfig` that resolves, a `dispatchCommand` that posts)
-# make no stream or sync call at all, so a caller running one of those
-# declares `boot=False`.
+# The shipped background's boot opens the stream once and syncs the tab list
+# twice (itself, then on the stream's connect); each dispatched command then
+# posts one result. The stream is answered `hang` (a connected 200 whose body
+# never yields), so the fetch count is stable and the stream loop parks
+# instead of reconnecting. Temporary workers the suites splice in make no
+# stream or sync call, so their callers declare `boot=False`.
 BOOT = [SYNC, SYNC]
 
 
 def overlap_plan(commands, result_base='', boot=True, results=None):
-    """The gate plan for one overlap run, from the recording above.
-
-    `results` overrides the one-result-per-command count for a worker that
-    retries its POST (the shipped worker retries a 5xx three times, so a
-    scenario that answers the first attempt 5xx declares three). `result_base`
-    names a real local server, so `POST /result` is declared as a forward.
-    """
+    # `results` overrides the one-result-per-command count for a worker that
+    # retries its POST (the shipped worker retries a 5xx three times).
+    # `result_base` names a real local server, so `POST /result` is a forward.
     plan = {
         'planned': (BOOT if boot else []) + [RESULT] * (
             len(commands) if results is None else results),
@@ -405,26 +388,15 @@ def overlap_plan(commands, result_base='', boot=True, results=None):
 
 def overlap_child_timeout(order, wait_between,
                           inner_wait=_OVERLAP_INNER_WAIT_S, outer_slack=0):
-    """How long to let the overlap harness run before killing it.
-
-    Every wait names what it was waiting for and has its own bound except the
-    result POST wait. That round-trip is incidental, so only this backstop
-    bounds it. The backstop preserves the child's pipes and last step, and it
-    still has to outlast the bounded stages — config load, handler startup,
-    each requested gap, and dispatch settlement — with one inner interval of
-    slack per result. Those inner failures report first. A genuinely stuck
-    result POST instead reaches the backstop, making its diagnosis take the
-    outer bound rather than an inner one.
-
-    The inner bounds expire on serviced event-loop time rather than the wall
-    clock, so a child starved of the CPU earns them more slowly than the wall
-    clock measured here; starvation deep enough to outlast every inner bound
-    is reported by this backstop instead.
-
-    Outer slack is added once, on top of those allowances, so a caller whose
-    inner bounds were shrunk can keep the backstop it had without paying the
-    old inner waits again.
-    """
+    # Only the result POST wait has no bound of its own; this backstop bounds
+    # it. It must outlast the bounded stages (config load, handler startup,
+    # each requested gap, dispatch settlement) with one inner interval of
+    # slack per result, so inner failures report first.
+    # The inner bounds expire on serviced event-loop time, not wall clock, so
+    # a CPU-starved child earns them more slowly; starvation deep enough to
+    # outlast them is reported by this backstop.
+    # Outer slack is added once, so a caller whose inner bounds shrank can
+    # keep its old backstop.
     waits = 3 + len(order) + (len(order) - 1 if wait_between else 0)
     return inner_wait * (waits + 1) + outer_slack
 
@@ -433,14 +405,8 @@ def run_background_overlap(background, commands, order, result_base='',
                            token='overlap-token', wait_between=False,
                            inner_wait=_OVERLAP_INNER_WAIT_S, outer_slack=0,
                            boot=True, results=None):
-    """Run same-id cookie commands through the shipped background worker.
-
-    The plan is this run's recording (`overlap_plan`), and the record the
-    gate kept is checked with `assert_gate_clean` before the posted results
-    are handed back, so a request outside the plan — an invented route, a
-    result POST past the one per command, a foreign origin — is refused,
-    recorded, and fails the caller.
-    """
+    # The gate's record is checked against `overlap_plan` before the posted
+    # results are returned, so a request outside the plan fails the caller.
     node = shutil.which('node')
     if not node:
         raise AssertionError(
@@ -504,13 +470,8 @@ def run_background_overlap(background, commands, order, result_base='',
 
 
 def _drain_text(value):
-    """A drained pipe's bytes or None, as the str the messages below embed.
-
-    A timed-out drain hands back the still-unread bytes, or None for a pipe
-    with nothing unread; these strings are rendered into failure messages the
-    step-trace reader recovers labels from, so the trailing newline of a
-    captured stream is kept rather than stripped.
-    """
+    # A timed-out drain hands back unread bytes, or None. The trailing newline
+    # is kept: the step-trace reader recovers labels from these messages.
     if value is None:
         return ''
     if isinstance(value, bytes):

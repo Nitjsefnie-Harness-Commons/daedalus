@@ -1,15 +1,5 @@
 #!/usr/bin/env python3
-"""Command expiry and claim guarantees stay pinned.
-
-Claim-registry mutual exclusion applies only to consumers that go through
-`command_queue.claimed`—the SSE queue and legacy drain paths—and, within
-one bridge process, prevents two such consumers from being active on one
-logical key at a time. File delivery remains at-least-once: the frame is
-written before unlink and a failed unlink is swallowed, so an entry can be
-re-emitted.
-`_did` deduplication applies to commands enqueued through `PUT /command`,
-which carry a server-assigned delivery id; raw legacy drops do not.
-"""
+"""Command expiry and claim guarantees."""
 import json
 import os
 import sys
@@ -208,10 +198,7 @@ def _read_streams_once(responses):
         try:
             delivered.append((label, next_stream_data(response, timeout=8)))
         except AssertionError:
-            # A timeout here is the expected outcome for the consumer that
-            # lost the claim; that is the point of the assertion below. The
-            # count assertion in _assert_one_delivery turns one timed-out
-            # stream into evidence.
+            # The consumer that lost the claim times out.
             pass
     return delivered
 
@@ -311,13 +298,8 @@ def _load_server_for_drain(tmp, name):
 
 
 def test_an_inherited_export_cannot_kill_the_in_process_server_load(tmp):
-    """A poisoned shell export cannot kill this process's server import.
-
-    `_load_server_for_drain` imports `server.py` in the suite's own process,
-    where an inherited `DAEDALUS_` value would be validated; the loader
-    strips every inherited `DAEDALUS_` name and applies its own settings
-    before the import.
-    """
+    # server.py is imported in the suite's own process, where an inherited
+    # `DAEDALUS_` value would be validated.
     prior = os.environ.get('DAEDALUS_STREAM_KEEPALIVE')
     os.environ['DAEDALUS_STREAM_KEEPALIVE'] = '0'
     try:

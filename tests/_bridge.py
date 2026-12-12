@@ -12,14 +12,12 @@ import _util  # noqa: E402
 TOK = 'httptok'
 PNG = b'\x89PNG\r\n\x1a\n' + b'not-really-a-png-but-the-bridge-does-not-care'
 
-# The child env applied at every bridge spawn of these suites: the credential
-# the suites' requests present, with `DAEDALUS_TOKEN_OVERRIDE` cleared so an
-# ambient one-off override cannot shadow it.
+# Clears DAEDALUS_TOKEN_OVERRIDE so an ambient override cannot shadow the
+# token.
 BRIDGE_ENV = {'DAEDALUS_TOKEN': TOK, 'DAEDALUS_TOKEN_OVERRIDE': ''}
 
 
 def _patch_env(patch_dir, **extra):
-    """BRIDGE_ENV plus the sitecustomize PYTHONPATH a fault fixture injects."""
     return {**BRIDGE_ENV, 'PYTHONPATH': str(patch_dir), **extra}
 
 
@@ -28,14 +26,9 @@ def put_command(base, payload):
 
 
 def raw_request(base, request_bytes):
-    """One raw HTTP exchange, returning the raw response bytes.
-
-    urllib cannot express the requests the hostile-header tests need — a
-    Content-Length that is negative or not a number — so they go straight to
-    a socket. Half-close the write side before reading: a handler that reads
-    the body to EOF receives EOF immediately, and the response path does not
-    depend on a read timeout before the client declares its request complete.
-    """
+    # urllib cannot send a negative or non-numeric Content-Length, so this uses
+    # a socket. The write side is half-closed so a handler reading the body to
+    # EOF gets it at once instead of waiting on a read timeout.
     port = int(base.rsplit(':', 1)[1])
     chunks = []
     with socket.create_connection(('127.0.0.1', port), timeout=10) as sock:
@@ -43,11 +36,9 @@ def raw_request(base, request_bytes):
             sock.sendall(request_bytes)
             sock.shutdown(socket.SHUT_WR)
         except OSError:
-            # The server may refuse and close before the body finishes
-            # uploading — that refusal is exactly what these tests measure.
-            # A reset during send or half-close is expected traffic then
-            # (ENOTCONN under load), and the answer, if it arrived, is still
-            # readable below; an empty read fails the caller's own assertion.
+            # The server may refuse and close before the upload finishes; a
+            # reset here (ENOTCONN under load) is expected, and an empty read
+            # below fails the caller's own assertion.
             pass
         sock.settimeout(3)
         while True:
@@ -64,18 +55,11 @@ def raw_request(base, request_bytes):
 
 
 def stalled_request(base, body_bytes=b'{'):
-    """Open one connection whose declared body never finishes arriving.
-
-    Returns the connected socket, which the caller closes. Nothing is read
-    here: what these tests measure is whether the bridge answers a body that
-    stops mid-flight, so the read belongs in the test, with its own bound.
-
-    The request authenticates in its header, because the property under test
-    is what a stalled body does to a worker — and credentials are now settled
-    before the body is read, so an unauthenticated request this size is
-    refused without ever reaching the read that stalls. That refusal is its
-    own test; this helper has to get past it to measure anything.
-    """
+    # Returns the connected socket for the caller to read and close. The
+    # request
+    # carries a valid Authorization header because credentials are settled
+    # before the body is read: an unauthenticated one would be refused before
+    # reaching the read that stalls.
     port = int(base.rsplit(':', 1)[1])
     sock = socket.create_connection(('127.0.0.1', port), timeout=30)
     try:
@@ -84,11 +68,9 @@ def stalled_request(base, body_bytes=b'{'):
                      b'Authorization: Bearer ' + TOK.encode('ascii') + b'\r\n'
                      b'Content-Length: 1000000\r\n\r\n' + body_bytes)
     except OSError:
-        # A connection the bridge refuses is closed with these bytes still
-        # unread, which is a reset rather than an EOF — and Windows delivers
-        # it during the send rather than during the read that follows. The
-        # refusal is what the caller measures, so hand the socket back and
-        # let the read report it, the same way raw_request does.
+        # A refused connection closes with bytes unread, which is a reset, and
+        # Windows delivers it during the send. Hand the socket back so the
+        # caller's read reports the refusal.
         pass
     return sock
 
@@ -124,12 +106,8 @@ def queue_files(docroot, name):
 
 
 def stream_response(base, token, tab=None):
-    """Open one stream and return its connection and response headers.
-
-    The read ceiling is generous: it bounds how long a test waits for a frame
-    the bridge legitimately needs time to deliver under load (two full suites
-    running side by side), never what it asserts about the frame.
-    """
+    # The 30 s read ceiling only bounds waiting for a frame under load (two
+    # suites side by side); it is never what a test asserts.
     port = int(base.rsplit(':', 1)[1])
     path = f'/stream?token={token}'
     if tab is not None:
@@ -140,16 +118,9 @@ def stream_response(base, token, tab=None):
 
 
 def read_stream_data(base, token, tab=None, timeout=30):
-    """Read the first data payload from a real SSE stream.
-
-    Bounded by the same monotonic deadline as next_stream_data, and for the
-    same reason: the stream's keepalives arrive more often than the
-    connection's socket timeout and reset it, so a read bounded only by the
-    socket waits out a lost command for as long as the bridge stays healthy.
-    The ceiling is generous — it bounds waiting for a frame the bridge may
-    legitimately need time to deliver under load, never what is asserted
-    about the frame.
-    """
+    # Bounded by next_stream_data's monotonic deadline: keepalives arrive more
+    # often than the socket timeout and reset it, so a socket bound alone waits
+    # out a lost command for as long as the bridge stays healthy.
     conn, response = stream_response(base, token, tab)
     try:
         assert response.status == 200, response.status
@@ -165,16 +136,9 @@ def read_stream_data(base, token, tab=None, timeout=30):
 
 
 def framer(response, served):
-    """Read stream frames, attaching the bridge's own log to a timeout.
-
-    #23 is an intermittent "no data frame arrived" across this family of
-    tests, and the bridge's DELIVERED lines are the only direct evidence of
-    whether its drain ever saw the file the reader is waiting for. One test
-    captured them and one sighting was consequently diagnosable; the siblings
-    failed with nothing but the timeout, which is how the fifth sighting
-    arrived carrying no evidence at all. `served` is the list handed to
-    `_util.bridge(output=...)`.
-    """
+    # Attaches the bridge's own log (`served`, the list passed to
+    # `_util.bridge(output=...)`) to a timeout: its DELIVERED lines are the
+    # only direct evidence for the intermittent #23 "no data frame arrived".
     def frame(what, **kwargs):
         try:
             return next_stream_data(response, **kwargs)
@@ -186,35 +150,21 @@ def framer(response, served):
     return frame
 
 
-# A total ceiling on the repeats one read will step over, in seconds. It
-# bounds nothing a healthy stream reaches: a read that is going to succeed
-# gets its command within a tick or two however deep the backlog in front of
-# it is, and the backlog itself drains as fast as the socket delivers it. It
-# exists for the case where the wanted command is never coming and the stream
-# is not silent either — a drain that has stopped writing the queue and is
-# only redelivering a legacy file, which is exactly the regression several of
-# these suites exist to catch. Each read keeps its own silence bound, so a
-# quiet stream still fails in the read; this is the escape for a stream that
-# never goes quiet, and it is on the failing path rather than the passing one.
+# Total ceiling in seconds on repeats one read steps over. It is on the failing
+# path only: a healthy stream gets its command within a tick or two. It catches
+# a drain that redelivers a legacy file forever instead of writing the queue,
+# the regression several suites exist to catch, on a stream that never goes
+# quiet enough for a read's own silence bound to fail.
 _REDELIVERY_BUDGET_SECONDS = 30
 
 
 def stub_stream(frames):
-    """A response that yields `frames` and then goes quiet like a socket.
-
-    `frames` is a list of raw SSE lines; a reader that wants more than it is
-    given blocks for whatever bound it set and then times out, which is what
-    a real stream does when nothing more is coming. This is what lets the
-    reader's own rule be exercised without a bridge, a filesystem, or a
-    platform's unlink semantics.
-    """
+    """A response that yields `frames` (raw SSE lines) and then goes quiet like
+    a socket, so a reader's rule can be exercised without a bridge."""
     pending = list(frames)
 
-    # Declared classes rather than instances of `type(name, (), {})`. The
-    # idiom produced objects whose type carries none of the attributes the
-    # reader walks — `response.fp.raw._sock` — so every assign and every
-    # read along that path was a type error, and papering over it would have
-    # left a stub that lies about its shape. These declare what they hold.
+    # Declared classes, not `type(name, (), {})`: the reader walks
+    # `response.fp.raw._sock`, and type-built objects lack those attributes.
     class _Socket:
         def __init__(self):
             self.timeout: float | None = None
@@ -247,28 +197,18 @@ def stub_stream(frames):
 
 
 def frame_reader(response, served):
-    """Read frames from one stream, skipping the redeliveries a consumer skips.
+    """Read frames from one stream, skipping redeliveries by `_did`.
 
-    The bridge's drain is at-least-once, and that is the contract rather
-    than an accident: a command file it cannot remove stays, and the next
-    scan delivers it again. The extension's persisted ledger skips that
-    repeat on the `_did` both copies carry, so a reader standing in for the
-    extension has to as well — one unremoved file otherwise arrives as an
-    extra frame and every read after it is one frame out.
+    The bridge's drain is at-least-once: a command file it cannot remove is
+    delivered again by the next scan. The extension's ledger skips the repeat
+    on `_did`, so a reader standing in for it must too, or every read after
+    one repeat is a frame out.
 
-    The caller owns the returned reader because the set has to outlive a
-    single read: a reader built per read forgets every `_did` the moment
-    after it sees it, and skips nothing. The same set is what makes
-    `prove_scan`'s two-frame form mean anything — both are about not
-    counting one delivery twice, whether the duplicate is a command file
-    the reader redelivered or a frame the test enqueued itself. One
-    mechanism, not two.
+    The caller owns the returned reader because its `seen` set must outlive a
+    single read. The same set serves `prove_scan`'s two-frame form.
 
-    An id the extension could not key on is not a repeat and is not recorded:
-    the handler tests `_did` for truth, so an empty one deduplicates nothing,
-    and a value of some other type is not a delivery id at all. Such a frame
-    is handed back unread rather than raising out of a test helper over a
-    shape the bridge has not produced and the check here is not about.
+    An empty or non-string `_did` is not a delivery id: the frame is returned
+    unrecorded rather than raising.
     """
     seen = set()
 
@@ -296,30 +236,20 @@ def frame_reader(response, served):
 def prove_scan(base, read, tag, token, tab=None):
     """Enqueue one command and read back the frame the reader delivered.
 
-    `read` is a `frame_reader`, and the set it owns is what makes a
-    redelivery skippable across calls — the same mechanism as the two-frame
-    form below, not a second one.
-
-    `PUT /command` sets the wake event the stream's idle wait blocks on, so
-    the reader is driven rather than waited for. ONE frame proves only the
-    scan that wrote it: `serve_stream` writes a queue frame before it runs
-    the legacy drains — the extension branch's own legacy file at
-    `stream_route.py:102`, then the broadcast queue at `:125`, then the
+    `PUT /command` sets the wake event the stream's idle wait blocks on. ONE
+    frame proves only the scan that wrote it: `serve_stream` writes a queue
+    frame before it runs the legacy drains (the extension branch's own legacy
+    file at `stream_route.py:102`, then the broadcast queue at `:125`, then the
     per-tab and broadcast legacy drains at `:129` and `:149`; a specific-tab
-    stream orders its tab queue at `:134` ahead of its own legacy drain at
-    `:143` the same way — so the first frame arrives mid-scan. TWO frames
-    are its end, which is what a non-deletion assertion needs: evidence the
-    reader looked, rather than a sleep standing in for looking that passes
-    or fails on host load. A redelivery in between is stepped over, so what
-    comes back is the first command after those already had.
+    stream orders its tab queue at `:134` ahead of its legacy drain at `:143`),
+    so the first frame arrives mid-scan. TWO frames are the scan's end, which a
+    non-deletion assertion needs instead of a sleep. A redelivery in between is
+    stepped over.
 
-    That order is asserted somewhere this file cannot reach: it is the
-    emission sequence one scan produces, and `test_stream_route`'s
-    `test_the_extension_stream_delivers_every_queue_it_owns` is what asserts
-    it. This module does not import that suite and does not re-derive the
-    order from the source, so the two are coupled across files: the line
-    numbers above are hand-read, and if that test is renamed or dropped the
-    claim here goes unchecked rather than red.
+    That order is asserted by `test_stream_route`'s
+    `test_the_extension_stream_delivers_every_queue_it_owns`, which this module
+    does not import. The line numbers above are hand-read; if that test is
+    renamed or dropped the claim here goes unchecked rather than red.
     """
     payload = {'token': token, 'id': f'scan-{tag}', 'code': '1'}
     if tab is not None:
@@ -332,13 +262,8 @@ def prove_scan(base, read, tag, token, tab=None):
 
 
 def next_stream_data(response, timeout=10):
-    """Read an open SSE response until the next data frame arrives.
-
-    A closed or reset stream is reported as an assertion with a diagnosis:
-    the surrogate tests below pin that a malformed command cannot tear the
-    stream down. The monotonic deadline remains effective even when keepalive
-    lines keep arriving, so a lost command fails instead of hanging forever.
-    """
+    # The monotonic deadline holds even while keepalive lines keep arriving, so
+    # a lost command fails instead of hanging.
     deadline = time.monotonic() + timeout
     stream_socket = response.fp.raw._sock
     original_timeout = stream_socket.gettimeout()
@@ -364,18 +289,12 @@ def next_stream_data(response, timeout=10):
         try:
             stream_socket.settimeout(original_timeout)
         except OSError:
-            # http.client closed the socket once readline reached EOF, so
-            # there is no timeout left to restore; this cleanup failure must
+            # http.client closed the socket at EOF; this cleanup failure must
             # not displace the diagnosis raised above it.
             pass
 
 
 def _wait_for_delivery_health(base):
-    """The health body once the bridge has recorded a delivery.
-
-    A delivery that has not landed yet is the state the reader polls out,
-    not a failure, so the loop ends on the first body carrying the clock.
-    """
     deadline = time.monotonic() + 5
     while True:
         status, health = _util.get_json(base + '/health')
@@ -387,8 +306,6 @@ def _wait_for_delivery_health(base):
 
 
 def assert_oversize_stream_matches_enqueue(base):
-    """Both sides of an impossible target reject it without killing the
-    bridge."""
     token = '123e4567-e89b-12d3-a456-426614174000'
     tab = 't' * 240
     conn, response = stream_response(base, token, tab)

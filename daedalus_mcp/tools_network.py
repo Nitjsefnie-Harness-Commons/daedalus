@@ -15,10 +15,8 @@ def register(mcp, bridge):
         fields: dict = {}
         if chrome_tab is not None:
             fields['tabId'] = int(chrome_tab)
-        # Same range the extension enforces on arrival (NET_CAPTURE_MAX): the
-        # buffer is a service-worker memory budget, so a nonpositive value
-        # evicts its only event and an enormous one bounds nothing. One raise
-        # per condition: each refusal case witnesses exactly one site.
+        # The extension enforces the same range on arrival; the buffer is a
+        # service-worker memory budget.
         if not isinstance(max_requests, int):
             raise ValueError('max_requests must be an integer')
         if isinstance(max_requests, bool):

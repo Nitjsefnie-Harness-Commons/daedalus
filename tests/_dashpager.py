@@ -1,14 +1,4 @@
-"""The uploads pager harnesses: the clamp case and the emptied-list case.
-
-Not a suite itself -- pytest only collects `test_*.py`.
-
-Two harnesses, one question each, both driven by the same parked confirm
-timer. They moved out of `tests/test_dashboard_sections.py`, which naming
-every target exactly pushed past the 700-line ceiling. Every target each
-fake models is one the scenario can name -- a listing page, or `/upload`
-with a DELETE -- and anything else is recorded on `unplanned` and
-answered 599.
-"""
+"""The uploads pager harnesses: the clamp case and the emptied-list case."""
 import _dashfetch
 import _dashnode
 from _repo import ROOT
@@ -18,8 +8,7 @@ _DOM = _dashnode.DOM
 
 
 # An armed delete fires on its second click only while its confirm timer is
-# still pending, and the DOM above runs setTimeout immediately, so the pager
-# harnesses park that timer in a queue the harness never runs.
+# pending, and the DOM runs setTimeout immediately, so park the timer instead.
 _PAGER_PREFIX = _DOM + r"""
 const timers = [];
 globalThis.setTimeout = (callback) => {

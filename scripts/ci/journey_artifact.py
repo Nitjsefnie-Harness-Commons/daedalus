@@ -1,11 +1,5 @@
-"""The committed journey budget as a document: what it may hold, and how
-it is written.
-
-The budget and the document are different responsibilities:
-`journey_budget.py` decides what a count may be and this owns the shape a
-recorded one arrives in. It is bound into that module by name rather than
-reached through a forward, so a name the gates use has one owner.
-"""
+"""The committed journey budget as a document: what it may hold and how it is
+written."""
 import json
 import sys
 from pathlib import Path
@@ -14,33 +8,24 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import journey_counters  # noqa: E402  pylint: disable=wrong-import-position
 import journey_threads  # noqa: E402  pylint: disable=wrong-import-position
 
-# `counter` may only name a candidate the counters module will gate on. A
-# counter it merely reports — the syscall secondary signal — is
-# refused here by name, so a recorded count can never be
-# denominated in a quantity the gate does not defend.
+# `counter` may only name a candidate the counters module gates on; a merely
+# reported counter (the syscall secondary signal) is refused by name.
 COUNTERS = journey_counters.GATE_CANDIDATES
 SCHEMA_VERSION = 1
 ROOT = Path(__file__).resolve().parents[2]
 ARTIFACT = ROOT / '.github' / 'journey-budget.json'
 
-# `thread_bands` holds the `Ir` thresholds that decided which role a thread
-# fell in, in a document recorded before a thread's role was read from what it
-# executed. Nothing compares it and no re-baseline writes it -- the signatures
-# below are the table a count is classified under -- and it stays in the
-# schema only so such a document still loads until it is re-recorded.
-# `tolerances` is the per-journey override of `tolerance_pct`, beside the
-# counts rather than inside them: a journey's own work differs by orders of
-# magnitude across the set, so one number cannot be tight for a large one and
-# meaningful for a small one, and a count that is absent must stay absent for
-# a journey the budget does not hold. Every other per-journey attribute is a
-# sibling mapping for the same reason.
+# `thread_bands` is read by nothing and no re-baseline writes it; it stays in
+# the schema only so a document recorded before roles came from what a thread
+# executed still loads.
+# `tolerances` overrides `tolerance_pct` per journey: journeys differ by
+# orders of magnitude, so one number cannot suit both ends.
 FIELDS = ('schema_version', 'counter', 'tolerance_pct', 'tolerances',
           'toolchain', 'excluded_threads', 'thread_bands',
           'thread_signatures', 'shas', 'journeys')
 
-# A sha is a content hash, not a magnitude: it says what a journey RENDERED,
-# not how much it cost, so it is comparable across machines and across
-# toolchains, and a run's own value is the value to record.
+# A sha says what a journey rendered, not what it cost, so it is comparable
+# across machines and toolchains.
 SHA_HEX = 64
 
 
@@ -66,8 +51,8 @@ def _validated(value):
     for field, seen in (toolchain or {}).items():
         if field not in journey_counters.TOOLCHAIN_FIELDS:
             raise ValueError(f'unknown toolchain field: {field}')
-        # A blank identity compares unequal to every measured value, so a
-        # toolchain that moved on it would read as a match.
+        # A blank identity compares unequal to every measured value, so a moved
+        # toolchain would read as a match.
         if seen is not None and (not isinstance(seen, str)
                                  or not seen.strip()):
             raise ValueError('a toolchain identity is a non-empty string or '
@@ -91,30 +76,12 @@ def _validated(value):
 
 
 def _is_a_tolerance(value):
-    """Whether this may be a tolerance, in percent.
-
-    `bool` is excluded explicitly because it is an `int`: a tolerance
-    recorded as `true` would be a budget one percent wide, said in the one
-    spelling a reader would not read as a number at all.
-    """
+    # `bool` is an `int`: `true` would be a one percent tolerance.
     return (isinstance(value, (int, float)) and not isinstance(value, bool)
             and value >= 0)
 
 
 def _validated_tolerances(value, journeys):
-    """The tolerance each journey is held to in place of the default.
-
-    One number cannot be tight for a journey whose own work is an order of
-    magnitude larger than another's and meaningful for the small one, so a
-    journey may name the bound it is held to and every journey that names
-    none keeps the document's `tolerance_pct`. The value is a bound a person
-    set from a measured spread, so the same three shapes the default refuses
-    are refused here too — named, with the journey they were recorded for.
-
-    A name the journeys map does not carry is refused for the reason the
-    other per-journey maps refuse one: a tolerance nothing will ever be read
-    against is a number in the artefact that no run can act on.
-    """
     if value is None:
         return None
     if not isinstance(value, dict):
@@ -123,12 +90,8 @@ def _validated_tolerances(value, journeys):
         if name not in journeys:
             raise ValueError(
                 f'tolerances names a journey with no count: {name}')
-        # A journey the budget holds no count for is a journey nothing is
-        # compared against, so a bound beside it is read by no arithmetic at
-        # all: `budget_of` answers None before it reaches the tolerance. An
-        # entry like that in a committed document looks like a rule and
-        # enforces nothing, which is the same defect as the stale band table
-        # this file still carries for a different reason.
+        # `budget_of` answers None before reaching the tolerance, so a bound
+        # beside an unheld journey looks like a rule and enforces nothing.
         if journeys[name] is None:
             raise ValueError(
                 'a tolerance for a journey the budget does not hold decides '
@@ -140,33 +103,16 @@ def _validated_tolerances(value, journeys):
 
 
 def _validated_exclusions(value, journeys):
-    """The per-journey thread roles this count deliberately does not carry.
-
-    A count that excludes a background thread means something the count
-    alone cannot say: the same instructions measured with the front end's
-    import included is a different quantity. So the roles are recorded
-    beside the counts, one list per journey, and a run whose roles differ
-    from the recorded ones compares nothing — a changed gate, not a
-    regression.
-
-    The two roles that are the journey's own work are refused by name: a
-    list naming `main` or `request` states that the count deliberately does
-    not carry the work it was taken to measure, and no run compares such a
-    list against anything but itself, so nothing downstream would ever say so.
-
-    Absent is a state, not a shape error: until the first recording of this
-    field there is nothing to compare, which is reported rather than
-    refused, exactly as an unrecorded toolchain is.
-    """
+    # Absent is reported, not refused: until the first recording there is
+    # nothing to compare. A run whose roles differ from the recorded ones
+    # compares nothing, since the count is a different quantity.
     if value is None:
         return None
     if not isinstance(value, dict):
         raise ValueError('excluded_threads must be an object')
     for name, roles in value.items():
-        # Against the journeys the artefact carries, not against the journey
-        # module: a role map naming a journey the document has no count for
-        # is stale, and refusing it here is what keeps a rename from leaving
-        # a map behind that nothing compares.
+        # Checked against the document's journeys, so a rename cannot leave a
+        # stale map behind.
         if name not in journeys:
             raise ValueError(
                 f'excluded_threads names a journey with no count: {name}')
@@ -177,13 +123,9 @@ def _validated_exclusions(value, journeys):
         if len(set(roles)) != len(roles):
             raise ValueError(f'excluded_threads repeats a role: {name}')
         for role in roles:
-            # A journey's own work is the whole of what its count is for, and
-            # `main` and `request` are the roles its OWN process produces.
-            # Excluding either drops that work with no complaint anywhere
-            # else, so the refusal belongs here rather than in a table that
-            # happens to name neither. This is what makes the classifier's
-            # process-first split load-bearing: a role read from the process
-            # is the one role a list cannot reach.
+            # `main` and `request` are the journey's own work: excluding either
+            # drops it silently, because the process-first split makes them the
+            # one pair a list cannot reach.
             if role in (journey_threads.MAIN, journey_threads.REQUEST):
                 raise ValueError(
                     'a journey may not exclude its own work: '
@@ -195,26 +137,16 @@ def _validated_exclusions(value, journeys):
 
 
 def _validated_bands(value):
-    """The `Ir` thresholds a count was recorded under, in a document recorded
-    before roles came from identity.
-
-    A role is read from a thread's identity, not its total, so these numbers
-    decide nothing and no gate compares them; `thread_signatures` is the table
-    that does. The shape is still checked — a document carrying this field has
-    to carry a sane one — so a half-written artefact is refused rather than
-    loaded and re-rendered, and a re-baseline drops the field outright.
-    """
+    # Decides nothing; the shape is still checked so a half-written artefact
+    # is refused, not re-rendered.
     if value is None:
         return None
     if not isinstance(value, dict):
         raise ValueError('thread_bands must be an object')
     for role, threshold in value.items():
         if role == journey_threads.MAIN:
-            # `main` is read from a thread's POSITION, so a threshold for
-            # it is a claim about a role no instruction count can put a
-            # thread in. Refusing it is this field refusing to record a
-            # number that decides nothing, which is why the field does not
-            # decide anything.
+            # `main` is read from position, which no instruction count can
+            # decide.
             raise ValueError(
                 'a thread band cannot be a role read from position: '
                 f'{role}')
@@ -229,19 +161,9 @@ def _validated_bands(value):
 
 
 def _validated_signatures(value):
-    """The function names that put a thread in each signature-decided role.
-
-    `excluded_threads` records the ROLES a journey leaves out while the
-    table that PUTS a thread in one of them is guarded nowhere, so a run
-    that read a profile by different symbols would compare a count taken
-    under one classifier against counts taken under another. That is why
-    this field exists. The `Ir` bands decide no role, so a gate comparing
-    them would be comparing a field nothing reads.
-
-    Absent is the state, not a shape error, exactly as for the roles: until
-    the first recording of this field there is nothing to compare, which is
-    reported rather than refused.
-    """
+    # Guards the table that puts a thread in a role, so a run reading symbols
+    # differently does not compare counts taken under another classifier.
+    # Absent is reported, not refused.
     if value is None:
         return None
     if not isinstance(value, dict):
@@ -264,14 +186,8 @@ def _validated_signatures(value):
 
 
 def _validated_shas(value, journeys):
-    """The sha256 each journey's rendering had when its count was recorded.
-
-    A recorded count is a statement about a journey, and a journey that
-    renders differently is a different journey: without this the only sha
-    comparison is across the rounds of ONE measurement, which at one round
-    can never fire, and a changed rendering would be compared against the
-    old counts and read as a regression or a saving.
-    """
+    # A journey that renders differently is a different journey; without this
+    # the only sha comparison is across rounds of one measurement.
     if value is None:
         return None
     if not isinstance(value, dict):
@@ -281,9 +197,8 @@ def _validated_shas(value, journeys):
             raise ValueError(f'shas names a journey with no count: {name}')
         if not isinstance(seen, str) or not seen.strip():
             raise ValueError(f'a recorded sha is a non-empty string: {name}')
-        # The length and the hex loop read the value AS STORED, not stripped:
-        # stripping the first and not the second let a padded sha validate
-        # and then report as a change rather than a format refusal.
+        # Read as stored, not stripped, so a padded sha is a format refusal
+        # rather than a reported change.
         if len(seen) != SHA_HEX or \
                 any(character not in '0123456789abcdef'
                     for character in seen):
@@ -308,7 +223,6 @@ def load(path=ARTIFACT):
 
 
 def render(document):
-    """The canonical bytes: one journey per line, so a diff reads as a set."""
     _validated(document)
     body = ',\n'.join(
         f'    {json.dumps(name)}: {json.dumps(document["journeys"][name])}'
@@ -317,8 +231,8 @@ def render(document):
     toolchain = ',\n'.join(
         f'    {json.dumps(field)}: {json.dumps(identity.get(field))}'
         for field in journey_counters.TOOLCHAIN_FIELDS)
-    # Absent stays absent: a rendering that invented a block would fail
-    # the canonical-rendering control for every artefact recorded before it.
+    # Absent stays absent, or every artefact recorded earlier would fail the
+    # canonical-rendering control.
     blocks = ''
     for field in ('tolerances', 'excluded_threads', 'thread_bands',
                   'thread_signatures', 'shas'):
@@ -345,13 +259,8 @@ def render(document):
 
 
 def tolerance_of(document, name):
-    """The percent `name` is held to: its own, or the document's default.
-
-    The override is a lookup and the default is the fallback, so this is the
-    only place the two meet — and both the gate and the summary reach it,
-    because two copies of this arithmetic would drift into a table
-    disagreeing with the verdict above it.
-    """
+    # The one place the override and the default meet, shared by the gate and
+    # the summary.
     own = (document.get('tolerances') or {}).get(name)
     if own is not None:
         return own
@@ -359,24 +268,12 @@ def tolerance_of(document, name):
 
 
 def budget_for(document, name, count):
-    """The ceiling `count` would set for `name`: itself plus the tolerance.
-
-    The arithmetic, once, over a count the caller names rather than the one
-    recorded — because the tighten asks the same question about a count it
-    has just measured, and answering it here is what keeps its band the same
-    band the gate and the summary are reading.
-    """
+    # Takes the count as an argument because the tighten asks about a count it
+    # just measured.
     return count * (1 + tolerance_of(document, name) / 100.0)
 
 
 def budget_of(document, name):
-    """The count `name` may reach: its record plus the tolerance.
-
-    Lives here rather than beside the policy because the summary renders the
-    same number the gate compares against, and two copies of that
-    arithmetic would drift into a table disagreeing with the verdict above
-    it.
-    """
     recorded = document['journeys'].get(name)
     if recorded is None:
         return None
@@ -384,26 +281,14 @@ def budget_of(document, name):
 
 
 def recorded_toolchain(document):
-    """The recorded identity, or None while no field of it is recorded.
-
-    Every field null is the state before the first baseline, and it is
-    reported rather than compared: there is nothing yet to say the
-    toolchain still matches.
-    """
+    # All fields null is the state before the first baseline: reported, not
+    # compared.
     recorded = document.get('toolchain') or {}
     return recorded if any(recorded.values()) else None
 
 
 def sha_diff(recorded, measured):
-    """Every journey whose recorded sha this measurement does not carry.
-
-    The measured side is ONE SHA PER ROUND and the recorded side is the one
-    the counts were taken on, so what is compared is the value the rounds
-    agree on. A measurement whose rounds disagree is refused here as well
-    rather than compared against whichever of them a set happened to pick —
-    and both states are one line, because a sha is a content hash and
-    nothing about it is a magnitude.
-    """
+    # Measured is one sha per round; rounds that disagree are refused here too.
     recorded = recorded or {}
     measured = measured or {}
     differs = {}
@@ -417,23 +302,12 @@ def sha_diff(recorded, measured):
 
 
 def _as_set(value):
-    """One sha, or the several a set of rounds reported, as a set.
-
-    The recorded side is one string by the schema, but a caller holding a
-    measurement's own map has a list, and building a set from one of those
-    and not the other would be a crash rather than a comparison.
-    """
+    # The recorded side is one string and a measurement's own map a list.
     return set(value) if isinstance(value, list) else {value}
 
 
 def map_diff(recorded, measured):
-    """Every key whose recorded and measured value differ, both ways.
-
-    A count measured against a different map is a different quantity, so
-    this is a refusal and not a comparison. A key one side did not record
-    differs too, which is what makes the never-recorded state refuse rather
-    than fall through.
-    """
+    # A key one side did not record differs too, so never-recorded refuses.
     recorded = recorded or {}
     measured = measured or {}
     return {key: (recorded.get(key), measured.get(key))
@@ -442,13 +316,7 @@ def map_diff(recorded, measured):
 
 
 def exclusion_diff(recorded, applied):
-    """Every journey whose recorded and applied thread roles differ.
-
-    A count measured with a different set of threads excluded is a
-    different quantity whatever it reads, so this is a refusal and not a
-    comparison — the same rule as a toolchain that moved, and for the same
-    reason.
-    """
+    # A different set of excluded threads is a different quantity: refuse.
     recorded = recorded or {}
     applied = applied or {}
     return {name: (recorded.get(name), sorted(applied.get(name) or ()))

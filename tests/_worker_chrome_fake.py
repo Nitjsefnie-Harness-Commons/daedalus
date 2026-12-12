@@ -1,12 +1,8 @@
-"""The tail of a fake `chrome` object literal for a Node-hosted worker.
+"""The tail of a fake `chrome` object literal for a Node-hosted worker."""
 
-Not a suite itself — pytest only collects `test_*.py`. The text assumes
-a `messageListeners` array and an `eventTarget` factory in scope, so
-`runtime.onMessage` records the worker's listener for the harness's own
-`send()`. The factory is the shared `event_target_stub`, which every
-caller of this text splices in from `_worker_sources`.
-"""
-
+# Needs `messageListeners` and the `event_target_stub` `eventTarget` factory
+# (from `_worker_sources`) in scope, so `onMessage` records the worker's
+# listener for the harness's `send()`.
 INERT_WORKER_APIS = r"""
   scripting: {
     executeScript: async () => { throw new Error('unavailable'); },

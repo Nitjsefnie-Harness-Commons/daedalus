@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
-"""Execute the tests workflow's pip-cache invariants that GitHub
-otherwise fails silently."""
+"""The tests workflow's pip-cache invariants."""
 import sys
 from pathlib import Path
 
@@ -26,11 +25,8 @@ def _named_step_index(steps, name):
 
 
 def test_the_cached_jobs_declare_no_pip_cache_on_setup_python(tmp):
-    """`cache: pip` saves in a post-job step that runs after untrusted code.
-
-    That post step is the cache-poisoning shape: a pull_request run would
-    write what a later main run restores.
-    """
+    # `cache: pip` saves in a post-job step after untrusted code: a
+    # pull_request run would write what a later main run restores.
     del tmp
     workflow = _tests_yml()
     for job, _python, _save_after, _install in _CACHE_JOBS:
@@ -44,13 +40,11 @@ def test_the_cached_jobs_declare_no_pip_cache_on_setup_python(tmp):
 
 
 def test_the_cached_jobs_restore_the_pip_cache_before_they_install(tmp):
-    """Restore is safe on every event: a pull request reads what main wrote.
-
-    A prefix fallback can reuse an older dependency set's fetched packages,
-    so the restore must precede the install and carry no `if` gate. The
-    action's contract inputs (path, key, restore-keys) are deliberately
-    unread: a legitimate reconfiguration of the cache layout must pass.
-    """
+    # Restore is safe on every event. A prefix fallback can reuse an older
+    # dependency set's
+    # packages, so restore precedes install with no `if`. The cache inputs
+    # (path, key,
+    # restore-keys) are deliberately unread so a layout change can pass.
     del tmp
     workflow = _tests_yml()
     for job, _python, _save_after, install in _CACHE_JOBS:
@@ -62,10 +56,8 @@ def test_the_cached_jobs_restore_the_pip_cache_before_they_install(tmp):
 
 
 def test_the_cached_jobs_save_the_pip_cache_only_from_a_push_of_main(tmp):
-    """Only main pushes may save: the repository produced their checkout.
-
-    Evaluate the gate: substring matches alone miss `||` or a widened ref.
-    """
+    # The gate is evaluated, not only substring-matched, which would miss `||`
+    # or a widened ref.
     del tmp
     workflow = _tests_yml()
     for job, _python, save_after, _install in _CACHE_JOBS:

@@ -1,14 +1,5 @@
 #!/usr/bin/env python3
-"""The hotfix panel, run rather than read.
-
-The panel is where an operator sets a fix's site scope and where they edit
-an existing fix, so a scope the form collects and never sends, or an edit
-action that does not refill it, destroys the operator's own setting through
-the most ordinary workflow in the UI. The harness mounts
-dashboard/sections/hotfixes.js into a small DOM in Node, drives its form
-and its edit buttons, and judges the fields each command carries and the
-cells each row renders.
-"""
+"""The hotfix panel's form and edit buttons, run in a Node DOM."""
 import json
 import sys
 from pathlib import Path
@@ -150,11 +141,6 @@ def _hotfix_scope(_tmp):
 
 
 def test_the_hotfix_form_carries_a_scope_into_the_command(_tmp):
-    """The dashboard's own create form sends the scope it was given.
-
-    The store button is the only way a fix is created here, so a scope the
-    form collects and never sends is a field the operator believes they set.
-    """
     seen = _hotfix_scope(_tmp)
 
     assert seen['scopedForm']['match'] == '*://*.example.com/*', seen
@@ -163,12 +149,8 @@ def test_the_hotfix_form_carries_a_scope_into_the_command(_tmp):
 
 
 def test_the_hotfix_edit_action_keeps_the_scope_the_operator_set(_tmp):
-    """C10: editing a scoped fix copies its scope back into the form.
-
-    The most ordinary workflow in the panel is edit-then-store, so a scope
-    the form does not refill is destroyed by the act of fixing a typo in
-    the code — and it fails silently, widening the fix to every site.
-    """
+    # An edit that does not refill the scope silently widens the fix to every
+    # site.
     seen = _hotfix_scope(_tmp)
 
     assert seen['scopedForm']['id'] == 'scoped', seen
@@ -177,68 +159,43 @@ def test_the_hotfix_edit_action_keeps_the_scope_the_operator_set(_tmp):
 
 
 def test_a_hotfix_stored_without_a_scope_reads_as_having_none(_tmp):
-    """C11: absence is displayed as absence, on both surfaces of the panel.
-
-    The list renders one fix with a scope and one without, and the edit
-    action on the unscoped one leaves the field empty rather than holding
-    something that reads like a pattern. Together the two rows are what
-    stops the first test passing against a panel that shows the same thing
-    either way.
-    """
+    # Without the unscoped row, the first test would pass against a panel that
+    # shows the same thing either way.
     seen = _hotfix_scope(_tmp)
 
     assert seen['rendered']['scoped'] == '*://*.example.com/*', seen
     assert seen['rendered']['bare'] == '—', seen
     assert seen['bareForm']['match'] == '', seen
-    # Absent travels as absent: an empty pattern would be refused by the
-    # extension as one that does not parse.
+    # Absent travels as absent: the extension refuses an empty pattern as
+    # unparseable.
     assert 'match' not in seen['commands'][1], seen
 
 
 def test_the_row_removes_a_scope_without_rewriting_the_code(_tmp):
-    """C12, dashboard direction: the control that asks for a scope to go.
-
-    The panel is where an operator who scoped a fix too narrowly comes to
-    widen it again, and a scope that can only be set leaves them editing the
-    code to work around it. The command carries the code the row already
-    shows — a store refuses a fix with none, and the operator's own source is
-    what must survive — and the clear beside it rather than in place of a
-    pattern.
-    """
+    # The command carries the code the row shows, because a store refuses a fix
+    # with none.
     seen = _hotfix_scope(_tmp)
 
     clear = seen['commands'][2]
-    # The anti-vacuity half: the button is on the SCOPED row, and the two
-    # stores above it are the same panel sending a scope and sending none.
     assert 'clear scope' in seen['rowLabels']['scoped'], seen
-    # One un-arming callback, from one arming click: the control is an
-    # armedAction, and the second click below ran its handler rather than
-    # arming it again.
+    # One arming click, so one un-arming callback; the second click ran the
+    # handler.
     assert len(seen['armedTimers']) == 1, seen
     assert len(seen['commands']) == 3, seen
-    # Nothing to take away on a fix that carries no scope, so nothing is
-    # offered: a button on both rows is one the unscoped row cannot use.
     assert 'clear scope' not in seen['rowLabels']['bare'], seen
     assert clear['fixId'] == 'scoped', seen
     assert clear['code'] == 'console.log(1)', seen
     assert clear['clearScope'] is True, seen
-    # Not a pattern, and not the absent that means "keep": the panel has to
-    # say remove, or the extension keeps the scope the operator is looking at.
+    # Absent means "keep", so the panel must send clearScope or the extension
+    # keeps the scope.
     assert 'match' not in clear, seen
     assert seen['commands'][0]['match'] == '*://*.example.com/*', seen
     assert 'match' not in seen['commands'][1], seen
 
 
 def test_the_scope_column_carries_a_header(_tmp):
-    """The scope cell is found by its class, so nothing else pins the header.
-
-    Every other control here reads the scope through the cell's production
-    class, which a header row does not carry: a table rendered with no
-    `scope` <th> still passes all three, while the column above the scope
-    cells goes unlabelled and an operator reading it as the code preview is
-    not wrong about the markup. The header is what says which column the
-    pattern is in.
-    """
+    # Every other control reads the scope by its cell class, which a header row
+    # lacks, so only this pins the `scope` <th>.
     seen = _hotfix_scope(_tmp)
 
     assert 'scope' in seen['headers'], seen

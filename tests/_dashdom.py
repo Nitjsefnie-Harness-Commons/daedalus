@@ -1,25 +1,18 @@
-"""The DOM half of the dashboard shell harness.
-
-`_dashshell.SHELL` is this string followed by the transport, driver and
-report half, and the two halves share one module scope in the child, so
-the transport half reads `PARKED`, `OBSERVERS`, `STORAGE` and `CLICKS`
-from here. The split is the size-ratchet action's own remedy -- a file over
-the 700-line test ceiling is relocated, never given an entry -- and it
-puts each half's code with the half that owns it.
-
-Nothing here decides how the dashboard should behave. A surface that is
-not modelled fails by name rather than answering, because `app.js`
-behaves completely differently between "nothing matched" and "the
-scaffold did not understand", and a permissive scaffold makes the first
-look like the second.
-
-The scaffold is a JavaScript string, so it obeys the bound-count rules
-`_dashnode` enforces: no slash token outside a string or comment and no
-template expression, which is why every selector is parsed by hand.
-"""
+"""The DOM half of the dashboard shell harness."""
 
 from _worker_sources import TEXT_NODE_STUB
 
+# `_dashshell.SHELL` is this string followed by the transport/driver/report
+# half; both
+# share one child module scope (the transport half reads PARKED, OBSERVERS,
+# STORAGE, CLICKS).
+# An unmodelled surface fails by name rather than answering: app.js behaves
+# differently
+# for "nothing matched" and "the scaffold did not understand". This is a
+# JavaScript
+# string, so it obeys `_dashnode`'s bound-count rules (no slash token outside a
+# string or
+# comment, no template expression), which is why selectors are parsed by hand.
 DOM = TEXT_NODE_STUB + r"""
 // A document whose queries walk the live tree, a class set, a parked
 // clock, and an observer that refuses a member it does not model.

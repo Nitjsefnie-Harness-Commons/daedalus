@@ -8,7 +8,6 @@ from .transport import api, token, wait_for_result
 
 
 def do_cookies(args):
-    """Get cookies for a domain via extension."""
     cmd = {'id': '_cookies', 'type': 'cookies', 'token': token(),
            'tab': 'extension'}
     if args.domain:
@@ -33,7 +32,6 @@ def do_cookies(args):
 
 
 def do_set_cookie(args):
-    """Set a cookie via extension."""
     cmd = {'id': '_set_cookie', 'type': 'set-cookie', 'token': token(),
            'tab': 'extension',
            'url': args.url, 'name': args.name, 'value': args.value}
@@ -54,7 +52,6 @@ def do_set_cookie(args):
 
 
 def do_remove_cookie(args):
-    """Remove a specific cookie via extension."""
     cmd = {'id': '_rm_cookie', 'type': 'remove-cookie', 'token': token(),
            'tab': 'extension',
            'url': args.url, 'name': args.name}
@@ -69,7 +66,6 @@ def do_remove_cookie(args):
 
 
 def do_clear_cookies(args):
-    """Clear all cookies for a domain via extension."""
     cmd = {'id': '_clear_cookies', 'type': 'clear-cookies', 'token': token(),
            'tab': 'extension'}
     if args.domain: cmd['domain'] = args.domain
@@ -86,13 +82,11 @@ def do_clear_cookies(args):
     print(f'Cleared {result.get("removed", 0)} cookies')
     failed = result.get('failed') or []
     if failed:
-        # Reported rather than folded into the count: a cookie the browser
-        # refused to remove is still there.
+        # Not folded into the count: a refused cookie is still there.
         print(f'Could not remove {len(failed)}: {", ".join(failed)}')
 
 
 def do_cdp(args):
-    """Send raw CDP command via extension."""
     cmd = {'id': '_cdp', 'type': 'cdp', 'method': args.method,
            'params': {} if args.params is None else args.params,
            'token': token(), 'tab': 'extension'}
@@ -108,7 +102,6 @@ def do_cdp(args):
 
 
 def do_close_tab(args):
-    """Close one or more Chrome tabs via extension."""
     ids = args.chrome_tabs
     cmd: dict = {'id': '_close_tab', 'type': 'close-tab', 'token': token(),
                  'tab': 'extension'}
@@ -135,7 +128,6 @@ def do_close_tab(args):
 
 
 def do_fetch_timings(args):
-    """Fetch the background fetch-relay timing ring buffer."""
     fields = {}
     if args.reset:
         fields['reset'] = True
@@ -150,7 +142,6 @@ def do_fetch_timings(args):
     if not timings:
         print('(empty)')
         return
-    # Print tail of N entries with columns
     tail = timings[-args.n:]
     print(f'{"method":6} {"status":6} {"size":>10} {"decode":>8} '
           f'{"fetch":>8} {"encode":>8} {"total":>8}  url')
@@ -165,7 +156,6 @@ def do_fetch_timings(args):
                   f'{size_mb:>9.2f}M {t.get("ms_bodyDecode", ""):>8} '
                   f'{t.get("ms_fetch", ""):>8} {t.get("ms_encode", ""):>8} '
                   f'{t.get("ms_total", ""):>8}  {t.get("url", "")[:80]}')
-    # Summary stats
     completed = [t for t in timings if 'error' not in t]
     if completed:
         import statistics
@@ -180,15 +170,14 @@ def do_fetch_timings(args):
 
 
 def do_ext_self_reload(args):
-    """Reload the extension from disk via chrome.runtime.reload()."""
     result = ext_cmd('_ext_reload', 'ext-reload')
     print(f'Extension reloading from v{result.get("version", "?")} '
           '— will reconnect SSE automatically')
 
 
 def _open_unconfirmed(cmd, timeout, opened):
-    """`ext_cmd` for the command `cmd`, except that no result in time is an
-    unknown outcome: the extension may have opened `opened` already."""
+    """Like `ext_cmd`, but no result in time is an unknown outcome: the
+    extension may have opened `opened` already."""
     sent = api('PUT', '/command', cmd)
     res = wait_for_result(cmd['id'], 'extension', sent.get('did'), timeout)
     if res is None:
@@ -200,7 +189,6 @@ def _open_unconfirmed(cmd, timeout, opened):
 
 
 def do_open_tab(args):
-    """Open a new tab via extension."""
     fields = {'url': args.url}
     if args.background:
         fields['active'] = False
@@ -213,7 +201,6 @@ def do_open_tab(args):
 
 
 def do_open_tabs(args):
-    """Open multiple tabs in one extension round-trip."""
     fields: dict = {'urls': list(args.urls)}
     if args.background:
         fields['active'] = False
@@ -233,16 +220,13 @@ def do_open_tabs(args):
 
 
 def do_focus_tab(args):
-    """Focus a Chrome tab via extension."""
     result = ext_cmd('_focus', 'focus-tab', tabId=args.chrome_tab)
     print(f'Focused tab {result.get("tabId", "?")} '
           f'window={result.get("windowId", "?")}')
 
 
 def do_ext_navigate(args):
-    """Navigate a tab to URL via extension (works on any page including
-    chrome://).
-    """
+    # Works on any page including chrome://.
     fields = {'url': args.url}
     if args.chrome_tab is not None:
         fields['tabId'] = args.chrome_tab
@@ -251,7 +235,6 @@ def do_ext_navigate(args):
 
 
 def do_ext_reload(args):
-    """Reload a tab via extension."""
     fields = {}
     if args.chrome_tab is not None:
         fields['tabId'] = args.chrome_tab

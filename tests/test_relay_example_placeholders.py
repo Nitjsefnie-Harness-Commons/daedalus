@@ -1,10 +1,5 @@
 #!/usr/bin/env python3
-"""Drive substituted HLS examples through the shipped MAIN-world evaluator.
-
-The GM stub answers the playlist and, unless a scenario supplies segment
-bytes, parks on a segment. The fetch gate records the refused status read
-without talking to a browser or bridge.
-"""
+"""Drive substituted HLS examples through the shipped MAIN-world evaluator."""
 import sys
 from pathlib import Path
 from urllib.parse import quote
@@ -99,7 +94,6 @@ vm.runInNewContext(fs.readFileSync(evaluator, 'utf8'), context,
 
 
 def _substitute(**placeholders):
-    """The example with every named placeholder replaced throughout."""
     source = EXAMPLE.read_text(encoding='utf-8')
     for name, value in {**FIXED, **placeholders}.items():
         source = source.replace(name, value)
@@ -125,7 +119,6 @@ def _run(source, status=STATUS, uploads=0):
 
 
 def _sig_in_use(outcome):
-    """The sig the status read carried, and whether the mint ran first."""
     minted = [c for c in outcome['calls'] if c[0] == 'segmentJob']
     status = [c for c in outcome['calls']
               if c[0] == 'fetch' and '/segment-status?' in c[1]]
@@ -141,11 +134,8 @@ def test_an_unsubstituted_sig_is_minted_through_the_extension(tmp):
 
 
 def test_a_substituted_sig_is_used_as_given_and_never_minted(tmp):
-    """Replace-all rewrites the sentinel too; the branch must not notice.
-
-    One sig begins with `__`, the prefix a placeholder shares: base64url
-    includes `_`, so one mint in 4096 does.
-    """
+    # Replace-all rewrites the sentinel too. A sig may begin with `__`, the
+    # placeholder prefix: base64url includes `_`, so one mint in 4096 does.
     del tmp
     for given in ('abc123DEF-ghi_JKL',
                   '__tYoqhiDO07I9pRMyVhi6VGu1IIzZPNSBElo3-3utc'):
@@ -163,7 +153,7 @@ def test_concurrency_defaults_when_unsubstituted_and_reads_a_value(tmp):
 
 
 def test_every_upload_of_a_job_shares_one_url_and_carries_its_headers(tmp):
-    """One URL per job lets a browser reuse a preflight; the job is encoded."""
+    # One URL per job lets a browser reuse a preflight.
     del tmp
     job = 'relay-caf\u00e9'
     outcome = _run(

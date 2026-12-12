@@ -1,12 +1,5 @@
 #!/usr/bin/env python3
-"""What the dashboard does with what the bridge tells it.
-
-The dashboard is the token-bearing control surface, so its own state machine
-is a contract: a retired keepalive must not clobber the port that replaced
-it, a consume that failed is not a result, every tab selector reads one
-controller, and no value reaches innerHTML. These run the shipped modules in
-a Node VM rather than reading them where a run can answer instead.
-"""
+"""What the dashboard does with what the bridge tells it, run in a Node VM."""
 import json
 import re
 import sys
@@ -115,9 +108,8 @@ def test_stale_keepalive_disconnect_cannot_clobber_replacement_port(_tmp):
     }, actual
 
 
-# The stale port is what the harness above fires, so every handler in it
-# returns at its first line. These fire the port that IS live, and a realm
-# whose `chrome.runtime.connect` refuses as a revoked context does.
+# The harness above fires only the stale port, whose handlers return at once;
+# this one fires the live port.
 _KEEPALIVE_LIFECYCLE_HARNESS = _dashnode.DashboardNodeHarness(
     r"""
 phase('dashboard harness started');
@@ -221,13 +213,12 @@ def test_a_live_keepalive_disconnect_reconnects_and_a_dead_one_backs_off(_tmp):
     assert actual == {
         'afterDisconnect': {
             'intervalCleared': True, 'proactiveCleared': True, 'retries': 1},
-        # A second port exists and the ping lands on IT: the retired port's
-        # interval is gone, so a listener that kept the old one pings a port
-        # nobody holds open.
+        # The ping must land on the second port; a listener that kept the old
+        # interval pings a dead one.
         'afterRetry': {
             'ports': 2, 'firstPortPings': 0, 'secondPortPings': 1},
-        # No port at all, and firing the backoff armed another -- proof the
-        # retry ran connectKeepAlive again.
+        # A new port after the backoff fires proves the retry ran
+        # connectKeepAlive again.
         'invalidated': {'ports': 0, 'before': 1, 'after': 2},
     }, actual
 
@@ -316,10 +307,8 @@ function response(status, data) {
 
 def test_dashboard_failed_consume_is_not_a_success(_tmp):
     result = _dashnode.run_dashboard_node(_DASHBOARD_CONSUME_HARNESS)
-    # Every faked route is an EXACT target the scenario names -- the one
-    # command and both result legs, at the generation this fake handed
-    # out -- so an empty record is a claim that the module asked for
-    # nothing else.
+    # Faked routes are exact targets, so an empty record means the module asked
+    # for nothing else.
     assert json.loads(result.stdout)['unplanned'] == [], result.stdout
 
 
@@ -361,7 +350,6 @@ def test_dashboard_labels_eval_world_as_a_channel(_tmp):
 
 
 def _expression_after(source, start):
-    """Return the text from `start` to the statement's terminating `;`."""
     index, end = start, len(source)
     depth = 0
     quote = None
@@ -573,9 +561,8 @@ def test_no_dashboard_export_is_unreferenced(_tmp):
     assert not unused, f'exported but referenced nowhere: {unused}'
 
 
-# A `test_` function in a non-suite module never runs, which is why the
-# cases read their doubles from `tests/_dashnode_retry_control.py`
-# instead of living beside them.
+# A `test_` function in a non-suite module never runs, so the doubles live in
+# `tests/_dashnode_retry_control.py`.
 def test_windows_retries_one_outer_timeout_then_returns_success(_tmp):
     result, events, diagnostic = retry._controlled_run(
         'win32', (101, [retry._timeout(),
@@ -655,9 +642,8 @@ def test_windows_does_not_retry_when_child_cleanup_cannot_finish(_tmp):
 
 
 def test_windows_retries_when_timed_out_drain_is_reaped(_tmp):
-    # The first child was fully cleaned up, so the "second child beside an
-    # uncleaned first one" rationale for declining no longer holds and the
-    # platform's one transient-stall retry must still be available.
+    # A fully cleaned-up first child leaves no reason to decline the platform's
+    # one transient-stall retry.
     result, events, diagnostic = retry._controlled_run(
         'win32', (801, [retry._timeout(), retry._timeout('partial', 'error')],
                   {'wait_succeeds': True}),
@@ -670,8 +656,8 @@ def test_windows_retries_when_timed_out_drain_is_reaped(_tmp):
 
 
 def test_windows_reader_cleanup_settles_before_pipe_close_and_reap(_tmp):
-    # Cleanup settling enables the retry, so the ordering pin rides on the
-    # retried run and the second launch waits for it.
+    # Cleanup settling enables the retry, so the ordering is pinned on the
+    # retried run.
     result, events, _ = retry._controlled_run(
         'win32', (901, [retry._timeout(), retry._timeout('partial', 'error')],
                   {'wait_succeeds': True, 'held_readers': True}),

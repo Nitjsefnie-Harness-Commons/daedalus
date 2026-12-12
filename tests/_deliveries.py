@@ -1,8 +1,4 @@
-"""Sending a command and reading its delivered result from a real bridge.
-
-The real-browser fixture's delivery helpers, separate from the machinery
-that starts the browser and reaches its service worker.
-"""
+"""Sending a command and reading its delivered result from a real bridge."""
 import json
 import sys
 import time
@@ -14,7 +10,6 @@ import _util  # noqa: E402
 
 
 def _matching_delivery(sent_did, result_status, result):
-    """Return the polled result when it is this command's own delivery."""
     if result_status != 200 or not isinstance(result, dict):
         return None
     delivery_id = result.get('deliveryId')
@@ -24,7 +19,6 @@ def _matching_delivery(sent_did, result_status, result):
 
 
 def real_ext_command(bridge_url, token, cmd_id, payload):
-    """Send a typed extension command and return its delivered result."""
     body = {'token': token, 'tab': 'extension', 'id': cmd_id, **payload}
     status, raw = _util.request(bridge_url + '/command', 'PUT', body=body)
     if status != 200:

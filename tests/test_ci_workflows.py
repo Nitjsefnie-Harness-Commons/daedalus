@@ -1,7 +1,5 @@
 #!/usr/bin/env python3
-"""Execute CI invariants that GitHub otherwise fails silently.
-
-They parse workflow configuration and evaluate job conditions."""
+"""Execute CI invariants that GitHub otherwise fails silently."""
 # The line count is the size-ratchet action's to read; assertion bodies
 # live in the test helper modules beside this one.
 import fnmatch
@@ -68,20 +66,15 @@ def test_skippable_ancestors_cannot_implicitly_skip_dependants(tmp):
 
 
 def test_actionlint_lints_every_workflow_extension_github_accepts(tmp):
-    """The gate on the gates must not skip a workflow it triggered on.
-
-    The job fires on every file under .github/workflows and zizmor scans the
-    whole directory, but actionlint was handed `.github/workflows/*.yml`
-    alone. A workflow using GitHub's other accepted extension would therefore
-    start this gate and be skipped by it — the silent-stop failure mode the
-    workflow's own header says the other gates cannot catch.
-    """
+    # The job fires on every file under .github/workflows, so a workflow
+    # with GitHub's other accepted extension would start the gate and be
+    # skipped by actionlint, which once got `*.yml` alone.
     del tmp
     assert_lint_step_covers_both_extensions()
 
 
 def test_actionlint_verifies_the_cache_release_annotations_upstream(tmp):
-    """Decoded scalars, not substrings, so a dropped env cannot hide."""
+    # Decoded scalars, not substrings, so a dropped env cannot hide.
     del tmp
     assert_the_cache_release_step_is_shaped_as_declared()
 
@@ -94,7 +87,7 @@ def test_the_tracked_workflows_pass_actionlint(tmp):
 def test_the_shellcheck_integration_is_scoped_to_posix(tmp):
     del tmp
     assert_integration_platform_scoped()
-    assert_planted_finding_matches_its_door()  # and the planted finding fits
+    assert_planted_finding_matches_its_door()
 
 
 def test_the_workflow_expansion_covers_both_extensions(tmp):
@@ -151,7 +144,6 @@ def test_the_pip_install_reader_refuses_what_it_cannot_model(tmp):
 
 
 def test_ci_tool_pins_are_visible_to_dependabot(tmp):
-    """CI-tool installs resolve their pins from watched `-r` manifests."""
     del tmp
     assert_ci_tool_pins_live_in_a_watched_manifest()
 
@@ -163,7 +155,6 @@ def test_the_zizmor_manifest_is_hash_pinned(tmp):
 
 
 def test_the_release_manifest_pins_the_expected_tools(tmp):
-    """The build tools stay exactly pinned when their versions move."""
     del tmp
     manifest = (ROOT / 'requirements-release.txt').read_text(
         encoding='utf-8')
@@ -188,24 +179,17 @@ def test_every_dependabot_group_has_a_security_mirror(tmp):
 
 
 def test_every_dependabot_group_family_covers_version_updates(tmp):
-    """A version bump is grouped on its own axis, not only the security one."""
     del tmp
     assert_every_dependabot_group_family_covers_version_updates()
 
 
 def test_an_audit_run_validates_the_threshold_document(tmp):
-    """A threshold-only push still meets the validation that reads the file.
-
-    tests.yml and codeql.yml ignore pushes that touch only
-    .github/ci-thresholds.json, so a ratchet commit does not re-run the
-    expensive gates; the cost is that a malformed hand edit pushed alone
-    to main would wait for the next unrelated push to be told it was invalid.
-    secrets.yml's push trigger has no path filter, so the validation runs
-    there instead: exactly one job may run it, unconditionally -- neither that
-    job nor its validating step may carry an `if` condition or
-    `continue-on-error`, either of which would go green without the
-    validation having gated anything.
-    """
+    # tests.yml and codeql.yml ignore pushes touching only
+    # .github/ci-thresholds.json, so a malformed hand edit pushed alone
+    # would wait for an unrelated push to be caught. secrets.yml's push
+    # trigger has no path filter, so exactly one job runs the validation
+    # there, with no `if` or `continue-on-error` on job or step: either
+    # would go green without gating anything.
     del tmp
     workflow = (ROOT / '.github' / 'workflows' / 'secrets.yml').read_text(
         encoding='utf-8')
@@ -238,16 +222,9 @@ def _pinned_actions():
 
 
 def test_a_release_waits_for_the_gates_on_its_own_commit(tmp):
-    """Publication reads the other gates instead of racing them.
-
-    A tag starts every workflow independently, so a release that looked at
-    none of them could go public before the gates beside it conclude.
-
-    The property that makes the wait a gate rather than a pause is that ZERO
-    runs is a failure. "Nothing is pending" is true of a commit whose gates
-    never ran, so a wait that only counted pending work would pass instantly
-    on exactly the tag that deserved to be stopped.
-    """
+    # A tag starts every workflow independently, so the release must read
+    # the other gates. ZERO runs must be a failure: "nothing is pending" is
+    # true of a commit whose gates never ran.
     del tmp
     workflow = (ROOT / '.github' / 'workflows' / 'release.yml').read_text(
         encoding='utf-8')
@@ -277,14 +254,9 @@ def test_a_release_waits_for_the_gates_on_its_own_commit(tmp):
 
 
 def test_a_release_attests_every_artifact_it_publishes(tmp):
-    """SHA256SUMS says the files go together; provenance says where from.
-
-    The checksum file is published by the same authority as the artifacts, so
-    anything able to replace one could replace both. A build attestation is a
-    signed statement naming the workflow, the commit and the runner, checkable
-    against GitHub rather than against this repository's own word — and it is
-    worth nothing if it covers fewer files than the release ships.
-    """
+    # SHA256SUMS comes from the same authority as the artifacts, so only a
+    # build attestation, checkable against GitHub, is independent evidence;
+    # it must cover every file the release ships.
     del tmp
     workflow = (ROOT / '.github' / 'workflows' / 'release.yml').read_text(
         encoding='utf-8')
@@ -310,14 +282,9 @@ def test_a_release_attests_every_artifact_it_publishes(tmp):
 
 
 def test_the_wheel_job_proves_both_published_formats(tmp):
-    """The sdist ships as proven as the wheel is proven.
-
-    The job builds both formats, twine-checks both artifacts in dist/,
-    and clean-installs each alone in a checkout-free venv running its
-    entry point. No MANIFEST.in, so the clean sdist install alone reads
-    setuptools' inferred file list. The test guards the --wheel
-    narrowing, the exact twine command, both smoke steps, the step order.
-    """
+    # No MANIFEST.in, so the clean sdist install alone reads setuptools'
+    # inferred file list. Guards the --wheel narrowing, the exact twine
+    # command, both smoke steps and the step order.
     del tmp
     workflow = _tests_yml()
 
@@ -390,14 +357,10 @@ def test_the_wheel_job_proves_both_published_formats(tmp):
 
 
 def test_one_action_family_is_pinned_to_one_version(tmp):
-    """Two `uses:` lines from the same action must name the same commit.
-    CodeQL refuses to run when `init` and `analyze` name different versions,
-    and Dependabot treats them as two dependencies — so a bump arrives as two
-    pull requests, each of which can only be red, and merging either one
-    leaves main red until the other lands. The rule is wider than
-    CodeQL: an action split across sub-paths is one component, whatever its
-    package manager thinks.
-    """
+    # CodeQL refuses to run when `init` and `analyze` name different
+    # versions, and Dependabot would open two pull requests, each red
+    # alone. Wider than CodeQL: an action split across sub-paths is one
+    # component.
     del tmp
     families = {}
     for action, by_sha in _pinned_actions().items():
@@ -416,16 +379,13 @@ def test_one_action_family_is_pinned_to_one_version(tmp):
 
 
 def test_the_eslint_job_pins_exact_versions_behind_a_failing_gate(tmp):
-    """Three exact pins ride one install, and the gate between reds."""
     del tmp
     assert_the_eslint_job_pins_exact_versions_behind_a_failing_gate()
 
 
 def test_dependabot_groups_an_action_used_under_more_than_one_path(tmp):
-    """A component Dependabot sees as several dependencies moves as one.
-    Grouping is what makes the proposal a state CI can pass: ungrouped, each
-    half of `github/codeql-action` arrives alone and neither can be green.
-    """
+    # Ungrouped, each half of `github/codeql-action` arrives alone and
+    # neither can be green.
     del tmp
     config = (ROOT / '.github' / 'dependabot.yml').read_text(encoding='utf-8')
     patterns = re.findall(r'^\s*-\s*"([^"]+)"\s*$', config, re.MULTILINE)
@@ -445,10 +405,8 @@ def test_dependabot_groups_an_action_used_under_more_than_one_path(tmp):
 
 
 def test_dependabot_watches_every_manifest_kind_the_repo_tracks(tmp):
-    """Each dependency manifest in the tree has an ecosystem watching it.
-    The check is keyed off what is tracked rather than off a remembered list,
-    so a manifest of a new kind fails here instead of ageing unwatched.
-    """
+    # Keyed off what is tracked, not a remembered list, so a manifest of a
+    # new kind fails here instead of ageing unwatched.
     del tmp
     config = (ROOT / '.github' / 'dependabot.yml').read_text(encoding='utf-8')
     ecosystems = {
@@ -481,9 +439,7 @@ def test_dependabot_watches_every_manifest_kind_the_repo_tracks(tmp):
 
 
 def test_every_run_step_names_only_tracked_paths(tmp):
-    """A `run:` naming an untracked repo path is refused; the walk is live.
-    Paths under a download-artifact step's `path:` are runtime data.
-    """
+    # Paths under a download-artifact step's `path:` are runtime data.
     del tmp
     listed = subprocess.run(['git', '-C', str(ROOT), 'ls-files', '-z'],
                             capture_output=True, check=True)

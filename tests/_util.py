@@ -13,16 +13,12 @@ from pathlib import Path
 
 import _child_ready  # noqa: E402
 import _mcp_ready
-# A re-export, not a use: the suites read the log-rendering contract table at
-# the `_util.log_safe_cases()` spelling, while the table is a `log_safe`
-# fixture with nothing to do with running a test. `__all__` would be a false
-# promise here, as it is for `_dashnode.DOM`.
+# Re-export: the suites read this table as `_util.log_safe_cases()`.
 # pylint: disable-next=unused-import
 from _log_safe_cases import log_safe_cases  # noqa: F401
 
 ROOT = Path(__file__).resolve().parents[1]
-# Parallel processes each run many files; a process's first bridge start
-# pays its cold imports alongside the other firsts.
+# A process's first bridge start pays its cold imports alongside parallel runs.
 COLD_START_TIMEOUT = 60
 WARM_START_TIMEOUT = 20
 DRAIN_JOIN_TIMEOUT = 1
@@ -30,7 +26,6 @@ _bridge_started = False
 
 
 def _is_wsl_launcher(candidate):
-    """True for the WSL launchers a Windows PATH puts ahead of Git's Bash."""
     lowered = candidate.lower().replace('/', '\\')
     return (
         '\\windows\\system32\\bash.exe' in lowered
@@ -42,16 +37,8 @@ def _is_wsl_launcher(candidate):
 def bash_candidates(path, windows, exists=os.path.isfile,
                     program_files=None, program_files_x86=None,
                     local_app_data=None):
-    """Bash executables to try, most preferred first.
-
-    On Windows a bare program name resolves the system WSL launcher ahead of
-    the Git-for-Windows Bash executable: System32 sits near the front of PATH
-    and its `bash.exe` starts a Linux VM before it says anything. Candidates
-    are therefore ordered Git-for-Windows first — the PATH directories that
-    are not WSL launchers, then the standard install locations — and the WSL
-    launchers come last, so a machine with only those still resolves rather
-    than failing in the resolver.
-    """
+    # On Windows System32's WSL `bash.exe` starts a Linux VM and sits near the
+    # front of PATH, so launchers go last and Git-for-Windows candidates first.
     separator = ';' if windows else ':'
     name = 'bash.exe' if windows else 'bash'
     found = []
@@ -78,12 +65,6 @@ def bash_candidates(path, windows, exists=os.path.isfile,
 
 
 def workflow_bash():
-    """Resolve Git-for-Windows Bash through PATH, not a bare WSL launcher.
-
-    `bash_candidates` owns the ordering rationale and the WSL fallback; this
-    returns the first candidate that exists and is executable, made absolute
-    without resolving symlinks, and raises AssertionError when none is.
-    """
     for candidate in bash_candidates(
             os.environ.get('PATH', ''), sys.platform.startswith('win'),
             program_files=os.environ.get('ProgramFiles'),
@@ -99,7 +80,6 @@ from _child_boot_env import _with_platform_boot_names  # noqa: E402
 
 
 def coverage_free_environment(environment):
-    """Copy an environment without names consumed by coverage.py."""
     return {
         name: value for name, value in environment.items()
         if not name.startswith('COVERAGE_')
@@ -107,30 +87,11 @@ def coverage_free_environment(environment):
 
 
 def child_coverage(mode, environment=None, cwd=None):
-    """Declare whether one subprocess keeps the coverage collector.
-
-    Every launch into a working directory the coverage paths do not map back
-    onto the repository makes this declaration at its `env=`: 'scrub' strips
-    the collector so the child cannot record against paths that vanish with
-    the temporary tree, and 'keep' retains it where the tree is mapped and
-    the child's coverage is wanted.
-
-    A 'keep' must also prove at runtime that its tree is mapped. The
-    collector's `source = ["."]` resolves against the child's own cwd, so
-    the checkout is mapped by being itself and needs no alias at all; a
-    copied tree is mapped under a `tree` component - one of the anchors
-    pyproject's [tool.coverage.paths] carries, and the only one this
-    check accepts. So the launch's cwd is required, and a renamed
-    directory fails here rather than later in `coverage report`. What
-    that proves is the cwd and nothing else: the program a child runs
-    is not an argument here, so a launch whose program sits outside
-    the tree it names passes this check too. While `source` is the cwd
-    the recorded set is bounded by it either way, so that shape costs
-    nothing today; it would matter if `source` were ever anything else,
-    which is why it is said here. It proves the retention too: an
-    environment the caller already scrubbed keeps nothing, so a
-    collector name this process carries must survive into the child's.
-    """
+    # 'scrub' strips the collector from a child whose cwd the coverage paths
+    # do not map back onto the repository; 'keep' retains it where they do.
+    # 'keep' proves only the cwd, not the program the child runs: `source` is
+    # the cwd, so a program outside it is still bounded today. A copied tree is
+    # mapped by a `tree` path component (pyproject's [tool.coverage.paths]).
     if environment is None:
         environment = os.environ
     if mode == 'scrub':
@@ -167,15 +128,11 @@ def child_coverage(mode, environment=None, cwd=None):
 
 
 def startup_timeout():
-    """The allowance the next bridge start in this process gets."""
     return WARM_START_TIMEOUT if _bridge_started else COLD_START_TIMEOUT
 
 
 def load(path, name=None):
-    """Import a module by path without running its __main__ block.
-
-    The repository root is importable while the module executes.
-    """
+    # The repository root is importable while the module executes.
     path = str(path)
     name = name or ('mod_' + os.path.splitext(os.path.basename(path))[0]
                     .replace('-', '_'))
@@ -207,14 +164,8 @@ BIND_ERROR_MARKERS = (
 
 
 def is_bind_error(text):
-    """Whether `text` carries the operating system's own bind refusal.
-
-    What these tests contract is that a bind failure arrives AS ITSELF —
-    not retried into a fresh port, not flattened into a timeout. Which
-    sentence the operating system uses to say it is not part of that
-    contract, and pinning the POSIX wording failed Windows for reporting
-    its own error correctly.
-    """
+    # Tests contract that a bind failure arrives as itself, not which wording
+    # the OS uses; pinning the POSIX text failed Windows.
     return any(marker in text for marker in BIND_ERROR_MARKERS)
 
 
@@ -223,28 +174,13 @@ class Skipped(Exception):
 
 
 def skip(reason) -> typing.NoReturn:
-    """End the running test as skipped, with a reason the log will show.
-
-    Annotated NoReturn because it is: a caller that ends in `skip(...)` has
-    no fall-through path, and without the annotation every such caller reads
-    as one function that sometimes returns a value and sometimes None.
-    """
+    # NoReturn so a caller ending in `skip(...)` has no fall-through path.
     raise Skipped(reason)
 
 
 def require_undecodable_names(directory):
-    """Skip unless this filesystem will hold a name that is not valid UTF-8.
-
-    Several tests exist because a Linux filesystem stores raw bytes, so a
-    filename can arrive that no decoder can read, and the bridge has to
-    survive it. The behaviour is real and the tests are worth keeping — but
-    APFS rejects such a name with `Illegal byte sequence` and Windows refuses
-    to decode it at all, so on those platforms the fixture cannot be built
-    and the test would report the platform's refusal as a bridge failure.
-
-    Probe once, here, rather than in each test: a caller that gets past this
-    is on a filesystem where the scenario under test can actually occur.
-    """
+    # APFS and Windows cannot hold a non-UTF-8 name, which would surface the
+    # platform's refusal as a bridge failure; probe once here, not per test.
     probe = os.fsencode(str(directory)) + b'/\xffprobe'
     try:
         os.mkdir(probe)
@@ -259,24 +195,10 @@ _drawn_ports = set()
 
 
 def free_port():
-    """A port nothing is listening on, for a test that wants a dead address.
-
-    No fixture draws numbers: both the bridge child and the MCP listener bind
-    port 0 and announce the port they actually got, so there is no window
-    between choosing a number and binding it. What is left is the opposite
-    need — the CLI connection-failure test, which wants an address it can be
-    sure nothing answers on, and never binds it at all.
-
-    Two tests still replace this helper with a squatted port. They are
-    guarding the fixtures rather than calling it: if a fixture went back to
-    drawing a number, it would bind the squatter's port and fail.
-
-    A number this helper has handed out is never handed out again, so a port
-    one test reserved cannot be reallocated to another started afterwards.
-    The redraw is bounded: a process that has handed out a substantial
-    fraction of the ephemeral range gets an explicit RuntimeError rather than
-    a silent infinite retry.
-    """
+    # For a test that wants a dead address and never binds it. Fixtures bind
+    # port 0 instead; two tests swap this helper for a squatted port to guard
+    # that. A handed-out number is never repeated; the bounded redraw raises
+    # rather than looping forever.
     for _attempt in range(100):
         with socket.socket() as s:
             s.bind(('127.0.0.1', 0))
@@ -290,21 +212,13 @@ def free_port():
 
 
 def drain_lines(proc, collected=None):
-    """Start relaying the child's stdout lines into a list, and return it.
-
-    Nothing else may read the pipe: the readiness line the fixture waits for
-    travels on this stream, and an undrained pipe would eventually fill and
-    block the child.
-
-    The relay and the thing a waiter blocks on are one object on the child,
-    in `_child_ready`: the wait is what makes the drain worth having, and
-    `_util` is at its size ceiling.
-    """
+    # Nothing else may read the pipe: the readiness line travels on it, and an
+    # undrained pipe would fill and block the child. The relay lives in
+    # `_child_ready` beside the wait that uses it.
     return _child_ready.drain(proc, collected)
 
 
 def _startup_observations(proc, drained, waited):
-    """Render one snapshot of the child's state and captured output."""
     lines = list(drained)
     code = proc.poll()
     drain_incomplete = False
@@ -327,7 +241,6 @@ LISTENING = re.compile(r'\[Daedalus\] Listening on 127\.0\.0\.1:(\d+)')
 
 
 def listening_port(lines):
-    """The port off the bridge's announcement, or None until it arrives."""
     for line in list(lines):
         match = LISTENING.search(line)
         if match:
@@ -336,11 +249,6 @@ def listening_port(lines):
 
 
 def listening_line(lines):
-    """The announcement itself, or None until it arrives.
-
-    Callers that want the line rather than the port share this match so one
-    spelling of the announcement serves the whole harness.
-    """
     for line in list(lines):
         if LISTENING.search(line):
             return line
@@ -348,20 +256,10 @@ def listening_line(lines):
 
 
 def await_listening_line(proc, drained, timeout=WARM_START_TIMEOUT):
-    """Return the port the child actually bound, read from its Listening line.
-
-    server.py prints the line only after ThreadingHTTPServer has bound, so
-    the number it carries is the bound port itself, never a guess. A wait
-    that polls for it costs a number of instructions per tick and a number of
-    ticks equal to however long the child took, so this blocks on the line
-    instead, in `_child_ready`, and the iteration count is the number of
-    lines the child printed.
-
-    Both bounds are reported, and each says something the other cannot: a
-    child that exits is a failure to start, and one that stays up without
-    announcing is a child that never said. Either way the failure carries the
-    child's captured output, which is what says which line arrived instead.
-    """
+    # server.py prints the line only after the bind, so its number is the
+    # bound port. The wait blocks on the line in `_child_ready` rather than
+    # polling. A child that exits failed to start; one that stays up silent
+    # never announced; both failures carry its captured output.
     started = time.monotonic()
     deadline = started + timeout
     line = _child_ready.await_line(proc, drained, LISTENING.search, timeout)
@@ -371,7 +269,6 @@ def await_listening_line(proc, drained, timeout=WARM_START_TIMEOUT):
             raise RuntimeError(
                 'bridge exited during startup: '
                 + _startup_observations(proc, drained, waited))
-        # Both bounds, equal here, so nothing can tell them apart.
         applied = round(deadline - started, 6)
         raise RuntimeError(
             f'bridge did not announce its port in {timeout}s '
@@ -382,31 +279,14 @@ def await_listening_line(proc, drained, timeout=WARM_START_TIMEOUT):
 
 @contextlib.contextmanager
 def bridge(tmp, env=None, output=None, proc_out=None, await_mcp=False):
-    """Run the real server.py against a throwaway docroot.
-
-    Yields (base_url, docroot). The bridge is stdlib-only, so this is a real
-    end-to-end exercise of the HTTP surface rather than a mock of it — which is
-    the point: every bug worth catching here lives in request parsing, path
-    handling or the queue, none of which a mock would reproduce.
-
-    The child binds port 0, so there is no drawn number for a concurrent
-    process to take: the window between choosing a port and binding it does
-    not exist. A drain thread relays the child's combined output into
-    `output` when the caller passes a list, keeping the pipe from ever
-    filling.
-
-    stdout and stderr are captured and, on a startup failure, raised with the
-    output attached; a bridge that dies silently would otherwise show up as an
-    unexplained connection error in whichever test ran first.
-
-    `proc_out` receives the child itself. A caller waiting on something the
-    child prints after readiness has to wait without a deadline, and the
-    child dying is the only thing such a wait can give up on.
-
-    `await_mcp` waits for the optional MCP front end to settle before
-    yielding. Off by default, because most suites are not measuring the
-    bridge; `_mcp_ready` says what the wait is for.
-    """
+    # Yields (base_url, docroot) from a real end-to-end server.py, not a mock:
+    # the bugs worth catching live in request parsing, paths and the queue.
+    # The child binds port 0, so no drawn number can be taken first. A drain
+    # thread relays its combined output into `output`, keeping the pipe from
+    # filling; a startup failure raises with that output attached.
+    # `proc_out` receives the child, for a caller that waits without a deadline
+    # on something printed after readiness. `await_mcp` waits for the optional
+    # MCP front end to settle.
     global _bridge_started
     import urllib.error
 
@@ -418,8 +298,7 @@ def bridge(tmp, env=None, output=None, proc_out=None, await_mcp=False):
     child_env.update({
         'DAEDALUS_DIR': str(docroot),
         'DAEDALUS_PORT': '0',
-        # The child's MCP side-thread binds ephemeral too: no test child ever
-        # competes for the fixed default port, even across concurrent runs.
+        # So no test child competes for the fixed default MCP port.
         'DAEDALUS_MCP_PORT': '0',
         'PYTHONDONTWRITEBYTECODE': '1',
         'PYTHONUNBUFFERED': '1',
@@ -439,9 +318,7 @@ def bridge(tmp, env=None, output=None, proc_out=None, await_mcp=False):
         if await_mcp:
             _mcp_ready.await_mcp_ready(proc, drained,
                                        _startup_observations)
-        # ONE request, because the request is the event: a poll loop here
-        # only ever measured how long the answer took, at a number of
-        # instructions per tick.
+        # One request, not a poll loop: the request is the event.
         started = time.monotonic()
         try:
             get(base + '/health', timeout=timeout)
@@ -465,12 +342,8 @@ def bridge(tmp, env=None, output=None, proc_out=None, await_mcp=False):
 
 
 def request(url, method='GET', body=None, headers=None, timeout=10):
-    """One HTTP call, returning (status, body-bytes).
-
-    An HTTP error status is a result here, not an exception: most of what these
-    suites assert is precisely that the bridge REFUSES something, and a helper
-    that raised on 400 would make those assertions awkward enough to skip.
-    """
+    # An HTTP error status is a result: most assertions are that the bridge
+    # refuses something.
     # AST-only mutation children import this helper without using HTTP.
     import urllib.error
     import urllib.request
@@ -503,7 +376,6 @@ def post_json(url, body, **kw):
 
 
 def header_stream(base, target, headers):
-    """Open a stream whose credential travels in headers, not the target."""
     import http.client
 
     port = int(base.rsplit(':', 1)[1])

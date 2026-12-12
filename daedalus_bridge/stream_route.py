@@ -1,10 +1,4 @@
-"""The command-delivery loop behind GET /stream.
-
-Registration, the response headers and unregistration stay with the handler
-that owns the socket; everything between them lives here. The loop takes its
-namespaces, its limits and its wake event as values, so nothing in it reads
-process configuration.
-"""
+"""The command-delivery loop behind GET /stream."""
 import pathlib
 import time
 import typing
@@ -16,16 +10,13 @@ from daedalus_bridge import path_safety
 from daedalus_bridge import stream_service
 
 
-# Read through a module attribute so a control can step the clock and assert
-# what the loop did rather than how long it took.
+# A module attribute so a control can step the clock.
 _now = time.time
 
 IDLE_TICK_SECONDS = 1.0
 
 
 class StreamTargets(typing.NamedTuple):
-    """The command namespaces one stream reads, resolved on admission."""
-
     queue: pathlib.Path
     legacy: pathlib.Path
     broadcast_queue: pathlib.Path
@@ -34,12 +25,7 @@ class StreamTargets(typing.NamedTuple):
 
 
 def resolve_targets(cmd_dir, token, tab):
-    """Resolve one stream's namespaces, or None when a name is unsafe.
-
-    Resolved once, here, rather than per tick: the loop runs for the life of
-    the connection, and the namespace a stream reads from is decided when it
-    is admitted, not re-decided every second.
-    """
+    """Resolved once at admission, not per tick; None when a name is unsafe."""
     try:
         queue_name, legacy_name = command_queue.command_target_names(
             token, tab)
@@ -62,12 +48,7 @@ def resolve_targets(cmd_dir, token, tab):
 
 def serve_stream(wfile, *, cmd_dir, token, tab, targets, killed_event,
                  command_ttl, keepalive, max_age, client_label):
-    """Run the delivery loop until killed, aged out or disconnected.
-
-    Headers are already written by the caller, which also owns register and
-    unregister. Waits on `command_queue.event(token)` — the same object
-    `enqueue` sets — with `IDLE_TICK_SECONDS` as the fallback tick.
-    """
+    """The caller has written the headers and owns register and unregister."""
     label = tab[:8] if tab else 'none'
     print(f'[STREAM] CONNECT token={token[:8]} tab={label} '
           f'from={client_label}', flush=True)
@@ -82,9 +63,8 @@ def serve_stream(wfile, *, cmd_dir, token, tab, targets, killed_event,
             if _now() - stream_start > max_age:
                 print(f'[STREAM] MAX-AGE tab={label}', flush=True)
                 break
-            # Clear the wake event before scanning: event.set is sticky, so a
-            # signal that lands during/after the scan is observed on the next
-            # wait.
+            # Clear before scanning: event.set is sticky, so a signal during
+            # or after the scan is seen by the next wait.
             ev = command_queue.event(token)
             ev.clear()
             delivered = 0
@@ -94,7 +74,6 @@ def serve_stream(wfile, *, cmd_dir, token, tab, targets, killed_event,
                     command_ttl=command_ttl, frame_writer=writer,
                     secret=token)
             elif tab == 'extension':
-                # Typed commands addressed to the extension itself
                 delivered += stream_service.drain_queue(
                     targets.queue, None, killed_event,
                     command_ttl=command_ttl, frame_writer=writer,
@@ -102,16 +81,15 @@ def serve_stream(wfile, *, cmd_dir, token, tab, targets, killed_event,
                 delivered += stream_service.drain_legacy_file(
                     targets.legacy, None, command_ttl=command_ttl,
                     frame_writer=writer, secret=token)
-                # Per-tab eval queues for every other tab (tag chromeTab so
-                # bg can route)
+                # Per-tab eval queues, tagged chromeTab so bg can route.
                 prefix = f'{token}_'
                 for entry in sorted(cmd_dir.iterdir()):
                     if (not entry.is_dir()
                             or not entry.name.startswith(prefix)):
                         continue
                     sub = entry.name[len(prefix):]
-                    # The extension's and the dashboard's own queues, under
-                    # whatever spelling this filesystem gives the entry.
+                    # Skip the extension's and dashboard's own queues, under
+                    # whatever spelling the filesystem gives them.
                     if any(
                             path_safety.same_entry(
                                 cmd_dir, entry.name, f'{prefix}{reserved}')
@@ -121,7 +99,6 @@ def serve_stream(wfile, *, cmd_dir, token, tab, targets, killed_event,
                     delivered += stream_service.drain_queue(
                         entry, sub, killed_event, command_ttl=command_ttl,
                         frame_writer=writer, secret=token)
-                # Broadcast queue + legacy per-tab raw-file drops
                 delivered += stream_service.drain_queue(
                     targets.broadcast_queue, None, killed_event,
                     command_ttl=command_ttl, frame_writer=writer,
@@ -130,7 +107,7 @@ def serve_stream(wfile, *, cmd_dir, token, tab, targets, killed_event,
                     cmd_dir, token, killed_event, frame_writer=writer,
                     extension_legacy_name=targets.legacy_name,
                     command_ttl=command_ttl)
-            else:  # specific-tab stream (rare — clients use tab=extension)
+            else:  # rare: clients use tab=extension
                 delivered += stream_service.drain_queue(
                     targets.queue, None, killed_event,
                     command_ttl=command_ttl, frame_writer=writer,
@@ -143,8 +120,7 @@ def serve_stream(wfile, *, cmd_dir, token, tab, targets, killed_event,
                     delivered += stream_service.drain_legacy_file(
                         targets.legacy, None, command_ttl=command_ttl,
                         frame_writer=writer, secret=token)
-            # Broadcast legacy raw-file — skip for dashboard so it doesn't
-            # steal commands
+            # Skipped for the dashboard so it does not steal commands.
             if tab != command_queue.DASHBOARD_TAB:
                 delivered += stream_service.drain_legacy_file(
                     targets.broadcast_legacy, None, command_ttl=command_ttl,
@@ -156,9 +132,8 @@ def serve_stream(wfile, *, cmd_dir, token, tab, targets, killed_event,
                 wfile.flush()
                 last_ka = now
             if not delivered:
-                # Wake immediately when a command is enqueued; the fallback
-                # tick keeps the max-age / keepalive / kill checks live
-                # during idle.
+                # Woken by enqueue; the tick keeps max-age, keepalive and kill
+                # checks live while idle.
                 ev.wait(timeout=IDLE_TICK_SECONDS)
     except (BrokenPipeError, ConnectionError, OSError) as e:
         print(f'[STREAM] DISCONNECT tab={label} err={type(e).__name__}',

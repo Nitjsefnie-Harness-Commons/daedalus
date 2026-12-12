@@ -1,10 +1,5 @@
 #!/usr/bin/env python3
-"""Import-closure shapes the real `daedalus_mcp` tree cannot show (the
-walk's arms are enumerated in `test_mcp_import_refusals.py`). The lambda
-case stays because dropping the lambda arm from `static_value` reds it
-alone; the settled-callee families and their bounds are the callee-value
-question at the five callee families `SETTLED_CALLEES` drives.
-"""
+"""Import-closure shapes the real `daedalus_mcp` tree cannot show."""
 import sys
 from pathlib import Path
 from unittest import mock
@@ -16,8 +11,6 @@ from _mcp_import_fixtures import _scan_verdict, _write_tree  # noqa: E402
 
 
 def _composition_names(_tmp, tree):
-    """The repo-local files this composition's scan set names, relative to
-    the tree it was written into."""
     _write_tree(Path(_tmp), tree)
     scanned = _mcp_import_closure.composition_scan_set(
         Path(_tmp) / 'composition.py', _tmp)
@@ -25,16 +18,10 @@ def _composition_names(_tmp, tree):
 
 
 def test_a_nullary_lambda_callee_of_the_operation_resolves_the_module(_tmp):
-    """A call's callee is a VALUE, and `(lambda: op)()` produces the
-    operation, so the module resolves exactly as the direct spelling does.
-
-    The near miss is a lambda the SAME call cannot fill: a lambda with a
-    required parameter raises `TypeError` before it produces anything, so
-    it resolves nothing and refuses nothing. The zero-argument CALL after
-    the lambda is what makes it that arm — without it the row would test "a
-    lambda read in place", which the walk answers by the call-result limit
-    instead.
-    """
+    # A lambda with a required parameter raises `TypeError` on the
+    # zero-argument call, so it
+    # resolves and refuses nothing. Without the call the row would hit the
+    # call-result limit.
     for callee in ('(lambda: importlib.import_module)()',
                    '(lambda *a: importlib.import_module)()',
                    '(lambda a=0: importlib.import_module)()',
@@ -55,12 +42,8 @@ def test_a_nullary_lambda_callee_of_the_operation_resolves_the_module(_tmp):
 
 
 def test_scan_set_walks_a_deep_subscript_chain_in_linear_cost(_tmp):
-    """A depth-20 chain costs at most a small constant times a depth-10
-    one; re-asking a subtree's verdict twice per level scores x2 here, in
-    whichever arm the descent runs — subscript nesting, nested calls, or
-    the one-tuple store's fall-through. Each depth's set is asserted, so
-    the composition alone must be the answer at every depth, not only the
-    last one's."""
+    # Re-asking a subtree's verdict twice per level would score x2 per depth
+    # step, in any of the three arms.
     real_scan, real_element = (_mcp_code_eval._scan,
                                _mcp_code_eval._element_node)
     tally, counts, names = [0], {}, {}
@@ -102,8 +85,7 @@ def test_scan_set_walks_a_deep_subscript_chain_in_linear_cost(_tmp):
             names
 
 
-# The five callee families: each refused at base while
-# the runtime imports the leaf (driven values differ where it matters).
+# Each of these is refused at base while the runtime imports the leaf.
 _LEAF = {'pkg/__init__.py': '', 'pkg/leaf.py': 'leaf = True\n'}
 SETTLED_CALLEES = (
     ('a conditional the default decides, truthy route',
@@ -129,8 +111,8 @@ SETTLED_CALLEES = (
      '\n\ndef load():\n    return ({f"a": __import__}[f"a"])("pkg.leaf")\n'),
 )
 
-# The same widening's negative space: short-circuits away from the
-# operation, and the raise positions, which name nothing either way.
+# Negative space: short-circuits away from the operation, and raise positions,
+# which name nothing.
 BOUNDS = (
     ('a boolean that short-circuits away from the operation',
      '\n\ndef load():\n    return ([__import__][0] and print)("pkg.leaf")\n',
@@ -155,7 +137,6 @@ BOUNDS = (
      'refused'),
 )
 
-# The genuinely-undecidable forms beside them.
 UNDECIDED_CALLEES = (
     ('a conditional whose condition does not settle',
      '\n\ndef load(c):\n'
@@ -174,13 +155,8 @@ UNDECIDED_CALLEES = (
 
 
 def test_the_settled_callee_families_resolve_their_module(_tmp):
-    """Each family the issue names resolves the leaf it reaches at runtime.
-
-    The leaf in the scan set is the only witness: a resolution is told
-    apart from a silence by it. The failures are collected, because the
-    five families are five arms of one fold and a plant that silences two
-    of them has to name both.
-    """
+    # Failures are collected: the families are arms of one fold, and a plant
+    # silencing two must name both.
     wrong = []
     for label, source in SETTLED_CALLEES:
         if 'pkg/leaf.py' not in _composition_names(
@@ -190,12 +166,10 @@ def test_the_settled_callee_families_resolve_their_module(_tmp):
 
 
 def test_the_short_circuit_and_raise_positions_keep_the_leaf_out(_tmp):
-    """The widening's bound: no raise position and no short-circuit away
-    from the operation puts the leaf in the set, and the raise positions
-    are CLEAN — a mutant restoring the base's decline flips them to a
-    refusal. The store row stays refused: the store leaves the condition
-    undecidable.
-    """
+    # Raise positions are clean, so a mutant restoring the base's decline flips
+    # them to a
+    # refusal; the store row stays refused because the store leaves the
+    # condition undecidable.
     wrong = []
     for label, source, spoken in BOUNDS:
         verdict, detail = _scan_verdict(
@@ -206,12 +180,7 @@ def test_the_short_circuit_and_raise_positions_keep_the_leaf_out(_tmp):
 
 
 def test_the_undecided_callees_stay_refused(_tmp):
-    """A callee the fold cannot decide still mentions the operation, and
-    that refusal is the fail-closed default this widening is bounded by.
-    Each row is read against the arm it enters, so a rule that settles an
-    undecided condition, an unread operand, an unread key or an unread
-    projection loses the row named for it.
-    """
+    # Refusal is the fail-closed default for a callee the fold cannot decide.
     wrong = []
     for label, source in UNDECIDED_CALLEES:
         verdict, detail = _scan_verdict(

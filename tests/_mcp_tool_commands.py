@@ -1,17 +1,9 @@
-"""The bridge command each registered MCP tool is pinned to put on the bridge.
-
-One entry per registered tool: a case is (argument overrides, expected
-bridge calls), filled from REQUIRED_ARGUMENTS, asserted in order.
-
-A parameter no case exercises is named in UNPINNED_PARAMETERS with the
-reason it is safe to leave unwitnessed. The raise site every refusal case
-must witness is _mcp_guard_floor's: one witness per site; every site the
-tool surface spells is owed a case, an allowlist entry, or an
-off-surface declaration. That floor witnesses raises only — a refusal
-written as `return {'error': ...}` (the repo's own convention at
-daedalus_mcp/tools_css.py `unblock_requests`) never raises, so rewriting a
-raise into such a return with its pins deleted ships green.
-"""
+"""The bridge command each registered MCP tool is pinned to put on the
+bridge."""
+# The refusal floor (_mcp_guard_floor) witnesses raises only: a refusal written
+# as `return {'error': ...}` (as tools_css.py `unblock_requests` does) never
+# raises, so rewriting a raise into such a return with its pins deleted ships
+# green.
 MARKER = 'pinned'
 
 
@@ -51,7 +43,6 @@ def _poll(tab, timeout, cmd_id):
 
 
 def _waited(cmd_id, code, tab, timeout):
-    """What a waited eval sends: the deadline check, the command, the poll."""
     payload = {'id': cmd_id, 'code': code}
     if tab:
         payload['tab'] = tab
@@ -317,8 +308,7 @@ TOOL_COMMANDS = {
 
     # tools_hotfixes
     # An unstated `permanent` is not sent: the extension keeps a re-stored
-    # fix's existing flag only when the field is absent, so sending False by
-    # default silently demoted every permanent hotfix that was updated.
+    # fix's flag only when the field is absent.
     'store_hotfix': [
         ({}, [_ext('_store_hf', 'store-hotfix', fixId='fix', code='1 + 1',
                    wait=True)]),
@@ -331,13 +321,11 @@ TOOL_COMMANDS = {
         ({'match': '*://*.example.com/*'},
          [_ext('_store_hf', 'store-hotfix', fixId='fix', code='1 + 1',
                match='*://*.example.com/*', wait=True)]),
-        # The empty pattern is the extension's refusal, not this surface's:
-        # swallowing it would turn "refused" into "kept the old scope".
+        # The empty pattern is the extension's refusal, not this surface's.
         ({'match': ''},
          [_ext('_store_hf', 'store-hotfix', fixId='fix', code='1 + 1',
                match='', wait=True)]),
-        # The clear travels beside the scope, never in its place, and an
-        # unstated clear is not sent.
+        # The clear travels beside the scope, never in its place.
         ({'clear_scope': True},
          [_ext('_store_hf', 'store-hotfix', fixId='fix', code='1 + 1',
                clearScope=True, wait=True)]),
@@ -427,45 +415,29 @@ TOOL_COMMANDS = {
 }
 
 UNPINNED_PARAMETERS = {
-    # Per tool: parameters deliberately exercised by no TOOL_COMMANDS override,
-    # each carrying the reason it is safe to leave unwitnessed. A stale entry,
-    # one the signature does not have or one a case already witnesses, is
-    # refused.
+    # Per tool: parameters no TOOL_COMMANDS override exercises, each with why
+    # that is safe.
     'exec': {
-        # every waited case pins checked_timeout at the default
         'timeout',
     },
     'put': {
-        # no case applies the explicit broadcast=True override
         'broadcast',
-        # the waited cases pin checked_timeout at the default
         'timeout',
     },
     'reload': {
-        # no case applies the explicit broadcast=True override
         'broadcast',
     },
     'screenshot': {
         # the default id is the ext_cmd args[0] in every case's expectation
         'cmd_id',
-        # every case pins ext_cmd timeout at the default
         'timeout',
     },
 }
 
 
 def unpinned_parameter_gaps(tool_name, optional, covered):
-    """Optional parameters neither the cases nor the allowlist account for.
-
-    `optional` is a registered tool's defaulted parameter names, `covered` the
-    override keys its TOOL_COMMANDS cases apply, and the tool's
-    UNPINNED_PARAMETERS entry the parameters exercised by no case. A parameter
-    outside both is one whose forwarding no case witnesses: deleting the single
-    case naming it ships a renamed-field regression green. A stale allowlist
-    entry - one the signature does not have, or one a case already witnesses -
-    is refused too, so a signature or forwarding change surfaces instead of the
-    entry rotting.
-    """
+    # A stale allowlist entry is refused too, so a signature or forwarding
+    # change surfaces instead of the entry rotting.
     allowed = set(UNPINNED_PARAMETERS.get(tool_name, ()))
     optional = set(optional)
     covered = set(covered)

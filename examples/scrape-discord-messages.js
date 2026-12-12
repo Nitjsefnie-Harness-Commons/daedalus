@@ -1,9 +1,6 @@
 (async () => {
-// Discord scraper — runs inside an open Discord tab via Daedalus put.
-// Action dispatched via window.__SCRAPE_ARGS set in a wrapper script
-// (since put cannot pass args). Default action: scroll-back from current
-// view until oldest visible message is older than CUTOFF_MS, then return
-// all unique messages.
+// Discord scraper, run in an open Discord tab via Daedalus put. put cannot pass args,
+// so a wrapper script sets window.__SCRAPE_ARGS.
 const args = window.__SCRAPE_ARGS || {};
 const action = args.action || "scroll-back";
 
@@ -22,7 +19,7 @@ function extract() {
     const msgId = contentEl.id.replace("message-content-", "");
     const time = li.querySelector("time")?.getAttribute("datetime") || null;
     const userEl = li.querySelector("[id^=message-username-]") || li.previousElementSibling?.querySelector("[id^=message-username-]");
-    // Walk up siblings until we find the group header for username
+    // Grouped messages carry the username only on the group's first item.
     let user = userEl ? userEl.textContent : null;
     if (!user) {
       let prev = li.previousElementSibling;

@@ -1,22 +1,9 @@
-"""How several measurements become one recording.
-
-`journey_rebaseline.py` decides what a recording may replace and writes
-the artefact; the arithmetic over the files themselves lives here — the
-agreement the files must hold, the median their medians record, and the
-tolerance a `--draws` pool derives — because shaping numbers from a set
-of `measure --out` files is neither of those jobs and both of them read
-it.
-"""
+"""How several measurements become one recording."""
 import statistics
 
 
 def agreed_counter(reports):
-    """The one counter every file selected, and the refusal for the rest.
-
-    A count denominated in one counter is a different quantity from a count
-    denominated in another, so files that selected differently have nothing
-    to record together.
-    """
+    # Counts in different counters are different quantities.
     selected = [report.get('selected_counter') for report in reports]
     if len(set(selected)) != 1:
         raise ValueError(
@@ -26,15 +13,8 @@ def agreed_counter(reports):
 
 
 def agreed_sha(reports, name):
-    """The one sha every round of every file saw `name` render.
-
-    A measurement whose rounds disagree about what a journey rendered is
-    not one to record counts from: the rounds measured different things and
-    a set's pick among them is a coin toss wearing a determinism's clothes.
-    The same rule reaches across files, because two files whose rounds saw
-    different renderings are two runs of different journeys and a median
-    over them is a number no run measured.
-    """
+    # Rounds, or files, that saw different renderings measured different
+    # journeys, so no count or median over them is recordable.
     seen = sorted({sha for report in reports
                    for sha in (report.get('shas') or {}).get(name) or ()})
     if len(seen) != 1:
@@ -45,11 +25,6 @@ def agreed_sha(reports, name):
 
 
 def agreed_toolchain(reports):
-    """The one toolchain identity every file was measured on.
-
-    A count is comparable only within the toolchain it was taken on, and a
-    median over files from two of them is a number no machine measured.
-    """
     seen = []
     for report in reports:
         identity = report.get('toolchain') or {}
@@ -63,11 +38,6 @@ def agreed_toolchain(reports):
 
 
 def agreed_exclusions(reports):
-    """The one exclusion map every file counted under.
-
-    A count taken under one exclusion map is a different quantity under
-    another, so files that disagree there have nothing to record together.
-    """
     exclusions = reports[0].get('excluded_threads') or {}
     if any((report.get('excluded_threads') or {}) != exclusions
            for report in reports[1:]):
@@ -78,40 +48,20 @@ def agreed_exclusions(reports):
 
 
 def recorded_median(measured):
-    """The count across files: their median, integral when the median is.
-
-    An even file count averages its two middle files, and an average of two
-    equal integers arrives as a float; the schema records an integer, so an
-    integral median is written as one. A median that lands between two
-    counts is left a float, which the schema's own validator refuses — no
-    run measured that count.
-    """
+    # An even file count averages the middle two into a float, but the schema
+    # records an integer. A non-integral median stays a float and the
+    # schema's validator refuses it.
     value = statistics.median(measured)
     return int(value) if value == int(value) else value
 
 
 def carried_tolerances(recorded, counted, draws=(), counter=None,
                        toolchain=None, exclusions=None):
-    """The recorded per-journey tolerances, for the journeys this one holds.
-
-    Absent stays absent, as everywhere else in the document: a re-baseline
-    of an artefact that names no per-journey tolerance writes no block, so
-    the canonical rendering of an artefact without the field still
-    round-trips.
-
-    `counted` is the journeys this measurement records a COUNT for, not the
-    journeys the set carries. A journey recorded at `null` -- the manager's
-    own case, written only by `--drop` -- is in the set and carries no
-    count, so a bound kept beside it is a bound no arithmetic reads and
-    `_validated_tolerances` refuses the document for: `--drop` would be the
-    one flag that cannot be used on a budget with a per-journey tolerance,
-    and the remedy for that would be a hand-edit of the document.
-
-    A `--draws` pool governs every journey it names, entry or not: above
-    the default it is re-bound, at or below it the entry goes and the
-    journey falls back to tolerance_pct. The carried block is the fallback
-    for the journeys the pool does NOT name.
-    """
+    # Absent stays absent, so an artefact without per-journey tolerances still
+    # round-trips. `counted` is the journeys with a count, not the whole set: a
+    # tolerance kept beside a `--drop` null is refused by
+    # `_validated_tolerances`. A `--draws` pool governs every journey it
+    # names; the carried block covers only the rest.
     own = recorded.get('tolerances')
     named = pool_named(draws, counter)
     carried = None if own is None else {name: value for name, value
@@ -128,12 +78,7 @@ def carried_tolerances(recorded, counted, draws=(), counter=None,
 
 
 def pool_named(draws, counter):
-    """Every journey any pool file names with DRAWS under the counter.
-
-    The carried block may not speak for these: the pool bounds or strips
-    them. A row without a `net` list is a journey the pool could not
-    separate, which is the carried block's own case.
-    """
+    # A row without a `net` list is a journey the pool could not separate.
     named = set()
     for report in draws:
         rows = ((report.get('counters') or {}).get(counter)
@@ -146,28 +91,13 @@ def pool_named(draws, counter):
 
 def derived_tolerances(draws, counter, counted, toolchain, exclusions,
                        default):
-    """The bound each pool-named journey is re-derived to, and none beside.
-
-    Each pool file contributes every ROUND's count — the row's `net`, the
-    per-round residual the recorded median is the median of — and a journey
-    the pool names is held to (max - min) / min over all of them. A journey
-    the pool does not name keeps its carried bound, which is why only named
-    journeys come back.
-
-    An entry exists ONLY where the pooled spread exceeds `default`
-    (tolerance_pct), strictly greater: the default is a floor, never a
-    ceiling to tighten under, so a journey at or below it falls back to
-    tolerance_pct — a sub-default band over an unseen tail is the next
-    false failure.
-
-    Pool files are quantity identity: each must select the same counter,
-    carry the same toolchain and count under the same exclusion map as the
-    measurements, or its counts are a different quantity. The render sha
-    is deliberately not checked: a tolerance pool spans heads by design —
-    it is a distribution over the gate's draws across ordinary tree
-    movement — so requiring render agreement would empty the very pool it
-    exists to fill.
-    """
+    # The bound is (max - min) / min over every round's `net` count in the
+    # pool. An entry exists only where the spread strictly exceeds `default`
+    # (tolerance_pct): the default is a floor, and a sub-default band over an
+    # unseen tail is the next false failure. Each pool file must match the
+    # measurements' counter, toolchain and exclusion map. The render sha is
+    # not checked: a tolerance pool spans heads by design, and requiring
+    # agreement would empty it.
     pool = {}
     for report in draws:
         selected = report.get('selected_counter')

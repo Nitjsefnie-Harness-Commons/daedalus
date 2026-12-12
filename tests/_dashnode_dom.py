@@ -1,30 +1,17 @@
-"""The DOM scaffold the dashboard node harnesses mount a module into.
-
-`_dashnode.py` owns the PROCESS boundary: the harness class, the bounded
-await, the outer timeout, the Windows pipe work. The JavaScript DOM the child
-runs against is a different thing with a different consumer list, and
-holding both in one file would put it at its 700-line ceiling with no room
-for a surface a shipped section reads. So the scaffold lives here and
-`_dashnode` imports it, so every consumer keeps writing `_dashnode.DOM`.
-
-Which half owns which name, because the modules that follow compose this one
-and a reader has to tell them apart: `phase`, `bounded`, `leave` and
-`clicks` come from the PRELUDE in `_dashnode`. `pathToFileURL`, `El`,
-`dataSelector`, `Node`, `document`, `jsonResponse`, `token`,
-`localStorage`, `setTimeout`, `clearTimeout`, `setInterval` and `settle`
-are defined here. `textNode` is not: it is spliced in from
-`_worker_sources.TEXT_NODE_STUB`, which the other dashboard document
-splices too, so the two share one copy of it.
-
-`El` is permissive about a member it does not have -- an absent one answers
-`undefined` where a browser answers a node -- so a section that reads one
-gets a wrong answer rather than a refusal. The section shell in
-`_dashsection.py` is where the suite for a shipped section composes this
-scaffold.
-"""
+"""The DOM scaffold the dashboard node harnesses mount a module into."""
 
 from _worker_sources import TEXT_NODE_STUB
 
+# `_dashnode.py` owns the process boundary and imports this, so consumers keep
+# writing
+# `_dashnode.DOM`. `phase`, `bounded`, `leave` and `clicks` come from the
+# PRELUDE there;
+# `textNode` is spliced in from `_worker_sources.TEXT_NODE_STUB`, shared with
+# the other
+# dashboard document. `El` is permissive: an absent member answers `undefined`
+# where a
+# browser answers a node, so a section that reads one gets a wrong answer, not
+# a refusal.
 DOM = TEXT_NODE_STUB + r"""
 import { pathToFileURL } from 'node:url';
 phase('dashboard harness started');

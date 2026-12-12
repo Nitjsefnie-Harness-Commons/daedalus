@@ -1,19 +1,5 @@
 #!/usr/bin/env python3
-"""The type checker's scope, pinned as a property rather than a pattern.
-
-A glob such as `scripts/*.py` matches the files directly under `scripts/` and
-descends into none of its subdirectories, so the modules under `scripts/ci/`
-would be checked by nothing while the job reports success. Widening the glob
-to the next directory up leaves the same defect with a larger radius: the
-next package added outside the listed set is unchecked again, silently, and
-no gate says so.
-
-So the property this suite pins is the whole tree minus a stated exclusion
-list, and the mechanism is a refusal: an `include` entry carrying a glob
-character cannot be resolved by plain containment, and is rejected rather
-than modelled. That keeps this suite honest about the one thing it cannot
-do, which is reimplement pyright's own pattern matching.
-"""
+"""The type checker's scope is the whole tree minus a stated exclusion list."""
 import json
 import subprocess
 import sys
@@ -28,8 +14,6 @@ CONFIG_TESTS = ROOT / 'pyrightconfig.tests.json'
 
 GLOB_CHARACTERS = '*?['
 
-# Each exclusion is deliberate and says why, which is the half of the
-# property that a whole-tree `include` cannot express on its own.
 EXCLUSIONS = {
     '**/__pycache__': 'compiled bytecode, not source',
     'tests': 'the suites are stdlib-only and drive deliberate bad shapes',
@@ -64,7 +48,8 @@ def _under(path, entry):
 
 
 def test_include_carries_no_glob(tmp):
-    """A glob in `include` is refused, not resolved."""
+    # A glob entry cannot be resolved by containment, and this suite does not
+    # reimplement pyright's pattern matching, so it is refused.
     del tmp
     globbed = sorted(
         entry for entry in _config()['include']
@@ -76,7 +61,6 @@ def test_include_carries_no_glob(tmp):
 
 
 def test_every_tracked_module_is_in_scope_or_excluded(tmp):
-    """No tracked module falls outside both lists."""
     del tmp
     config = _config()
     escaped = sorted(
@@ -90,7 +74,6 @@ def test_every_tracked_module_is_in_scope_or_excluded(tmp):
 
 
 def test_every_exclusion_is_one_this_suite_states_a_reason_for(tmp):
-    """The exclusion list is reviewed here, not grown in passing."""
     del tmp
     excluded = sorted(_config()['exclude'])
     assert excluded == sorted(EXCLUSIONS), (
@@ -104,10 +87,8 @@ def test_the_two_configs_agree_outside_their_deliberate_differences(tmp):
     main = _config()
     tests = _tests_config()
     deliberate = {'include', 'exclude', 'extraPaths'}
-    # A sentinel, not `dict.get`'s default of None, so a key that is absent
-    # from one config and present-and-null in the other reads as a
-    # disagreement: `None` on both sides would otherwise satisfy "identical"
-    # whether the key is missing from both or null in one.
+    # Sentinel rather than None, so a key missing from one config and null in
+    # the other counts as a disagreement.
     absent = object()
     shared = (set(main) | set(tests)) - deliberate
     mismatched = sorted(key for key in shared

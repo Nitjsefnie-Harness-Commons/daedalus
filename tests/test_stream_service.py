@@ -17,12 +17,8 @@ from _service_loader import _load_service  # noqa: E402
 
 
 def _without_did(frames):
-    """The delivered frames with the drain's stamped `_did` subtracted.
-
-    Comparing the whole remainder rather than a projection of two fields is
-    what refuses a key added or misnamed beside `_did`; the id itself is
-    pinned in `test_stream_service_legacy_ids`.
-    """
+    # Comparing the whole remainder fails on a key added or misnamed beside
+    # `_did`; the id itself is pinned in `test_stream_service_legacy_ids`.
     return [{k: v for k, v in frame.items() if k != '_did'}
             for frame in frames]
 
@@ -281,7 +277,6 @@ def test_legacy_extension_drain_skips_reserved_names(tmp):
 
 
 def test_inherited_legacy_non_object_is_intentionally_retained(tmp):
-    """Pin inherited, intentional retention without delivery."""
     service = _load_service('stream_service_legacy_non_object')
     legacy = Path(tmp) / 'tok_42.json'
     legacy.write_text('["not a command"]', encoding='utf-8')
@@ -471,12 +466,8 @@ def test_poll_answers_empty_for_a_missing_or_malformed_file(tmp):
 
 
 def test_the_delivered_queue_line_carries_no_full_token(tmp):
-    """The queue name is <token>_<tab>: the delivery line may not spell it.
-
-    Every drain fires this line, so a full name here would print the
-    credential on every delivered command, against the invariant the upload
-    and refusal lines already follow.
-    """
+    # The queue name is <token>_<tab>, and every drain fires this line, so a
+    # full name would print the credential on every delivered command.
     service = _load_service('stream_service_deliver_redact')
     qdir = Path(tmp) / 'commands' / 'tok-verify_tab1'
     qdir.mkdir(parents=True)
@@ -521,11 +512,8 @@ def test_the_delivered_queue_line_carries_no_full_token(tmp):
 
 
 def test_the_poll_refused_line_carries_no_full_token(tmp):
-    """poll's refusal names the token's legacy file: redacted the same way.
-
-    `secret=` is a per-call-site argument, so the poll producer needs its own
-    limb: dropping `secret=token` here would leak the whole token.
-    """
+    # `secret=` is passed per call site, so the poll producer needs its own
+    # test: dropping `secret=token` there would leak the whole token.
     _case_fold.require_second_name(
         Path(tmp), "poll's refusal redacts the token's legacy file",
         os.link, 'give one file a second name (a hard link)')
@@ -548,10 +536,7 @@ def test_the_poll_refused_line_carries_no_full_token(tmp):
 
 
 def test_the_legacy_refused_line_carries_no_full_token(tmp):
-    """A refused legacy drop is named with the token: redacted too.
-
-    The legacy-drain producer's own `secret=` argument needs a limb as well.
-    """
+    # The legacy-drain producer's own `secret=` argument needs its own test.
     service = _load_service('stream_service_legacy_redact')
     legacy = Path(tmp) / 'tok-verify_tab4.json'
     legacy.write_text('{"id":"legacy"}', encoding='utf-8')
@@ -586,13 +571,8 @@ def test_the_legacy_refused_line_carries_no_full_token(tmp):
 
 
 def _symlinked_legacy_file(command_dir):
-    """A `tok_Extension.json` that is a symlink to a tab's real file.
-
-    The shape only a case-insensitive parent produces: there
-    `tok_extension.json` resolves to this entry, so the entry answers to the
-    extension's own name and `samefile` agrees. On a case-sensitive parent
-    the same fixture is a tab's file that happens to be a symlink.
-    """
+    # On a case-insensitive parent `tok_extension.json` resolves to this entry
+    # and `samefile` agrees; on a case-sensitive one it is a tab's file.
     real = command_dir / 'tok_42.json'
     real.write_text('{"id":"tab"}', encoding='utf-8')
     alias = command_dir / 'tok_Extension.json'

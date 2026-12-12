@@ -1,22 +1,5 @@
 #!/usr/bin/env python3
-"""Every branch of the four cookie handlers in commands_browser.py.
-
-`do_cookies`, `do_set_cookie`, `do_remove_cookie` and `do_clear_cookies`
-build their own `/command` body and pair `api` with `wait_for_result`, so
-each test here asserts the exact body that reached the wire — field names
-and values, in the shape `transport.py` sends — and the exact output an
-operator reads, compared as one string.
-
-Every field a handler adds under a flag is pinned BOTH ways: once present
-and once absent. An arm that is only ever taken alongside another never
-runs in a suite that only ever passes every flag, and the untested arm is a
-silent lockout — the flag stops working and nothing goes red.
-
-These are driven through `tests/_cli_dispatch.py`, the shared harness, not
-through the older private `run_cli` copy in tests/test_fetch_timings_count.py:
-that one is permissive, records no plan, and would pass a handler that sent
-a body nobody declared.
-"""
+"""Every branch of the four cookie handlers in commands_browser.py."""
 import sys
 from pathlib import Path
 
@@ -32,24 +15,21 @@ from daedalus_cli import commands_browser  # noqa: E402
 run_cli = _cli_dispatch.run_cli
 run_cli_exit = _cli_dispatch.run_cli_exit
 
+# Every flag-added field is pinned both present and absent, so a flag that
+# stops working turns a test red.
+# The shared harness plans each request; the older private run_cli copy in
+# tests/test_fetch_timings_count.py would pass an undeclared body.
 TOK = 'clitok'
 
 
 def _envelope(**over):
-    """The result shape the bridge hands back for a cookie command."""
     base = {'id': 'x', 'result': [], 'error': None, 'ts': 1}
     return dict(base, **over)
 
 
-# ── do_cookies ───────────────────────────────────────────────────────
-
 def test_do_cookies_asks_with_no_filter_and_sends_neither_field(tmp):
-    """The bare arm carries neither `domain` nor `url` on the wire.
-
-    Sending both as empty strings would be a different request: the
-    extension filters on the field's presence, so an empty one narrows the
-    answer to nothing rather than filtering by nothing.
-    """
+    # The extension filters on a field's presence, so an empty `domain` or
+    # `url` would narrow the answer to nothing.
     del tmp
     body = {'id': '_cookies', 'type': 'cookies', 'token': TOK,
             'tab': 'extension'}
@@ -101,11 +81,6 @@ def test_do_cookies_carries_the_domain_only_when_it_was_given(tmp):
 
 
 def test_do_cookies_prints_the_whole_cookie_list_as_json_when_raw(tmp):
-    """`--raw` is the machine arm: the list, indented, then the count.
-
-    The count is printed either way, so a consumer reading stdout has the
-    header it needs without a second round trip.
-    """
     del tmp
     body = {'id': '_cookies', 'type': 'cookies', 'token': TOK,
             'tab': 'extension'}
@@ -129,7 +104,6 @@ def test_do_cookies_prints_the_whole_cookie_list_as_json_when_raw(tmp):
 
 
 def test_do_cookies_exits_when_no_result_arrives(tmp):
-    """The timeout exit names the bound it actually waited."""
     del tmp
     body = {'id': '_cookies', 'type': 'cookies', 'token': TOK,
             'tab': 'extension'}
@@ -149,7 +123,6 @@ def test_do_cookies_exits_when_no_result_arrives(tmp):
 
 
 def test_do_cookies_exits_with_the_error_the_extension_reported(tmp):
-    """An error result is an exit, not a `0 cookies` line."""
     del tmp
     body = {'id': '_cookies', 'type': 'cookies', 'token': TOK,
             'tab': 'extension'}
@@ -162,8 +135,6 @@ def test_do_cookies_exits_with_the_error_the_extension_reported(tmp):
     assert code == 'Cookie error: no such tab', code
     assert out == '', repr(out)
 
-
-# ── do_set_cookie ────────────────────────────────────────────────────
 
 def test_do_set_cookie_sends_the_three_required_fields_and_nothing_else(tmp):
     del tmp
@@ -208,7 +179,7 @@ def test_do_set_cookie_sends_the_three_required_fields_and_nothing_else(tmp):
 
 
 def test_do_set_cookie_exits_when_no_result_arrives(tmp):
-    """The timeout exit is the fixed ten — this handler takes no `-t`."""
+    # This handler takes no `-t`; the wait is a fixed ten.
     del tmp
     body = {'id': '_set_cookie', 'type': 'set-cookie', 'token': TOK,
             'tab': 'extension', 'url': 'https://example.com/', 'name': 'sid',
@@ -224,7 +195,6 @@ def test_do_set_cookie_exits_when_no_result_arrives(tmp):
 
 
 def test_do_set_cookie_exits_with_the_error_the_extension_reported(tmp):
-    """A refused cookie is an exit naming the refusal."""
     del tmp
     body = {'id': '_set_cookie', 'type': 'set-cookie', 'token': TOK,
             'tab': 'extension', 'url': 'https://example.com/', 'name': 'sid',
@@ -240,10 +210,7 @@ def test_do_set_cookie_exits_with_the_error_the_extension_reported(tmp):
     assert out == '', repr(out)
 
 
-# ── do_remove_cookie ─────────────────────────────────────────────────
-
 def test_do_remove_cookie_names_the_url_and_the_cookie_it_removes(tmp):
-    """The bare arm: two fields, one PUT, one wait, one printed line."""
     del tmp
     body = {'id': '_rm_cookie', 'type': 'remove-cookie', 'token': TOK,
             'tab': 'extension', 'url': 'https://example.com/', 'name': 'sid'}
@@ -260,7 +227,6 @@ def test_do_remove_cookie_names_the_url_and_the_cookie_it_removes(tmp):
 
 
 def test_do_remove_cookie_exits_when_no_result_arrives(tmp):
-    """The timeout exit, and nothing rendered before it."""
     del tmp
     body = {'id': '_rm_cookie', 'type': 'remove-cookie', 'token': TOK,
             'tab': 'extension', 'url': 'https://example.com/', 'name': 'sid'}
@@ -275,7 +241,6 @@ def test_do_remove_cookie_exits_when_no_result_arrives(tmp):
 
 
 def test_do_remove_cookie_exits_with_the_error_the_extension_reported(tmp):
-    """A refused removal is an exit, not a `Removed:` line."""
     del tmp
     body = {'id': '_rm_cookie', 'type': 'remove-cookie', 'token': TOK,
             'tab': 'extension', 'url': 'https://example.com/', 'name': 'sid'}
@@ -290,10 +255,7 @@ def test_do_remove_cookie_exits_with_the_error_the_extension_reported(tmp):
     assert out == '', repr(out)
 
 
-# ── do_clear_cookies ─────────────────────────────────────────────────
-
 def test_do_clear_cookies_sends_neither_filter_when_none_was_given(tmp):
-    """The bare arm: no `domain`, no `url` — a whole-store clear."""
     del tmp
     body = {'id': '_clear_cookies', 'type': 'clear-cookies', 'token': TOK,
             'tab': 'extension'}
@@ -306,7 +268,6 @@ def test_do_clear_cookies_sends_neither_filter_when_none_was_given(tmp):
     assert recorded.api_calls == [('PUT', '/command', body)], \
         recorded.api_calls
     assert recorded.timeouts == [10], recorded.timeouts
-    # A result carrying no `removed` counts zero rather than refusing.
     assert out == 'Cleared 0 cookies\n', repr(out)
 
     body = {'id': '_clear_cookies', 'type': 'clear-cookies', 'token': TOK,
@@ -325,12 +286,8 @@ def test_do_clear_cookies_sends_neither_filter_when_none_was_given(tmp):
 
 
 def test_do_clear_cookies_reports_the_cookies_it_could_not_remove(tmp):
-    """A refused removal is its own line, below the count.
-
-    Folding these into the number would report a domain as cleared while
-    the cookies are still there, so the two are printed separately and the
-    names are joined in the order the extension listed them.
-    """
+    # Failures are not folded into the count: that would report a domain
+    # cleared while its cookies remain.
     del tmp
     body = {'id': '_clear_cookies', 'type': 'clear-cookies', 'token': TOK,
             'tab': 'extension', 'domain': 'example.com'}
@@ -356,7 +313,6 @@ def test_do_clear_cookies_reports_the_cookies_it_could_not_remove(tmp):
 
 
 def test_do_clear_cookies_exits_when_no_result_arrives(tmp):
-    """The timeout exit names the bound it waited — ten by default."""
     del tmp
     body = {'id': '_clear_cookies', 'type': 'clear-cookies', 'token': TOK,
             'tab': 'extension'}
@@ -377,7 +333,6 @@ def test_do_clear_cookies_exits_when_no_result_arrives(tmp):
 
 
 def test_do_clear_cookies_exits_with_the_error_the_extension_reported(tmp):
-    """A refused clear is an exit, not a `Cleared 0 cookies` line."""
     del tmp
     body = {'id': '_clear_cookies', 'type': 'clear-cookies', 'token': TOK,
             'tab': 'extension'}

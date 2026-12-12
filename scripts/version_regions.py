@@ -1,14 +1,5 @@
 #!/usr/bin/env python3
-"""The region scanners the version checker filters decoys by.
-
-A version pattern inside a comment, a string, a template literal's text or a
-regex literal is not a binding. Text no region covers is code, and that is
-what the checker reads as a site, so each scanner has to hold two properties
-at once: a decoy must land inside a region, and the code around it must stay
-outside one. A scanner that swallows executable code hides a binding the
-runtime does bind; a scanner that marks code as a string hides the one true
-site.
-"""
+"""The region scanners the version checker filters decoys by."""
 import io
 import re
 import string
@@ -25,7 +16,6 @@ _html_text_mode = _html_context.html_text_mode
 
 
 def regions_for(path, text):
-    """(start, end, kind) regions for one file's text, chosen by extension."""
     if path.endswith('.js'):
         return _javascript_regions(text)
     if path.endswith('.py'):
@@ -38,11 +28,8 @@ def regions_for(path, text):
 
 
 def is_decoy(match, regions):
-    """Whether `match` starts inside a region, so it is not a site.
-
-    A match beginning at a region's first character stays code, which is
-    what keeps a quoted key or a `<tag` a site.
-    """
+    # A match at a region's first character stays code, so a quoted key or a
+    # `<tag` is still a site.
     position = match.start()
     for start, end, _kind in regions:
         if start < position < end:
@@ -51,7 +38,7 @@ def is_decoy(match, regions):
 
 
 def _quoted_end(text, start):
-    """Where the JSON string opening at `start` ends: `\"` is content."""
+    # An escaped quote is content.
     quote = text[start]
     i = start + 1
     while i < len(text):
@@ -77,13 +64,10 @@ def _quoted_regions(text, delimiters):
     return regions
 
 
-# A `/` after one of these tokens is division; after anything else — a value,
-# an operand keyword, an opening `{`, or an operator — it opens a regex
-# literal. The decision reads the previous token alone, so it cannot see
-# grammar context: a member access spelled like an operand keyword
-# (`obj.return / 2`) is misread as a regex. Either misreading costs one line,
-# never more: a regex stops at a raw newline and a string at one too, so text
-# past the line is classified as written.
+# A `/` after one of these tokens is division, after anything else a regex
+# literal. The previous token alone decides, so
+# `obj.return / 2` is misread as a regex; a misreading costs one line, since
+# regexes and strings stop at a raw newline.
 _JS_DIVISION_BEFORE = frozenset({'value', 'end', ')', ']', '}'})
 _JS_OPERAND_KEYWORDS = frozenset({'await', 'case', 'delete', 'do', 'else',
                                   'in', 'instanceof', 'new', 'of', 'return',
@@ -94,22 +78,15 @@ _JS_LINE_TERMINATORS = ('\n', '\r', '\u2028', '\u2029')
 _JS_LINE_TERMINATOR_RE = re.compile('[\n\r\u2028\u2029]')
 
 
-# Every scanner answers (start, end, kind) spans for the constructs a version
-# pattern inside is not a binding in; text no span covers is code.
-
 def _javascript_regions(text, html_comments=False):
-    """Regions for JavaScript comments, quoted strings, template literals and
-    regex literals. A regex literal is its own kind: a version spelled inside
-    one is a pattern and not a site, but the literal has to end where
-    JavaScript ends it so the code after it is not swallowed.
-    """
+    # A regex literal is its own kind, and must end where JavaScript ends it so
+    # the code after it is not swallowed.
     regions = []
     _scan_javascript(text, 0, regions, False, html_comments)
     return regions
 
 
 def _js_html_close_comment(text, position):
-    """Whether `-->` at `position` starts an HTML-like line comment."""
     line_start = max(text.rfind(mark, 0, position)
                      for mark in _JS_LINE_TERMINATORS) + 1
     prefix = text[line_start:position]
@@ -118,17 +95,14 @@ def _js_html_close_comment(text, position):
 
 
 def _js_line_comment_end(text, start):
-    """The nearest JavaScript line terminator at or after `start`."""
     match = _JS_LINE_TERMINATOR_RE.search(text, start)
     return match.start() if match else len(text)
 
 
 def _scan_javascript(text, start, regions, substitution, html_comments):
-    """Scan JavaScript code from `start` into `regions`, answering where the
-    scan stopped: the end of the text, or — inside a template substitution —
-    the `}` that closes it. A substitution is scanned recursively as the code
-    it is, so a binding spelled inside one still counts.
-    """
+    # Returns the end of the text, or inside a template substitution the `}`
+    # closing it. Substitutions are scanned as code, so a binding inside one
+    # counts.
     end = len(text)
     i = start
     depth = 0
@@ -183,10 +157,8 @@ def _scan_javascript(text, start, regions, substitution, html_comments):
 
 
 def _js_string(text, start, regions):
-    """Record one quoted string; answer the index just past it. A raw newline
-    leaves it: JavaScript has no line-spanning quoted string, so a stray
-    quote costs the rest of its line rather than the rest of the file.
-    """
+    # A raw newline ends it: JavaScript strings do not span lines, so a stray
+    # quote costs one line, not the file.
     end = len(text)
     quote = text[start]
     i = start + 1
@@ -206,9 +178,6 @@ def _js_string(text, start, regions):
 
 
 def _js_template(text, start, regions, html_comments):
-    """Record one template literal: its own text is string, and each
-    `${...}` substitution is scanned recursively as the code it is.
-    """
     end = len(text)
     i = start + 1
     chunk = start
@@ -234,10 +203,7 @@ def _js_template(text, start, regions, html_comments):
 
 
 def _js_regex(text, start, regions):
-    """Record one regex literal: a version inside it is a pattern and not a
-    site, but the literal has to end where JavaScript ends it so the code
-    after it is not swallowed. A `/` inside a character class closes nothing.
-    """
+    # A `/` inside a character class closes nothing.
     end = len(text)
     i = start + 1
     in_class = False
@@ -265,11 +231,8 @@ def _js_regex(text, start, regions):
 
 
 def _html_regions(text):
-    """Regions for comments, attributes, scripts and inert template content.
-
-    Quotes delimit only inside a tag, so an apostrophe in ordinary text
-    opens nothing, and no backslash escapes anything.
-    """
+    # Quotes delimit only inside a tag, so an apostrophe in text opens nothing;
+    # no backslash escapes anything.
     regions = []
     contexts = []
     end = len(text)
@@ -311,7 +274,6 @@ def _html_regions(text):
 
 
 def _html_template_end(text, start):
-    """The closing tag of the template body after `start`, or text end."""
     depth = 1
     contexts = []
     i = start
@@ -346,7 +308,8 @@ def _html_template_end(text, start):
 
 
 def _html_script_end(text, start):
-    """The real script end tag after `start`, or the document end."""
+    # Follows the HTML script-data escape states: after `<!--` and `<script`, a
+    # `</script` only returns to the escaped state.
     state = 'data'
     i = start
     while i < len(text):
@@ -392,7 +355,6 @@ def _html_script_end(text, start):
 
 
 def _html_tag_token_end(text, start, token):
-    """The end of an HTML tag token with a recognized name boundary."""
     after = start + len(token)
     if (text[start:after].lower() == token
             and after < len(text) and text[after] in '\t\n\f />'):
@@ -409,12 +371,8 @@ def _html_text_end(text, start, tag_name):
 
 
 def _python_regions(text, path):
-    """(start, end, kind) for every Python comment and string token.
-
-    A source no interpreter can tokenize is refused rather than read as one
-    with no regions: a rewrite mode must not treat text inside a broken
-    string as the binding it never was.
-    """
+    # Untokenizable source is refused, not read as having no regions: a rewrite
+    # mode must not treat text in a broken string as a binding.
     starts = [0]
     for line in text.split('\n'):
         starts.append(starts[-1] + len(line) + 1)

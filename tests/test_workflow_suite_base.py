@@ -14,33 +14,16 @@ from _wfgraph import _job_names, _tests_yml  # noqa: E402
 from _yamlsteps import complete_job_mapping  # noqa: E402
 
 
-# Which jobs run the suites is DERIVED, not written here: a job is in
-# the set when a step runs pytest over the tree or a tracked script that
-# enumerates it. Deriving it is the whole point — a hand list is a
-# second statement of the same fact, and a matrix leg added beside the
-# jobs it replaces would leave both boundary controls unevaluated there
-# without any of this noticing.
+# Derived, not listed: a hand list restates the fact, and a matrix leg added
+# beside the jobs it replaces would leave both boundary controls unevaluated.
 def _is_the_tests_directory(node):
-    """Whether this expression IS the tests directory, read as a node.
-
-    A BinOp `a / "tests"` counts whatever the segment is. A bare Name or
-    attribute does not: `old_tests` is a different directory that happens
-    to end in the same five letters, and the unparsed-source test this
-    replaces called it a match.
-    """
     if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Div):
         return _is_the_tests_directory(node.right)
+    # A bare Name such as `old_tests` must not match.
     return (isinstance(node, ast.Constant) and node.value == 'tests')
 
 
 def _is_a_runnable_suite_file(node):
-    """Whether this string names a file under tests/ THAT CAN BE RUN.
-
-    A directory (`tests/`), a listing flag (`-- tests/`) and an
-    unrelated path are not a launch. Reading them as one would put a job
-    that runs `git ls-files -- tests/` into the policed set, whose members
-    are the jobs that launch suites.
-    """
     if not (isinstance(node, ast.Constant)
             and isinstance(node.value, str)):
         return False
@@ -49,26 +32,16 @@ def _is_a_runnable_suite_file(node):
             and fnmatch.fnmatch(path, 'tests/test_*.py'))
 
 
-# Five names a retired resolver-bypass guard enumerated, plus the two
-# its corpus entry named as ITS bypass: an arm repeating the same five
-# would re-open a bypass this repository has already recorded. Measured
-# on this arm: `getoutput(["python3",
-# "tests/test_x.py"])` is `True` and the string form
-# `getoutput("python3 tests/test_x.py")` is `False` — the path is inside
-# the string, which is the declined class named below, not a claim that
-# the name is absent.
+# Five names a retired resolver-bypass guard enumerated, plus the two its
+# corpus entry named as its bypass. Measured: `getoutput(["python3",
+# "tests/test_x.py"])` is True, the string form `getoutput("python3
+# tests/test_x.py")` is False because the path is inside the string.
 _LAUNCHER_NAMES = frozenset({
     'run', 'Popen', 'call', 'check_call', 'check_output',
     'getoutput', 'getstatusoutput'})
 
 
 def _is_a_launch_call(node):
-    """A parsed callee naming a process launcher, not a source match.
-
-    "run" inside a callee name is not a launch: a method called `run` on
-    some other object, and a path that merely contains the letters, must
-    not match — which is why the callee is read as a node here.
-    """
     func = node.func
     if not isinstance(func, ast.Attribute):
         return False
@@ -79,18 +52,8 @@ def _is_a_launch_call(node):
 
 
 def _launches_a_tests_file(source):
-    """Whether this script LAUNCHES a runnable file under tests/.
-
-    RECOGNISES, each measured against this predicate:
-      * `subprocess.run`, `Popen`, `call`, `check_call`, `check_output`,
-        `getoutput` and `getstatusoutput`, written as `subprocess.<name>`
-        or as an `import subprocess as sp` alias, with the suite path
-        given as an argument — directly, or reached indirectly, since the
-        walk descends into the argument expression;
-      * and NOTHING ELSE. Every other shape is not policed: anything
-        reached through an import, any launcher outside those seven
-        names, and any suite path not written as an argument.
-    """
+    # Not policed: anything reached through an import, any launcher outside
+    # _LAUNCHER_NAMES, and any suite path not written as an argument.
     for node in ast.walk(ast.parse(source)):
         if not (isinstance(node, ast.Call) and _is_a_launch_call(node)):
             continue
@@ -103,19 +66,8 @@ def _launches_a_tests_file(source):
 
 
 def _enumerates_the_tests_tree(source):
-    """Whether this script ENUMERATES the tests tree itself.
-
-    A `.glob(...)`/`.rglob(...)` call whose RECEIVER is the tests
-    directory — so `(ROOT / "tests").glob("test_*.py")` and
-    `(tree / 'tests').glob(...)` both count, and a sibling directory
-    that merely CONTAINS the word (`old_tests`) does not. The receiver is
-    the PARSED node, not its source text: a substring match would count
-    `old_tests` and every other name that contains the letters.
-
-    It is an AST and not a substring because a substring match takes a
-    mention for a call: it matches a docstring and puts non-runners in
-    the set. That is why the rule reads the tree.
-    """
+    # An AST, not a substring: a substring match takes a mention (a
+    # docstring) for a call.
     for node in ast.walk(ast.parse(source)):
         if (isinstance(node, ast.Call)
                 and isinstance(node.func, ast.Attribute)
@@ -126,7 +78,6 @@ def _enumerates_the_tests_tree(source):
 
 
 def _tracked_scripts(root):
-    """{repo-relative path: source} for the tracked entry-point scripts."""
     listed = subprocess.run(
         ['git', 'ls-files', 'scripts/ci/*.py'], cwd=root,
         capture_output=True, text=True, check=True,
@@ -136,24 +87,20 @@ def _tracked_scripts(root):
 
 
 def _suite_runners(scripts):
-    """The tracked scripts that launch a suite."""
     return {name for name, source in scripts.items()
             if _enumerates_the_tests_tree(source)
             or _launches_a_tests_file(source)}
 
 
 def _invoked_scripts(command, runners):
-    """Which of `runners` this shell command invokes, by its own name."""
     return {name for name in runners if name in command}
 
 
-# The action that runs a shard of the suites from a `uses:` step: its
-# `run:` text is empty, so only its reference says it reaches them.
+# Its `run:` text is empty, so only its reference says it reaches the suites.
 _SUITE_ACTION = 'Nitjsefnie-Actions/test-ratchet/run@'
 
 
 def _jobs_running_suites(workflow, runners):
-    """{job: {the runners it invokes}} over the workflow's own steps."""
     found = {}
     for job in _job_names(workflow):
         steps = (complete_job_mapping(workflow, job) or {}).get('steps') or []
@@ -171,7 +118,6 @@ def _jobs_running_suites(workflow, runners):
 
 
 def _checkout_widths(job):
-    """Every `fetch-depth` the job's checkout steps ask for."""
     widths = []
     for step in (complete_job_mapping(_tests_yml(), job) or {}).get(
             'steps') or []:
@@ -183,32 +129,13 @@ def _checkout_widths(job):
 
 
 def test_each_job_this_guard_identifies_can_read_the_merge_base(tmp):
-    """Each job THIS GUARD IDENTIFIES must fetch the merge base.
-
-    A suite that reads the merge base's own declarations, in a checkout
-    that resolves neither `origin/main` nor a local `main`, takes its
-    refusal arm quietly in a job that runs the suites without failing on
-    one.
-
-    WHAT THIS DOES NOT COVER, and the test is named for what it proves
-    rather than for an enumeration it cannot deliver. A named bypass is a
-    disclosure; an unnamed one is a hole, and a test called "every" with
-    a docstring saying "every" is the next contributor's licence to add a
-    route without noticing. These are the routes it does NOT follow:
-
-      * (a) A JOB THAT NAMES A SUITE DIRECTLY, which no bullet below
-        reaches: a step carrying a fixed list of suite paths runs them
-        whatever the tree grows to. `tests/test_ci_lint_tools.py`'s
-        `SUITE_DOORS` is where such a door is declared, and it is empty.
-      * (b) A `tests/` DIRECTORY LISTING filtered at run time, which
-        neither arm can see: `git ls-files -- tests/` names every entry
-        the directory holds, and the filter that narrows it to runnable
-        suites lives beside the listing rather than in the predicate.
-
-    Every one of those needs the WORKFLOW edited, and (b) needs this
-    reader widened. The failing check is the mitigation for the routes it
-    can see; it is not a claim about the rest.
-    """
+    # A suite reading the merge base's declarations in a checkout that
+    # resolves neither `origin/main` nor a local `main` takes its refusal arm
+    # quietly. Routes not followed, each needing the workflow edited:
+    #   (a) a job naming suite paths directly (`SUITE_DOORS` in
+    #       tests/test_ci_lint_tools.py declares such doors, and is empty);
+    #   (b) a `tests/` listing filtered at run time (`git ls-files --
+    #       tests/`), which needs this reader widened too.
     del tmp
     runners = _suite_runners(_tracked_scripts(ROOT))
     jobs = _jobs_running_suites(_tests_yml(), runners)
@@ -217,10 +144,8 @@ def test_each_job_this_guard_identifies_can_read_the_merge_base(tmp):
         'this guard reads is empty')
     unreadable = {
         job: _checkout_widths(job) for job in jobs
-        # `not widths` matters: a job with no `actions/checkout` step at
-        # all has nothing this rule can read, and `any(...)` over the
-        # empty list is False, which would read that as "every checkout
-        # asked for 0" and pass.
+        # `not widths` matters: with no checkout step any() is False and the
+        # job would pass.
         if not _checkout_widths(job) or any(
             width != '0' for width in _checkout_widths(job))}
     assert not unreadable, (
@@ -230,10 +155,6 @@ def test_each_job_this_guard_identifies_can_read_the_merge_base(tmp):
 
 
 def test_the_glob_receiver_is_read_as_a_node_not_as_source_text(tmp):
-    """`old_tests` is a different directory that ends in the same five
-    letters, and the unparsed-source predicate this replaces called it a
-    match.
-    """
     del tmp
     for source, expected in (
             ('out = (ROOT / "tests").glob("test_*.py")', True),
@@ -241,27 +162,23 @@ def test_the_glob_receiver_is_read_as_a_node_not_as_source_text(tmp):
             ('out = (ROOT / "old_tests").glob("test_*.py")', False),
             ('out = (ROOT / "dashboard").glob("test_*.py")', False)):
         assert _enumerates_the_tests_tree(source) is expected, source
-    # A callee whose NAME merely contains a launch word, with an
-    # argument that does not name a suite: a source-text callee test
-    # would count it.
+    # A source-text callee test would count a callee that only contains a
+    # launch word.
     assert not _launches_a_tests_file(
         'import subprocess\nsubprocess.runner(["python3", "docs/x.py"])\n')
-    # The two names added because the guard this arm shadows declares
-    # only five; measured on the list form, which is the only form that
-    # can carry a suite path as an argument.
+    # The two names beyond the shadowed guard's five; the list form is the
+    # only one that carries a suite path as an argument.
     assert _launches_a_tests_file(
         'import subprocess\n'
         'subprocess.getoutput(["python3", "tests/test_x.py"])\n')
     assert _launches_a_tests_file(
         'import subprocess\n'
         'subprocess.getstatusoutput(["python3", "tests/test_x.py"])\n')
-    # The shape that leaves BOTH arms: a `tests/` DIRECTORY listing
-    # filtered at run time reaches no predicate here.
+    # A `tests/` listing filtered at run time reaches no predicate here.
     assert not _launches_a_tests_file(
         "import subprocess\n"
         "subprocess.run(['git', 'ls-files', '--', 'tests/'])\n")
-    # A call reached through a nested expression still counts, because
-    # the walk descends into the argument.
+    # The walk descends into the argument expression.
     assert _launches_a_tests_file(
         'import glob, subprocess, sys\n'
         'subprocess.run([sys.executable,'
@@ -269,13 +186,7 @@ def test_the_glob_receiver_is_read_as_a_node_not_as_source_text(tmp):
 
 
 def test_the_runnerhood_rule_finds_every_runner_in_the_set(tmp):
-    """A listing of the tests directory is not a launch; a suite path is.
-
-    The literal-launch arm is kept for the route it is meant to cover, a
-    workflow step that runs a suite directly (bullet (a)).
-    """
     del tmp
-    # The listing that is NOT a launch, and the launch that is.
     assert not _launches_a_tests_file(
         "import subprocess\n"
         "subprocess.run(['git', '-C', str(t), 'ls-files', '-z', '--',"
@@ -286,8 +197,8 @@ def test_the_runnerhood_rule_finds_every_runner_in_the_set(tmp):
 
 
 def test_a_job_running_pytest_over_the_tree_is_in_the_policed_set(tmp):
-    """pytest finds every suite, and so does test-ratchet's run step; over
-    named files it is bullet (a)."""
+    # pytest finds every suite, and so does test-ratchet's run step; over
+    # named files it is route (a), not policed here.
     del tmp
     runners = _suite_runners(_tracked_scripts(ROOT))
     for step, policed in (('run: python -m pytest -n auto tests/', True),

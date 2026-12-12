@@ -18,7 +18,6 @@ MEMBER = 'js_coverage_baseline'
 
 
 def _tracked_javascript():
-    """{path: source} of the shipped JavaScript the tests job measures."""
     listed = subprocess.run(
         ['git', '-C', str(ROOT), 'ls-files', '--', 'extension/*.js',
          'dashboard/*.js'], check=True, capture_output=True, text=True,
@@ -37,11 +36,7 @@ def _thresholds():
 
 
 def _main(policy, argv):
-    """Answer the policy, or say the argv was refused rather than exiting.
-
-    An argparse SystemExit would otherwise end the whole suite run with a
-    truncated report and no verdict for the tests after this one.
-    """
+    # An argparse SystemExit would otherwise end the whole suite run early.
     try:
         return _captured_main(policy, argv)
     except SystemExit as error:
@@ -71,18 +66,10 @@ def test_absent_family_is_valid_for_live_checks(tmp):
 
 
 def test_unrecorded_carries_its_own_remedy_naming_both_actions(tmp):
-    """A file with no record cannot be told to cover its lines and stop.
-
-    `unrecorded` is the one kind whose subject is a module the record has
-    never seen, and the only one with no entry to lower: `tightened()`
-    iterates the record, so --tighten provably cannot create the entry
-    the refusal demands. Sharing `grown`'s remedy there would print a bar
-    no reader can meet at admission time -- 100% line coverage on a brand
-    new module, which this repository's own norm is far below -- and
-    would contradict the bootstrap the seed itself used. So the remedy
-    must name the reviewed hand edit, and it must be its own constant so
-    that editing one cannot silently edit the other.
-    """
+    # `unrecorded` has no entry to lower (`tightened()` iterates the record),
+    # so its remedy
+    # must name the reviewed hand edit, in its own constant apart from
+    # `grown`'s.
     del tmp
     policy = _policy()
     assert policy.REMEDY_FOR['unrecorded'] == policy.UNRECORDED_REMEDY
@@ -94,13 +81,8 @@ def test_unrecorded_carries_its_own_remedy_naming_both_actions(tmp):
 
 
 def test_tightening_still_cannot_add_the_entry_the_remedy_names(tmp):
-    """The remedy says a reviewer adds the entry, not that --tighten does.
-
-    Both halves have to hold: the prose may tell a reader to add the
-    entry in their diff, and the tool must still be incapable of adding
-    it on its own. If tightening could add, a run on main would admit
-    whatever coverage happened to be measured that day.
-    """
+    # If tightening could add entries, a run on main would admit whatever
+    # coverage was measured that day.
     del tmp
     policy = _policy()
     assert policy.tightened({}, {'new.js': 4}) is None
@@ -108,11 +90,8 @@ def test_tightening_still_cannot_add_the_entry_the_remedy_names(tmp):
 
 
 def test_the_counts_merge_every_shard_report_of_the_cell(tmp):
-    """A line is covered when any shard covered it, as the total counts it.
-
-    With no report at all nothing is counted, so every record reads as
-    missing and the gate refuses rather than passing on no measurement.
-    """
+    # No report at all counts nothing, so every record reads as missing and the
+    # gate refuses.
     policy = _policy()
     assert policy.tracked_uncovered_counts(Path(tmp) / 'absent') == {}
     _report(Path(tmp) / 'reports' / 'shard-1',
@@ -124,16 +103,11 @@ def test_the_counts_merge_every_shard_report_of_the_cell(tmp):
 
 
 def test_violations_reports_each_kind_and_nothing_on_a_clean_pair(tmp):
-    """The whole four-key dict, so each filter's negative space is driven.
-
-    `ok.js` is the cell that decides the `unrecorded` filter: a tracked
-    file the run covered completely measures 0, and 0 is not a missing
-    record. Dropping the `count > 0` guard from that filter is the repair
-    a plausible fix reaches for, it leaves every other case here passing,
-    and it makes the real gate refuse all fifteen fully covered modules on
-    every run — so the clean pair below must carry a zero-count file that
-    has no record.
-    """
+    # `ok.js` (covered completely, so it measures 0, with no record) is the
+    # only case that fails
+    # if the `count > 0` guard leaves the `unrecorded` filter; the real gate
+    # would then refuse
+    # all fifteen fully covered modules.
     del tmp
     policy = _policy()
     baseline = {'a.js': 2, 'b.js': 1, 'gone.js': 3, 'done.js': 1}
@@ -152,35 +126,20 @@ def test_violations_reports_each_kind_and_nothing_on_a_clean_pair(tmp):
 
 
 def test_every_tracked_module_satisfies_the_per_module_policy(tmp):
-    """`violations()` over the repository's own JavaScript, not a fixture.
-
-    A suite run has no coverage report, so the count each file carries here is
-    read back from the record: a recorded file stands at its recorded
-    number, and a file with no record stands at 0, which is what a run
-    that covered it completely measured. Running it over the real
-    thirty-eight files is what puts the fifteen fully covered modules
-    into the negative space of `unrecorded` as fifteen zero-count entries
-    with no record — the cell a fixture of four invented names never
-    reaches, and the one that decides whether `unrecorded` still
-    distinguishes 0 from a missing record. That is what these four
-    assertions earn here.
-
-    What they do NOT establish is anything about the record's own
-    content, and the construction is why: `counts` is the record unioned
-    with the tracked set, so every recorded key is present (nothing can
-    be `missing`), every recorded file stands at its own recorded number
-    (nothing can be `grown`), and `_baseline` refuses a zero count (so
-    nothing can be `graduated`). Those three still discriminate a
-    mutation of the filters themselves — `>` against `>=`, `not in`
-    against `in` — which is why they stay. The refusals against real
-    record content belong to the other two tests and are not duplicated
-    here: an entry naming a file the tree does not ship is caught by
-    `test_the_seed_names_only_tracked_javascript_that_still_has_code`,
-    and each kind's own shape is caught by the whole-dict assertion
-    above. A recorded count that is merely wrong is not catchable here at
-    all; the measurement lives in the tests job, which is the only
-    place the reports exist.
-    """
+    # A suite run has no coverage report, so counts are read back from the
+    # record, with 0 for
+    # a file that has none. Over the real thirty-eight files this drives the
+    # fifteen fully
+    # covered modules through `unrecorded` as zero-count entries, which
+    # invented fixtures miss.
+    # It says nothing about the record's content: `counts` is the record
+    # unioned with the tracked
+    # set, so nothing can be `missing` or `grown`, and `_baseline` refuses a
+    # zero count, so
+    # nothing can be `graduated`. Those still catch mutations of the filters
+    # (`>` vs `>=`). A wrong
+    # recorded count is only catchable in the tests job, where the reports
+    # exist.
     del tmp
     policy = _policy()
     baseline = _thresholds().js_coverage_baseline(_document())
@@ -228,7 +187,6 @@ def test_main_refuses_and_names_the_file_and_the_remedy(tmp):
 
 
 def _tighten(policy, target, counts):
-    """`--tighten` against a thresholds document of the caller's own."""
     setattr(policy, 'tracked_uncovered_counts',
             lambda *a, **kw: counts)
     return _main(policy, [str(target.parent / 'absent'), '--tighten',
@@ -236,13 +194,8 @@ def _tighten(policy, target, counts):
 
 
 def test_main_tighten_writes_what_it_measured_and_says_so(tmp):
-    """`--tighten` rewrites the record from the counts it was handed.
-
-    The document written is the caller's own, in a temporary tree: the
-    repository's `.github/ci-thresholds.json` is never this gate's output,
-    and a control that pointed `--thresholds` at it would make a unit test
-    an editor of the policy it is asserting about.
-    """
+    # Writes a temporary document, never the repository's
+    # `.github/ci-thresholds.json`.
     policy, thresholds = _policy(), _thresholds()
     target = Path(tmp) / 'thresholds.json'
     data = _document()
@@ -257,12 +210,8 @@ def test_main_tighten_writes_what_it_measured_and_says_so(tmp):
 
 
 def test_main_tighten_says_nothing_was_lowered_and_writes_nothing(tmp):
-    """A record with nothing to lower is reported, and left exactly as it was.
-
-    The bytes are compared rather than the parsed document: a `--tighten`
-    that rewrote the file with an identical document would still move the
-    mtime, and a ratchet whose output is committed does not want that.
-    """
+    # Bytes, not the parsed document: an identical rewrite would still move the
+    # mtime.
     policy, thresholds = _policy(), _thresholds()
     target = Path(tmp) / 'thresholds.json'
     data = _document()
@@ -277,13 +226,8 @@ def test_main_tighten_says_nothing_was_lowered_and_writes_nothing(tmp):
 
 
 def test_main_reports_a_thresholds_document_it_could_not_read(tmp):
-    """An unreadable record is refused by what it says, not by a traceback.
-
-    The path is asserted as `repr()` because the refusal interpolates the
-    `OSError`, and an `OSError` spells its filename quoted and escaped: on
-    Windows every backslash in it appears twice, so the raw spelling is not
-    in the message at all.
-    """
+    # `repr()` because an `OSError` spells its filename escaped: on Windows
+    # backslashes double.
     policy = _policy()
     absent = Path(tmp) / 'no-such-thresholds.json'
     status, stdout, stderr = _main(
@@ -296,7 +240,6 @@ def test_main_reports_a_thresholds_document_it_could_not_read(tmp):
 
 
 def _js_repo(tmp, name, sources, baseline):
-    """A tracked repository named by one hand-written coverage report."""
     thresholds = _thresholds()
     repo = Path(tmp) / name
     repo.mkdir()
@@ -323,7 +266,6 @@ def _js_repo(tmp, name, sources, baseline):
 
 
 def _report(directory, files):
-    """One shard's ``coverage-javascript.xml``: {path: {line: hits}}."""
     directory.mkdir(parents=True, exist_ok=True)
     classes = ''.join(
         f'<class filename="{rel}"><lines>'

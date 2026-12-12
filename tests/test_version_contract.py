@@ -1,11 +1,5 @@
 #!/usr/bin/env python3
-"""One version, spelled the same way everywhere it is written down.
-
-The version appears in the package metadata, the extension manifest, the CLI
-and the documentation, and scripts/check_versions.py is what keeps them in
-step. These tests drive that checker against trees that agree and trees that
-do not, and pin the release gates that refuse a version already published.
-"""
+"""One version, spelled the same way everywhere it is written down."""
 import importlib
 import json
 import re
@@ -35,7 +29,6 @@ _VERSION_SITE_COUNT_COMMENT = re.compile(
 
 
 def _version_workflow_site_count(workflow):
-    """Read the concrete site count from the version workflow comment."""
     match = _VERSION_SITE_COUNT_COMMENT.search(workflow)
     if match is None:
         raise AssertionError('version workflow site-count comment not found')
@@ -56,8 +49,7 @@ def test_check_versions_passes_on_tree(tmp):
 def test_check_versions_site_list_covers_package(tmp):
     checker = _util.load(ROOT / 'scripts' / 'check_versions.py', 'check_versions_sites')
     site_keys = {(p, d) for p, d, _ in checker.SITES}
-    # The package __version__ is a version claim about the wire format; it must
-    # be one of the checked sites, or the wheel can drift from the extension.
+    # Unchecked, the wheel could drift from the extension.
     assert ('daedalus_cli/__init__.py', 'package __version__') in site_keys, site_keys
     assert checker.CANONICAL in site_keys, checker.CANONICAL
 
@@ -88,8 +80,8 @@ def test_check_versions_detects_drift(tmp):
 
 
 def test_check_versions_sites_all_present_in_copy(tmp):
-    """The drift test copies every file the checker reads — prove the copy is
-    complete, so a missing file can never masquerade as a version mismatch."""
+    # A missing file must never masquerade as a version mismatch in the drift
+    # test.
     copy_root = Path(tmp) / 'tree'
     checker = _copy_versioned_tree(copy_root)
     r = subprocess.run([sys.executable, str(copy_root / 'scripts' / 'check_versions.py')],
@@ -130,7 +122,6 @@ def test_check_versions_set_refuses_an_empty_version(tmp):
 
 
 def test_check_versions_set_refuses_an_empty_version_with_a_source(tmp):
-    """A present --set conflicts with a source even when its value is empty."""
     copy_root = Path(tmp) / 'tree'
     checker = _copy_versioned_tree(copy_root)
     before = {p: (copy_root / p).read_bytes() for p, _, _ in checker.SITES}
@@ -152,8 +143,6 @@ def test_check_versions_set_refuses_an_empty_version_with_a_source(tmp):
 
 
 def test_check_versions_reads_the_index_and_a_revision(tmp):
-    """--staged and --rev read through git show, not the working tree, so a
-    dirty file must not change what either one reports."""
     copy_root, _checker = _versioned_git_tree(tmp)
     _break_one_site(copy_root)
     committed = _run_checker(copy_root, '--rev', 'HEAD')
@@ -179,9 +168,8 @@ def test_check_versions_reports_a_site_that_changed_shape(tmp):
 
 
 def test_check_versions_refuses_a_second_version_assignment(tmp):
-    """A second `__version__` line -- even spelled with the other quote
-    character -- must not let the checker report the tree consistent while
-    Python binds a different value at import time."""
+    # Python binds the second `__version__` at import time, even with the other
+    # quote character.
     copy_root = Path(tmp) / 'tree'
     checker = _copy_versioned_tree(copy_root)
     path, desc, _pattern = checker.SITES[-1]
@@ -195,7 +183,6 @@ def test_check_versions_refuses_a_second_version_assignment(tmp):
 
 
 def test_check_versions_print_refuses_a_second_version_assignment(tmp):
-    """--print must not hand out the first of two competing values."""
     for second_value, quote in (
             ('0.22.0.2', "'"),
             ('9.9.9"', "'"),
@@ -212,9 +199,6 @@ def test_check_versions_print_refuses_a_second_version_assignment(tmp):
 
 
 def test_check_versions_set_refuses_a_second_version_assignment(tmp):
-    """--set must not rewrite only the first of two competing assignments
-    and leave the second one stale, which would silently reintroduce the
-    exact disagreement this checker exists to catch."""
     for second_value, quote in (
             ('0.22.0.2', "'"),
             ('9.9.9"', "'"),
@@ -235,9 +219,6 @@ def test_check_versions_set_refuses_a_second_version_assignment(tmp):
 
 
 def test_check_versions_refuses_a_page_js_version_in_a_template_literal(tmp):
-    """The same duplicate, spelled with a backtick: a template literal is a
-    third valid way to write this string, and the widened pattern needs to
-    catch it the same as the other two."""
     copy_root = Path(tmp) / 'tree'
     checker = _copy_versioned_tree(copy_root)
     path, desc, _pattern = checker.SITES[2]
@@ -281,8 +262,8 @@ def test_check_versions_refuses_a_page_js_version_with_quoted_keys(tmp):
 
 
 def test_check_versions_print_refuses_a_tree_that_disagrees(tmp):
-    """--print feeds another program. Handing it a version from a tree whose
-    sites disagree is worse than failing, so stdout stays empty."""
+    # --print feeds another program, so stdout stays empty rather than hand it
+    # a disputed version.
     copy_root = Path(tmp) / 'tree'
     _copy_versioned_tree(copy_root)
     _break_one_site(copy_root)
@@ -293,7 +274,6 @@ def test_check_versions_print_refuses_a_tree_that_disagrees(tmp):
 
 
 def test_check_versions_prints_the_canonical_version_alone(tmp):
-    """`--print` is what a script reads, so stdout carries nothing else."""
     del tmp
     r = subprocess.run(
         [sys.executable, str(ROOT / 'scripts' / 'check_versions.py'), '--print'],
@@ -309,7 +289,6 @@ def test_check_versions_prints_the_canonical_version_alone(tmp):
 
 
 def test_version_workflow_comment_counts_checker_sites(tmp):
-    """The workflow's concrete site count stays tied to ``SITES``."""
     del tmp
     checker = _util.load(ROOT / 'scripts' / 'check_versions.py',
                          'check_versions_workflow_count')
@@ -322,14 +301,8 @@ def test_version_workflow_comment_counts_checker_sites(tmp):
 
 
 def test_the_version_gate_refuses_an_already_published_version(tmp):
-    """Two artifacts must not both call themselves the same released version.
-
-    The version is bumped only when a release is cut, so every commit between
-    releases built a wheel naming itself the released version while shipping
-    different content — two files called `daedalus-cli 0.19.0` with different
-    digests. The gate is one question, asked of the released tag rather than
-    of a diff: is this version already claimed?
-    """
+    # The gate asks the released tag, not a diff, whether this version is
+    # already claimed.
     del tmp
     workflow = (ROOT / '.github' / 'workflows' / 'version.yml').read_text(
         encoding='utf-8')
@@ -346,12 +319,7 @@ def test_the_version_gate_refuses_an_already_published_version(tmp):
 
 
 def test_the_tree_does_not_claim_a_version_it_already_released(tmp):
-    """The local half of that gate: a released version is spent.
-
-    This asks git rather than the network, so it holds in a checkout with no
-    remote: a tag `v<version>` that exists and is not this commit means the
-    tree is claiming a version whose content is already published.
-    """
+    # Asks git, not the network, so it holds in a checkout with no remote.
     del tmp
     checker = _util.load(ROOT / 'scripts' / 'check_versions.py', 'check_versions_tag')
     version = next(v for p, d, v in checker.collect() if (p, d) == checker.CANONICAL)

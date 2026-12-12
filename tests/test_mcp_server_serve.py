@@ -61,7 +61,6 @@ def test_a_poisoned_shell_cannot_redirect_start_in_thread(tmp):
 
 
 def test_start_in_thread_rejects_a_second_start(tmp):
-    """A module-owned listener cannot be rebound to a second bridge."""
     del tmp
     _mcp_load._need_deps()
     mod = _mcp_load._load_mcp('http://127.0.0.1:1')
@@ -79,9 +78,7 @@ def test_start_in_thread_rejects_a_second_start(tmp):
 
 
 def _serve_crash_line(mod, failure):
-    """Run _serve with its app factory raising `failure`, capturing the crash
-    line through a strict-encoding stderr."""
-    # The stub takes what _serve passes the real factory.
+    # Strict-encoding stderr, so an unencodable crash line fails the capture.
     def crash(**_settings):
         raise failure
     mod.mcp.streamable_http_app = crash
@@ -94,8 +91,6 @@ def _serve_crash_line(mod, failure):
 
 
 def test_serve_crash_line_survives_a_broken_str(tmp):
-    """A caught exception whose __str__ fails must not
-    suppress the diagnostic."""
     del tmp
     _mcp_load._need_deps()
     mod = _mcp_load._load_mcp(
@@ -112,8 +107,6 @@ def test_serve_crash_line_survives_a_broken_str(tmp):
 
 
 def test_serve_crash_line_survives_a_surrogate_under_strict_stderr(tmp):
-    """A surrogate in a caught exception must not kill the
-    crash line either."""
     del tmp
     _mcp_load._need_deps()
     mod = _mcp_load._load_mcp('http://127.0.0.1:1')
@@ -122,8 +115,6 @@ def test_serve_crash_line_survives_a_surrogate_under_strict_stderr(tmp):
 
 
 def test_serve_crash_line_survives_a_hostile_decode_return(tmp):
-    """A decode() returning a non-string must not reach the crash line's
-    f-string: pre-fix the operator got zero stderr bytes."""
     del tmp
     _mcp_load._need_deps()
     mod = _mcp_load._load_mcp('http://127.0.0.1:1')
@@ -175,10 +166,8 @@ def test_mcp_port_zero_announces_the_actual_bound_port(tmp):
 
 
 def test_mcp_announces_the_port_once_the_front_end_serves(tmp):
-    """The port announcement waits for serve startup; bind time is not
-    ready: the journey harness tears its baseline down on this line, and
-    a line printed at bind never pays uvicorn's serve startup.
-    """
+    # The journey harness tears its baseline down on this line, so it must
+    # follow uvicorn's serve startup, not the bind.
     del tmp
     _mcp_load._need_deps()
     banner, order, handed = io.StringIO(), [], []
@@ -239,13 +228,8 @@ def test_the_mcp_fixture_ignores_a_squatted_draw(tmp):
 
 
 def test_a_persistent_mcp_collision_surfaces_the_verbatim_bind_error(tmp):
-    """An explicit squatted MCP port surfaces the original bind error itself.
-
-    What is pinned is the OS bind text surfacing in the child's drained
-    output, never how soon it arrives. The deadline is a
-    reporting bound, not a margin: the child outlives its crashed serve, so
-    expiry turns a lost crash line into a failure carrying the output.
-    """
+    # The deadline only bounds the report: the child outlives its crashed
+    # serve, so expiry fails with the output instead of hanging.
     _mcp_load._need_deps()
     if importlib.util.find_spec('uvicorn') is None:
         _util.skip('uvicorn not installed — MCP thread cannot serve')
@@ -277,11 +261,6 @@ def test_a_persistent_mcp_collision_surfaces_the_verbatim_bind_error(tmp):
 
 
 def test_an_unrelated_crash_naming_the_bind_text_is_not_retried(tmp):
-    """A startup crash naming the bind text surfaces that text itself.
-
-    No retry remains to fool: the raised failure carries the crash prefix
-    and the bind text verbatim — what it says is the pin.
-    """
     del tmp
     _mcp_load._need_deps()
     if importlib.util.find_spec('uvicorn') is None:
@@ -314,13 +293,8 @@ def test_an_unrelated_crash_naming_the_bind_text_is_not_retried(tmp):
 
 
 def _await_mcp_line(output, proc):
-    """Read the child's actual MCP port off its drained stdout.
-
-    The startup line follows the bind, so its number is the bound port
-    itself. A crash line is raised verbatim, not translated. The wait has no
-    deadline: one here would bound the front end's import now that readiness
-    does not cover it, and an exited child is all it can honestly watch for.
-    """
+    # No deadline: one would bound the front end's import, which readiness
+    # does not cover; only the child's exit ends the wait.
     seen = 0
     while True:
         pending = output[seen:]
@@ -346,11 +320,8 @@ def _await_mcp_line(output, proc):
 
 @contextlib.contextmanager
 def _bridge_with_live_mcp(tmp, env):
-    """Yield (base, mcp_port) with the bridge child's MCP listener live.
-
-    The child binds MCP to port 0 and prints the actual port, which the
-    fixture's drain thread relays here; a crash arrives as its own line.
-    """
+    # The child binds MCP to port 0 and prints the actual port, which the
+    # fixture's drain thread relays here.
     output, child = [], []
     with _util.bridge(tmp, env={**env, 'DAEDALUS_MCP_PORT': '0'},
                       output=output, proc_out=child) as (base, _docroot):
@@ -360,8 +331,6 @@ def _bridge_with_live_mcp(tmp, env):
 
 
 def test_port_zero_bridge_mcp_list_tabs_round_trip(tmp):
-    """The child binds the bridge first, so MCP reaches its
-    actual port at 0."""
     _mcp_load._need_deps()
     if importlib.util.find_spec('uvicorn') is None:
         _util.skip('uvicorn not installed — MCP thread cannot serve')
@@ -384,10 +353,7 @@ def test_port_zero_bridge_mcp_list_tabs_round_trip(tmp):
 
 
 def test_an_unauthenticated_body_is_refused_before_it_is_read(tmp):
-    """Credentials are decided before the body is parsed, and it is capped.
-
-    Size is pinned separately: only an authenticated caller reaches the cap.
-    """
+    # Only an authenticated caller reaches the size cap.
     _mcp_load._need_deps()
     if importlib.util.find_spec('uvicorn') is None:
         _util.skip('uvicorn not installed — MCP thread cannot serve')
@@ -426,7 +392,6 @@ def test_an_unauthenticated_body_is_refused_before_it_is_read(tmp):
 
 
 def test_bearer_middleware_requires_configured_token_on_live_mcp_port(tmp):
-    """Only the configured bridge token may pass the live MCP middleware."""
     _mcp_load._need_deps()
     if importlib.util.find_spec('uvicorn') is None:
         _util.skip('uvicorn not installed — MCP thread cannot serve')
@@ -448,8 +413,7 @@ def test_bearer_middleware_requires_configured_token_on_live_mcp_port(tmp):
                      'Accept': 'application/json, text/event-stream'})
         assert status == 401, (status, body)
         assert json.loads(body)['error'] == 'unauthorized', body
-        # The configured bearer reaches MCP itself; the deliberately minimal
-        # handshake may still receive a protocol error, but auth must open.
+        # A protocol error is acceptable here; only auth must pass.
         status, _ = _util.request(
             url, 'POST', body=rpc,
             headers={'Authorization': f'Bearer {_mcp_load.TOK}',
@@ -458,7 +422,6 @@ def test_bearer_middleware_requires_configured_token_on_live_mcp_port(tmp):
 
 
 def test_bearer_middleware_rejects_duplicate_authorization_headers(tmp):
-    """MCP authentication never selects one of two bearer credentials."""
     _mcp_load._need_deps()
     if importlib.util.find_spec('uvicorn') is None:
         _util.skip('uvicorn not installed — MCP thread cannot serve')
@@ -503,13 +466,8 @@ def test_bearer_middleware_rejects_duplicate_authorization_headers(tmp):
 
 
 def test_a_parser_refusal_carries_the_date_its_connection_refreshed(tmp):
-    """A refusal uvicorn answers itself still carries a current Date.
-
-    It never reaches the tick middleware, so the refresh that reaches it is
-    the one the connection does. Two refusals either side of a gap carry
-    different dates; without that refresh both carry the last one, however
-    long the gap. Compared as values, so nothing depends on the clock.
-    """
+    # A refusal uvicorn answers itself never reaches the tick middleware, so
+    # only the connection's own refresh updates its Date.
     _mcp_load._need_deps()
     if importlib.util.find_spec('uvicorn') is None:
         _util.skip('uvicorn not installed — MCP thread cannot serve')
@@ -520,7 +478,6 @@ def test_a_parser_refusal_carries_the_date_its_connection_refreshed(tmp):
 
 
 def test_mcp_initialize_accepts_nested_application_token_members(tmp):
-    """Nested application members named token are not MCP credentials."""
     _mcp_load._need_deps()
     if importlib.util.find_spec('uvicorn') is None:
         _util.skip('uvicorn not installed — MCP thread cannot serve')
@@ -550,7 +507,6 @@ def test_mcp_initialize_accepts_nested_application_token_members(tmp):
 
 
 def test_bearer_middleware_fails_closed_without_configured_token(tmp):
-    """A missing bridge-token configuration leaves no bearer authorized."""
     _mcp_load._need_deps()
     if importlib.util.find_spec('uvicorn') is None:
         _util.skip('uvicorn not installed — MCP thread cannot serve')

@@ -1,11 +1,5 @@
 #!/usr/bin/env python3
-"""What the bridge does with a request before any route sees it.
-
-Bodies are bounded, `Content-Length` is validated rather than trusted, JSON
-nesting is bounded before it is parsed, and a connection past the worker cap
-is closed instead of given a thread. Each of these is settled by the request
-machinery, so a failure here is a failure on every route at once.
-"""
+"""What the bridge does with a request before any route sees it."""
 import http.client
 import io
 import json
@@ -41,7 +35,6 @@ def test_unknown_paths_404(tmp):
         status, body = _util.request(
             base + '/nope', 'DELETE', body={'token': TOK})
         assert status == 404, status
-        # Malformed JSON on POST is a 400, not a crash.
         status, body = _util.request(
             base + '/result', 'POST', body=b'{not json')
         assert status == 400, status
@@ -59,11 +52,8 @@ def test_unknown_paths_404(tmp):
 
 
 def test_a_malformed_absolute_form_target_is_refused_not_dropped(tmp):
-    """`GET http://[ HTTP/1.1` makes urlparse raise ValueError in every verb
-    that parses the target; uncaught, the request thread died and the client
-    saw the connection close with zero response bytes. A garbled target is a
-    client error — every parsing verb answers a deterministic 400 for it.
-    """
+    # `GET http://[ HTTP/1.1` makes urlparse raise ValueError; uncaught, the
+    # client saw the connection close with zero response bytes.
     with _util.bridge(tmp, env=BRIDGE_ENV) as (base, _docroot):
         for method in ('GET', 'POST', 'PUT'):
             resp = raw_request(
@@ -116,7 +106,6 @@ def test_every_pre_body_refusal_drains_to_the_bound(tmp):
 
 
 def test_request_body_cap_applies_to_every_body_reader(tmp):
-    """Oversized POST, DELETE, and PUT bodies are refused before parsing."""
     segment_job = seg_job()
     with _util.bridge(
             tmp, env={**BRIDGE_ENV, 'DAEDALUS_MAX_BODY_SIZE': '8'}
@@ -154,8 +143,6 @@ def test_a_negative_content_length_does_not_bypass_the_body_cap(tmp):
         written = list((Path(docroot) / 'segments' / job).rglob('*'))
         assert written == [], (
             f'a negative Content-Length still wrote: {written}')
-        # The JSON verbs share the one guard: a well-formed body behind a
-        # negative length must never reach a handler either.
         resp = raw_request(
             base,
             b'POST /result HTTP/1.0\r\nHost: x\r\n'
@@ -194,12 +181,8 @@ def test_a_negative_content_length_does_not_bypass_the_body_cap(tmp):
 
 
 def _refused_exchange(base, request_bytes):
-    """One raw exchange that records how the connection ended.
-
-    raw_request cannot tell a clean close from a reset — it treats the reset
-    as the end of the answer — so this records the close kind instead of
-    swallowing it, for the tests to read as failure context.
-    """
+    # Unlike raw_request, which treats a reset as the end of the answer, this
+    # returns the reset so tests can show it as failure context.
     port = int(base.rsplit(':', 1)[1])
     chunks = []
     reset = None
@@ -208,8 +191,7 @@ def _refused_exchange(base, request_bytes):
             sock.sendall(request_bytes)
             sock.shutdown(socket.SHUT_WR)
         except OSError:
-            # A reset during the send is traffic this exchange invites; what
-            # arrived is still readable below.
+            # A reset during the send is expected; what arrived is still read.
             pass
         sock.settimeout(3)
         while True:
@@ -227,14 +209,8 @@ def _refused_exchange(base, request_bytes):
 
 
 def test_an_incomplete_body_never_holds_a_request_worker(tmp):
-    """A declared body that stops mid-flight is answered, not waited on.
-
-    One client per stalled body used to hold one request thread for as long
-    as it kept the socket open, so a peer could grow the bridge's thread
-    count by opening connections and sending a single byte. The peer here
-    authenticates: an unauthenticated one no longer reaches the body read at
-    all, so this deadline is what still bounds the case that does.
-    """
+    # The peer authenticates: an unauthenticated one never reaches the body
+    # read, so this deadline is what bounds the stalled-body case.
     with _util.bridge(
             tmp, env={**BRIDGE_ENV,
                       'DAEDALUS_REQUEST_TIMEOUT': '2'}) as (base, _docroot):
@@ -247,7 +223,6 @@ def test_an_incomplete_body_never_holds_a_request_worker(tmp):
             sock.close()
         assert answer.startswith(b'HTTP/1.0 408'), answer[:120]
         assert elapsed < 20, elapsed
-        # The bridge kept serving: the stalled request took nothing with it.
         status, body = _util.get_json(base + '/health')
         assert status == 200 and body['ok'] is True, (status, body)
 
@@ -256,12 +231,8 @@ _SHORT_ERROR = {'error': 'request body shorter than Content-Length'}
 
 
 def _segment_post(base, job, declared, sent):
-    """Mint `job` and POST /segment declaring `declared`, sending `sent`.
-
-    The write side is half-closed after the send, so the bridge's read
-    returns at EOF instead of stalling to the request deadline — the same
-    shape the reported sighting drove by raw socket.
-    """
+    # The write side is half-closed after the send, so the bridge's read hits
+    # EOF instead of stalling to the request deadline.
     sig = mint_job(base, TOK, job)[1]['sig']
     resp = raw_request(
         base,
@@ -272,12 +243,6 @@ def _segment_post(base, job, declared, sent):
 
 
 def test_a_short_segment_body_is_answered_a_bad_request(tmp):
-    """A body that ends before its declared Content-Length is a 400.
-
-    The refusal is the transport's: a shortfall against the request's own
-    declaration is a client error, whatever the route would have done with
-    the bytes that did arrive.
-    """
     job = seg_job()
     with _util.bridge(tmp, env=BRIDGE_ENV) as (base, _docroot):
         resp, _sig = _segment_post(base, job, 1000, b'0123456789')
@@ -286,7 +251,6 @@ def test_a_short_segment_body_is_answered_a_bad_request(tmp):
 
 
 def test_a_short_segment_body_publishes_nothing(tmp):
-    """No segment file and no temp file survive a refused short body."""
     job = seg_job()
     with _util.bridge(tmp, env=BRIDGE_ENV) as (base, docroot):
         _segment_post(base, job, 1000, b'0123456789')
@@ -296,7 +260,6 @@ def test_a_short_segment_body_publishes_nothing(tmp):
 
 
 def test_a_short_segment_body_is_not_reported_done(tmp):
-    """GET /segment-status reads the directory, and the directory is empty."""
     job = seg_job()
     with _util.bridge(tmp, env=BRIDGE_ENV) as (base, _docroot):
         _resp, sig = _segment_post(base, job, 1000, b'0123456789')
@@ -306,7 +269,6 @@ def test_a_short_segment_body_is_not_reported_done(tmp):
 
 
 def test_a_short_segment_body_leaves_the_job_record_at_zero(tmp):
-    """The stored totals a refused short body leaves behind are the mint's."""
     job = seg_job()
     with _util.bridge(tmp, env=BRIDGE_ENV) as (base, docroot):
         _segment_post(base, job, 1000, b'0123456789')
@@ -352,13 +314,9 @@ def test_a_short_json_body_is_refused_before_parsing(tmp):
 
 
 def _settled(socks, timeout, grace=1.0):
-    """`socks` split into the closed, the answered and the still-held.
-
-    A connection the bridge refused is readable at once, so `timeout` is what
-    the first settlement gets and the rest get `grace` after it: "still being
-    held" can only ever be measured as "nothing arrived in a while", and
-    measuring it per socket would cost that wait once per connection.
-    """
+    # `timeout` is for the first settlement, the rest get `grace` after it:
+    # "held" only means "nothing arrived in a while", and waiting per socket
+    # would cost that wait once per connection.
     pending, closed, answered = list(socks), [], []
     deadline = time.time() + timeout
     while pending:
@@ -380,16 +338,9 @@ def _settled(socks, timeout, grace=1.0):
 
 
 def test_request_workers_are_capped_rather_than_grown_per_connection(tmp):
-    """Past the cap a connection is closed instead of given a thread.
-
-    Which of these connections is the one past the cap is not fixed. The
-    fixture starts the bridge by asking it for /health, and that request's
-    worker releases its slot only after the handler returns — so a slot can
-    still be spent when the first of these arrives, and it is the second that
-    is refused. The property is that the cap refuses somebody and holds the
-    rest; reading it per connection rather than per position is what keeps an
-    unrelated worker's lifetime from deciding the verdict.
-    """
+    # Which connection is refused is not fixed: the fixture's /health worker
+    # may still hold a slot when the first arrives, so the second is refused.
+    # The asserts therefore ask only that someone is refused and the rest held.
     with _util.bridge(
             tmp, env={**BRIDGE_ENV, 'DAEDALUS_MAX_REQUEST_WORKERS': '2',
                       'DAEDALUS_REQUEST_TIMEOUT': '30'}) as (base, _docroot):
@@ -402,7 +353,6 @@ def test_request_workers_are_capped_rather_than_grown_per_connection(tmp):
         finally:
             for sock in opened:
                 sock.close()
-        # Closing them frees the workers, so the bridge answers again.
         deadline = time.time() + 10
         while True:
             try:
@@ -461,7 +411,6 @@ def test_recursive_json_is_refused_on_every_body_verb_before_authentication(
 
 
 def test_json_scalars_arrays_and_null_are_refused_on_every_body_verb(tmp):
-    """Syntactically valid JSON still has to be an object for JSON routes."""
     values = (('scalar', 1), ('array', []), ('null', None))
     with _util.bridge(tmp, env=BRIDGE_ENV) as (base, _docroot):
         replies = []

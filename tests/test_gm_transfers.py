@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""What crosses the GM bridge: a fetch, a clipboard write, a download."""
+"""What crosses the GM bridge: fetch, clipboard write, download."""
 import json
 import shutil
 import sys
@@ -391,7 +391,6 @@ function flushMessages() {
 
 
 def _run_page_harness(harness, *args):
-    """Drive one page-relay harness through content.js and page.js."""
     node = shutil.which('node')
     assert node, 'node is required to execute the extension page relay'
     result = run_node_argv(node, [
@@ -463,11 +462,8 @@ process.stdout.write(JSON.stringify({ events, loadDetail,
 """
 
 
-# Each worker answer and what the page must see: a timeout is its own
-# event, an undelivered request is an error, finalUrl is the response's URL
-# (the request URL only as a fallback), a sliced body lands byte for byte,
-# an abort refuses the slices after it, and a request unanswered past its
-# bound gets one ontimeout, one cancellation and nothing after.
+# Each worker answer and the page's expected view of it; finalUrl falls back
+# to the request URL only when the response has none.
 _SLICED = {'text': False, 'same': True}
 _PAGE_ANSWERS = (
     ({'error': 'fetch timeout after 50ms', 'timedOut': True}, 'answer',
@@ -538,7 +534,6 @@ loadPage();
 
 
 def test_a_refused_clipboard_write_reaches_the_caller(tmp):
-    """A clipboard write that the browser refuses must not report success."""
     del tmp
     for mode, settled, error in (('reject', 'rejected', 'NotAllowedError'),
                                  ('resolve', 'resolved', None)):
@@ -549,7 +544,6 @@ def test_a_refused_clipboard_write_reaches_the_caller(tmp):
 
 
 def test_the_extension_declares_the_permission_its_clipboard_write_needs(tmp):
-    """A documented operation must ship the permission it depends on."""
     del tmp
     manifest = json.loads(
         (EXTENSION_ROOT / 'manifest.json').read_text(encoding='utf-8'))
@@ -586,8 +580,6 @@ process.stdout.write(JSON.stringify(outcome), () => process.exit(0));
 
 
 def test_a_download_that_never_started_reaches_onerror(tmp):
-    """An absent response is a failure, not a success with nothing in it;
-    GM.openInTab and GM.notification cross the relay with their payload."""
     del tmp
     for mode, expected in (
         ('lastError', 'error:Could not establish connection.'),

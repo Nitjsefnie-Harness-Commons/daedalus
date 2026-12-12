@@ -76,7 +76,6 @@ _SCRIPTED_HARNESS = (
 
 def _scripted_wait(replies, timeout=1.0, interval=0.5,
                    delivery: str | None = 'd1'):
-    """The wait over `_request` answers replayed in a cycle."""
     run = subprocess.run(
         [sys.executable, '-c', _SCRIPTED_HARNESS,
          json.dumps([replies, timeout, interval, delivery])],
@@ -150,7 +149,6 @@ def _wait_for(predicate, timeout=15, what='condition'):
 
 
 def test_result_wait_requires_nonempty_exact_delivery_ids(tmp):
-    """Uncorrelated delivery IDs keep polling without consuming a result."""
     del tmp
     for name, sent_id, delivery_field, selector in (
             ('absent', None, {}, '/result?tab=extension'),
@@ -168,27 +166,21 @@ def test_result_wait_requires_nonempty_exact_delivery_ids(tmp):
         brief = {'name': name, 'result': outcome['result'],
                  'peeks': len(peeks), 'sleep_n': len(sleeps),
                  'sleep_head': sleeps[:6], 'sleep_tail': sleeps[-2:]}
-        # What the loop REQUESTS, which a real clock records nothing of.
-        # No exact peek count: how many laps clear a 0.5s budget is a
-        # float-accumulation artifact of the stand-in's epoch, and it
-        # changes when only the epoch changes.
+        # Asserts the sleeps the loop requests. No exact peek count: laps per
+        # 0.5s budget depend on float accumulation from the stand-in's epoch.
         assert sleeps[:1] == [0.02], brief         # opens below interval
         assert set(sleeps[1:-1]) == {0.01}, brief  # saturates at interval
-        # The last lap is cut to the budget that was left, so the loop
-        # stopped short of asking for another whole interval. The slice
-        # guards keep an empty record a named failure, not an IndexError.
+        # The last lap is cut to the remaining budget. The slice guards turn
+        # an empty record into a named failure, not an IndexError.
         assert sleeps[-1:] and 0 < sleeps[-1] < 0.01, brief
-        # One peek per lap that left budget. now == deadline says the
-        # loop neither quit early nor overshot: the last sleep is the
-        # exact remainder by construction, so this holds for any number
-        # of laps and is not what reds on a wrong ramp.
+        # One peek per lap that left budget; now == deadline shows the loop
+        # neither quit early nor overshot, whatever the lap count.
         assert len(peeks) == len(sleeps) - 1, brief
         assert outcome['now'] == 1000.0 + 0.5, brief
         assert set(peeks) == {selector}, brief
 
 
 def test_result_wait_rejects_receipt_for_different_generation(tmp):
-    """Repeated wrong-generation receipts cannot claim the selected body."""
     del tmp
     outcome = _scripted_wait([OWN, {
         'consumed': True, 'resultGeneration': 'g2'}], 2.0, 0.01)
@@ -202,17 +194,10 @@ def test_result_wait_rejects_receipt_for_different_generation(tmp):
 
 
 def test_the_result_wait_backs_off_while_the_result_stays_pending(tmp):
-    """A pending result is polled on a ramp that saturates, never a flood.
-
-    The ramp opens at 20ms and doubles to the CALLER'S interval, then
-    saturates there. Two cases drive a different interval each, so a cap
-    hardcoded to either value cannot survive. A virtual clock stands in
-    for time.sleep and records each requested interval, so the test
-    asserts the schedule the loop REQUESTS — identical on every machine —
-    rather than how many polls a real scheduler happened to grant a real
-    1.0-second wait, which is what made the original form a wall-clock
-    margin: it failed a macOS leg with 3 polls.
-    """
+    # The ramp opens at 20ms, doubles to the caller's interval and saturates
+    # there; two intervals defeat a hardcoded cap. A virtual clock records the
+    # requested sleeps, so the schedule is machine-independent (a real-clock
+    # poll count failed a macOS leg with 3 polls).
     del tmp
     cases = (
         (3.0, 0.5, [0.02, 0.04, 0.08, 0.16, 0.32]),
@@ -227,22 +212,15 @@ def test_the_result_wait_backs_off_while_the_result_stays_pending(tmp):
         assert outcome['result'] is None, brief
         assert sleeps[:len(ramp)] == ramp, brief
         assert set(sleeps[len(ramp):-1]) == {interval}, brief
-        # The last lap is cut to what is left of the budget, so the
-        # requested record alone spends it exactly.
+        # The last lap is cut to the remaining budget.
         assert abs(sum(sleeps) - timeout) < 1e-9, brief
         assert len(outcome['calls']) == len(sleeps) - 1, brief
 
 
 def test_the_result_wait_expires_on_the_ramp_when_every_peek_fails(tmp):
-    """Every peek failing ends on the ramp, exactly, its outcome unknown.
-
-    ConnectionFailed from _request is what a proxy cut produces at
-    transport level, whatever the HTTP shape of the cut. The virtual
-    clock records the sleeps the loop REQUESTS and advances by nothing
-    else, so the poll count and sleep list below are the ramp
-    arithmetic itself — a loaded runner cannot starve them, which is
-    the property the CLI-level pins cannot have.
-    """
+    # ConnectionFailed from _request is what a proxy cut produces at
+    # transport level. The virtual clock advances only by requested sleeps, so
+    # a loaded runner cannot change the counts below.
     del tmp
     outcome = _scripted_wait(['cut'])
     sleeps = outcome['sleeps']
@@ -250,9 +228,8 @@ def test_the_result_wait_expires_on_the_ramp_when_every_peek_fails(tmp):
              'sleeps': sleeps}
     assert outcome['result'] == _unknown(
         1.0, 'Connection failed: cut off'), brief
-    # Five ramp laps fit in 1.0s (0.62 spent); the sixth is cut to the
-    # remainder, which spends the budget, so the loop expires before a
-    # sixth peek.
+    # Five ramp laps spend 0.62s of 1.0s; the sixth is cut to the remainder,
+    # so the loop expires before a sixth peek.
     assert len(outcome['calls']) == 5, brief
     assert sleeps[:5] == [0.02, 0.04, 0.08, 0.16, 0.32], brief
     assert len(sleeps) == 6, brief
@@ -261,7 +238,6 @@ def test_the_result_wait_expires_on_the_ramp_when_every_peek_fails(tmp):
 
 
 def test_a_failed_consume_is_retried_and_never_reported_as_failed(tmp):
-    """A failed consume is retried; never claimed, the outcome is unknown."""
     del tmp
     for failure, named in (
             ('500', "HTTP 500: {'error': 1}"),
@@ -283,7 +259,6 @@ def test_a_failed_consume_is_retried_and_never_reported_as_failed(tmp):
 
 
 def test_only_a_peeks_own_timeout_is_exempt_from_the_deadline(tmp):
-    """Only a peek's own timeout is the deadline; a late 502 still fails."""
     del tmp
     for reply, expected in (
             ('slow', None), ('connect', None),
@@ -298,22 +273,9 @@ def test_only_a_peeks_own_timeout_is_exempt_from_the_deadline(tmp):
 
 
 def test_the_result_wait_reports_none_when_the_sleep_spends_the_budget(tmp):
-    """A wait whose opening sleep outlives the budget polls nothing.
-
-    The recorded macOS failure was
-    {'consumes': [], 'name': 'empty', 'peeks': [], 'result': None}: the
-    waiter issued no request and returned before its first poll. The
-    opening sleep outliving the budget is the reading that record
-    supports — the other, a guard firing before any sleep, is far less
-    likely — but no control can pin which, because the real-clock
-    harness recorded no sleep schedule. The empty record is correct
-    either way: the caller asked to wait at most 0.5s, the deadline says
-    stop, and nothing was consumed.
-
-    What was wrong was the control around it, not the waiter. The
-    virtual clock here lands the opening sleep exactly on the deadline,
-    so the record is produced by a run instead of by a busy machine.
-    """
+    # The macOS failure record was an empty one: no request, result None. A
+    # virtual clock lands the opening sleep exactly on the deadline, so the
+    # empty record is produced deterministically.
     del tmp
     run = subprocess.run(
         [sys.executable, '-c', _OVERSHOOT_HARNESS],
@@ -325,9 +287,8 @@ def test_the_result_wait_reports_none_when_the_sleep_spends_the_budget(tmp):
     consumes = [path for path in outcome['calls'] if 'consume=1' in path]
     brief = {'result': outcome['result'], 'sleeps': outcome['sleeps'],
              'sleep_n': len(outcome['sleeps']), 'calls': outcome['calls'][:4]}
-    # The loop slept and slept past the deadline, so the guard it reached
-    # is the post-sleep one; without this the empty-record assertions
-    # below would also hold for a loop that returned before any sleep.
+    # Pins the post-sleep guard: the empty-record assertions below would also
+    # hold for a loop that returned before any sleep.
     assert outcome['sleeps'] == [0.02], brief
     assert outcome['now'] == outcome['deadline'], brief
     assert outcome['result'] is None, brief
@@ -336,13 +297,8 @@ def test_the_result_wait_reports_none_when_the_sleep_spends_the_budget(tmp):
 
 
 def test_waiter_leaves_a_foreign_result_in_place(tmp):
-    """A waiter that sees another caller's result must not consume it.
-
-    The foreign result is posted while the CLI waiter is already polling, the
-    waiter's own result never arrives, and the foreign result remains readable
-    afterwards. Driven through `cookies` because typed extension commands use
-    the shared extension result slot.
-    """
+    # Driven through `cookies` because typed extension commands share the
+    # extension result slot.
     with _util.bridge(tmp, env=BRIDGE_ENV) as (base, docroot):
         env = cli_env(DAEDALUS_URL=base, DAEDALUS_TOKEN=TOK)
         proc = subprocess.Popen(
@@ -354,7 +310,6 @@ def test_waiter_leaves_a_foreign_result_in_place(tmp):
             qdir = Path(docroot) / 'commands' / f'{TOK}_extension'
             _wait_for(lambda: qdir.is_dir() and any(qdir.glob('*.json')),
                       what='the enqueued command file')
-            # Another caller's result lands while our waiter is polling.
             status, _ = _util.post_json(base + '/result', {
                 'token': TOK, 'tabId': 'extension', 'id': 'theirs',
                 'result': 'not yours', 'error': None, 'ts': 1})
@@ -362,10 +317,8 @@ def test_waiter_leaves_a_foreign_result_in_place(tmp):
             out, err = proc.communicate(timeout=30)
         finally:
             _drain.kill_and_drain(proc)
-        # Our result never arrived, so the waiter times out ...
         assert proc.returncode != 0, (proc.returncode, out, err)
         assert 'Timeout' in err, (out, err)
-        # ... and the foreign result is still there to be read.
         status, body = _util.get_json(
             base + f'/result?token={TOK}&tab=extension')
         assert status == 200, status
@@ -374,8 +327,6 @@ def test_waiter_leaves_a_foreign_result_in_place(tmp):
 
 
 def test_waiter_skips_a_foreign_result_and_finds_its_own(tmp):
-    """A foreign result seen mid-wait is neither returned as ours nor fatal:
-    the waiter keeps polling and completes when its own result arrives."""
     with _util.bridge(tmp, env=BRIDGE_ENV) as (base, docroot):
         env = cli_env(DAEDALUS_URL=base, DAEDALUS_TOKEN=TOK)
         proc = subprocess.Popen(
@@ -386,15 +337,14 @@ def test_waiter_skips_a_foreign_result_and_finds_its_own(tmp):
         try:
             qdir = Path(docroot) / 'commands' / f'{TOK}_extension'
             queued = queued_command(qdir, 'the enqueued command file')
-            # A foreign result first (results share one slot per tab, so the
-            # own result posted after it overwrites the slot) ...
+            # Results share one slot per tab, so the own result posted next
+            # overwrites this one.
             status, _ = _util.post_json(base + '/result', {
                 'token': TOK, 'tabId': 'extension', 'id': 'theirs',
                 'result': 'not yours', 'error': None, 'ts': 1})
             assert status == 200, status
-            # let the waiter see the foreign result at least once
+            # Let the waiter see the foreign result at least once.
             time.sleep(0.6)
-            # ... then our own.
             status, _ = _util.post_json(base + '/result', {
                 'token': TOK, 'tabId': 'extension', 'id': queued['id'],
                 'result': [], 'error': None, 'ts': 2,
@@ -406,13 +356,11 @@ def test_waiter_skips_a_foreign_result_and_finds_its_own(tmp):
         assert proc.returncode == 0, (proc.returncode, out, err)
         assert '0 cookies' in out, out
         assert 'not yours' not in out, out
-        # The waiter consumed its own result.
         assert not (Path(docroot) / 'results'
                     / f'{TOK}_extension.json').exists()
 
 
 def test_typed_command_does_not_return_a_stale_fixed_id_result(tmp):
-    """A prior `_cookies` result cannot satisfy a new cookies invocation."""
     with _util.bridge(tmp, env=BRIDGE_ENV) as (base, docroot):
         status, _ = _util.post_json(base + '/result', {
             'token': TOK, 'tabId': 'extension', 'id': '_cookies',
@@ -429,8 +377,7 @@ def test_typed_command_does_not_return_a_stale_fixed_id_result(tmp):
         try:
             qdir = Path(docroot) / 'commands' / f'{TOK}_extension'
             queued = queued_command(qdir, 'the fresh cookies command')
-            # Let the first poll observe the stale result before answering the
-            # newly queued invocation as the extension would.
+            # Let the first poll observe the stale result first.
             time.sleep(0.7)
             if proc.poll() is None:
                 status, _ = _util.post_json(base + '/result', {
@@ -448,13 +395,9 @@ def test_typed_command_does_not_return_a_stale_fixed_id_result(tmp):
 
 
 def test_two_same_id_clients_receive_only_their_own_results(tmp):
-    """Two CLI callers stay correlated in either completion order."""
     def client_argv(owner):
-        # The client's patience has to cover this fixture's whole setup -- a
-        # node spawn and the harness's own waits -- and the default ten
-        # seconds does not on a loaded Windows runner, where a client can exit
-        # with `Timeout (10s)` before the first result is posted, leaving
-        # nobody to consume it.
+        # The default 10s timeout can expire during fixture setup (a node
+        # spawn) on a loaded Windows runner, before any result is posted.
         return CLI + [
             'cookies', '--domain', owner, '--timeout', '120',
         ]
@@ -484,13 +427,8 @@ def test_two_same_id_clients_receive_only_their_own_results(tmp):
 
 
 def test_a_negative_timeout_is_refused_before_the_command_is_sent(tmp):
-    """Refusing the wait is only useful if nothing was admitted first.
-
-    A command PUT before the deadline is evaluated would, on a negative
-    timeout, poll zero times, tell the caller it had timed out, and leave a
-    command the browser is still free to execute. Retrying after that
-    report would run the side effect twice.
-    """
+    # A command PUT before the deadline check would report a timeout while
+    # the browser still runs it, and a retry would repeat the side effect.
     with _util.bridge(tmp, env=BRIDGE_ENV) as (base, docroot):
         env = cli_env(DAEDALUS_URL=base, DAEDALUS_TOKEN=TOK)
         r = run_cli(['screenshot', '--timeout', '-1'], env)
@@ -500,7 +438,6 @@ def test_a_negative_timeout_is_refused_before_the_command_is_sent(tmp):
         queued = sorted(qdir.glob('*.json')) if qdir.is_dir() else []
         assert queued == [], queued
 
-        # Zero keeps the meaning it already had — "unset", so the
-        # subcommand's own default applies — and is not refused.
+        # Zero means "unset" (the subcommand's default) and is not refused.
         r = run_cli(['screenshot', '--timeout', '0', '--help'], env)
         assert r.returncode == 0, (r.returncode, r.stdout, r.stderr)

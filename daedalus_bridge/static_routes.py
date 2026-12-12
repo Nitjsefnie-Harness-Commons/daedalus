@@ -1,19 +1,11 @@
-"""Dashboard static serving behind `GET /dashboard[/<asset>]`.
-
-The route returns a `BytesAnswer` carrying the framing headers, and takes the
-dashboard directory as a parameter rather than importing `config`.
-"""
+"""Dashboard static serving behind `GET /dashboard[/<asset>]`."""
 from daedalus_bridge.route_answer import BytesAnswer
 from daedalus_bridge import path_safety
 
 
-# This page holds the bridge token and drives the browser, so being framed by
-# another origin puts those controls under someone else's overlay.
-# frame-ancestors is the one that governs; X-Frame-Options is carried beside
-# it for anything that never learned CSP. Sent on every dashboard response,
-# assets included: a framed script or stylesheet is a smaller prize than the
-# document, but the header costs nothing and the exception would be the thing
-# to get wrong.
+# The page holds the bridge token and drives the browser, so another origin
+# framing it would overlay those controls. frame-ancestors governs;
+# X-Frame-Options is for anything that predates CSP. Sent on assets too.
 DASHBOARD_HEADERS = (
     ('Content-Security-Policy', "frame-ancestors 'none'"),
     ('X-Frame-Options', 'DENY'),
@@ -32,14 +24,11 @@ _MIME_MAP = {
 
 
 def dashboard_asset(dashboard_dir, path):
-    """GET /dashboard[/<asset>] — serve dashboard static assets from repo."""
     rel = path[len('/dashboard'):].lstrip('/')
     if not rel:
         rel = 'index.html'
     if any(path_safety.unsafe_component(part) for part in rel.split('/')):
         return 400, {'error': 'bad path'}
-    # Same containment as every other root, through the same helper:
-    # two spellings of one rule is one more than anybody will keep in step.
     try:
         target = path_safety.under(dashboard_dir, *rel.split('/'))
     except (ValueError, OSError):

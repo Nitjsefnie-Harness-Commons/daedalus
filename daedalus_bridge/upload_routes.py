@@ -1,9 +1,4 @@
-"""The upload namespace and the routes that read or write it.
-
-`GET /upload`, `POST /upload`, `DELETE /upload` and `GET /screenshot` each
-return `(status, payload)` or a `FileAnswer`, and take the upload directory as
-a parameter rather than importing `config`.
-"""
+"""The upload namespace and the routes that read or write it."""
 import base64
 import itertools
 import os
@@ -15,10 +10,9 @@ from daedalus_bridge.route_answer import FileAnswer
 from daedalus_bridge import atomic_file, path_safety
 
 
-# One table for every place a screenshot format is decided: what /upload
-# accepts, what /screenshot will discover on disk, and what content type it is
-# served with. Separate lists let these drift apart: an upload could store a
-# file and answer 200 that /screenshot then reports as absent.
+# One table for what /upload accepts, what /screenshot finds on disk and the
+# content type served; separate lists could store a file that /screenshot
+# then reports absent.
 SCREENSHOT_TYPES = {
     'png': 'image/png',
     'jpeg': 'image/jpeg',
@@ -31,28 +25,23 @@ _name_counter = itertools.count(1)
 
 
 def screenshot_mime(fmt):
-    """The content type a served file's format is written with."""
     mime_map = {**SCREENSHOT_TYPES,
                 'json': 'application/json', 'txt': 'text/plain'}
     return mime_map.get(fmt, 'application/octet-stream')
 
 
 def _reserved_name(name):
-    """Whether `name` is the store's own in-progress reservation."""
     return name.casefold().endswith('.tmp')
 
 
 def stored_uploads(token_dir, upload_id):
     """Every stored file, newest id first and by name within an id.
 
-    os.scandir rather than iterdir: the kernel already said whether an entry
-    is a file or a directory, and asking pathlib the same question is a stat
-    per entry. Deciding WHICH entries exist is separated here from describing
-    them, so a caller can count everything while statting only what it is
-    about to return.
-
-    The order is the one the listing has always had, because a page is only
-    meaningful if the sequence it slices is stable between requests.
+    os.scandir, not iterdir: the kernel already reports file or directory,
+    while pathlib stats each entry. Deciding which entries exist is split from
+    describing them so a caller can count everything and stat only what it
+    returns. The order must stay stable between requests for pages to mean
+    anything.
     """
     if upload_id:
         id_dirs = [path_safety.under(
@@ -95,16 +84,15 @@ def stored_uploads(token_dir, upload_id):
 
 
 def list_uploads(upload_dir, token, params):
-    """GET /upload?token=X[&id=Y][&limit=N&offset=M] — list uploaded files.
-    When limit or offset is provided, returns {items, total, limit, offset}.
-    Without either, returns a bare array (back-compat)."""
+    """With limit or offset, returns {items, total, limit, offset}; without
+    either, a bare array (back-compat)."""
     upload_id = params.get('id', [''])[0]
     limit_p = params.get('limit', [None])[0]
     offset_p = params.get('offset', [None])[0]
     if upload_id and path_safety.unsafe_component(upload_id):
         return 400, {'error': 'invalid path component'}
-    # Before the directory is looked at, so that whether a query is well
-    # formed does not depend on whether anything has been uploaded yet.
+    # Before the directory is looked at: a malformed query must answer the
+    # same whether or not anything has been uploaded.
     paged = limit_p is not None or offset_p is not None
     lim, off = 200, 0
     if paged:
@@ -129,15 +117,13 @@ def list_uploads(upload_dir, token, params):
             return 200, {'items': [], 'total': 0,
                          'limit': lim, 'offset': off}
         return 200, []
-    # Counting is not describing. Every stored file is counted, because
-    # `total` says how many pages there are; only the page's own files are
-    # statted, because size and mtime are a syscall each.
+    # Every stored file is counted (`total` gives the page count); only the
+    # page's files are statted, a syscall each.
     window = range(off, off + lim) if paged else None
     results = []
     total = 0
-    # The walk is inside the guard because stored_uploads re-roots the
-    # named id under the token directory, and a listing must refuse an
-    # escape the same way a delete does rather than dying mid-response.
+    # stored_uploads re-roots the id under the token directory; refuse an
+    # escape as a delete does, not die mid-response.
     try:
         for index, (id_name, entry) in enumerate(
                 stored_uploads(token_dir, upload_id)):
@@ -165,20 +151,17 @@ def list_uploads(upload_dir, token, params):
 
 
 def store_upload(upload_dir, body):
-    """POST /upload — store binary data.
-    Body: {token, id, data (base64), filename (optional)}.
-    Screenshots: omit filename, stored as <token>/<id>/<ms>_<n>.<format>
-    Generic: provide filename, stored as <token>/<id>/<filename>
+    """Body: {token, id, data (base64), filename (optional)}.
+    Without filename, stored as <token>/<id>/<ms>_<n>.<format>; with it, as
+    <token>/<id>/<filename>.
     """
     token = body.get('token', '')
     upload_id = body.get('id', '')
     data_b64 = body.get('data', '')
     filename = body.get('filename', '')
     fmt = body.get('format', 'png')
-    # isinstance BEFORE the membership test: `[] in SCREENSHOT_TYPES`
-    # raises TypeError rather than answering False, and an exception here
-    # would kill the request thread, so the caller would get a dropped
-    # connection instead of the refusal this line already knows how to write.
+    # isinstance first: `[] in SCREENSHOT_TYPES` raises TypeError, which would
+    # drop the connection instead of answering 400.
     if not isinstance(fmt, str) or fmt not in SCREENSHOT_TYPES:
         return 400, {'error': 'unsupported format'}
     if not upload_id:
@@ -222,24 +205,17 @@ def store_upload(upload_dir, body):
         return 500, {'error': 'upload storage failure'}
     size = len(raw)
     del raw  # drop the decoded copy before responding
-    # as_posix, not str: the wire format has to be one shape on
-    # every platform, and the listing routes already build these
-    # with forward slashes. str() yields backslashes on Windows,
-    # so POST /upload and GET /uploads disagreed about the same
-    # file and a client could not feed one to the other.
-    #
-    # Relative to the token directory: the extension forwards this
-    # path into the result it posts, and the [UPLOAD] log prints it.
+    # as_posix, not str: str() yields backslashes on Windows, and the wire
+    # format must match the listing's forward slashes. Relative to the token
+    # directory: the extension forwards this path into the result it posts.
     rel = dest.relative_to(dest.parent.parent).as_posix()
     print(f'[UPLOAD] {rel} ({size} bytes)', flush=True)
     return 200, {'ok': True, 'path': rel, 'size': size}
 
 
 def delete_upload(upload_dir, body):
-    """DELETE /upload — remove uploaded files.
-    {token, id} — delete all files under token/id/
-    {token, id, filename} — delete specific file
-    {token} — delete all uploads for token
+    """{token, id, filename} deletes one file, {token, id} one id's files and
+    {token} every upload for the token.
     """
     token = body['token']
     upload_id = body.get('id', '')
@@ -249,16 +225,12 @@ def delete_upload(upload_dir, body):
             return 400, {'error': 'invalid path component'}
     if _reserved_name(filename):
         return 400, {'error': 'invalid path component'}
-    # A filename names a file inside an id, so without one it matches
-    # neither the file branch nor the id branch below and would reach the
-    # branch that removes the token's whole namespace: naming one file would
-    # delete every upload the token had, and answer that as success.
+    # Without an id a filename would fall through to the branch that removes
+    # the token's whole namespace and answer success.
     if filename and not upload_id:
         return 400, {'error': 'filename requires id'}
-    # under rather than a join: this branch removes trees, so the
-    # question that matters is where the path ended up, not how each
-    # component looked. A ValueError here is the same refusal the shape
-    # check above gives, reached by the other route.
+    # `under`, not a join: this removes trees, so where the path ended up
+    # matters, not how each component looked.
     try:
         if filename and upload_id:
             target = path_safety.under(
@@ -288,18 +260,14 @@ def delete_upload(upload_dir, body):
 
 
 def _format_of(path):
-    """The suffix a stored file's type is decided by, case folded."""
     return path.suffix.lstrip('.').lower()
 
 
 def _stored_file(upload_dir, token, parts, missing):
-    """Serve `parts` from under the token's namespace, or say why not.
-
-    The callers have checked each component; this checks the join, the
-    way a delete does, because a symlink inside the namespace is made of
-    components that are individually harmless. The type comes from the
-    suffix, and a suffix the table does not know is served as bytes
-    rather than refused: this is what a browser downloads any upload by.
+    """Callers have checked each component; this checks the join, because a
+    symlink inside the namespace is made of harmless components. An unknown
+    suffix is served as bytes, not refused: browsers download any upload that
+    way.
     """
     try:
         target = path_safety.under(upload_dir, token, *parts, secret=token)
@@ -311,15 +279,10 @@ def _stored_file(upload_dir, token, parts, missing):
 
 
 def named_file(upload_dir, token, named):
-    """GET /upload?path=<id>/<file> — serve that stored file.
-
-    The canonical credential carrier is the Authorization: Bearer header.
-    The selector is relative to the namespace the credential established,
-    and it is those two components exactly — the form the listing's
-    `path` names. A request target is what a proxy access log records
-    whether or not a link on a page carried it, so a token-led selector
-    answers 400 like any other shape rather than teaching a client to
-    put the credential in a query.
+    """The selector is exactly `<id>/<file>`, relative to the credential's
+    namespace, as the listing's `path` gives it. The credential travels in the
+    Authorization: Bearer header; a token-led selector answers 400 so clients
+    are not taught to put it in the query, which a proxy access log records.
     """
     parts = named.split('/')
     if len(parts) != 2 or not all(parts):
@@ -332,19 +295,14 @@ def named_file(upload_dir, token, named):
 
 
 def named_upload(upload_dir, token, named):
-    """Serve exactly the screenshot a result named, not whatever is newest.
+    """Serve exactly the screenshot a result named, not the newest in its id:
+    ids are reused (`_ss` is the default), so the newest file belongs to
+    whichever invocation finished last.
 
-    `named` is the `path` the upload answer returned and the result
-    carries, in either of two forms: the relative `<id>/<file>` the
-    answer carries, and the legacy token-led `<token>/<id>/<file>` that
-    results already stored under earlier bridges keep using — back-compat,
-    not an invitation: the leading component still has to be the caller's own
-    token, so one token's paths never name another's storage. Screenshot
-    ids are reused — `_ss` is the default one — so an id identifies a
-    directory rather than a capture, and the newest file in it belongs
-    to whichever invocation finished last. Every component is checked
-    the way each was checked on the way in; only a screenshot type is
-    answered here.
+    `named` is the upload answer's `path`: `<id>/<file>`, or the legacy
+    token-led `<token>/<id>/<file>` that results stored under earlier bridges
+    keep using. The leading token must still be the caller's own. Only a
+    screenshot type is answered.
     """
     parts = named.split('/')
     if any(path_safety.unsafe_component(part) for part in parts):
@@ -365,8 +323,7 @@ def named_upload(upload_dir, token, named):
 
 
 def latest_screenshot(upload_dir, token, params):
-    """GET /screenshot?token=X&id=Y — serve the latest screenshot for
-    that id. Or token only for the latest across all ids."""
+    """Without an id, the latest across all of the token's ids."""
     upload_id = params.get('id', [''])[0]
     if upload_id and path_safety.unsafe_component(upload_id):
         return 400, {'error': 'invalid path component'}

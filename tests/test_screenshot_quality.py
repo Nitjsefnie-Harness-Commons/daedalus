@@ -1,13 +1,6 @@
 #!/usr/bin/env python3
-"""The screenshot -q/--quality value, against the real parser and handler.
-
-`-q` is a JPEG quality, documented 1-100, but the bare int conversion
-admitted anything: 0 fell through the worker's `quality || 80` to the
-default, and values past 100 reached Chrome's capture call unvalidated.
-Every case drives the real parser the way cli.main does, and the accepted
-cases dispatch the real handler with the bridge call faked to record the
-payload it sends.
-"""
+"""The screenshot -q/--quality value (JPEG quality, 1-100), against the real
+parser and handler."""
 import contextlib
 import io
 import sys
@@ -25,8 +18,6 @@ from daedalus_cli.parser import build_parser  # noqa: E402
 
 
 class RecordingApi:
-    """Records each api call and replays canned answers in order."""
-
     def __init__(self, answers):
         self.answers = list(answers)
         self.calls = []
@@ -38,7 +29,6 @@ class RecordingApi:
 
 
 def run_cli(argv, answers):
-    """Parse argv with the real parser, dispatch, return (calls, stdout)."""
     recorded = RecordingApi(answers)
     args = build_parser().parse_args(argv)
     out = io.StringIO()
@@ -58,7 +48,6 @@ def run_cli(argv, answers):
 
 
 def put_quality(recorded):
-    """The quality field of the one command the handler sent."""
     method, path, body = recorded.calls[0]
     assert (method, path) == ('PUT', '/command'), recorded.calls
     return body.get('quality')

@@ -1,4 +1,4 @@
-"""Exercise ratchet pushes against real local git repositories."""
+"""Ratchet pushes run against real local git repositories."""
 import os
 import re
 import shlex
@@ -58,12 +58,10 @@ def _uses_secrets_context(value):
 
 
 def _summary_text(summary):
-    """What the step summary says, or '' when nothing wrote one."""
     return summary.read_text(encoding='utf-8') if summary.exists() else ''
 
 
 def _push_repo(base, remote_at=None):
-    """A checkout and bare remote, redirected through git's URL rewrite."""
     root = Path(base) / 'tree'
     work, bare = root, root / 'bare.git'
     subject = root / 'scripts' / 'ci' / 'ratchet_push.py'
@@ -81,8 +79,6 @@ def _push_repo(base, remote_at=None):
     _git(work, 'commit', '--quiet', '-m', 'base')
     _git(work, 'push', '--quiet', 'origin', 'main')
     if remote_at:
-        # on the bare repo and only the script's own push and fetch find a
-        # remote that cannot answer.
         _git(work, 'config', f'url.{remote_at}.insteadOf',
              'git@github.com:o/r.git')
         _git(work, 'config', '--unset', f'url.{bare}.insteadOf')
@@ -90,22 +86,17 @@ def _push_repo(base, remote_at=None):
 
 
 def _drive_push(work, refuse, change=True, arguments=None, environment=None):
-    """Run the copied script against a real repository."""
     if refuse:
         hook = work / 'bare.git' / 'hooks' / 'pre-receive'
         hook.write_text('#!/bin/sh\nexit 1\n', encoding='utf-8')
         hook.chmod(0o755)
-    # The change is left UNCOMMITTED: staging and committing it is the
-    # script's own work, and pre-committing here would leave the script
-    # with nothing to commit on every leg.
+    # Left uncommitted: committing it is the script's own work.
     if change:
         (work / 'ratcheted.json').write_text('{"n": 1}\n', encoding='utf-8')
     summary = work.parent / 'summary.md'
-    # The declaration is at the launch rather than at a name: this helper
-    # gives every test its own HOME and its own summary path, and a
-    # module-level environment could carry neither.
-    # The COPY, not `PUSH`: it stands where the collector can see it, and
-    # `paths` maps that path back onto the repository's own file.
+    # Per-test HOME and summary path, so the environment is built here rather
+    # than at module level. The copy runs, not `PUSH`, so the collector sees it
+    # and `paths` maps it back onto the repository's own file.
     child = dict(os.environ,
                  HOME=str(work.parent / 'home'),
                  DAEDALUS_REPO='o/r',
@@ -127,7 +118,6 @@ def _drive_push(work, refuse, change=True, arguments=None, environment=None):
 
 
 def test_the_push_script_tells_a_refusal_from_a_concurrent_push(tmp):
-    """Both branches of the discrimination, driven through the real script."""
     base = Path(tmp) / 'stood-still'
     work, _ = _push_repo(base)
     outcome, _summary = _drive_push(work, refuse=True)
@@ -139,8 +129,7 @@ def test_the_push_script_tells_a_refusal_from_a_concurrent_push(tmp):
 
     base = Path(tmp) / 'concurrent'
     work, bare = _push_repo(base)
-    # main moves under the run: someone else pushes between our fetch and
-    # our comparison, which is what an ordinary concurrent push looks like.
+    # Another pusher moves main between the script's fetch and its comparison.
     other = base / 'other'
     other.mkdir()
     _git(base, 'clone', '--quiet', str(bare), str(other))
@@ -161,7 +150,6 @@ def test_the_push_script_tells_a_refusal_from_a_concurrent_push(tmp):
 
 
 def test_a_push_that_succeeds_says_nothing_about_main_moving(tmp):
-    """The third branch of the script: the one where the push works."""
     base = Path(tmp) / 'success'
     work, _bare = _push_repo(base)
     outcome, summary = _drive_push(work, refuse=False)
@@ -176,9 +164,7 @@ def test_a_push_that_succeeds_says_nothing_about_main_moving(tmp):
 
 
 def test_a_failed_fetch_aborts_rather_than_claiming_main_moved(tmp):
-    """A fetch that cannot read main is a failure, not evidence of movement."""
     base = Path(tmp) / 'unreadable-main'
-    # The remote cannot answer at all, so both the push and the fetch fail.
     work, _bare = _push_repo(base, remote_at=str(base / 'no-such-remote'))
     outcome, summary = _drive_push(work, refuse=False)
     assert outcome.returncode != 0, (
@@ -191,7 +177,6 @@ def test_a_failed_fetch_aborts_rather_than_claiming_main_moved(tmp):
 
 
 def test_a_commit_with_nothing_to_commit_aborts(tmp):
-    """A push recording nothing is a failure, not a green."""
     base = Path(tmp) / 'nothing-to-commit'
     work, bare = _push_repo(base)
     before = subprocess.run(['git', '-C', str(bare), 'rev-parse', 'main'],
@@ -204,16 +189,12 @@ def test_a_commit_with_nothing_to_commit_aborts(tmp):
                            capture_output=True, text=True, check=True)
     assert after.stdout == before.stdout, (
         'the remote took a commit from a run that had nothing to record')
-    # Aborting is the claim; saying main had moved is the shape of the same
-    # mistake this control exists to catch, on the route where the push
-    # itself succeeds and the recovery branch is what would run.
     assert 'Main moved' not in _summary_text(summary), (
         'a run with nothing to commit reported that main had moved: '
         f'{_summary_text(summary)}')
 
 
 def test_a_refusal_names_what_was_missing_and_runs_no_git(tmp):
-    """Missing inputs fail before git; the secret is named for repair."""
     from unittest.mock import patch
     base = Path(tmp) / 'refusals'
     work, bare = _push_repo(base)

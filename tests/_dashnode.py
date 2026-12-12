@@ -1,24 +1,4 @@
-"""The dashboard suites' Node harness process boundary.
-
-The dashboard behaviour suite runs shipped JavaScript modules in short Node
-processes. This helper keeps process setup and captured failures consistent.
-
-The shared DOM scaffold the section harnesses mount shipped modules into lives
-in `_dashnode_dom` and is re-exported here as `DOM`, so consumers can use
-`_dashnode.DOM` and the scaffold has room to grow.
-
-The JavaScript `bounded` helper races settlement but cannot cancel the losing
-work or any handles that work owns. A caller that recovers from its timeout
-must cancel those handles itself. The shipped asynchronous harnesses instead
-pass timeout failures to `leave`, which flushes the error and exits the child.
-
-Bound-count validation refuses unmodelled shapes before blanking comments. A
-shallow scan keeps ordinary comments and plain template strings on the fast
-path, but refuses template expressions and slash tokens. This is the correct
-direction because `blank_js_comments` requires a consumer that meets an
-unmodelled shape to report a violation rather than stay silent. Other string
-content is preserved and must not match the whitespace-tolerant bound pattern.
-"""
+"""The dashboard suites' Node harness process boundary."""
 import contextlib
 import ctypes
 import errno
@@ -35,9 +15,9 @@ from ctypes import wintypes
 from dataclasses import dataclass
 from pathlib import Path
 
-# A re-export, not a use: every consumer of the DOM scaffold reads
-# `_dashnode.DOM`, and `__all__` would be a false promise here because the
-# process-side constants and helpers below are reached by name too.
+# Re-export so consumers keep reading `_dashnode.DOM`; no `__all__`, since the
+# helpers below
+# are reached by name too.
 from _dashnode_dom import DOM  # noqa: F401 pylint: disable=W0611
 from _jsread import blank_js_comments
 from _repo import ROOT
@@ -52,6 +32,11 @@ _DASHBOARD_PROCESS_GRACE_S = 5
 _DASHBOARD_DRAIN_TIMEOUT_S = 1
 _BOUNDED_AWAIT = re.compile(r'\bawait\s+bounded\s*\(')
 
+# The JS `bounded` helper races settlement but cannot cancel the losing work or
+# its
+# handles: a caller that recovers from a timeout cancels them itself, and the
+# async
+# harnesses pass timeout failures to `leave`, which exits the child.
 _DASHBOARD_PRELUDE = CONTENT_SCRIPT_PAGE + r"""
 const _dashnodeSetTimeout = globalThis.setTimeout;
 const _dashnodeClearTimeout = globalThis.clearTimeout;
@@ -111,8 +96,10 @@ function leave(error) {
 """
 
 
+# Bound-count validation refuses shapes comment blanking cannot handle
+# (template
+# expressions, slash tokens) rather than stay silent about them.
 def _ambiguous_bound_shape(source):
-    """Return a shape needing more than comment blanking can provide."""
     index, end = 0, len(source)
     while index < end:
         char = source[index]
@@ -185,15 +172,10 @@ def dashboard_child_timeout(bounded_steps,
                             process_grace=_DASHBOARD_PROCESS_GRACE_S):
     """How long to let a dashboard harness run before killing it.
 
-    Every awaited step inside a harness is bounded and names what it was
-    waiting for, and a bound rejects after at most one step timeout of
-    serviced event-loop time. A child whose loop is running therefore
-    reaches its own failure within one bound per declared step, and this
-    backstop's independent process grace on top lets that more specific
-    inner failure report first. A child starved of the CPU earns that
-    serviced time more slowly than the wall clock measured here, so deep
-    enough starvation is reported by this backstop instead, which preserves
-    the child's pipes and last phase.
+    A running child fails itself within one bound per declared step; the extra
+    process grace lets that more specific failure report first. A starved child
+    earns serviced time slower than this wall clock, so this backstop reports
+    it.
     """
     return step_timeout * bounded_steps + process_grace
 
@@ -441,34 +423,23 @@ def _dashboard_child_gate():
 
 @contextlib.contextmanager
 def _dashboard_program_file(program: str, *, module: bool):
-    """Write the child program to a file and yield the path to run it from.
-
-    `--eval` hands the whole program to node as ONE argv element, so the
-    command line would grow with everything the child reads -- the prelude,
-    the timeout constant, and whatever the scenario body carries. Windows caps
-    one command line at 32,767 characters and `CreateProcessW` refuses past it
-    with `ERROR_FILENAME_EXCED_RANGE`, which Python surfaces as a
-    `FileNotFoundError` naming the FILENAME rather than the length, so the
-    failure reads like a missing node. A file takes the program off the line
-    entirely, and the line stops depending on the program's size at all.
-
-    The prologue drops the program path so `process.argv[1]` is the first
-    caller argument: `node --eval SRC ARG` has no script filename, so the
-    argument the child sees at index 1 is the caller's first, and every
-    `sectionLoad` index in the composed shells is written against that.
-    `node PROGRAM ARG` would otherwise shift every one of them by one.
-
-    `--input-type=module` may only be used with `--eval`, `--print` or stdin
-    -- node raises `ERR_INPUT_TYPE_NOT_ALLOWED` for a file -- so a module
-    harness is marked by its extension instead. There is no `package.json` in
-    this tree, so `.mjs` is ESM and `.cjs` is CommonJS whatever the nearest
-    manifest would have said.
-
-    The removal is best-effort and never raises: the child's own output is
-    the diagnostic, and a removal that failed after a dead child must not
-    replace it, so a refusal is one WARN line and what it left behind the
-    next launch reclaims.
-    """
+    """Write the child program to a file and yield the path to run it from."""
+    # `--eval` passes the whole program as one argv element; Windows caps a
+    # command line at
+    # 32,767 characters and `CreateProcessW` then fails with a
+    # `FileNotFoundError` that names
+    # the filename, reading like a missing node. A file takes the program off
+    # the line.
+    # `--input-type=module` is refused for a file
+    # (`ERR_INPUT_TYPE_NOT_ALLOWED`), so a module
+    # is marked by `.mjs`; no `package.json` exists here, so `.cjs` is
+    # CommonJS.
+    # The prologue drops the program path so `process.argv[1]` is the caller's
+    # first argument
+    # (every `sectionLoad` index assumes that, as with `node --eval SRC ARG`).
+    # Removal is best-effort: a failure must not replace the child's own
+    # diagnostic, and the
+    # next launch reclaims what it left.
     with OwnedTemporaryDirectory('daedalus-dashnode-',
                                  refusal_warns=True) as directory:
         path = Path(directory) / ('program.mjs' if module else 'program.cjs')
@@ -577,9 +548,8 @@ def _run_dashboard_node_once(
                     drain_duration_s=drain_duration,
                     duration_s=time.monotonic() - started,
                 )
-                # A retry must wait out a first child whose cleanup
-                # cannot finish; once the Windows reader cleanup
-                # settled, that objection is gone.
+                # A retry must wait out a first child whose cleanup cannot
+                # finish.
                 cleanup_completed = not cleanup_failed
                 timeout_failure = _DashboardOuterTimeout(
                     record, retryable=drain_outcome == 'completed' or (

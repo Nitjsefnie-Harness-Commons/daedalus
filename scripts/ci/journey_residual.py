@@ -1,43 +1,19 @@
-"""One journey's residual: its own work, net of the background it shares.
-
-Arithmetic over three numbers with a refusal attached, and it depends on
-nothing in this tree — a counter hands it three numbers and it hands back
-a row or a sentence — so it can be imported by whichever module owns the
-loop without either of them reaching the other.
-"""
+"""One journey's residual: its own work, net of the background it shares."""
 import statistics
 
 
 def row(name, raw_values, bridge):
-    """One journey's row, or the refusal a negative residual gets.
-
-    The baseline is subtracted ONCE, and it is the whole of the
-    `bridge-only` child rather than that child less a startup-only child
-    beside it. The bridge-only baseline is itself a child of the same
-    interpreter running the same module, so it already paid the startup
-    child cost in full: subtracting `startup` again removes it twice, and
-    the journey's own work comes out of the subtraction already gone.
-    Measured on real profiles (CPython 3.13.14, valgrind 3.24.0), the
-    startup-only child kept 1,028,521,011 instructions and the bridge-only
-    child kept 1,624,572,928 through `command-round-trip`'s own exclusion
-    list, against a `command-round-trip` raw of 1,577,825,117 — so a
-    three-operand subtraction gives -1,075,268,822 for a journey whose own
-    work is a positive number, and the two-operand one gives -46,747,811
-    for the same two runs. Neither is the journey's cost; the second is at
-    least the shape the rest of this module describes.
-
-    Both numbers are reported because only one of them is the budget: a
-    journey's own total carries the interpreter start, the imports and the
-    whole bridge every child pays whatever is measured, and a ratchet on
-    that number would go red on a dependency bump rather than on a change
-    to the work.
-
-    A residual below zero is a REFUSAL naming every number in it, never a
-    clamp. A journey whose own work is smaller than the run-to-run wobble
-    of the threads it shares will produce one, and that is the answer:
-    clamping to zero would report it as costing nothing and absorb the
-    exact condition this subtraction exists to detect.
-    """
+    # The baseline is subtracted once and is the whole `bridge-only` child: it
+    # already paid the startup child's cost, so subtracting `startup` too
+    # removes it twice. Measured (CPython 3.13.14, valgrind 3.24.0) for
+    # `command-round-trip`: startup-only 1,028,521,011, bridge-only
+    # 1,624,572,928, raw 1,577,825,117; three operands give -1,075,268,822,
+    # two give -46,747,811.
+    # Raw and net are both reported, but only net is the budget: raw carries
+    # the interpreter start and bridge every child pays, so a ratchet on it
+    # would go red on a dependency bump.
+    # A negative residual is a refusal, never a clamp: clamping to zero would
+    # absorb the condition the subtraction exists to detect.
     net = [value - bridge for value in raw_values]
     if any(value < 0 for value in net):
         return None, (
