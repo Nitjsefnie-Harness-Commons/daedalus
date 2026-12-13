@@ -1,27 +1,27 @@
 {
   ".claude/skills/changing-daedalus/ci_gate.py": [
-    6779,
-    8717
+    1137,
+    3075
   ],
   ".claude/skills/changing-daedalus/ci_wait.py": [
-    10152,
-    18218
+    6949,
+    14736
   ],
   ".claude/skills/changing-daedalus/gh_client.py": [
-    5598,
-    13789
+    2513,
+    10704
   ],
   ".claude/skills/changing-daedalus/gh_head_prs.py": [
-    1493,
-    2133
+    448,
+    1088
   ],
   ".claude/skills/changing-daedalus/gh_rate_limit.py": [
-    5948,
-    8186
+    1706,
+    3944
   ],
   ".claude/skills/changing-daedalus/plant.py": [
-    2694,
-    8882
+    1454,
+    7642
   ],
   ".githooks/pre-commit": [
     360,
@@ -32,32 +32,32 @@
     762
   ],
   ".github/dependabot.yml": [
-    2468,
-    3041
+    2040,
+    2913
   ],
   ".github/workflows/codeql.yml": [
-    2360,
-    3364
+    1566,
+    2570
   ],
   ".github/workflows/pr-gate.yml": [
-    427,
-    1095
+    265,
+    902
   ],
   ".github/workflows/release.yml": [
-    4828,
-    8834
+    2488,
+    6494
   ],
   ".github/workflows/scorecard.yml": [
-    432,
-    1438
+    247,
+    1241
   ],
   ".github/workflows/secrets.yml": [
-    1278,
-    2588
+    838,
+    2148
   ],
   ".github/workflows/tests.yml": [
-    27594,
-    52876
+    17441,
+    38407
   ],
   ".github/workflows/version.yml": [
     2056,
@@ -68,1411 +68,839 @@
     67
   ],
   "daedalus_bridge/atomic_file.py": [
-    1225,
-    1922
+    511,
+    1208
   ],
   "daedalus_bridge/command_queue.py": [
-    6976,
-    12212
+    4406,
+    9911
   ],
   "daedalus_bridge/config.py": [
-    2277,
-    3621
-  ],
-  "daedalus_bridge/dashboard_drain.py": [
-    2076,
-    3841
-  ],
-  "daedalus_bridge/data_root_lock.py": [
-    573,
-    1171
-  ],
-  "daedalus_bridge/delivery_stripes.py": [
-    513,
-    699
-  ],
-  "daedalus_bridge/env_config.py": [
-    1236,
-    2052
-  ],
-  "daedalus_bridge/http_transport.py": [
-    7302,
-    14060
-  ],
-  "daedalus_bridge/json_body.py": [
-    1938,
+    1372,
     2800
   ],
+  "daedalus_bridge/dashboard_drain.py": [
+    1600,
+    3365
+  ],
+  "daedalus_bridge/data_root_lock.py": [
+    341,
+    939
+  ],
+  "daedalus_bridge/delivery_stripes.py": [
+    213,
+    399
+  ],
+  "daedalus_bridge/env_config.py": [
+    500,
+    1316
+  ],
+  "daedalus_bridge/http_transport.py": [
+    3045,
+    9803
+  ],
+  "daedalus_bridge/json_body.py": [
+    650,
+    1512
+  ],
   "daedalus_bridge/legacy_ids.py": [
-    3132,
-    3610
+    489,
+    967
   ],
   "daedalus_bridge/log_safe.py": [
-    1145,
-    1347
+    466,
+    668
   ],
   "daedalus_bridge/mcp_bootstrap.py": [
-    1236,
-    2124
+    397,
+    1285
   ],
   "daedalus_bridge/path_safety.py": [
-    5524,
-    8246
+    2021,
+    4743
   ],
   "daedalus_bridge/queue_order.py": [
-    3409,
-    4673
+    1127,
+    2391
   ],
   "daedalus_bridge/result_routes.py": [
-    2852,
-    9210
+    1369,
+    7727
   ],
   "daedalus_bridge/result_store.py": [
-    4863,
-    9658
+    2068,
+    6863
   ],
   "daedalus_bridge/route_answer.py": [
-    446,
-    598
+    84,
+    236
   ],
   "daedalus_bridge/segment_jobs.py": [
-    2197,
-    5247
+    1142,
+    4270
   ],
   "daedalus_bridge/segment_routes.py": [
-    4129,
-    8640
+    2217,
+    7451
   ],
   "daedalus_bridge/segment_store.py": [
-    12172,
-    17107
+    5588,
+    10523
   ],
   "daedalus_bridge/static_routes.py": [
-    750,
-    1736
-  ],
-  "daedalus_bridge/stream_route.py": [
-    1450,
-    4930
+    242,
+    1228
   ],
   "daedalus_bridge/stream_service.py": [
-    7198,
-    13648
-  ],
-  "daedalus_bridge/tab_registry.py": [
-    1062,
-    3153
+    4115,
+    10565
   ],
   "daedalus_bridge/upload_routes.py": [
-    5070,
-    12235
+    3001,
+    10166
   ],
   "daedalus_cli/__init__.py": [
-    798,
-    1407
-  ],
-  "daedalus_cli/cli.py": [
-    702,
-    2753
-  ],
-  "daedalus_cli/commands_content.py": [
-    1747,
-    8742
+    327,
+    936
   ],
   "daedalus_cli/commands_media.py": [
-    649,
-    3643
-  ],
-  "daedalus_cli/invoke.py": [
-    381,
-    1591
+    537,
+    3512
   ],
   "daedalus_cli/output.py": [
-    499,
-    2133
+    387,
+    2021
   ],
   "daedalus_cli/result_view.py": [
     68,
     243
   ],
   "daedalus_cli/transport.py": [
-    5679,
-    10441
+    3196,
+    9985
   ],
   "daedalus_mcp/__init__.py": [
     64,
     64
   ],
   "daedalus_mcp/auth.py": [
-    1734,
-    3897
+    834,
+    2997
   ],
   "daedalus_mcp/server.py": [
-    5678,
-    12263
+    3591,
+    10858
   ],
   "daedalus_mcp/tools_cookies.py": [
     419,
     1764
   ],
   "daedalus_mcp/tools_css.py": [
-    690,
-    2204
+    649,
+    2163
   ],
   "daedalus_mcp/tools_eval.py": [
-    1863,
-    4974
+    1624,
+    4895
   ],
   "daedalus_mcp/tools_hotfixes.py": [
-    1317,
-    2665
+    1259,
+    2607
   ],
   "daedalus_mcp/tools_media.py": [
-    2005,
-    5369
+    1889,
+    5253
   ],
   "daedalus_mcp/tools_network.py": [
-    1194,
-    3217
+    1051,
+    3074
   ],
   "daedalus_mcp/tools_tabs.py": [
     886,
     2625
   ],
   "daedalus_mcp/transport.py": [
-    3020,
-    8107
+    2206,
+    8015
   ],
   "dashboard/api.js": [
-    1877,
-    5234
-  ],
-  "dashboard/app.js": [
-    639,
-    4234
-  ],
-  "dashboard/sections/_util.js": [
-    2437,
-    8545
+    673,
+    4030
   ],
   "dashboard/sections/css-injector.js": [
-    2363,
-    6867
-  ],
-  "dashboard/sections/screenshot.js": [
-    769,
-    4905
-  ],
-  "dashboard/sections/uploads.js": [
-    1338,
-    6629
+    926,
+    5430
   ],
   "dashboard/sse.js": [
-    1542,
-    4304
+    612,
+    3374
   ],
   "eslint.config.js": [
-    961,
-    1921
+    461,
+    1421
   ],
   "examples/hls-segment-relay.js": [
-    4026,
-    7126
+    2452,
+    5602
   ],
   "examples/kill-hls.js": [
-    679,
-    1346
+    361,
+    1028
   ],
   "examples/open-tabs.js": [
     68,
     187
   ],
   "examples/react-fill-input.js": [
-    794,
-    1213
+    335,
+    754
   ],
   "examples/request-log-hotfix.js": [
-    1772,
-    2954
+    681,
+    1863
   ],
   "extension/background.js": [
-    2138,
-    5299
+    1530,
+    4715
   ],
   "extension/content.js": [
-    4489,
-    11239
-  ],
-  "extension/options.js": [
-    271,
-    1640
-  ],
-  "extension/page.js": [
-    2231,
-    10962
+    1883,
+    9715
   ],
   "extension/worker/blocking.js": [
-    1114,
-    3490
+    536,
+    2912
   ],
   "extension/worker/capture.js": [
-    645,
-    2302
+    374,
+    2031
   ],
   "extension/worker/cdp.js": [
-    865,
-    3747
+    581,
+    3463
   ],
   "extension/worker/cdp_attach.js": [
-    3463,
-    5271
+    1610,
+    3418
   ],
   "extension/worker/config.js": [
-    2791,
-    5854
+    1186,
+    4430
   ],
   "extension/worker/evaluate.js": [
-    3145,
-    8930
+    2106,
+    8927
   ],
   "extension/worker/gm_storage.js": [
-    3755,
-    7479
+    1371,
+    5095
   ],
   "extension/worker/hotfix_scope.js": [
-    868,
-    2441
+    591,
+    2164
   ],
   "extension/worker/hotfixes.js": [
-    5587,
-    14069
+    3031,
+    11513
   ],
   "extension/worker/messaging.js": [
-    3562,
-    9528
+    2261,
+    9430
   ],
   "extension/worker/netcapture.js": [
-    1769,
-    6637
+    994,
+    5862
   ],
   "extension/worker/registry.js": [
-    1234,
-    3025
+    807,
+    2598
   ],
   "extension/worker/segment_mint.js": [
-    1092,
-    3752
+    651,
+    3311
   ],
   "extension/worker/stream.js": [
-    3269,
-    7097
-  ],
-  "extension/worker/tabs.js": [
-    973,
-    6102
+    1817,
+    5664
   ],
   "extension/worker/util.js": [
-    2595,
-    4620
+    1445,
+    3470
   ],
   "scripts/check_versions.py": [
-    6814,
-    12770
+    3538,
+    9241
   ],
   "scripts/ci/actionlint_asset.py": [
-    3751,
-    5052
-  ],
-  "scripts/ci/aggregate_gate.py": [
-    3257,
-    11053
-  ],
-  "scripts/ci/cache_action_releases.py": [
-    1296,
-    7206
+    1499,
+    2800
   ],
   "scripts/ci/classify_changes.py": [
-    2084,
-    5609
+    680,
+    4205
   ],
   "scripts/ci/install_lint_tools.py": [
-    8903,
-    16520
+    3002,
+    10619
   ],
   "scripts/ci/journey_artifact.py": [
-    7713,
-    15132
+    2294,
+    9713
   ],
   "scripts/ci/journey_budget.py": [
-    7894,
-    15275
+    4784,
+    12165
   ],
   "scripts/ci/journey_child_env.py": [
-    2986,
-    3317
+    1180,
+    1511
   ],
   "scripts/ci/journey_counters.py": [
-    8044,
-    15642
+    3215,
+    10813
   ],
   "scripts/ci/journey_function_rows.py": [
-    5217,
-    7445
+    1961,
+    4189
   ],
   "scripts/ci/journey_gates.py": [
-    5235,
-    9868
+    2097,
+    6730
   ],
   "scripts/ci/journey_rebaseline.py": [
-    7279,
-    12939
+    2436,
+    8096
   ],
   "scripts/ci/journey_recording.py": [
-    3537,
-    6411
+    1045,
+    3919
   ],
   "scripts/ci/journey_report.py": [
-    6929,
-    14783
+    2289,
+    10143
   ],
   "scripts/ci/journey_residual.py": [
-    1638,
-    2236
+    639,
+    1237
   ],
   "scripts/ci/journey_thread_rows.py": [
-    3180,
-    4321
+    1113,
+    2254
   ],
   "scripts/ci/journey_threads.py": [
-    15736,
-    19033
+    3888,
+    7185
   ],
   "scripts/ci/js_module_coverage.py": [
-    1040,
-    4647
+    980,
+    4587
   ],
   "scripts/ci/line_lengths.py": [
-    808,
-    4076
+    689,
+    3957
   ],
   "scripts/ci/ratchet_push.py": [
-    2033,
-    4068
+    1007,
+    3137
   ],
   "scripts/ci/suite_bound.py": [
-    6445,
-    11706
+    603,
+    1225
   ],
   "scripts/ci/type_error_baseline.py": [
-    1553,
-    6439
+    1144,
+    6030
   ],
   "scripts/ci/yamlanchor.py": [
-    351,
-    1830
-  ],
-  "scripts/ci/yamlblock.py": [
-    474,
-    2968
+    332,
+    1811
   ],
   "scripts/ci/yamlscalar.py": [
-    1993,
-    5847
+    1362,
+    5216
   ],
   "scripts/gen_gitignore.py": [
-    3554,
-    7200
-  ],
-  "scripts/mcp_probe.py": [
-    576,
-    2363
-  ],
-  "scripts/version_regions.py": [
-    2811,
-    10290
+    1126,
+    4772
   ],
   "server.py": [
-    5006,
-    15004
+    2302,
+    12300
   ],
   "tests/_actionlint.py": [
-    10524,
-    19773
+    2780,
+    12029
   ],
   "tests/_block_field_probes.py": [
     503,
     3332
   ],
   "tests/_boundary.py": [
-    1928,
-    4641
+    818,
+    3531
   ],
   "tests/_bridge.py": [
-    7304,
-    12656
+    3537,
+    8889
   ],
   "tests/_case_fold.py": [
-    1796,
-    2722
+    368,
+    1294
   ],
   "tests/_child_boot_env.py": [
-    1223,
-    1653
+    357,
+    787
   ],
   "tests/_child_ready.py": [
-    3808,
-    5890
+    1727,
+    3809
   ],
   "tests/_ci_imports.py": [
-    1115,
-    2484
+    473,
+    1842
   ],
   "tests/_ci_wait_fixtures.py": [
-    2246,
-    3376
+    874,
+    2004
   ],
   "tests/_classifier_calls.py": [
-    523,
-    814
-  ],
-  "tests/_cli_arg_audit_resolver.py": [
-    3616,
-    18271
+    183,
+    474
   ],
   "tests/_cli_dispatch.py": [
-    5626,
-    10814
+    1857,
+    7045
   ],
   "tests/_cli_handler_wire.py": [
-    858,
-    1450
+    274,
+    866
   ],
   "tests/_cli_helpers.py": [
-    1466,
-    2972
+    429,
+    1935
   ],
   "tests/_cli_parse.py": [
     106,
     690
   ],
   "tests/_clientstate.py": [
-    1653,
-    3240
+    551,
+    2138
   ],
   "tests/_cmdqueue_faults.py": [
-    2695,
-    6568
-  ],
-  "tests/_command_candidates.py": [
-    319,
-    922
-  ],
-  "tests/_command_type_readers.py": [
-    4473,
-    14469
+    1356,
+    5229
   ],
   "tests/_dashfetch.py": [
-    1205,
-    1959
-  ],
-  "tests/_dashfield.py": [
-    1016,
-    4263
-  ],
-  "tests/_dashnode.py": [
-    3884,
-    17932
-  ],
-  "tests/_dashnode_dom.py": [
-    1125,
-    5355
-  ],
-  "tests/_dashnode_retry_control.py": [
-    745,
-    4799
+    357,
+    1111
   ],
   "tests/_dashqueue.py": [
-    294,
-    503
-  ],
-  "tests/_dashsection.py": [
-    4480,
-    13242
+    68,
+    277
   ],
   "tests/_dashsection_wave1.py": [
-    2683,
-    4804
-  ],
-  "tests/_dashshell.py": [
-    1992,
-    10677
+    807,
+    2928
   ],
   "tests/_deadline_reach.py": [
-    347,
-    460
+    50,
+    163
   ],
   "tests/_drain.py": [
-    631,
-    1190
+    404,
+    963
   ],
   "tests/_fake_gh.py": [
-    5207,
-    11401
+    2063,
+    8257
   ],
   "tests/_fanout.py": [
-    876,
-    1745
-  ],
-  "tests/_frontend.py": [
-    832,
-    3735
+    281,
+    1150
   ],
   "tests/_gc_handshake.py": [
-    2429,
-    7692
-  ],
-  "tests/_ghexpr.py": [
-    2297,
-    10480
+    941,
+    6204
   ],
   "tests/_gitignore_control.py": [
-    4061,
-    6771
-  ],
-  "tests/_gm_harness.py": [
-    2471,
-    14794
+    1358,
+    4068
   ],
   "tests/_hotfix_outcome.py": [
-    501,
-    680
+    60,
+    239
   ],
   "tests/_journey_contract.py": [
-    9979,
-    20668
-  ],
-  "tests/_journey_profile_fixture.py": [
-    1719,
-    2105
+    2827,
+    13516
   ],
   "tests/_journey_typed.py": [
-    11074,
-    19251
+    4005,
+    12182
   ],
   "tests/_journeys.py": [
     10841,
     18963
   ],
-  "tests/_jsread.py": [
-    1814,
-    8021
-  ],
   "tests/_jsroute_keys.py": [
-    414,
-    1901
+    354,
+    1841
   ],
   "tests/_lint_tool_mechanisms.py": [
-    8552,
-    12208
+    2580,
+    6236
   ],
   "tests/_lint_tool_refusals.py": [
-    6880,
-    13591
+    1370,
+    8081
   ],
   "tests/_lint_tool_roles.py": [
-    11582,
-    21506
+    2411,
+    12335
   ],
   "tests/_log_safe_cases.py": [
-    1143,
-    1939
+    402,
+    1198
   ],
   "tests/_mcp_arm_derivation.py": [
-    4681,
-    8812
+    1040,
+    5171
   ],
   "tests/_mcp_code_eval.py": [
-    10374,
-    21455
+    3032,
+    14113
   ],
   "tests/_mcp_dead_code.py": [
-    3146,
-    3924
-  ],
-  "tests/_mcp_guard_floor.py": [
-    7098,
-    21571
+    767,
+    1545
   ],
   "tests/_mcp_import_closure.py": [
-    12388,
-    24032
+    3358,
+    15002
   ],
   "tests/_mcp_import_fixtures.py": [
-    1074,
-    1978
-  ],
-  "tests/_mcp_load.py": [
-    2979,
-    9871
+    161,
+    1065
   ],
   "tests/_mcp_poll_outcome.py": [
     236,
     383
   ],
   "tests/_mcp_ready.py": [
-    733,
-    1277
+    205,
+    749
   ],
   "tests/_mcp_selection_fold.py": [
-    10581,
-    20131
-  ],
-  "tests/_mcp_tools_helpers.py": [
-    692,
-    3935
-  ],
-  "tests/_netcapture_harness.py": [
-    2853,
-    12881
+    3558,
+    13108
   ],
   "tests/_node_harness_fixtures.py": [
     177,
     250
   ],
   "tests/_node_launch_routing.py": [
-    2265,
-    3087
+    611,
+    1433
   ],
   "tests/_noderun.py": [
-    3388,
-    7179
+    1654,
+    5445
   ],
   "tests/_noglibc.py": [
-    575,
-    932
-  ],
-  "tests/_overlap.py": [
-    3125,
-    15566
+    190,
+    547
   ],
   "tests/_overlap_clients.py": [
-    1186,
-    4343
+    611,
+    3768
   ],
   "tests/_pip_cache.py": [
-    409,
-    910
+    126,
+    526
   ],
   "tests/_processtree.py": [
-    3241,
-    7734
+    1788,
+    6281
   ],
   "tests/_queueread.py": [
-    949,
-    1677
+    442,
+    1170
   ],
   "tests/_realbrowser.py": [
-    7128,
-    19832
+    2554,
+    15163
   ],
   "tests/_realbrowser_broken_worker.py": [
-    1174,
-    2324
+    449,
+    1599
   ],
   "tests/_realbrowser_errors.py": [
     247,
     908
   ],
-  "tests/_realbrowser_workers.py": [
-    2346,
-    9716
-  ],
   "tests/_repo.py": [
-    545,
-    1179
+    171,
+    805
   ],
   "tests/_segment_job_record.py": [
-    286,
-    431
+    61,
+    206
   ],
   "tests/_segments.py": [
-    986,
-    2100
+    306,
+    1564
   ],
   "tests/_service_loader.py": [
-    326,
-    521
-  ],
-  "tests/_stream_fake.py": [
-    2467,
-    12144
+    67,
+    262
   ],
   "tests/_suite_jobs.py": [
-    8127,
-    12598
+    2816,
+    7287
   ],
   "tests/_teardown.py": [
     369,
     841
   ],
   "tests/_token_policy.py": [
-    682,
-    3157
+    457,
+    2932
   ],
   "tests/_upload_fixture.py": [
-    363,
-    732
+    77,
+    446
   ],
   "tests/_util.py": [
-    7400,
-    15500
+    2406,
+    10506
   ],
   "tests/_version_contract.py": [
-    1651,
-    3660
-  ],
-  "tests/_version_contract_dashboard_duplicates.py": [
-    415,
-    1728
+    569,
+    2578
   ],
   "tests/_version_contract_scanners.py": [
-    1897,
-    6654
+    928,
+    5685
   ],
   "tests/_watcher_fixtures.py": [
-    1456,
-    2257
+    441,
+    1242
   ],
   "tests/_wffixtures.py": [
-    417,
-    1775
-  ],
-  "tests/_wfgraph.py": [
-    1449,
-    7434
-  ],
-  "tests/_wfjobs.py": [
-    1540,
-    4876
+    243,
+    1601
   ],
   "tests/_wfpins.py": [
-    7387,
-    19493
+    3063,
+    15021
   ],
   "tests/_wfskip.py": [
-    369,
-    1662
+    308,
+    1601
   ],
   "tests/_worker_chrome_fake.py": [
-    354,
-    786
-  ],
-  "tests/_worker_routes.py": [
-    372,
-    2140
+    228,
+    660
   ],
   "tests/_worker_sources.py": [
-    3931,
-    9536
-  ],
-  "tests/_workflows.py": [
-    3159,
-    10709
+    1814,
+    8333
   ],
   "tests/_write_faults.py": [
-    357,
-    555
-  ],
-  "tests/_yamllines.py": [
-    771,
-    2405
-  ],
-  "tests/_yamlscalar.py": [
-    1046,
-    2882
-  ],
-  "tests/_yamlsteps.py": [
-    2070,
-    13352
-  ],
-  "tests/test_aggregate_needs.py": [
-    2208,
-    9277
-  ],
-  "tests/test_bridge_credentials.py": [
-    2710,
-    16183
-  ],
-  "tests/test_bridge_requests.py": [
-    3033,
-    14674
-  ],
-  "tests/test_bridge_results_slots.py": [
-    2223,
-    13375
-  ],
-  "tests/test_bridge_startup.py": [
-    4243,
-    19723
+    117,
+    315
   ],
   "tests/test_bridge_streams_legacy.py": [
-    3460,
-    8105
-  ],
-  "tests/test_bridge_uploads.py": [
-    4872,
-    22682
+    1156,
+    5667
   ],
   "tests/test_case_fold_parent.py": [
-    11399,
-    21340
-  ],
-  "tests/test_checkout_pin.py": [
-    2102,
-    10874
+    4018,
+    13830
   ],
   "tests/test_ci_gate.py": [
-    10819,
-    20001
-  ],
-  "tests/test_ci_lint_tool_refusals.py": [
-    1544,
-    2662
+    2748,
+    11809
   ],
   "tests/test_ci_lint_tools.py": [
-    8395,
-    21000
-  ],
-  "tests/test_ci_pip_cache.py": [
-    727,
-    3869
+    2634,
+    15239
   ],
   "tests/test_ci_tool_declarations.py": [
-    8262,
-    16260
+    1632,
+    10475
   ],
   "tests/test_ci_wait.py": [
-    6298,
-    20385
+    2656,
+    16622
   ],
   "tests/test_ci_wait_gate.py": [
-    9707,
-    23639
+    8773,
+    22705
   ],
   "tests/test_ci_wait_published.py": [
-    10063,
-    22316
+    2933,
+    15186
   ],
   "tests/test_ci_wait_required.py": [
-    8100,
-    16571
+    2989,
+    11336
   ],
   "tests/test_ci_workflows.py": [
-    4595,
-    22504
-  ],
-  "tests/test_claim_workflow.py": [
-    708,
-    3580
-  ],
-  "tests/test_cli_browser_commands.py": [
-    3280,
-    13445
-  ],
-  "tests/test_cli_browser_handlers.py": [
-    2769,
-    13036
-  ],
-  "tests/test_cli_browser_tabs.py": [
-    2540,
-    8448
-  ],
-  "tests/test_cli_content_block.py": [
-    3604,
-    11174
+    2652,
+    15591
   ],
   "tests/test_cli_content_capture.py": [
-    4593,
-    12448
-  ],
-  "tests/test_cli_content_commands.py": [
-    1052,
-    3914
-  ],
-  "tests/test_cli_content_css.py": [
-    1961,
-    6019
+    1407,
+    9137
   ],
   "tests/test_cli_content_hotfixes.py": [
-    3421,
-    8495
-  ],
-  "tests/test_cli_duplicate_admission.py": [
-    733,
-    3267
+    1040,
+    5989
   ],
   "tests/test_cli_error_reporting.py": [
-    1585,
-    6791
-  ],
-  "tests/test_cli_eval_commands.py": [
-    1355,
-    8010
-  ],
-  "tests/test_cli_eval_handlers.py": [
-    5669,
-    17794
+    929,
+    6059
   ],
   "tests/test_cli_hotfixes.py": [
-    1490,
-    3887
-  ],
-  "tests/test_cli_invoke.py": [
-    473,
-    2038
-  ],
-  "tests/test_cli_media_commands.py": [
-    1566,
-    9325
-  ],
-  "tests/test_cli_output.py": [
-    1231,
-    3640
+    448,
+    2721
   ],
   "tests/test_cli_result_handlers.py": [
-    1462,
-    3288
-  ],
-  "tests/test_cli_result_wait.py": [
-    4654,
-    17855
-  ],
-  "tests/test_cli_typed_commands.py": [
-    901,
-    3622
-  ],
-  "tests/test_cli_waits.py": [
-    5309,
-    18681
-  ],
-  "tests/test_command_admission.py": [
-    488,
-    2333
-  ],
-  "tests/test_command_queue_aliased.py": [
-    3520,
-    19299
+    362,
+    2064
   ],
   "tests/test_command_queue_ordering.py": [
-    4348,
-    9082
-  ],
-  "tests/test_config_boot_generation.py": [
-    5312,
-    17096
-  ],
-  "tests/test_dashboard_accessibility.py": [
-    3768,
-    12142
-  ],
-  "tests/test_dashboard_app_shell.py": [
-    4122,
-    20635
-  ],
-  "tests/test_dashboard_drain_blocking.py": [
-    2165,
-    6051
-  ],
-  "tests/test_dashboard_eval.py": [
-    4158,
-    18967
-  ],
-  "tests/test_dashboard_fanout.py": [
-    5662,
-    19178
-  ],
-  "tests/test_dashboard_hotfixes.py": [
-    2434,
-    8273
-  ],
-  "tests/test_dashboard_section_block_rules.py": [
-    2965,
-    10650
+    1118,
+    5751
   ],
   "tests/test_dashboard_section_cdp.py": [
-    5226,
-    13982
-  ],
-  "tests/test_dashboard_section_cookies.py": [
-    2940,
-    11457
+    1585,
+    10208
   ],
   "tests/test_dashboard_section_css_injector.py": [
-    7410,
-    25565
-  ],
-  "tests/test_dashboard_section_fetch_timings.py": [
-    5982,
-    17873
+    3619,
+    21641
   ],
   "tests/test_dashboard_section_net_capture.py": [
-    8120,
-    23131
-  ],
-  "tests/test_dashboard_section_overview.py": [
-    3813,
-    16423
+    2801,
+    17679
   ],
   "tests/test_dashboard_sse.py": [
-    4455,
-    14477
+    2104,
+    11992
   ],
   "tests/test_debugger_attachment.py": [
-    4355,
-    9457
+    961,
+    5926
   ],
   "tests/test_debugger_teardown.py": [
-    7388,
-    12235
+    1849,
+    6560
   ],
   "tests/test_delivery_stripe_acceptance.py": [
-    1641,
-    4511
-  ],
-  "tests/test_delivery_stripes.py": [
-    3552,
-    12764
-  ],
-  "tests/test_eval_relay.py": [
-    5242,
-    14158
-  ],
-  "tests/test_exclusive_bind.py": [
-    6397,
-    20446
-  ],
-  "tests/test_extension_boundary.py": [
-    5252,
-    17273
-  ],
-  "tests/test_extension_policy.py": [
-    4832,
-    21612
-  ],
-  "tests/test_fetch_timings_count.py": [
-    498,
-    2843
+    621,
+    3352
   ],
   "tests/test_gh_client.py": [
-    7593,
-    16083
+    2161,
+    10528
   ],
   "tests/test_gh_client_lifetime.py": [
-    6633,
-    18515
+    2866,
+    14748
   ],
   "tests/test_gh_rate_limit.py": [
-    10108,
-    19541
+    3403,
+    12710
   ],
   "tests/test_gitignore_control.py": [
     189,
     664
   ],
-  "tests/test_gitignore_generator.py": [
-    5768,
-    17773
-  ],
-  "tests/test_gm_relay_authority.py": [
-    3956,
-    17865
-  ],
-  "tests/test_gm_segment_job.py": [
-    1701,
-    8272
-  ],
-  "tests/test_gm_storage.py": [
-    6113,
-    17372
-  ],
   "tests/test_hotfix_commands.py": [
-    13091,
-    25756
+    3467,
+    15992
   ],
   "tests/test_hotfix_document_binding.py": [
-    10234,
-    18979
+    3301,
+    11907
   ],
   "tests/test_hotfix_scope.py": [
-    9646,
-    22187
+    3620,
+    16024
   ],
   "tests/test_hotfix_scope_clear.py": [
-    4826,
-    11018
-  ],
-  "tests/test_hotfix_store.py": [
-    5208,
-    11507
-  ],
-  "tests/test_http_transport.py": [
-    4245,
-    16303
-  ],
-  "tests/test_install_lint_tools.py": [
-    7373,
-    22208
+    1734,
+    7789
   ],
   "tests/test_journey_baseline.py": [
-    7823,
-    22881
+    2710,
+    17632
   ],
   "tests/test_journey_boundary.py": [
-    2317,
-    6454
-  ],
-  "tests/test_journey_budget.py": [
-    6204,
-    19354
-  ],
-  "tests/test_journey_budget_cli.py": [
-    8129,
-    24939
-  ],
-  "tests/test_journey_budget_gates.py": [
-    5232,
-    24243
-  ],
-  "tests/test_journey_counters.py": [
-    5098,
-    21254
+    742,
+    4743
   ],
   "tests/test_journey_payloads.py": [
-    7828,
-    17258
+    2446,
+    11746
   ],
   "tests/test_journey_placement.py": [
-    1745,
-    4440
+    579,
+    3108
   ],
   "tests/test_journey_real_profile.py": [
-    2974,
-    5953
-  ],
-  "tests/test_journey_rebaseline.py": [
-    2972,
-    13826
+    1242,
+    4058
   ],
   "tests/test_journey_report.py": [
-    5274,
-    13832
-  ],
-  "tests/test_journey_thread_rows.py": [
-    2968,
-    12671
+    2261,
+    10685
   ],
   "tests/test_journey_threads.py": [
-    8852,
-    21449
-  ],
-  "tests/test_journey_tighten.py": [
-    2750,
-    15785
-  ],
-  "tests/test_js_module_coverage.py": [
-    4149,
-    14215
-  ],
-  "tests/test_mcp_closure_limits.py": [
-    2191,
-    7554
-  ],
-  "tests/test_mcp_guard_floor.py": [
-    4688,
-    18504
+    2780,
+    15214
   ],
   "tests/test_mcp_hotfix_scope.py": [
-    2072,
-    6367
+    1059,
+    5230
   ],
   "tests/test_mcp_import_refusals.py": [
-    5832,
-    19353
-  ],
-  "tests/test_mcp_live_tools.py": [
-    4303,
-    18741
-  ],
-  "tests/test_mcp_path_authority.py": [
-    784,
-    4445
+    2432,
+    15865
   ],
   "tests/test_mcp_poll_pause.py": [
-    426,
-    1971
-  ],
-  "tests/test_mcp_server_load.py": [
-    1567,
-    9791
-  ],
-  "tests/test_mcp_server_serve.py": [
-    2660,
-    17040
-  ],
-  "tests/test_mcp_transport.py": [
-    1191,
-    7930
-  ],
-  "tests/test_mcp_transport_guards.py": [
-    2827,
-    16731
-  ],
-  "tests/test_path_safety.py": [
-    4454,
-    20326
-  ],
-  "tests/test_pyright_scope.py": [
-    1220,
-    4265
-  ],
-  "tests/test_queued_command.py": [
-    2849,
-    12025
-  ],
-  "tests/test_real_browser_eval.py": [
-    3871,
-    11222
-  ],
-  "tests/test_release_scan.py": [
-    1583,
-    6391
-  ],
-  "tests/test_result_command_write_retry.py": [
-    901,
-    5242
-  ],
-  "tests/test_result_routes.py": [
-    2314,
-    12938
+    255,
+    1673
   ],
   "tests/test_result_stripe.py": [
-    6619,
-    14707
-  ],
-  "tests/test_screenshot_quality.py": [
-    622,
-    3020
-  ],
-  "tests/test_segment_capability.py": [
-    2072,
-    9952
+    2873,
+    10834
   ],
   "tests/test_segment_job_names.py": [
-    3525,
-    7796
-  ],
-  "tests/test_segment_jobs.py": [
-    4670,
-    21574
+    1199,
+    5344
   ],
   "tests/test_segment_lock_key.py": [
-    3770,
-    7528
+    890,
+    4523
   ],
   "tests/test_segment_lock_stripes.py": [
-    9865,
-    20566
-  ],
-  "tests/test_segment_mint.py": [
-    2805,
-    18651
-  ],
-  "tests/test_segment_routes.py": [
-    5741,
-    22491
-  ],
-  "tests/test_segment_storage.py": [
-    4981,
-    22484
-  ],
-  "tests/test_segment_store.py": [
-    3225,
-    20065
-  ],
-  "tests/test_speed_gate_jobs.py": [
-    1326,
-    3914
-  ],
-  "tests/test_starvation_bounds.py": [
-    1893,
-    7643
-  ],
-  "tests/test_stream_lifecycle.py": [
-    6294,
-    21468
-  ],
-  "tests/test_stream_registration.py": [
-    877,
-    2458
-  ],
-  "tests/test_stream_route.py": [
-    3348,
-    13028
+    2488,
+    13060
   ],
   "tests/test_stream_service_legacy_ids.py": [
-    3981,
-    10303
-  ],
-  "tests/test_tab_registry.py": [
-    1259,
-    7398
-  ],
-  "tests/test_upload_routes.py": [
-    2032,
-    12769
-  ],
-  "tests/test_version_contract.py": [
-    2646,
-    14201
+    1880,
+    8061
   ],
   "tests/test_version_contract_empty_rev.py": [
-    992,
-    2674
-  ],
-  "tests/test_version_contract_quote_duplicates.py": [
-    1023,
-    3494
-  ],
-  "tests/test_version_empty_values.py": [
-    1042,
-    4824
-  ],
-  "tests/test_version_set_atomic.py": [
-    855,
-    2466
-  ],
-  "tests/test_worker_command_types.py": [
-    4853,
-    21128
-  ],
-  "tests/test_worker_module_boundary.py": [
-    3259,
-    20152
-  ],
-  "tests/test_worker_netcapture.py": [
-    2950,
-    19454
-  ],
-  "tests/test_worker_tabs_misc.py": [
-    1611,
-    4837
-  ],
-  "tests/test_workflow_job_timeouts.py": [
-    3624,
-    14448
+    574,
+    2105
   ],
   "tests/test_workflow_suite_base.py": [
-    5218,
-    10509
+    1597,
+    6623
   ]
 }
