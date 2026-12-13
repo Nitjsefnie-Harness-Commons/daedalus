@@ -205,16 +205,18 @@ def _send_http(app, headers=(), path='/mcp'):
 
 def _armed_timer_delays(build):
     # `wait_for(x, 0.1)` arms a timer and an Event wait arms none; both go
-    # through `call_at`, which `call_soon` does not touch.
+    # through `call_at`, which `call_soon` does not touch. The loop's clock
+    # moves only to an armed deadline, so no runner delay enters a reading.
     loop = asyncio.new_event_loop()
-    armed = []
+    armed, now = [], [0.0]
     original = loop.call_at
 
     def call_at(when, callback, *args, context=None):
-        armed.append(round(when - loop.time(), 3))
+        armed.append(round(when - now[-1], 3))
+        now.append(when)
         return original(when, callback, *args, context=context)
 
-    loop.call_at = call_at
+    loop.time, loop.call_at = lambda: now[-1], call_at
     try:
         return loop.run_until_complete(build(armed)), armed
     finally:
@@ -325,11 +327,7 @@ def test_the_timer_recorder_sees_a_timer_when_one_is_armed(tmp):
     # Positive control: without it the idle assertion passes against a recorder
     # that records nothing.
     del tmp
-
-    async def drive(_armed):
-        await asyncio.sleep(0.1)
-
-    _result, armed = _armed_timer_delays(drive)
+    _result, armed = _armed_timer_delays(lambda _armed: asyncio.sleep(0.1))
     assert armed == [0.1], armed
 
 
