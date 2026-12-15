@@ -494,6 +494,7 @@
 !/tests/test_debugger_teardown.py
 !/tests/test_delivery_stripe_acceptance.py
 !/tests/test_delivery_stripes.py
+!/tests/test_elapsed_asserts.py
 !/tests/test_eval_relay.py
 !/tests/test_examples_parse.py
 !/tests/test_exclusive_bind.py
