@@ -453,7 +453,7 @@ def test_a_stalled_poll_cannot_outlast_the_requested_timeout(tmp):
     fields = dict(
         line.split(' ', 1) for line in r.stdout.splitlines() if ' ' in line)
     assert fields['RESULT'] == 'None', r.stdout
-    # Every poll that started got at most the remaining budget, so none is the
-    # 30-second default.
+    # Each poll gets at most the budget left; two 0.3 s polls fill the 0.5 s.
     timeouts = json.loads(fields['TIMEOUTS'])
     assert all(0 < timeout <= 0.5 for timeout in timeouts), r.stdout
+    assert len(timeouts) <= 2, r.stdout
