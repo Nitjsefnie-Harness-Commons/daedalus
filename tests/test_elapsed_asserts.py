@@ -54,10 +54,17 @@ def _scope_asserts(scope, bare):
               if _is_clock_read(value, bare)}
 
     def is_elapsed(node, names):
-        if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Sub):
-            return any(_is_clock_read(side, bare) or (
-                isinstance(side, ast.Name) and side.id in clocks)
-                for side in (node.left, node.right))
+        if (isinstance(node, ast.BinOp) and isinstance(node.op, ast.Sub)
+                and any(_is_clock_read(side, bare) or (
+                    isinstance(side, ast.Name) and side.id in clocks)
+                    for side in (node.left, node.right))):
+            return True
+        # Arithmetic on an elapsed value (a scale, a sign, an offset) still is.
+        if isinstance(node, ast.BinOp):
+            return any(is_elapsed(side, names)
+                       for side in (node.left, node.right))
+        if isinstance(node, ast.UnaryOp):
+            return is_elapsed(node.operand, names)
         if isinstance(node, ast.Name):
             return node.id in names
         return isinstance(node, ast.Call) and any(
@@ -96,6 +103,8 @@ def test_the_detector_refuses_only_a_compared_elapsed_time(tmp):
              'took = now() - s\nassert took < 1\n', [4]),
             ('import time\ns = time.time()\n'
              'assert round(time.time() - s, 1) <= 1\n', [3]),
+            ('import time\ns = time.time()\n'
+             'assert -(time.time() - s) * 1000 > -5\n', [3]),
             ('import time\nd = time.monotonic() + 5\n'
              'assert time.monotonic() < d\n', []),
             ('s = clock.monotonic()\n'
