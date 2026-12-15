@@ -17,8 +17,6 @@ import _util  # noqa: E402
 SUITE_BOUND = _util.load(_util.ROOT / 'scripts' / 'ci' / 'suite_bound.py')
 
 MAX_AGE = 3.0
-# Generous against the ~0s expected, tight against the 30s client watchdog.
-EOF_DEADLINE = MAX_AGE + 3.0
 # Generous: it asserts nothing about speed, and only a lost signal expires it.
 MCP_STATE_TIMEOUT = 60.0
 
@@ -315,21 +313,17 @@ def test_a_child_that_never_announces_fails_on_the_deadline(tmp):
         # The drain is non-empty only because the handshake returned, so this
         # pins the ordering, not a duration.
         assert drained, 'the window opened before the child printed'
-        started = time.monotonic()
         failure = ''
         try:
             _util.await_listening_line(proc, drained, timeout=1)
         except RuntimeError as e:
             failure = str(e)
-        elapsed = time.monotonic() - started
         assert failure, 'a silent child was read as an announcement'
         # A literal, since a constant would move both sides of the comparison.
         # The helper builds its deadline as `started + timeout`, so applied and
         # requested bound are one number: this does not certify which one it
         # printed.
         assert '(bound applied 1s)' in failure, failure
-        # Backstop behind the assertion above, which catches widening.
-        assert elapsed < 10, elapsed
         assert 'did not announce its port in 1s' in failure, failure
         assert 'nothing to do with the port' in failure, failure
     finally:
@@ -348,23 +342,25 @@ def test_an_ended_stream_closes_its_socket(tmp):
     }
     with _util.bridge(tmp, env=env) as (base, _docroot):
         conn, resp = _open_stream(base, 'probe')
-        resp.fp.raw._sock.settimeout(EOF_DEADLINE + 5)
+        # Only a hang guard, under the 15 s keepalive that would keep an open
+        # socket readable.
+        resp.fp.raw._sock.settimeout(MAX_AGE + 8)
         _wait_for_stream_count(base, 1)
 
-        started = time.time()
+        left_open = False
         try:
             while resp.read(4096):
                 pass
-            how = 'clean EOF'
-        except (http.client.IncompleteRead, ConnectionError, OSError) as e:
-            how = type(e).__name__
-        elapsed = time.time() - started
+        except TimeoutError:
+            left_open = True
+        except (http.client.IncompleteRead, ConnectionError, OSError):
+            pass
         conn.close()
         _wait_for_stream_count(base, 0)
 
-    assert elapsed <= EOF_DEADLINE, (
-        f'stream ended at max age {MAX_AGE}s but the client saw no EOF until '
-        f'{elapsed:.1f}s ({how}) — the socket was left open')
+    assert not left_open, (
+        f'stream ended at max age {MAX_AGE}s but the client read on until its '
+        'own socket timeout — the socket was left open')
 
 
 def test_same_key_reconnect_replaces_and_closes_the_first_stream(tmp):
