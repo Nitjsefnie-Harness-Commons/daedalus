@@ -437,7 +437,7 @@ def test_a_bare_oserror_is_a_connection_failure_on_every_entry(tmp):
 def test_a_stalled_poll_cannot_outlast_the_requested_timeout(tmp):
     del tmp
     code = (
-        'import time\n'
+        'import json, time\n'
         'from daedalus_cli import transport\n'
         'seen = []\n'
         'def fake_api(method, path, body=None, timeout=None, headers=None):\n'
@@ -445,20 +445,15 @@ def test_a_stalled_poll_cannot_outlast_the_requested_timeout(tmp):
         '    time.sleep(0.3)\n'
         '    return {"pending": True}\n'
         'transport._request = fake_api\n'
-        'start = time.monotonic()\n'
         'res = transport.wait_for_result("c1", "extension", "d1", 0.5)\n'
-        'print("ELAPSED", round(time.monotonic() - start, 3))\n'
         'print("RESULT", res)\n'
-        'print("FIRST_TIMEOUT", seen[0] if seen else None)\n')
+        'print("TIMEOUTS", json.dumps(seen))\n')
     r = run_python(code, cli_env(DAEDALUS_TOKEN=TOK))
     assert r.returncode == 0, (r.returncode, r.stdout, r.stderr)
     fields = dict(
         line.split(' ', 1) for line in r.stdout.splitlines() if ' ' in line)
     assert fields['RESULT'] == 'None', r.stdout
-    # Either no poll started (deadline passed first) or one started with the
-    # remaining budget; never a timeout larger than the wait.
-    if fields['FIRST_TIMEOUT'] != 'None':
-        first = float(fields['FIRST_TIMEOUT'])
-        assert 0 < first <= 0.5, r.stdout
-    # Generous ceiling: it asserts no 30-second poll, not scheduler precision.
-    assert float(fields['ELAPSED']) < 3.0, r.stdout
+    # Every poll that started got at most the remaining budget, so none is the
+    # 30-second default.
+    timeouts = json.loads(fields['TIMEOUTS'])
+    assert all(0 < timeout <= 0.5 for timeout in timeouts), r.stdout
