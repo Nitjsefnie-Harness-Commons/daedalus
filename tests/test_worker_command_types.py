@@ -42,17 +42,32 @@ def _dispatch_source(*arms, comment=''):
         '}\n')
 
 
-def test_a_case_label_that_is_not_a_plain_literal_is_refused(tmp):
+# Each dispatch switch the reader refuses: source, message parts.
+_SWITCH_REFUSALS = (
+    (_dispatch_source("case 'cookies': return handleCookies(cmd);",
+                      'case COMMANDS.ping: return handlePing(cmd);'),
+     ('background.js:4', 'COMMANDS.ping', 'not a plain string literal')),
+    (_dispatch_source("case 'a': return { case: 1 };"),
+     ('sits below the switch block',)),
+    ('function dispatchCommand(cmd) {\n  switch (cmd.type) {\n'
+     "    case 'a': return 1;\n"
+     '    default: return 0;\n    default: return 1;\n  }\n}\n',
+     ('has 2 default arms',)),
+    (_dispatch_source("case 'a': return 1;", "case 'a': return 2;"),
+     ("duplicate case labels: ['a']",)),
+    ('function elsewhere(cmd) {\n  switch (cmd.type) {\n'
+     "    case 'a': return 1;\n    default: return null;\n  }\n}\n",
+     ('no dispatchCommand function declaration',)),
+)
+
+
+def test_each_dispatch_switch_the_reader_does_not_read_is_refused(tmp):
     del tmp
-    source = _dispatch_source(
-        "case 'cookies': return handleCookies(cmd);",
-        'case COMMANDS.ping: return handlePing(cmd);')
-    message = _refusal_from(
-        lambda: served_types(source, 'background.js'),
-        'a computed case label was accepted')
-    assert 'background.js:4' in message, message
-    assert 'COMMANDS.ping' in message, message
-    assert 'not a plain string literal' in message, message
+    for source, parts in _SWITCH_REFUSALS:
+        message = _refusal_from(
+            lambda source=source: served_types(source, 'background.js'),
+            f'{source!r} was accepted')
+        assert all(part in message for part in parts), (source, message)
 
 
 def test_a_case_hidden_in_a_comment_makes_the_arm_counts_disagree(tmp):
@@ -178,85 +193,134 @@ def test_the_dashboard_command_scan_accounts_for_every_call_site(tmp):
         f'{sorted(unserved)}')
 
 
-def test_a_client_type_argument_that_is_not_a_literal_is_refused(tmp):
-    written = Path(tmp) / 'commands_probe.py'
-    written.write_text(
-        'from .invoke import ext_cmd\n'
-        'TYPE = "cookies"\n'
-        'def do_probe():\n'
-        "    return ext_cmd('_probe', TYPE)\n",
-        encoding='utf-8')
-    message = _refusal_from(
-        lambda: python_sent_types([written], 'ext_cmd', False),
-        'an indirect client command type was accepted')
-    assert 'commands_probe.py:4' in message, message
-    assert 'not a plain string literal' in message, message
-
-
-def _python_source(tmp, name, body):
+def _source_file(tmp, name, body):
     written = Path(tmp) / name
     written.parent.mkdir(parents=True, exist_ok=True)
     written.write_text(body, encoding='utf-8')
     return written
 
 
-def test_a_python_client_aliasing_the_send_helper_is_refused(tmp):
-    written = _python_source(tmp, 'commands_alias.py', (
-        'from .invoke import ext_cmd\n'
-        '\n'
-        '_ALIAS = ext_cmd\n'
-        '\n'
-        'def do_probe():\n'
-        "    return _ALIAS('_probe', 'probe-alias')\n"))
-    message = _refusal_from(
-        lambda: python_sent_types([written], 'ext_cmd', False),
-        'a client that aliases the send helper was accepted')
-    assert 'commands_alias.py:3' in message, message
-    assert "shape 'assign'" in message, message
-
-
-def test_a_python_client_bare_alias_with_no_call_is_refused(tmp):
-    written = _python_source(tmp, 'commands_bare.py', (
-        'from .invoke import ext_cmd\n'
-        '\n'
-        'ALIAS = ext_cmd\n'))
-    message = _refusal_from(
-        lambda: python_sent_types([written], 'ext_cmd', False),
-        'a bare binding of the send helper was accepted')
-    assert 'commands_bare.py:3' in message, message
-    assert "shape 'assign'" in message, message
-
-
-def test_a_python_surface_with_no_helper_definition_is_refused(tmp):
+_HELPER = ('from .invoke import ext_cmd\n\n'
+           'def ext_cmd(cmd_id, cmd_type, **fields):\n'
+           '    return cmd_type\n\n')
+# Each Python client shape the reader refuses: file, source, message parts.
+_PYTHON_REFUSALS = (
+    ('commands_probe.py', 'from .invoke import ext_cmd\nTYPE = "cookies"\n'
+     "def do_probe():\n    return ext_cmd('_probe', TYPE)\n",
+     ('commands_probe.py:4', 'not a plain string literal')),
+    ('commands_alias.py', 'from .invoke import ext_cmd\n\n_ALIAS = ext_cmd\n'
+     "\ndef do_probe():\n    return _ALIAS('_probe', 'probe-alias')\n",
+     ('commands_alias.py:3', "shape 'assign'")),
+    ('commands_bare.py', 'from .invoke import ext_cmd\n\nALIAS = ext_cmd\n',
+     ('commands_bare.py:3', "shape 'assign'")),
     # Without this, a rename leaves the reader matching nothing and reporting a
     # clean bill of health.
-    written = _python_source(tmp, 'commands_nodef.py', (
-        'def do_probe():\n'
-        "    return something.elsewhere('_probe', 'probe-nodef')\n"))
-    message = _refusal_from(
-        lambda: python_sent_types([written], 'ext_cmd', False),
-        'a client surface with no send-helper definition passed')
-    assert 'define ext_cmd exactly once' in message, message
+    ('commands_nodef.py', 'def do_probe():\n'
+     "    return something.elsewhere('_probe', 'probe-nodef')\n",
+     ('define ext_cmd exactly once',)),
+    # The shipped clients hold no such string, so this is the only case that
+    # sees the rule fire.
+    ('commands_lookup.py', 'from .invoke import ext_cmd\n\n'
+     'def ext_cmd(cmd_id, cmd_type, **fields): return cmd_type\n\n'
+     'def do_probe(bridge):\n'
+     "    return getattr(bridge, 'ext_cmd')('_probe', 'probe-lookup')\n",
+     ('commands_lookup.py:6', 'string literal')),
+    # A call through `send` is a `Name` the callee matcher never sees, so the
+    # binding is the only place to refuse it.
+    ('commands_import_alias.py', 'from .invoke import ext_cmd as send\n\n'
+     'def ext_cmd(cmd_id, cmd_type, **fields): return cmd_type\n\n'
+     "def do_probe():\n    return send('_probe', 'probe-import-alias')\n",
+     ('commands_import_alias.py:1', 'import alias')),
+    ('commands_unused.py',
+     'def ext_cmd(cmd_id, cmd_type, **fields): return cmd_type\n',
+     ('holds no reference',)),
+    ('commands_nocall.py', 'from .invoke import ext_cmd\n\n'
+     'def ext_cmd(cmd_id, cmd_type, **fields): return cmd_type\n',
+     ('no direct call',)),
+    ('commands_starred.py', 'from .invoke import ext_cmd\n\n'
+     'def ext_cmd(cmd_id, cmd_type, **fields): return cmd_type\n\n'
+     "def do_probe(pair):\n    return ext_cmd(*pair, 'probe-starred')\n",
+     ('commands_starred.py:6', 'starred')),
+    ('commands_form.py', 'def ext_cmd(cmd_id, cmd_type, **fields):\n'
+     '    return cmd_type\n\nclass Client:\n    pass\n\n'
+     'def do_probe(client):\n'
+     "    return client.ext_cmd('_probe', 'probe-form')\n",
+     ('is called in a shape this enumeration does not read',)),
+    ('commands_onearg.py', _HELPER
+     + "def do_probe():\n    return ext_cmd('_probe')\n",
+     ('is given no second positional argument',)),
+    # The alias-target arm differs from the aliased-import arm, and only this
+    # input reaches it.
+    ('commands_target.py', 'from .invoke import other as ext_cmd\n\n'
+     'def ext_cmd(cmd_id, cmd_type, **fields):\n    return cmd_type\n\n'
+     "def do_probe():\n    return ext_cmd('_probe', 'probe-target')\n",
+     ('binds another object to the name ext_cmd',)),
+    ('commands_dict.py', 'from .invoke import ext_cmd\n\n'
+     "PROBE_TYPE = 'probe-dict'\n\n"
+     'def ext_cmd(cmd_id, cmd_type, **fields):\n    return cmd_type\n\n'
+     "def do_probe():\n    return {'type': PROBE_TYPE}\n\n"
+     "def do_ok():\n    return ext_cmd('_probe', 'probe-ok')\n",
+     ('neither a plain string literal nor a parameter',)),
+    # Reaching it takes a literal call, to clear the call-site census, and a
+    # payload whose type is a parameter, so the reader classes it as forwarding
+    # rather than refusing.
+    ('commands_forward.py', _HELPER + "def do_probe(kind):\n"
+     "    cmd = {'type': kind}\n"
+     "    return ext_cmd('_probe', 'probe-forward') or cmd\n",
+     ('outside the two helper definitions',)),
+    # Parameters are collected per enclosing function; a file-wide name set
+    # would let `other`'s parameter forward here.
+    ('commands_sibling.py', _HELPER
+     + 'def other(cmd_type):\n    return cmd_type\n\n'
+     "def do_probe():\n    return {'type': cmd_type}\n\n"
+     "def do_ok():\n    return ext_cmd('_probe', 'probe-ok')\n",
+     ('neither a plain string literal nor a parameter',)),
+)
+_DASHBOARD_HELPER = 'export async function extCmd(type) { return type; }\n'
+_DASHBOARD_IMPORT = "import { extCmd } from '../api.js';\n" + _DASHBOARD_HELPER
+# The same for the dashboard: case, `section.js` source, message parts.
+_DASHBOARD_REFUSALS = (
+    ('paren', _DASHBOARD_IMPORT
+     + "const alias = (extCmd)('probe-dash-alias');\n",
+     ('section.js:3', 'not a direct call')),
+    ('string', _DASHBOARD_IMPORT + "const send = globalThis['extCmd'];\n"
+     "const answer = await send('probe-js-lookup');\n",
+     ('section.js:3', 'string literal')),
+    ('import-alias', "import { extCmd as send } from '../api.js';\n"
+     + _DASHBOARD_HELPER + "const answer = await send('probe-js-alias');\n",
+     ('section.js:1', 'import alias')),
+    ('unused', _DASHBOARD_HELPER, ('holds no reference',)),
+    ('non-literal', _DASHBOARD_IMPORT
+     + 'const answer = await extCmd(someVariable);\n',
+     ('not a plain string literal',)),
+    ('two-defs', _DASHBOARD_HELPER
+     + 'export function extCmd(type) { return type; }\n'
+     "const answer = await extCmd('probe-two-defs');\n",
+     ('define extCmd exactly once',)),
+    ('no-argument', _DASHBOARD_IMPORT + 'const answer = await extCmd();\n',
+     ('called with no argument',)),
+)
 
 
-def test_a_dashboard_call_not_spelling_extcmd_before_its_paren_is_refused(tmp):
-    written = Path(tmp) / 'section.js'
-    written.write_text(
-        "import { extCmd } from '../api.js';\n"
-        "export async function extCmd(type) { return type; }\n"
-        "const alias = (extCmd)('probe-dash-alias');\n",
-        encoding='utf-8')
-    message = _refusal_from(
-        lambda: dashboard_sent_types([written]),
-        'a parenthesised dashboard send call was accepted')
-    assert 'section.js:3' in message, message
-    assert 'not a direct call' in message, message
+def test_each_client_shape_the_readers_do_not_read_is_refused(tmp):
+    reads = [(name, lambda written: python_sent_types(
+        [written], 'ext_cmd', False), name, body, parts)
+        for name, body, parts in _PYTHON_REFUSALS]
+    reads += [(case, lambda written: dashboard_sent_types([written]),
+               f'{case}/section.js', body, parts)
+              for case, body, parts in _DASHBOARD_REFUSALS]
+    for case, read, name, body, parts in reads:
+        written = _source_file(tmp, name, body)
+        message = _refusal_from(
+            lambda read=read, written=written: read(written),
+            f'{case} was accepted')
+        assert all(part in message for part in parts), (case, message)
 
 
 def test_prose_naming_the_send_helper_is_not_a_reference(tmp):
     # A string or comment that QUOTES the name is refused by the string rule,
     # so the comments below stay unquoted.
-    python_written = _python_source(tmp, 'commands_prose.py', (
+    python_written = _source_file(tmp, 'commands_prose.py', (
         '"""The ext_cmd helper sends one command type."""\n'
         '# ext_cmd is named in this comment too\n'
         'from .invoke import ext_cmd\n\n'
@@ -276,294 +340,3 @@ def test_prose_naming_the_send_helper_is_not_a_reference(tmp):
         "const answer = await extCmd('probe-js-prose');\n",
         encoding='utf-8')
     assert dashboard_sent_types([js_written]) == {'probe-js-prose'}
-
-
-def test_a_python_string_naming_the_send_helper_is_refused(tmp):
-    # The shipped clients hold no such string, so this is the only test that
-    # sees the rule fire.
-    written = _python_source(tmp, 'commands_lookup.py', (
-        'from .invoke import ext_cmd\n'
-        '\n'
-        'def ext_cmd(cmd_id, cmd_type, **fields): return cmd_type\n'
-        '\n'
-        'def do_probe(bridge):\n'
-        "    return getattr(bridge, 'ext_cmd')('_probe', 'probe-lookup')\n"))
-    message = _refusal_from(
-        lambda: python_sent_types([written], 'ext_cmd', False),
-        'a string naming the send helper was accepted')
-    assert 'commands_lookup.py:6' in message, message
-    assert 'string literal' in message, message
-
-
-def test_a_dashboard_string_naming_the_send_helper_is_refused(tmp):
-    written = Path(tmp) / 'section.js'
-    written.write_text(
-        "import { extCmd } from '../api.js';\n"
-        'export async function extCmd(type) { return type; }\n'
-        "const send = globalThis['extCmd'];\n"
-        "const answer = await send('probe-js-lookup');\n",
-        encoding='utf-8')
-    message = _refusal_from(
-        lambda: dashboard_sent_types([written]),
-        'a dashboard string naming the send helper was accepted')
-    assert 'section.js:3' in message, message
-    assert 'string literal' in message, message
-
-
-def test_a_python_client_aliasing_the_import_is_refused(tmp):
-    # A call through `send` is a `Name` the callee matcher never sees, so the
-    # binding is the only place to refuse it.
-    written = _python_source(tmp, 'commands_import_alias.py', (
-        'from .invoke import ext_cmd as send\n'
-        '\n'
-        'def ext_cmd(cmd_id, cmd_type, **fields): return cmd_type\n'
-        '\n'
-        'def do_probe():\n'
-        "    return send('_probe', 'probe-import-alias')\n"))
-    message = _refusal_from(
-        lambda: python_sent_types([written], 'ext_cmd', False),
-        'an aliased import of the send helper was accepted')
-    assert 'commands_import_alias.py:1' in message, message
-    assert 'import alias' in message, message
-
-
-def test_a_dashboard_aliasing_the_import_is_refused(tmp):
-    written = Path(tmp) / 'section.js'
-    written.write_text(
-        "import { extCmd as send } from '../api.js';\n"
-        'export async function extCmd(type) { return type; }\n'
-        "const answer = await send('probe-js-alias');\n",
-        encoding='utf-8')
-    message = _refusal_from(
-        lambda: dashboard_sent_types([written]),
-        'an aliased dashboard import was accepted')
-    assert 'section.js:1' in message, message
-    assert 'import alias' in message, message
-
-
-def test_a_python_surface_defining_the_helper_and_nothing_else_is_refused(
-        tmp):
-    written = _python_source(tmp, 'commands_unused.py', (
-        'def ext_cmd(cmd_id, cmd_type, **fields): return cmd_type\n'))
-    message = _refusal_from(
-        lambda: python_sent_types([written], 'ext_cmd', False),
-        'a surface defining the helper with no reference to it passed')
-    assert 'holds no reference' in message, message
-
-
-def test_a_dashboard_defining_the_helper_and_nothing_else_is_refused(tmp):
-    written = Path(tmp) / 'section.js'
-    written.write_text(
-        'export async function extCmd(type) { return type; }\n',
-        encoding='utf-8')
-    message = _refusal_from(
-        lambda: dashboard_sent_types([written]),
-        'a dashboard defining the helper with no reference to it passed')
-    assert 'holds no reference' in message, message
-
-
-def test_a_surface_referencing_the_helper_but_never_calling_it_is_refused(tmp):
-    written = _python_source(tmp, 'commands_nocall.py', (
-        'from .invoke import ext_cmd\n'
-        '\n'
-        'def ext_cmd(cmd_id, cmd_type, **fields): return cmd_type\n'))
-    message = _refusal_from(
-        lambda: python_sent_types([written], 'ext_cmd', False),
-        'a surface with no direct call to the send helper passed')
-    assert 'no direct call' in message, message
-
-
-def test_a_python_call_unpacking_a_starred_argument_is_refused(tmp):
-    written = _python_source(tmp, 'commands_starred.py', (
-        'from .invoke import ext_cmd\n'
-        '\n'
-        'def ext_cmd(cmd_id, cmd_type, **fields): return cmd_type\n'
-        '\n'
-        'def do_probe(pair):\n'
-        "    return ext_cmd(*pair, 'probe-starred')\n"))
-    message = _refusal_from(
-        lambda: python_sent_types([written], 'ext_cmd', False),
-        'a call unpacking a starred argument was accepted')
-    assert 'commands_starred.py:6' in message, message
-    assert 'starred' in message, message
-
-
-def _js_source(tmp, name, body):
-    written = Path(tmp) / name
-    written.write_text(body, encoding='utf-8')
-    return written
-
-
-def _dashboard_reads(written):
-    return lambda: dashboard_sent_types([written])
-
-
-def _python_reads(written):
-    return lambda: python_sent_types([written], 'ext_cmd', False)
-
-
-def test_a_case_below_the_switch_block_is_refused(tmp):
-    del tmp
-    source = _dispatch_source("case 'a': return { case: 1 };")
-    message = _refusal_from(
-        lambda: served_types(source, 'background.js'),
-        'a case label below the switch block was accepted')
-    assert 'sits below the switch block' in message, message
-
-
-def test_a_switch_with_two_default_arms_is_refused(tmp):
-    del tmp
-    source = ('function dispatchCommand(cmd) {\n  switch (cmd.type) {\n'
-              "    case 'a': return 1;\n"
-              '    default: return 0;\n    default: return 1;\n  }\n}\n')
-    message = _refusal_from(
-        lambda: served_types(source, 'background.js'),
-        'a switch with two default arms was accepted')
-    assert 'has 2 default arms' in message, message
-
-
-def test_duplicate_case_labels_are_refused(tmp):
-    del tmp
-    source = _dispatch_source("case 'a': return 1;", "case 'a': return 2;")
-    message = _refusal_from(
-        lambda: served_types(source, 'background.js'),
-        'duplicate case labels were accepted')
-    assert "duplicate case labels: ['a']" in message, message
-
-
-def test_a_source_without_dispatch_command_is_refused(tmp):
-    del tmp
-    source = ('function elsewhere(cmd) {\n  switch (cmd.type) {\n'
-              "    case 'a': return 1;\n    default: return null;\n  }\n}\n")
-    message = _refusal_from(
-        lambda: served_types(source, 'background.js'),
-        'a source with no dispatchCommand was accepted')
-    assert 'no dispatchCommand function declaration' in message, message
-
-
-def test_a_dashboard_type_argument_that_is_not_a_literal_is_refused(tmp):
-    written = _js_source(tmp, 'section.js', (
-        "import { extCmd } from '../api.js';\n"
-        'export async function extCmd(type) { return type; }\n'
-        'const answer = await extCmd(someVariable);\n'))
-    message = _refusal_from(
-        _dashboard_reads(written),
-        'a dashboard call with a non-literal type was accepted')
-    assert 'not a plain string literal' in message, message
-
-
-def test_a_dashboard_with_two_definitions_is_refused(tmp):
-    written = _js_source(tmp, 'section.js', (
-        'export async function extCmd(type) { return type; }\n'
-        'export function extCmd(type) { return type; }\n'
-        "const answer = await extCmd('probe-two-defs');\n"))
-    message = _refusal_from(
-        _dashboard_reads(written),
-        'a dashboard with two definitions was accepted')
-    assert 'define extCmd exactly once' in message, message
-
-
-def test_a_dashboard_send_call_with_no_argument_is_refused(tmp):
-    written = _js_source(tmp, 'section.js', (
-        "import { extCmd } from '../api.js';\n"
-        'export async function extCmd(type) { return type; }\n'
-        'const answer = await extCmd();\n'))
-    message = _refusal_from(
-        _dashboard_reads(written),
-        'a dashboard send call with no argument was accepted')
-    assert 'called with no argument' in message, message
-
-
-def test_a_python_call_in_the_wrong_callee_form_is_refused(tmp):
-    written = _python_source(tmp, 'commands_form.py', (
-        'def ext_cmd(cmd_id, cmd_type, **fields):\n'
-        '    return cmd_type\n\n'
-        'class Client:\n'
-        '    pass\n\n'
-        'def do_probe(client):\n'
-        "    return client.ext_cmd('_probe', 'probe-form')\n"))
-    message = _refusal_from(
-        _python_reads(written),
-        'an attribute call in a bare-name surface was accepted')
-    assert 'is called in a shape this enumeration does not read' in message, \
-        message
-
-
-def test_a_python_call_with_no_type_argument_is_refused(tmp):
-    written = _python_source(tmp, 'commands_onearg.py', (
-        'from .invoke import ext_cmd\n\n'
-        'def ext_cmd(cmd_id, cmd_type, **fields):\n'
-        '    return cmd_type\n\n'
-        'def do_probe():\n'
-        "    return ext_cmd('_probe')\n"))
-    message = _refusal_from(
-        _python_reads(written),
-        'a call with no type argument was accepted')
-    assert 'is given no second positional argument' in message, message
-
-
-def test_a_python_import_binding_another_name_to_the_helper_is_refused(tmp):
-    # The alias-target arm differs from the aliased-import arm above it, and
-    # only this input reaches it.
-    written = _python_source(tmp, 'commands_target.py', (
-        'from .invoke import other as ext_cmd\n\n'
-        'def ext_cmd(cmd_id, cmd_type, **fields):\n'
-        '    return cmd_type\n\n'
-        'def do_probe():\n'
-        "    return ext_cmd('_probe', 'probe-target')\n"))
-    message = _refusal_from(
-        _python_reads(written),
-        'an import binding another object to the helper name was accepted')
-    assert 'binds another object to the name ext_cmd' in message, message
-
-
-def test_a_python_payload_type_that_is_not_a_parameter_is_refused(tmp):
-    written = _python_source(tmp, 'commands_dict.py', (
-        'from .invoke import ext_cmd\n\n'
-        "PROBE_TYPE = 'probe-dict'\n\n"
-        'def ext_cmd(cmd_id, cmd_type, **fields):\n'
-        '    return cmd_type\n\n'
-        'def do_probe():\n'
-        "    return {'type': PROBE_TYPE}\n\n"
-        'def do_ok():\n'
-        "    return ext_cmd('_probe', 'probe-ok')\n"))
-    message = _refusal_from(
-        _python_reads(written),
-        'a payload type that is not a parameter was accepted')
-    assert 'neither a plain string literal nor a parameter' in message, message
-
-
-def test_a_client_forwarding_a_payload_outside_the_helpers_is_refused(tmp):
-    # Reaching it takes a literal call, to clear the call-site census, and a
-    # payload whose type is a parameter, so the reader classes it as forwarding
-    # rather than refusing.
-    written = _python_source(tmp, 'commands_forward.py', (
-        'from .invoke import ext_cmd\n\n'
-        'def ext_cmd(cmd_id, cmd_type, **fields):\n'
-        '    return cmd_type\n\n'
-        'def do_probe(kind):\n'
-        "    cmd = {'type': kind}\n"
-        "    return ext_cmd('_probe', 'probe-forward') or cmd\n"))
-    message = _refusal_from(
-        _python_reads(written),
-        'a payload forwarded from a third file was accepted')
-    assert 'outside the two helper definitions' in message, message
-
-
-def test_a_python_payload_type_from_a_sibling_scope_is_refused(tmp):
-    # Parameters are collected per enclosing function; a file-wide name set
-    # would let `other`'s parameter forward here.
-    written = _python_source(tmp, 'commands_sibling.py', (
-        'from .invoke import ext_cmd\n\n'
-        'def ext_cmd(cmd_id, cmd_type, **fields):\n'
-        '    return cmd_type\n\n'
-        'def other(cmd_type):\n'
-        '    return cmd_type\n\n'
-        'def do_probe():\n'
-        "    return {'type': cmd_type}\n\n"
-        'def do_ok():\n'
-        "    return ext_cmd('_probe', 'probe-ok')\n"))
-    message = _refusal_from(
-        _python_reads(written),
-        'a payload forwarding through a sibling scope was accepted')
-    assert 'neither a plain string literal nor a parameter' in message, message
