@@ -152,7 +152,7 @@ jobs:
       # because that control reads order.
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: "24.22.3"
+          node-version: "24.24.0"
           package-manager-cache: false
 
       - name: Install the build backend and test dependencies
@@ -211,7 +211,7 @@ jobs:
         # these files, but this step also creates the release with generated
         # notes on a tag push, and rewriting the publishing path belongs in
         # its own change, proved by a release.
-        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
+        uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6
         with:
           files: |
             dist/*.whl
