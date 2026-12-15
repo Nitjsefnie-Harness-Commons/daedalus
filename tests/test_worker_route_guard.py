@@ -20,89 +20,42 @@ def _background_with_route(tmp, route, mutated):
     return background_path
 
 
-def test_route_reports_a_cross_module_handler_write(tmp):
-    route = "    case 'block-requests': return handleBlockRequests(cmd);"
-    mutated = """    case 'block-requests':
+_ROUTE = "    case 'block-requests': return handleBlockRequests(cmd);"
+# Each handler write the probe must report: case, mutated arm, symbol written.
+_HANDLER_WRITES = (
+    ('cross-module', """    case 'block-requests':
       handleCookies = function corruptedCookies() { return false; };
-      return handleBlockRequests(cmd);"""
-    background = _background_with_route(tmp, route, mutated)
-
-    observations = run_extension_capability_routes([{
-        'symbol': 'handleBlockRequests',
-        'publishedSymbols': ['handleBlockRequests', 'handleCookies'],
-        'command': {'id': 'cross-module', 'type': 'block-requests'},
-    }], background_path=background)
-
-    assert observations[0].get('mutatedSymbols') == [
-        'handleCookies',
-    ], observations
-
-
-def test_route_reports_a_transient_handler_write(tmp):
-    route = "    case 'block-requests': return handleBlockRequests(cmd);"
-    mutated = """    case 'block-requests': {
+      return handleBlockRequests(cmd);""", 'handleCookies'),
+    ('transient', """    case 'block-requests': {
       const originalUnblock = handleUnblockRequests;
       handleUnblockRequests = function corruptedUnblock() { return false; };
       handleUnblockRequests = originalUnblock;
       return handleBlockRequests(cmd);
-    }"""
-    background = _background_with_route(tmp, route, mutated)
-
-    observations = run_extension_capability_routes([{
-        'symbol': 'handleBlockRequests',
-        'publishedSymbols': [
-            'handleBlockRequests', 'handleUnblockRequests',
-        ],
-        'command': {'id': 'transient', 'type': 'block-requests'},
-    }], background_path=background)
-
-    assert observations[0].get('mutatedSymbols') == [
-        'handleUnblockRequests',
-    ], observations
-
-
-def test_route_reports_a_descriptor_replacement(tmp):
-    route = "    case 'block-requests': return handleBlockRequests(cmd);"
-    mutated = """    case 'block-requests':
+    }""", 'handleUnblockRequests'),
+    ('descriptor', """    case 'block-requests':
       Object.defineProperty(globalThis, 'handleUnblockRequests', {
         value: function corruptedUnblock() { return false; },
         writable: true, enumerable: true, configurable: true,
       });
-      return handleBlockRequests(cmd);"""
-    background = _background_with_route(tmp, route, mutated)
-
-    observations = run_extension_capability_routes([{
-        'symbol': 'handleBlockRequests',
-        'publishedSymbols': [
-            'handleBlockRequests', 'handleUnblockRequests',
-        ],
-        'command': {'id': 'descriptor', 'type': 'block-requests'},
-    }], background_path=background)
-
-    assert observations[0].get('mutatedSymbols') == [
-        'handleUnblockRequests',
-    ], observations
-
-
-def test_route_reports_delete_then_recreate(tmp):
-    route = "    case 'block-requests': return handleBlockRequests(cmd);"
-    mutated = """    case 'block-requests': {
+      return handleBlockRequests(cmd);""", 'handleUnblockRequests'),
+    ('delete-recreate', """    case 'block-requests': {
       delete globalThis.handleUnblockRequests;
       globalThis.handleUnblockRequests = function corruptedUnblock() {
         return false;
       };
       return handleBlockRequests(cmd);
-    }"""
-    background = _background_with_route(tmp, route, mutated)
+    }""", 'handleUnblockRequests'),
+)
 
-    observations = run_extension_capability_routes([{
-        'symbol': 'handleBlockRequests',
-        'publishedSymbols': [
-            'handleBlockRequests', 'handleUnblockRequests',
-        ],
-        'command': {'id': 'delete-recreate', 'type': 'block-requests'},
-    }], background_path=background)
 
-    assert observations[0].get('mutatedSymbols') == [
-        'handleUnblockRequests',
-    ], observations
+def test_route_reports_every_handler_write(tmp):
+    for case, mutated, written in _HANDLER_WRITES:
+        background = _background_with_route(
+            Path(tmp) / case, _ROUTE, mutated)
+        observations = run_extension_capability_routes([{
+            'symbol': 'handleBlockRequests',
+            'publishedSymbols': ['handleBlockRequests', written],
+            'command': {'id': case, 'type': 'block-requests'},
+        }], background_path=background)
+        assert observations[0].get('mutatedSymbols') == [written], (
+            case, observations)
