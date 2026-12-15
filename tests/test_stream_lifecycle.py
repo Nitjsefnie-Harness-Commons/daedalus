@@ -354,7 +354,7 @@ def test_an_ended_stream_closes_its_socket(tmp):
         except TimeoutError:
             left_open = True
         except (http.client.IncompleteRead, ConnectionError, OSError):
-            pass
+            pass  # a reset or short read is a close too
         conn.close()
         _wait_for_stream_count(base, 0)
 
