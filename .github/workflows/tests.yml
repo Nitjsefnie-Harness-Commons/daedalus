@@ -507,7 +507,7 @@ jobs:
           persist-credentials: false
 
       - id: plan
-        uses: Nitjsefnie-Actions/test-ratchet/plan@ad9a454a21ff400a876589fab123435436ae2cc0 # v2.5.3
+        uses: Nitjsefnie-Actions/test-ratchet/plan@0d132f68155afa0c2fa30558d4b5bbd919695709 # v2.6.0
         with:
           tests: tests/**/test_*.py
           times: .github/test-times.json
@@ -600,7 +600,7 @@ jobs:
       # `javascript` names the shipped JavaScript the floor was measured on;
       # `javascript-all-files` keeps a file no test loads in it at 0 hits.
       - name: Run the shard's suites
-        uses: Nitjsefnie-Actions/test-ratchet/run@ad9a454a21ff400a876589fab123435436ae2cc0 # v2.5.3
+        uses: Nitjsefnie-Actions/test-ratchet/run@0d132f68155afa0c2fa30558d4b5bbd919695709 # v2.6.0
         env:
           PYTHONDONTWRITEBYTECODE: "1"
         with:
@@ -787,7 +787,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - uses: Nitjsefnie-Actions/test-ratchet/report@ad9a454a21ff400a876589fab123435436ae2cc0 # v2.5.3
+      - uses: Nitjsefnie-Actions/test-ratchet/report@0d132f68155afa0c2fa30558d4b5bbd919695709 # v2.6.0
         with:
           github-token: ${{ github.token }}
           cell: ubuntu-latest-py3.15
