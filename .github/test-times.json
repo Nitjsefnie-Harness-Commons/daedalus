@@ -952,7 +952,8 @@
         0.07
       ],
       "tests/test_cli_duplicate_admission.py": [
-        4.4
+        4.4,
+        6.21
       ],
       "tests/test_cli_error_reporting.py": [
         44.85
@@ -1633,7 +1634,8 @@
         15.3
       ],
       "tests/test_cache_action_releases.py": [
-        0.47
+        0.47,
+        2.09
       ],
       "tests/test_case_fold_parent.py": [
         0.05
@@ -2539,7 +2541,8 @@
         0.04
       ],
       "tests/test_cli_invoke.py": [
-        1.94
+        1.94,
+        0.93
       ],
       "tests/test_cli_media_commands.py": [
         10.11,
@@ -2661,7 +2664,8 @@
         0.38
       ],
       "tests/test_elapsed_asserts.py": [
-        2.03
+        2.03,
+        3.36
       ],
       "tests/test_eval_relay.py": [
         3.55,
@@ -4852,7 +4856,8 @@
       "tests/test_workflow_cache_boundary.py": [
         4.71,
         3.45,
-        6.48
+        6.48,
+        8.54
       ],
       "tests/test_workflow_job_timeouts.py": [
         1.88,
