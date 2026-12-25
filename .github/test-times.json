@@ -104,7 +104,8 @@
       "tests/test_ci_tool_declarations.py": [
         12.06,
         7.56,
-        5.27
+        5.27,
+        15.38
       ],
       "tests/test_ci_wait.py": [
         0.18
@@ -1117,7 +1118,8 @@
       ],
       "tests/test_exec_timing_bridge.py": [
         3.02,
-        4.07
+        4.07,
+        5.42
       ],
       "tests/test_exec_timing_view.py": [
         1.02
@@ -1808,7 +1810,8 @@
         0.42
       ],
       "tests/test_coverage_config.py": [
-        1.08
+        1.08,
+        2.33
       ],
       "tests/test_dashboard_accessibility.py": [
         0.1
@@ -2401,7 +2404,8 @@
         14.64
       ],
       "tests/test_bridge_streams.py": [
-        25.26
+        25.26,
+        18.41
       ],
       "tests/test_bridge_streams_legacy.py": [
         1.42,
@@ -2610,7 +2614,8 @@
         0.06
       ],
       "tests/test_dashboard_eval.py": [
-        0.45
+        0.45,
+        1.99
       ],
       "tests/test_dashboard_fanout.py": [
         0.24
@@ -3977,7 +3982,8 @@
       ],
       "tests/test_worker_tabs_chrome.py": [
         3.35,
-        4.4
+        4.4,
+        6.39
       ],
       "tests/test_worker_tabs_misc.py": [
         0.93
@@ -4534,7 +4540,8 @@
       "tests/test_mcp_entry_point.py": [
         4.29,
         2.42,
-        5.37
+        5.37,
+        6.92
       ],
       "tests/test_mcp_guard_floor.py": [
         1.13
