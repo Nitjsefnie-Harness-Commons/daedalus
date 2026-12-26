@@ -5,10 +5,11 @@
 # together.
 #
 # `include: scope` makes each subject Conventional Commits, and the scope
-# is Dependabot's classification of the dependency, not a constant: `deps`,
-# or `deps-dev` for a manifest it reads as a development requirement. So
-# actions arrive as `ci(deps): ...`, requirements-test.txt as
-# `build(deps): ...` and requirements-dev.txt as `build(deps-dev): ...`.
+# is Dependabot's classification of what the pull request updates, not a
+# constant: `deps`, or `deps-dev` when every dependency in it comes from a
+# manifest it reads as a development requirement. So actions arrive as
+# `ci(deps): ...` and pip updates as `build(deps): ...` or
+# `build(deps-dev): ...`.
 #
 # Wednesday and off the hour: every GitHub schedule fires at :00 on Monday
 # and jobs queue there.
@@ -64,3 +65,11 @@ updates:
     commit-message:
       prefix: build
       include: scope
+    groups:
+      pip:
+        patterns:
+          - "*"
+      pip-security:
+        applies-to: security-updates
+        patterns:
+          - "*"
