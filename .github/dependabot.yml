@@ -25,46 +25,13 @@ updates:
     commit-message:
       prefix: ci
       include: scope
-    # `github/codeql-action/init` and `github/codeql-action/analyze` are two
-    # dependencies to Dependabot and one component to CodeQL, which refuses to
-    # run when the two `uses:` lines name different versions. Ungrouped, each
-    # half could only be red alone.
+    # Every action bump rides in one pull request: CodeQL refuses a tree whose
+    # `init` and `analyze` revisions differ, and the `actions/cache` and
+    # test-ratchet families must move together too.
     #
-    # Each group is mirrored beneath it: a group with no `applies-to` covers
-    # version updates only, and security updates are
-    # enabled on this repository. The two reach Dependabot by different paths,
-    # so security updates need a group of their own.
+    # A group with no `applies-to` covers version updates only, so security
+    # updates, which are enabled here, need the mirror.
     groups:
-      codeql-action:
-        patterns:
-          - "github/codeql-action*"
-      codeql-action-security:
-        applies-to: security-updates
-        patterns:
-          - "github/codeql-action*"
-      # `actions/cache/restore` and `actions/cache/save` are one pin in
-      # the workflows and
-      # two dependencies to Dependabot. Ungrouped, a version bump arrives as
-      # two pull requests that each leave the family pin red.
-      cache:
-        patterns:
-          - "actions/cache*"
-      cache-security:
-        applies-to: security-updates
-        patterns:
-          - "actions/cache*"
-      # test-ratchet's plan, run and report are one release to the action,
-      # which moves the three pins together, and three dependencies to
-      # Dependabot.
-      test-ratchet:
-        patterns:
-          - "Nitjsefnie-Actions/test-ratchet*"
-      test-ratchet-security:
-        applies-to: security-updates
-        patterns:
-          - "Nitjsefnie-Actions/test-ratchet*"
-      # Everything else, in one pull request. Dependabot files a dependency
-      # under the FIRST matching group, so this stays last.
       github-actions:
         patterns:
           - "*"

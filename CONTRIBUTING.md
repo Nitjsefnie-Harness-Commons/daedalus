@@ -141,10 +141,11 @@ pip install -r requirements-test.txt --only-binary=:all: --no-binary=PyYAML
 `requirements-dev.txt`, `requirements-release.txt` and
 `requirements-pip-audit.txt` pin exact tool versions and no hashes, so their
 installs stay a bare `pip install -r`, without `--require-hashes`,
-`--only-binary` or `--retries`. A hash set for the lint and build closures
-would be hand-kept on every bump, and the audit manifest is deliberately
-left re-resolvable; the headers of `requirements-release.txt` and
-`requirements-pip-audit.txt` give the reasons.
+`--only-binary` or `--retries`; only `audit.yml`'s install of pip-audit adds
+the last two. A hash set for the
+lint and build closures would be hand-kept on every bump, and the audit
+manifest is deliberately left re-resolvable; the headers of
+`requirements-release.txt` and `requirements-pip-audit.txt` give the reasons.
 
 Formatting opinions are switched off on purpose
 (`max-line-length = 10000`), so treat anything the linters *do* flag as a real
