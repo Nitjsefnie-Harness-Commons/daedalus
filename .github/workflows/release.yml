@@ -6,8 +6,8 @@ name: release
 # does: verify with `gh attestation verify <file> --repo <repo>`.
 #
 # Immutable releases are enabled, so a published release's assets cannot be
-# replaced; the pre-flight below refuses that earlier, before the suite and
-# build are spent.
+# replaced (hence one job and no `replace` input); the pre-flight refuses
+# that before the suite and build are spent.
 
 on:
   push:
@@ -162,7 +162,6 @@ jobs:
           python -m pip install -r requirements-release.txt . ".[mcp]"
           python -m pip install -r requirements-test.txt --only-binary=:all: --no-binary=PyYAML
 
-      # A mistagged release would publish a wheel contradicting its tag.
       - name: Refuse a tag that does not match the version being built
         # No `if:`: the guard above already established a v* tag.
         run: |
