@@ -36,8 +36,6 @@
 !/CODE_OF_CONDUCT.md
 !/CONTRIBUTING.md
 !/LICENSE
-!/LICENSES/
-!/LICENSES/MIT.txt
 !/README.md
 !/SECURITY.md
 !/eslint.config.js
@@ -102,6 +100,10 @@
 !/.github/workflows/test-ratchet-comment.yml
 !/.github/workflows/tests.yml
 !/.github/workflows/version.yml
+
+# ─── LICENSES ───
+!/LICENSES/
+!/LICENSES/MIT.txt
 
 # ─── daedalus_bridge ───
 !/daedalus_bridge/
