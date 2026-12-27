@@ -2669,7 +2669,8 @@
         11.92,
         15.38,
         17.76,
-        20.49
+        20.49,
+        11.06
       ],
       "tests/test_bridge_results_deliveries.py": [
         8.58,
@@ -2695,7 +2696,8 @@
       "tests/test_bridge_startup.py": [
         10.9,
         7.74,
-        14.64
+        14.64,
+        6.97
       ],
       "tests/test_bridge_streams.py": [
         25.26,
@@ -2705,7 +2707,8 @@
       "tests/test_bridge_streams_legacy.py": [
         1.42,
         2.97,
-        4.25
+        4.25,
+        1.84
       ],
       "tests/test_bridge_tabs.py": [
         4.69,
@@ -2713,7 +2716,8 @@
         6.33,
         3.31,
         2.8,
-        5.89
+        5.89,
+        5.56
       ],
       "tests/test_bridge_uploads.py": [
         9.8,
@@ -2877,7 +2881,8 @@
         12.94,
         7.53,
         13.13,
-        14.43
+        14.43,
+        8.12
       ],
       "tests/test_cli_output.py": [
         0.95,
@@ -2897,7 +2902,8 @@
         12.07,
         8.59,
         13.55,
-        7.41
+        7.41,
+        6.61
       ],
       "tests/test_cli_waits.py": [
         32.89,
@@ -2970,11 +2976,13 @@
       ],
       "tests/test_dashboard_section_css_injector.py": [
         2.02,
-        3.12
+        3.12,
+        1.4
       ],
       "tests/test_dashboard_section_fetch_timings.py": [
         1.81,
-        3.58
+        3.58,
+        1.46
       ],
       "tests/test_dashboard_section_net_capture.py": [
         2.23,
@@ -3011,7 +3019,8 @@
         2.03,
         3.36,
         4.84,
-        4.41
+        4.41,
+        2.23
       ],
       "tests/test_eval_relay.py": [
         3.55,
@@ -3032,7 +3041,8 @@
       "tests/test_exec_timing_bridge.py": [
         5.24,
         2.88,
-        5.73
+        5.73,
+        2.96
       ],
       "tests/test_exec_timing_view.py": [
         0.65
@@ -3094,7 +3104,8 @@
         5.78,
         2.72,
         6.09,
-        6.64
+        6.64,
+        3.56
       ],
       "tests/test_hotfix_commands.py": [
         3.74,
@@ -3106,7 +3117,8 @@
       "tests/test_hotfix_document_binding.py": [
         1.63,
         3.64,
-        4.46
+        4.46,
+        2.44
       ],
       "tests/test_hotfix_scope.py": [
         5.58,
@@ -3233,7 +3245,8 @@
       "tests/test_mcp_server_load.py": [
         11.94,
         7.54,
-        13.87
+        13.87,
+        8.17
       ],
       "tests/test_mcp_server_serve.py": [
         13.97,
@@ -3258,7 +3271,8 @@
         2.6,
         5.17,
         2.81,
-        4.8
+        4.8,
+        2.84
       ],
       "tests/test_path_containment.py": [
         0.01
@@ -3352,7 +3366,8 @@
         4.69,
         3.08,
         5.33,
-        2.97
+        2.97,
+        5.1
       ],
       "tests/test_segment_mint.py": [
         3.14,
@@ -3383,7 +3398,8 @@
         3.32,
         6.74,
         7.4,
-        8.51
+        8.51,
+        3.89
       ],
       "tests/test_speed_gate_jobs.py": [
         0.13
@@ -3400,7 +3416,8 @@
       "tests/test_stream_lifecycle.py": [
         17.98,
         23.75,
-        30.16
+        30.16,
+        15.78
       ],
       "tests/test_stream_registration.py": [
         0.08
@@ -3437,7 +3454,8 @@
         11.91,
         22.42,
         9.39,
-        25.35
+        25.35,
+        12.57
       ],
       "tests/test_version_contract_dashboard_duplicates.py": [
         16.49,
@@ -3476,13 +3494,15 @@
       "tests/test_version_empty_values.py": [
         2.74,
         3.75,
-        1.9
+        1.9,
+        1.43
       ],
       "tests/test_version_set_atomic.py": [
         1.02,
         2.63,
         0.8,
-        3.06
+        3.06,
+        0.77
       ],
       "tests/test_wf_refusals.py": [
         0.04
@@ -3500,7 +3520,8 @@
         3.44,
         1.83,
         7.15,
-        5.28
+        5.28,
+        1.6
       ],
       "tests/test_worker_netcapture.py": [
         2.9,
