@@ -11,7 +11,8 @@ dynamic = ["version"]
 description = "Command-line client for a Daedalus browser bridge"
 readme = "README.md"
 requires-python = ">=3.14"
-license = "MIT"
+license = "LicenseRef-MITNC-1.1"
+license-files = ["LICENSE", "LICENSES/*"]
 authors = [{ name = "Nitjsefnie" }]
 keywords = ["browser", "automation", "chrome-extension", "mcp", "agents"]
 classifiers = [
