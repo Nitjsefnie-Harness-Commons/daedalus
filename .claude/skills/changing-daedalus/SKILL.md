@@ -13,8 +13,6 @@ being read.
 | Situation | Where it is governed |
 |---|---|
 | Implementing any feature or fix | `superpowers:test-driven-development` |
-| Multi-task implementation | Required SDD workflow below |
-| Subagent dispatch | `agent-routing` |
 | A bug, a test failure, or behaviour you cannot explain | `superpowers:systematic-debugging` |
 | About to say something works, passes, or is done | `superpowers:verification-before-completion` |
 | Writing a pull request or issue body | `.github/PULL_REQUEST_TEMPLATE.md`, `.github/ISSUE_TEMPLATE/issue.md` |
@@ -22,22 +20,6 @@ being read.
 | Piping a runner, a trailing status echo, an `|| true` fallback | `bash-harness-antipatterns` |
 | Contribution conventions and the guard-per-layer rule | `CONTRIBUTING.md` |
 | Auditing outgoing co-author trailers | `git-coauthorship` and `CONTRIBUTING.md` |
-
-For every feature or fix, regardless of size:
-
-- **The lead dispatches the work; it never implements it in its own
-  context.** Implementation goes to an `implementer` subagent and review to
-  independent reviewers, because a lead that implements is biased toward
-  its own code and will not catch its own mistakes. The lead verifies
-  claims and orchestrates; it does not write the change.
-
-For an implementation plan with independent tasks in the current session:
-
-- **REQUIRED SUB-SKILL:** Use `superpowers:subagent-driven-development`.
-- **REQUIRED PATCH:** Read `subagent-driven-development-patch` whenever that
-  skill is loaded or run; it overrides the reviewer-model guidance and carries
-  the lead-orchestrates rule.
-- **REQUIRED ROUTING:** Read `agent-routing` before every subagent dispatch.
 
 ## Running the suites
 
@@ -291,7 +273,7 @@ passed the gates, and it is one command instead of re-reading every conflict
 resolution.
 
 **Base movement is checked once, at the final gate; it is not a mid-work
-event.** During implementation, draft pushes, CI and review rounds, do not
+event.** During implementation, draft pushes and CI, do not
 rebase merely because `main` advanced and do not make `behind == 0` a push
 precondition. Otherwise concurrent branches repeatedly rebase for one
 another's merges, invalidating evidence without changing the outcome.
@@ -306,7 +288,7 @@ commit can affect the branch or its verification, finish the gate without a
 rebase.
 
 If a relevant change exists, create the recovery anchor, rebase, and re-verify
-against the rebased SHA; all pre-rebase test, review and CI evidence is stale.
+against the rebased SHA; all pre-rebase test and CI evidence is stale.
 Establish which rebase outcome occurred: if `git rev-list --count
 HEAD..<saved-old-head>` is 0, history was preserved and that containment is the
 proof; otherwise compare the old and new series with `git range-diff` and
@@ -554,7 +536,7 @@ access may release it instead.
 
 **Declare an absorbed issue in the pull request body the moment it is
 absorbed.** A branch that takes on work filed under a second issue - a finding
-parked by its own review, or an issue another session would otherwise start -
+it parked, or an issue another session would otherwise start -
 adds that issue to its body, closing keyword included, in the same pass that
 decides the absorption. The claim workflow records who owns the issue a branch
 was opened for; it says nothing about what the branch grew to cover, so an
@@ -580,19 +562,14 @@ label people reach for and the least informative of them - it is a filing-time
 guess, while the rest records what the issue is and what has already happened
 to it. An `area:` label says which surface it touches, and two of them say it
 straddles a boundary. `blocked`, `wontfix`, `duplicate` or `question` say the
-work is not yours to start. An `actual difficulty` already present says
-somebody has worked it and formed a view - go read what they found.
-`perceived difficulty: 2` beside `actual difficulty: 8` says the filing badly
-underestimated it.
+work is not yours to start.
 
 **The two difficulty families are set at different times.** `perceived
-difficulty: N` is the filing-time estimate and is left as filed. `actual
-difficulty: N` is set and adjusted as the work proceeds, with the rationale in
-a comment. The gap between them is the signal, which only exists if both ends
-are recorded - so **every issue you close carries an `actual difficulty: N`
-before it closes.** An issue closed by a merge keyword closes without you
-touching it, so apply the label *before* the merge; afterwards nobody reopens a
-closed issue to add a number.
+difficulty: N` is the filing-time estimate and is left as filed. `settled: N`
+is the difficulty as delivered: a maintainer adds it after the merge that
+closes the issue, with the rationale in a comment. The gap between them is
+the signal: `perceived difficulty: 2` beside `settled: 8` says the filing
+badly underestimated it.
 
 **A flaky test outranks everything else.** Intermittency is not one issue's
 problem: a leg that fails at random makes CI unable to answer the question
@@ -692,8 +669,7 @@ but the rule the design now enforces and why it has to.
 **Do a conciseness pass over the branch's comments before merging.** Cut what
 restates the code beside it. `AGENTS.md` sets the target and names the
 measurement. It runs last because each fix round explains itself in place and
-nobody re-reads the accumulation until the branch is being merged; it touches
-comments only, so it is not a reason to re-open review.
+nobody re-reads the accumulation until the branch is being merged.
 
 ## Bridge internals reference
 
