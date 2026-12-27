@@ -272,29 +272,18 @@ empty. That proves a rewritten history reaches exactly the content that already
 passed the gates, and it is one command instead of re-reading every conflict
 resolution.
 
-**Base movement is checked once, at the final gate; it is not a mid-work
-event.** During implementation, draft pushes and CI, do not
-rebase merely because `main` advanced and do not make `behind == 0` a push
-precondition. Otherwise concurrent branches repeatedly rebase for one
-another's merges, invalidating evidence without changing the outcome.
+**Rebase only for a conflict with `main` or a merge GitHub refuses.** `main`
+having advanced is not a reason, before leaving draft included, and
+`behind == 0` is not a push precondition: concurrent branches would repeatedly
+rebase for one another's merges, invalidating evidence without changing the
+outcome.
 
-At the final gate before taking the pull request out of draft, fetch `main` and
-inspect the commits added since the branch diverged. Rebase only when those
-commits are relevant: they change behavior the branch also changes or depends
-on, a shared helper or import surface it uses, or a build, test, scanner or CI
-path that verifies it. A new commit or an overlapping filename is a reason to
-inspect, not by itself a reason to rebase. Record the comparison. If no added
-commit can affect the branch or its verification, finish the gate without a
-rebase.
-
-If a relevant change exists, create the recovery anchor, rebase, and re-verify
+When one of the two applies, create the recovery anchor, rebase, and re-verify
 against the rebased SHA; all pre-rebase test and CI evidence is stale.
 Establish which rebase outcome occurred: if `git rev-list --count
 HEAD..<saved-old-head>` is 0, history was preserved and that containment is the
 proof; otherwise compare the old and new series with `git range-diff` and
-account for every changed or unmatched commit. If `main` advances again while
-the final gate runs, inspect only the newly added commits by the same relevance
-test; do not restart the gate for an irrelevant change.
+account for every changed or unmatched commit.
 
 **A check that gates an action goes in its own invocation, and you read it
 before acting.** Printing a precondition beside the command it guards gates
@@ -392,11 +381,10 @@ GitHub really does answer a throttled query with a 200 and an exit 1.
 the merge ref cannot be built, no `pull_request` workflow is dispatched, and
 the `tests` matrix has no run at all, while `gate freshness` and
 CodeQL do run and both conclude `success`: without exit 4 the tool would
-report `all 2 run(s) acceptable` and exit 0, and every seat on this fleet
-reads that exit code as its green read. The
-same false green appears on a mergeable head in the first minutes of a
-push, while the short workflows have concluded and the matrix is still being
-created. So an absent required workflow is `REQUIRED_WORKFLOWS`
+report `all 2 run(s) acceptable` and exit 0, and callers read that exit code
+as a green read. The same false green appears on a mergeable head in the
+first minutes of a push, while the short workflows have concluded and the
+matrix is still being created. So an absent required workflow is `REQUIRED_WORKFLOWS`
 (`ci_wait.py`'s constant, which is also its default: a caller who names
 nothing cannot switch the expectation off, and the reader this tool exists
 to protect is one who never says otherwise), and it is
