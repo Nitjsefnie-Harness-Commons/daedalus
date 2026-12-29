@@ -200,6 +200,23 @@ path spellings, the `/var` → `/private/var` aliasing macOS applies to temp
 directories, and UTF-8 versus a legacy code page all reach it. Several bugs in
 the history were visible on exactly one leg.
 
+### CI choices that differ from the other repositories
+
+- `actionlint` and `zizmor` run as the `actionlint` job inside `tests.yml`, not
+  in a workflow of their own, because the test, serial and wheel jobs `need`
+  it and `Aggregate workflow checks` reads its result.
+- The freshness step is in `tests.yml` because `Aggregate workflow checks`, a
+  required check that reports on every pull request into `main`, hosts it.
+- `pyright` runs directly, not through `type-ratchet`: any error in the
+  `pyrightconfig.json` scope fails the job, and the suites' errors are already
+  counted per test module by `scripts/ci/type_error_baseline.py`.
+- `audit.yml`'s inputs follow this repository's lock layout: the `mcp` extra is
+  pinned only in `pyproject.toml`, so `pyproject-extras` audits it, and the
+  hashed test lock pins a local-version wheel, so it goes to
+  `local-version-manifest` and the other manifests are listed by name.
+- `publish-freshness` times out after 35 minutes, not 10, to cover the publish
+  action's default budget of 1200 API calls at 1.5 s each.
+
 ## House style
 
 - **Comments explain why, not what.** The tree is dense with them because most
