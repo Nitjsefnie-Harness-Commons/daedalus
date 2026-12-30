@@ -329,14 +329,9 @@ family, where, entry = sys.argv[1:4]
 exc = getattr(builtins, family)
 attempts = []
 peeks = 0
-consumes = 0
 FAILURES = %(failures)d
 TIMEOUT = %(timeout)d
 RESULT = %(result)s
-CONSUMED = {'consumed': True,
-            'resultGeneration': RESULT['resultGeneration']}
-REFUSED = {'consumed': False,
-           'resultGeneration': RESULT['resultGeneration']}
 
 
 class Response:
@@ -359,16 +354,13 @@ class Response:
 
 
 def open_url(req, timeout=None):
-    global peeks, consumes
+    global peeks
     attempts.append(req.full_url)
     if 'consume=1' in req.full_url:
         expected = f"expected={RESULT['resultGeneration']}"
         if expected not in req.full_url:
             raise AssertionError(f'unexpected consume: {req.full_url}')
-        consumes += 1
-        if consumes == 1:
-            return Response(json.dumps(REFUSED).encode())
-        return Response(json.dumps(CONSUMED).encode())
+        return Response(b'{}')
     peeks += 1
     if peeks > FAILURES:
         return Response(json.dumps(RESULT).encode())
@@ -416,7 +408,7 @@ def _check_transport_family(family):
         assert verdict == 'WAIT', (where, r.stdout)
         report = json.loads(payload)
         assert report['out'] == WAIT_RESULT, (where, r.stdout)
-        assert report['attempts'] == WAIT_FAILURES + 4, (where, r.stdout)
+        assert report['attempts'] == WAIT_FAILURES + 2, (where, r.stdout)
 
 
 def test_a_connection_reset_is_a_connection_failure_on_every_entry(tmp):

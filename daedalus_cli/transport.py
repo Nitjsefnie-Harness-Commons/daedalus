@@ -335,13 +335,13 @@ def _result_answer(path, **timeout):
 def wait_for_result(cmd_id, target_tab, delivery_id, timeout, interval=0.5):
     """Return the result for one command delivery, or None on timeout.
 
-    A timeout after any failed result request (a peek timing out at the
-    deadline excepted) exits, naming the outcome unknown: a failed consume may
-    have claimed the result.
+    A timeout after any failed peek (one timing out at the deadline excepted)
+    exits, naming the outcome unknown.
 
     The PUT response's delivery id tells this invocation from a stale result
-    with the same command id. Conditional consume names the generation just
-    peeked, so a newer result is left for its owner.
+    with the same command id, so the first match is the answer whatever its
+    consume brings. Conditional consume names the generation just peeked, so a
+    newer result is left for its owner.
 
     The wait ramps 20ms -> `interval`: most commands finish in tens of ms, and
     a flat short interval would flood the bridge with a slot that stays
@@ -387,17 +387,12 @@ def wait_for_result(cmd_id, target_tab, delivery_id, timeout, interval=0.5):
         generation = res.get('resultGeneration')
         if not generation:
             continue
-        # The consume claims the result, so it is not capped by the deadline
-        # (only the ordinary request timeout); a failure retries next lap.
         try:
-            consumed = _result_answer(_query_path('/result', {
-                **params, 'consume': '1', 'expected': generation}))
-        except (ConnectionFailed, ErrorStatus) as error:
-            failure = error
-            continue
-        if (consumed.get('consumed') is not True
-                or consumed.get('resultGeneration') != generation):
-            continue
+            _request('GET', _query_path('/result', {
+                **params, 'consume': '1', 'expected': generation}),
+                timeout=max(1, remaining))
+        except (ConnectionFailed, ErrorStatus):
+            pass  # the bridge evicts an unconsumed result
         return res
     if failure is not None:
         sys.exit(f'Timeout ({timeout}s), outcome unknown: a result request '

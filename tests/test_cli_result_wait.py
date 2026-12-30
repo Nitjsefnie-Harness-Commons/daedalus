@@ -42,9 +42,9 @@ _SCRIPTED_HARNESS = (
     'def fake_api(method, path, body=None, timeout=None, headers=None):\n'
     '    calls.append(path)\n'
     '    reply = next(script)\n'
-    '    # spends its timeout; a consume, sent with none, its 30s\n'
+    '    # spends its timeout\n'
     '    if reply in ("slow", "late", "connect", "reset"):\n'
-    '        transport.time.now += timeout or 30\n'
+    '        transport.time.now += timeout\n'
     '    if reply in ("slow", "early"):\n'
     '        raise transport.ConnectionFailed(TimeoutError("timed out"))\n'
     '    if reply in ("connect", "blank"):  # _open raises it\n'
@@ -89,9 +89,6 @@ OWN = {'id': 'c1', 'deliveryId': 'd1', 'resultGeneration': 'g1',
        'result': 7, 'error': None}
 PEEK = '/result?tab=extension&delivery=d1'
 CONSUME = PEEK + '&consume=1&expected=g1'
-
-
-NOT_OBJECT = 'Connection failed: the answer is JSON but not an object'
 
 
 def _unknown(timeout, failure):
@@ -180,19 +177,6 @@ def test_result_wait_requires_nonempty_exact_delivery_ids(tmp):
         assert set(peeks) == {selector}, brief
 
 
-def test_result_wait_rejects_receipt_for_different_generation(tmp):
-    del tmp
-    outcome = _scripted_wait([OWN, {
-        'consumed': True, 'resultGeneration': 'g2'}], 2.0, 0.01)
-    assert outcome['result'] is None, outcome
-    peeks = [path for path in outcome['calls'] if 'consume=1' not in path]
-    consumes = [path for path in outcome['calls'] if 'consume=1' in path]
-    assert set(peeks) == {'/result?tab=extension&delivery=d1'}, outcome
-    assert set(consumes) == {
-        '/result?tab=extension&delivery=d1&consume=1&expected=g1'
-    }, outcome
-
-
 def test_the_result_wait_backs_off_while_the_result_stays_pending(tmp):
     # The ramp opens at 20ms, doubles to the caller's interval and saturates
     # there; two intervals defeat a hardcoded cap. A virtual clock records the
@@ -237,25 +221,16 @@ def test_the_result_wait_expires_on_the_ramp_when_every_peek_fails(tmp):
     assert abs(sum(sleeps) - 1.0) < 1e-9, brief
 
 
-def test_a_failed_consume_is_retried_and_never_reported_as_failed(tmp):
+def test_a_received_result_survives_whatever_its_consume_brings(tmp):
     del tmp
-    for failure, named in (
-            ('500', "HTTP 500: {'error': 1}"),
-            ('cut', 'Connection failed: cut off'),
-            ('mute', 'Connection failed: OSError'),
-            ('blank', 'Connection failed: URLError'),
-            *((value, NOT_OBJECT) for value in ([], None, 'x', 3))):
-        claimed = {'consumed': True, 'resultGeneration': 'g1'}
-        outcome = _scripted_wait([OWN, failure, OWN, claimed])
-        assert outcome['result'] == OWN, (failure, outcome)
-        assert outcome['calls'] == [PEEK, CONSUME] * 2, (failure, outcome)
-        outcome = _scripted_wait([OWN, failure] + [{'pending': True}] * 4)
-        assert outcome['result'] == _unknown(1.0, named), (failure, outcome)
-        assert outcome['calls'] == [PEEK, CONSUME] + [PEEK] * 4, (
-            failure, outcome)
-    outcome = _scripted_wait([OWN, 'slow'])  # consume ends past the deadline
-    assert outcome['result'] == _unknown(
-        1.0, 'Connection failed: timed out'), outcome
+    for receipt in ('500', 'cut', 'mute', 'blank', 'slow', [], None,
+                    {'pending': True}, {'consumed': False},
+                    {'consumed': True, 'resultGeneration': 'g2'}):
+        outcome = _scripted_wait([OWN, receipt])
+        assert outcome['result'] == OWN, (receipt, outcome)
+        assert outcome['calls'] == [PEEK, CONSUME], (receipt, outcome)
+        # A stalled consume holds the caller for one second at most here.
+        assert outcome['now'] <= 1001.02, (receipt, outcome)
 
 
 def test_only_a_peeks_own_timeout_is_exempt_from_the_deadline(tmp):

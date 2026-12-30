@@ -170,7 +170,8 @@ class BridgeSession:
         """Poll until the named command delivery is conditionally consumed.
 
         The delivery id rejects stale results from an earlier invocation even
-        when its command id is reused. The result generation makes peek then
+        when its command id is reused, so the first match is the answer
+        whatever its consume brings. The result generation makes peek then
         consume safe when another caller replaces the shared slot between those
         requests. An absent or empty delivery id never matches, so a poll
         without an expectation always times out.
@@ -178,9 +179,8 @@ class BridgeSession:
         The wait ramps 20ms -> `interval`: most commands finish in tens of ms,
         and a fixed first sleep would add half a second to every tool call.
 
-        A timeout after a failed request, except a peek timeout landing at the
-        deadline, is chained to it and names the outcome unknown: a failed
-        consume may have claimed the result."""
+        A timeout after a failed peek, except one landing at the deadline, is
+        chained to it and names the outcome unknown."""
         peek = {}
         if tab:
             peek['tab'] = tab
@@ -219,16 +219,10 @@ class BridgeSession:
             if not generation:
                 continue
             take = {**peek, 'consume': '1', 'expected': generation}
-            # The consume claims the result, so it is not capped by the
-            # deadline (only the client timeout); a failure retries next lap.
             try:
-                receipt = await self._result(take, auth)
-            except (httpx.HTTPError, ValueError) as error:
-                failure = error
-                continue
-            if (receipt.get('consumed') is not True
-                    or receipt.get('resultGeneration') != generation):
-                continue
+                await self._result(take, auth, timeout=max(1.0, remaining))
+            except (httpx.HTTPError, ValueError):
+                pass  # the bridge evicts an unconsumed result
             return data
         if failure is not None:
             # httpx's status text names the URL.
