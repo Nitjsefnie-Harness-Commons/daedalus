@@ -569,9 +569,12 @@ GUARDS_OFF_THE_TOOL_SURFACE = {
      ARGS + 'test_malformed_params_are_refused_at_parse_time'),
     # In order: a refused connect, cut-off read, cut-off error read, a 502.
     ('daedalus_cli.transport', '_exchange',
-     'raise ConnectionFailed(e.reason) from e',
+     'raise NotSent(e.reason) from e',
      'tests/test_cli_error_reporting.py::'
-     'test_connection_failure_is_a_clean_error'),
+     'test_a_command_that_never_left_is_a_plain_failure'),
+    ('daedalus_cli.transport', '_exchange', 'raise NotSent(e) from e',
+     'tests/test_cli_error_reporting.py::'
+     'test_a_command_that_never_left_is_a_plain_failure'),
     ('daedalus_cli.transport', '_exchange',
      'raise ConnectionFailed(e) from e',
      WAITS
