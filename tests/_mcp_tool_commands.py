@@ -39,7 +39,8 @@ def _client_get(path, headers, **params):
 def _poll(tab, timeout, cmd_id):
     return ('poll_result', {'args': (tab, timeout),
                             'kwargs': {'expect_id': cmd_id,
-                                       'expect_delivery': MARKER}})
+                                       'expect_delivery': MARKER,
+                                       'browser': None}})
 
 
 def _waited(cmd_id, code, tab, timeout):
@@ -53,7 +54,7 @@ def _waited(cmd_id, code, tab, timeout):
 
 TOOL_COMMANDS = {
     # tools_tabs
-    'list_tabs': [({}, [_get('/tabs')])],
+    'list_tabs': [({}, [_get('/tabs', browser='1')])],
     'open_tab': [
         ({}, [_ext('_open_tab', 'open-tab', include_roundtrip=True,
                    url='https://example.com', wait=True)]),

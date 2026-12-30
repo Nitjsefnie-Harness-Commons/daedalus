@@ -6,13 +6,16 @@ import time
 
 from .invoke import send_and_wait
 from .output import _format_eval_world, print_result
-from .transport import _query_path, api, tab, token, wait_for_result
+from .transport import (
+    NO_BROWSER, _query_path, api, connected_tabs, tab, token, wait_for_result)
 
 
 def do_tabs(args):
-    tabs = api('GET', '/tabs')
+    tabs = connected_tabs(api('GET', '/tabs?browser=1'))
+    if tabs is None:
+        sys.exit(NO_BROWSER)
     if getattr(args, 'json', False):
-        print(json.dumps(tabs or [], indent=2))
+        print(json.dumps(tabs, indent=2))
         return
     if not tabs:
         print('No active tabs')

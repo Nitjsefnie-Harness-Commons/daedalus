@@ -155,7 +155,12 @@ class Handler(RequestMixin):
             token = self._bridge_token(params)
             if token is None:
                 return None
-            return self.answer(tab_registry.list_tabs(token))
+            status, tabs = tab_registry.list_tabs(token)
+            if params.get('browser', [''])[0] == '1':
+                return self.answer((status, {
+                    'browser': stream_service.browser_state(token),
+                    'tabs': tabs}))
+            return self.answer((status, tabs))
 
         if parsed.path == '/segment-job':
             token = self._bridge_token(params)
@@ -371,6 +376,7 @@ class Handler(RequestMixin):
         # the queue back; a coalesced answer names the live file, whose name is
         # that `did`.
         answer = {'ok': True, 'target': target, 'did': did,
+                  'browser': stream_service.browser_state(token),
                   'command': {**cmd, '_did': did}}
         if duplicate:
             answer['duplicate'] = True

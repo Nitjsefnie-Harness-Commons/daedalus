@@ -87,119 +87,69 @@ def test_empty_token_context_is_rejected(tmp):
     assert result == expected, (result, expected)
 
 
-def test_post_sends_authorization_header(tmp):
+def test_body_verbs_authorize_and_propagate_http_status_errors(tmp):
     del tmp
     transport = _transport()
-    session = _session(transport)
-    client = ClientProbe()
-    session.http_client = lambda: client
+    refused = ResponseProbe({'error': 'HTTP 500'}, RuntimeError('HTTP 500'))
+    for verb, name, path, answer in (
+            ('post', 'post', '/segment-job', {'ok': True}),
+            ('delete', 'DELETE', '/upload', {'deleted': True})):
+        for client, expected in (
+                (ClientProbe(), answer),
+                (ClientProbe(**{f'{verb}_response': refused}),
+                 'raised RuntimeError: HTTP 500')):
+            session = _session(transport)
+            session.http_client = lambda client=client: client
 
-    result = asyncio.run(session.post('/segment-job', {'job': 'clip'}))
+            result = _capture(getattr(session, verb)(path, {'id': 'x'}))
 
-    assert result == {'ok': True}
-    method, path, kwargs = client.calls[0]
-    actual = method, path, kwargs.get('headers')
-    expected = (
-        'post', '/segment-job', {'Authorization': 'Bearer mcptok'})
-    assert actual == expected, (actual, expected)
+            assert result == expected, (verb, result)
+            method, called, kwargs = client.calls[0]
+            assert (method, called, kwargs.get('headers')) == (
+                name, path, {'Authorization': 'Bearer mcptok'}), client.calls
 
 
-def test_post_propagates_http_status_error(tmp):
+def test_a_command_no_browser_can_take_says_so(tmp):
     del tmp
     transport = _transport()
-    session = _session(transport)
-    response = ResponseProbe(
-        {'error': 'HTTP 500'}, RuntimeError('HTTP 500'))
-    client = ClientProbe(post_response=response)
-    session.http_client = lambda: client
+    state = {}
 
-    result = _capture(session.post('/segment-job', {'job': 'clip'}))
+    def answer(request):
+        return transport.httpx.Response(200, json={
+            'PUT': {'did': 'd1', 'browser': state['browser']},
+            'GET': {'pending': True}}[request.method])
 
-    expected = 'raised RuntimeError: HTTP 500'
-    assert result == expected, (result, expected)
-    method, path, kwargs = client.calls[0]
-    actual = method, path, kwargs.get('headers')
-    expected_call = (
-        'post', '/segment-job', {'Authorization': 'Bearer mcptok'})
-    assert actual == expected_call, (actual, expected_call)
+    for browser, expected in (
+            ('absent', f'raised RuntimeError: {transport.STILL_QUEUED}'),
+            ('reconnecting', 'raised TimeoutError: no result within 0.01s '
+             '(no browser was connected to the bridge when the command was '
+             'sent)'),
+            ('connected', 'raised TimeoutError: no result within 0.01s')):
+        state['browser'] = browser
+        session = _session(transport)
+        client = transport.httpx.AsyncClient(
+            base_url='http://127.0.0.1:18001', transport=(
+                transport.httpx.MockTransport(answer)))
+        session.http_client = lambda client=client: client
+        result = _capture(session.ext_cmd('_nav', 'navigate', timeout=0.01))
+        assert result == expected, (browser, result)
 
 
-def test_delete_sends_authorization_header(tmp):
+def test_poll_skips_a_foreign_delivery_and_a_missing_generation(tmp):
     del tmp
     transport = _transport()
-    session = _session(transport)
-    client = ClientProbe()
-    session.http_client = lambda: client
+    for skipped in ({'id': 'other', 'deliveryId': 'stale',
+                     'resultGeneration': 'generation-1'},
+                    {'id': 'command', 'deliveryId': 'wanted'}):
+        session = _session(transport)
+        client = ClientProbe((skipped, SECOND, {'consumed': True}))
+        session.http_client = lambda client=client: client
 
-    result = asyncio.run(session.delete('/upload', {'id': 'shot'}))
+        result = _capture(session.poll_result(
+            '', 1, interval=0, expect_id='command',
+            expect_delivery='wanted'))
 
-    assert result == {'deleted': True}
-    method, path, kwargs = client.calls[0]
-    actual = method, path, kwargs.get('headers')
-    expected = 'DELETE', '/upload', {'Authorization': 'Bearer mcptok'}
-    assert actual == expected, (actual, expected)
-
-
-def test_delete_propagates_http_status_error(tmp):
-    del tmp
-    transport = _transport()
-    session = _session(transport)
-    response = ResponseProbe(
-        {'error': 'HTTP 500'}, RuntimeError('HTTP 500'))
-    client = ClientProbe(delete_response=response)
-    session.http_client = lambda: client
-
-    result = _capture(session.delete('/upload', {'id': 'shot'}))
-
-    expected = 'raised RuntimeError: HTTP 500'
-    assert result == expected, (result, expected)
-    method, path, kwargs = client.calls[0]
-    actual = method, path, kwargs.get('headers')
-    expected_call = 'DELETE', '/upload', {
-        'Authorization': 'Bearer mcptok'}
-    assert actual == expected_call, (actual, expected_call)
-
-
-def test_poll_skips_a_different_delivery(tmp):
-    del tmp
-    transport = _transport()
-    session = _session(transport)
-    wanted = SECOND
-    client = ClientProbe((
-        {
-            'id': 'other',
-            'deliveryId': 'stale',
-            'resultGeneration': 'generation-1',
-        },
-        wanted,
-        {'consumed': True, 'resultGeneration': 'generation-2'},
-    ))
-    session.http_client = lambda: client
-
-    result = _capture(session.poll_result(
-        '', 1, interval=0, expect_id='command',
-        expect_delivery='wanted'))
-
-    assert result == wanted, (result, wanted)
-
-
-def test_poll_skips_a_result_without_generation(tmp):
-    del tmp
-    transport = _transport()
-    session = _session(transport)
-    wanted = SECOND
-    client = ClientProbe((
-        {'id': 'command', 'deliveryId': 'wanted'},
-        wanted,
-        {'consumed': True, 'resultGeneration': 'generation-2'},
-    ))
-    session.http_client = lambda: client
-
-    result = _capture(session.poll_result(
-        '', 1, interval=0, expect_id='command',
-        expect_delivery='wanted'))
-
-    assert result == wanted, (result, wanted)
+        assert result == SECOND, (skipped, result)
 
 
 def test_poll_returns_the_result_whatever_its_consume_brings(tmp):
@@ -336,139 +286,50 @@ def test_poll_reports_timeout_when_no_attempt_is_admitted(tmp):
     assert result == expected, (result, expected)
 
 
-def test_poll_honors_the_session_clock_for_loop_entry(tmp):
+def test_poll_sends_no_peek_at_or_past_the_deadline(tmp):
     del tmp
     transport = _transport()
-    session = _session(transport)
-    client = ClientProbe(({'pending': True},))
-    session.http_client = lambda: client
-    # The deadline read sees 100.0; every later read is 100.5, past it.
-    session.monotonic = clock_script(100.0, 100.5)
+    for timeout, reads in (
+            (0.001, (100.0, 100.5)),  # past it on entering the loop
+            # Both reads equal 100.0 + timeout: the wait turns on < vs <=.
+            (0.001, (100.0, 100.001, 100.001, 100.5)),
+            (0.05, (100.0, 100.0, 100.5))):  # the ramp spent the whole wait
+        session = _session(transport)
+        client = ClientProbe(({'pending': True},))
+        session.http_client = lambda client=client: client
+        session.monotonic = clock_script(*reads)
 
-    result = _capture(session.poll_result('', 0.001, interval=0))
+        result = _capture(session.poll_result(
+            '', timeout, interval=0, expect_id='command',
+            expect_delivery='wanted'))
 
-    peeks = [call for call in client.calls if call[1] == '/result']
-    assert not peeks, client.calls
-    expected = 'raised TimeoutError: no result within 0.001s'
-    assert result == expected, (result, expected)
-
-
-def test_poll_admits_a_read_just_inside_the_deadline(tmp):
-    del tmp
-    transport = _transport()
-    session = _session(transport)
-    wanted = FIRST
-    client = ClientProbe((
-        wanted,
-        {'consumed': True, 'resultGeneration': 'generation-1'},
-    ))
-    session.http_client = lambda: client
-    # 100.0009 is inside 100.001 but outside a deadline shortened by 10%.
-    session.monotonic = clock_script(100.0, 100.0009, 100.0009, 100.5)
-
-    result = _capture(session.poll_result(
-        '', 0.001, interval=0, expect_id='command',
-        expect_delivery='wanted'))
-
-    assert result == wanted, (result, wanted)
+        assert client.calls == [], (reads, client.calls)
+        assert result == (
+            f'raised TimeoutError: no result within {timeout}s'), result
 
 
-def test_poll_rejects_a_read_exactly_at_the_deadline(tmp):
-    del tmp
-    transport = _transport()
-    session = _session(transport)
-    body = {
-        'id': 'other',
-        'deliveryId': 'stale',
-        'resultGeneration': 'generation-1',
-        'result': {'value': 1},
-    }
-    client = ClientProbe((body,))
-    session.http_client = lambda: client
-    # Both reads equal 100.0 + timeout, so the wait turns on < vs <=.
-    session.monotonic = clock_script(100.0, 100.001, 100.001, 100.5)
-
-    result = _capture(session.poll_result(
-        '', 0.001, interval=0, expect_id='command',
-        expect_delivery='wanted'))
-
-    peeks = [call for call in client.calls if call[1] == '/result']
-    assert not peeks, client.calls
-    expected = 'raised TimeoutError: no result within 0.001s'
-    assert result == expected, (result, expected)
-
-
-def test_poll_bounds_the_peek_by_the_time_remaining(tmp):
+def test_poll_bounds_an_admitted_peek_by_the_time_remaining(tmp):
     # The shared client's 30s default would let a late peek outlive the
     # caller's timeout against a stalled bridge.
     del tmp
     transport = _transport()
-    session = _session(transport)
-    wanted = FIRST
-    client = ClientProbe((
-        wanted,
-        {'consumed': True, 'resultGeneration': 'generation-1'},
-    ))
-    session.http_client = lambda: client
-    # Deadline read, then the peek issued with a quarter second left.
-    session.monotonic = clock_script(100.0, 100.0, 100.25, 100.5)
+    for timeout, peeked_at in (
+            (0.5, 100.25), (0.5, 100.4999),
+            # Inside 100.001, but outside a deadline shortened by 10%.
+            (0.001, 100.0009)):
+        session = _session(transport)
+        client = ClientProbe((FIRST, {'consumed': True}))
+        session.http_client = lambda client=client: client
+        session.monotonic = clock_script(100.0, 100.0, peeked_at, 100.5)
 
-    result = _capture(session.poll_result(
-        '', 0.5, interval=0, expect_id='command',
-        expect_delivery='wanted'))
+        result = _capture(session.poll_result(
+            '', timeout, interval=0, expect_id='command',
+            expect_delivery='wanted'))
 
-    assert result == wanted, (result, wanted)
-    peeks = [call for call in client.calls if call[1] == '/result'
-             and 'consume' not in call[2].get('params', {})]
-    assert len(peeks) == 1, client.calls
-    actual = peeks[0][2].get('timeout')
-    assert actual == 0.25, actual
-
-
-def test_poll_ends_without_the_peek_when_the_ramp_spends_the_wait(tmp):
-    del tmp
-    transport = _transport()
-    session = _session(transport)
-    client = ClientProbe(({'pending': True},))
-    session.http_client = lambda: client
-    # The post-sleep read lands past the deadline: the ramp spent the
-    # whole wait.
-    session.monotonic = clock_script(100.0, 100.0, 100.5)
-
-    result = _capture(session.poll_result(
-        '', 0.05, interval=0, expect_id='command',
-        expect_delivery='wanted'))
-
-    peeks = [call for call in client.calls if call[1] == '/result']
-    assert not peeks, client.calls
-    expected = 'raised TimeoutError: no result within 0.05s'
-    assert result == expected, (result, expected)
-
-
-def test_poll_hands_over_a_success_just_inside_the_deadline(tmp):
-    del tmp
-    transport = _transport()
-    session = _session(transport)
-    wanted = FIRST
-    client = ClientProbe((
-        wanted,
-        {'consumed': True, 'resultGeneration': 'generation-1'},
-    ))
-    session.http_client = lambda: client
-    # 0.0001 left at the peek: inside the deadline, barely.
-    session.monotonic = clock_script(100.0, 100.0, 100.0499, 100.5)
-
-    result = _capture(session.poll_result(
-        '', 0.5, interval=0, expect_id='command',
-        expect_delivery='wanted'))
-
-    assert result == wanted, (result, wanted)
-    peeks = [call for call in client.calls if call[1] == '/result'
-             and 'consume' not in call[2].get('params', {})]
-    assert len(peeks) == 1, client.calls
-    actual = peeks[0][2].get('timeout')
-    expected = 100.0 + 0.5 - 100.0499
-    assert actual == expected, (actual, expected)
+        assert result == FIRST, (peeked_at, result)
+        assert [call[2]['params'].get('consume')
+                for call in client.calls] == [None, '1'], client.calls
+        assert client.calls[0][2]['timeout'] == 100.0 + timeout - peeked_at
 
 
 def test_poll_bounds_the_consume_by_the_budget_or_one_second(tmp):

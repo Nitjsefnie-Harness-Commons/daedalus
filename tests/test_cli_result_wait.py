@@ -13,6 +13,10 @@ import _util  # noqa: E402
 from _cli_helpers import BRIDGE_ENV, CLI, cli_env, run_cli  # noqa: E402
 from _queueread import queued_command  # noqa: E402
 
+sys.path.insert(0, str(_util.ROOT))
+
+from daedalus_cli.transport import NO_BROWSER  # noqa: E402
+
 
 TOK = 'clitok'
 
@@ -391,7 +395,7 @@ def test_two_same_id_clients_receive_only_their_own_results(tmp):
             'returncode': 0,
             'ownResult': True,
             'foreignResult': False,
-            'stderr': '',
+            'stderr': f'{NO_BROWSER} right now; it may be reconnecting.',
         }
         for owner in ('owner-a', 'owner-b')
     }

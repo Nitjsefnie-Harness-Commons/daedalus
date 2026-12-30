@@ -143,6 +143,21 @@ _CHECK_FIRST = ('The command was sent and may have run; check its effect '
                 'before retrying.')
 
 
+NO_BROWSER = 'No browser is connected to the bridge under this token'
+STILL_QUEUED = (f'{NO_BROWSER}. The command stays queued and runs if one '
+                'connects before it expires (90 s by default).')
+
+
+def connected_tabs(answer):
+    """The tab list of a `/tabs?browser=1` answer, or None with no browser to
+    have tabs. An older bridge answers the bare list."""
+    if not isinstance(answer, dict):
+        return answer or []
+    state, tabs = answer['browser'], answer['tabs']
+    return tabs if state == 'connected' or (
+        tabs and state == 'reconnecting') else None
+
+
 def _query_path(path, params):
     query = urllib.parse.urlencode(params)
     return f'{path}?{query}' if query else path
@@ -300,12 +315,20 @@ def _may_have_arrived(failure):
 
 def api(method, path, body=None, timeout=30, headers=None):
     try:
-        return _request(method, path, body, timeout, headers)
+        answer = _request(method, path, body, timeout, headers)
     except (ConnectionFailed, ErrorStatus) as e:
         if method == 'PUT' and _may_have_arrived(e):
             sys.exit('Outcome unknown: the answer to the command was lost '
                      f'({_failure_report(e)}). {_CHECK_FIRST}')
         sys.exit(_failure_report(e))
+    if method == 'PUT':
+        browser = answer.get('browser')
+        if browser == 'absent':
+            sys.exit(STILL_QUEUED)
+        if browser == 'reconnecting':
+            print(f'{NO_BROWSER} right now; it may be reconnecting.',
+                  file=sys.stderr)
+    return answer
 
 
 def api_raw(method, path):

@@ -517,27 +517,26 @@ def test_segment_status_reports_the_gaps_between_segments(_tmp):
     assert answer == {'done': [0, 1, 3], 'gaps': [2]}, answer
 
 
-def test_segment_status_refuses_an_absent_job(_tmp):
-    composition = _load_composition('segment-absent')
-    composition.bridge.http_bodies['/segment-job'] = (404, {})
-    try:
-        asyncio.run(composition.mcp.registered['segment_status'](job='job'))
-    except RuntimeError as raised:
-        assert str(raised) == "segment_status: no job named 'job'", raised
-    else:
-        raise AssertionError('segment_status: an absent job was not refused')
-
-
-def test_segment_status_refuses_a_job_owned_by_another_token(_tmp):
-    composition = _load_composition('segment-foreign')
-    composition.bridge.http_bodies['/segment-job'] = (409, {})
-    try:
-        asyncio.run(composition.mcp.registered['segment_status'](job='job'))
-    except RuntimeError as raised:
-        assert str(raised) == (
-            "segment_status: job 'job' is owned by a different token"), raised
-    else:
-        raise AssertionError('segment_status: a foreign job was not refused')
+def test_a_tool_refuses_what_only_the_bridge_can_tell_it(_tmp):
+    for tool, arguments, answers, said in (
+            ('segment_status', {'job': 'job'},
+             {'http_bodies': {'/segment-job': (404, {})}},
+             "segment_status: no job named 'job'"),
+            ('segment_status', {'job': 'job'},
+             {'http_bodies': {'/segment-job': (409, {})}},
+             "segment_status: job 'job' is owned by a different token"),
+            ('list_tabs', {},
+             {'get_bodies': {'/tabs': {'browser': 'absent', 'tabs': []}}},
+             'No browser is connected to the bridge under this token')):
+        composition = _load_composition('bridge-refusal')
+        for table, rows in answers.items():
+            getattr(composition.bridge, table).update(rows)
+        try:
+            asyncio.run(composition.mcp.registered[tool](**arguments))
+        except RuntimeError as raised:
+            assert str(raised) == said, raised
+        else:
+            raise AssertionError(f'nothing refused: {said}')
 
 
 def test_unblock_requests_refuses_a_nonpositive_rule_id(_tmp):

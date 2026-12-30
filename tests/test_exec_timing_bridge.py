@@ -211,18 +211,19 @@ def test_d_put_answer_and_queue_file_follow_the_flag(tmp):
         assert stored == command.encode(), (flag, stored)
         assert raw == (
             '{"ok": true, "target": "broadcast", "did": "%s", '
-            '"command": %s}' % (did, command)).encode(), (flag, raw)
+            '"browser": "reconnecting", "command": %s}' % (
+                did, command)).encode(), (flag, raw)
         assert again == (
             '{"ok": true, "target": "broadcast", "did": "%s", '
-            '"command": %s, "duplicate": true}' % (did, command)).encode(), (
-                flag, again)
+            '"browser": "reconnecting", "command": %s, "duplicate": true}' % (
+                did, command)).encode(), (flag, again)
         # A client's `_timing` is dropped from the file and both answers,
         # and the respelled retry still coalesces onto the first.
         keyed_command = '{"id": "k", "code": "1", "_did": "%s"}' % keyed_did
         assert keyed_stored == keyed_command.encode(), (flag, keyed_stored)
         assert reordered == (
-            '{"ok": true, "target": "broadcast", "did": "%s", "command": '
-            '%s, "duplicate": true}' % (
+            '{"ok": true, "target": "broadcast", "did": "%s", '
+            '"browser": "reconnecting", "command": %s, "duplicate": true}' % (
                 keyed_did, keyed_command)).encode(), (flag, reordered)
 
 

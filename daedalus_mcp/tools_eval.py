@@ -53,7 +53,7 @@ def register(mcp, bridge):
             return {'command': sent.get('command')}
         body = _flatten_eval(await bridge.poll_result(
             tab_id, timeout, expect_id=cmd_id,
-            expect_delivery=sent.get('did')))
+            expect_delivery=sent.get('did'), browser=sent.get('browser')))
         if '_timing' in body:
             body['timing'] = timing_view.render(
                 body.pop('_timing'), time.time_ns() // 1000, window)
@@ -115,7 +115,7 @@ def register(mcp, bridge):
             return {'command': sent.get('command')}
         res = await bridge.poll_result(
             tab_id, 10.0, expect_id='_ping',
-            expect_delivery=sent.get('did'))
+            expect_delivery=sent.get('did'), browser=sent.get('browser'))
         if res.get('error'):
             raise RuntimeError(f'ping: {res["error"]}')
         return {'ms': int((time.time() - t0) * 1000),
