@@ -110,7 +110,8 @@ def test_an_unanswered_frame_is_resent_to_the_next_stream_only(_tmp):
 
 def test_browser_state_follows_the_streams_that_take_commands(_tmp):
     service: Any = _load_service('stream_service_browser_state')
-    clock = [service._started]
+    service._started = 0  # whole seconds: host uptime rounds
+    clock = [0]
     service._monotonic = lambda: clock[0]
     assert service.browser_state('tok') == 'reconnecting'  # just started
     clock[0] += 60
