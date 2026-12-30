@@ -10,6 +10,7 @@ from daedalus_bridge import exec_timing
 from daedalus_bridge import legacy_ids
 from daedalus_bridge.log_safe import log_safe
 from daedalus_bridge import path_safety
+from daedalus_bridge import result_store
 
 
 # {stream id: {'key', 'tab', 'killed', 'subscription', 'cursor'}}. Keyed by a
@@ -20,11 +21,18 @@ _stream_ids = itertools.count(1)
 _stream_lock = threading.Lock()
 _last_delivery_ts = 0.0
 
+EXTENSION_TAB = 'extension'
 # The extension's reconnect backoff tops out at 60 s.
 RECONNECT_SECONDS = 60
 _monotonic = time.monotonic
 _started = _monotonic()
 _last_browser = {}  # {token: when its last command stream ended}
+
+# {(token, did): [frame, stale at, the `killed` event of its stream]}: a dead
+# peer accepts a write, so a frame is kept until its result is stored.
+_unanswered = {}
+_UNANSWERED_LIMIT = 1000
+_unanswered_lock = threading.Lock()
 
 # Refused candidates are retained, so without this record the same object would
 # log on every drain pass. Key: the candidate's logical name plus the refused
@@ -129,6 +137,45 @@ def write_frame(stream, data):
     """Write errors propagate so the caller can tear down the stream."""
     stream.write(f'event: command\ndata: {json.dumps(data)}\n\n'.encode())
     stream.flush()
+
+
+def _forget_answered(now):
+    for key, (_, stale_at, _) in list(_unanswered.items()):
+        if now > stale_at or result_store.delivery_recorded(key[1]):
+            del _unanswered[key]
+
+
+def write_remembered(stream, token, killed_event, command_ttl, data):
+    """`write_frame`, keeping the frame for `resend_unanswered`."""
+    write_frame(stream, data)
+    did = data.get('_did')
+    if not isinstance(did, str) or not did:
+        return
+    now = time.time()
+    try:  # a queued command's id opens with the millisecond it was sent
+        sent = min(now, int(did.split('_')[0]) / 1000)
+    except (ValueError, OverflowError):
+        sent = now
+    with _unanswered_lock:
+        _forget_answered(now)
+        _unanswered[token, did] = [data, sent + command_ttl, killed_event]
+        while len(_unanswered) > _UNANSWERED_LIMIT:
+            del _unanswered[next(iter(_unanswered))]
+
+
+def resend_unanswered(stream, token, killed_event):
+    """Write again what another stream of the token was given and no result
+    answers; the extension skips a `_did` it has already run."""
+    with _unanswered_lock:
+        _forget_answered(time.time())
+        lost = [kept for (owner, _), kept in _unanswered.items()
+                if owner == token and kept[2] is not killed_event]
+    for kept in lost:
+        exec_timing.stamp(kept[0], 'srv_write_us')
+        write_frame(stream, kept[0])
+        kept[2] = killed_event
+        print(f'[STREAM] RESENT id={log_safe(kept[0].get("id", ""))} '
+              f'did={log_safe(kept[0]["_did"])}', flush=True)
 
 
 def drain_queue(qdir, chrome_tab, killed_event, *, command_ttl,

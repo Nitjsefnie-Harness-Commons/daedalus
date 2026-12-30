@@ -52,7 +52,11 @@ def serve_stream(wfile, *, cmd_dir, token, tab, targets, killed_event,
     label = tab[:8] if tab else 'none'
     print(f'[STREAM] CONNECT token={token[:8]} tab={label} '
           f'from={client_label}', flush=True)
-    writer = partial(stream_service.write_frame, wfile)
+    if tab == stream_service.EXTENSION_TAB:
+        writer = partial(stream_service.write_remembered, wfile, token,
+                         killed_event, command_ttl)
+    else:
+        writer = partial(stream_service.write_frame, wfile)
     last_ka = _now()
     stream_start = _now()
     try:
@@ -73,7 +77,8 @@ def serve_stream(wfile, *, cmd_dir, token, tab, targets, killed_event,
                     targets.queue, token, killed_event,
                     command_ttl=command_ttl, frame_writer=writer,
                     secret=token)
-            elif tab == 'extension':
+            elif tab == stream_service.EXTENSION_TAB:
+                stream_service.resend_unanswered(wfile, token, killed_event)
                 delivered += stream_service.drain_queue(
                     targets.queue, None, killed_event,
                     command_ttl=command_ttl, frame_writer=writer,

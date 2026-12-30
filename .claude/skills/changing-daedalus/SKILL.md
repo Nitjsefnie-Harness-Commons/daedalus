@@ -773,7 +773,13 @@ and never reaches this gate.
   dashboard's own stays theirs, never delivered as a tab's. Liveness: a
   keepalive comment every `DAEDALUS_STREAM_KEEPALIVE` seconds (default 15), so
   a dead peer raises on the next write, and replacement when the same
-  `(token, tab)` reconnects. `DAEDALUS_STREAM_MAX_AGE` (default 3600) is only a
+  `(token, tab)` reconnects. A peer that died unnoticed still accepts writes, so
+  `stream_service.write_remembered` keeps each frame written to a
+  `tab=extension` stream in memory (at most 1000, by token and `_did`) until
+  its result is stored or `DAEDALUS_CMD_TTL` has passed since it was sent; on
+  every tick `resend_unanswered` writes to the live stream the frames another
+  stream was given, and the extension's ledger skips a `_did` it has run.
+  `DAEDALUS_STREAM_MAX_AGE` (default 3600) is only a
   last-resort ceiling on a wedged connection, not a rollover timer. The
   response's `Connection: close` is load-bearing: with `keep-alive`,
   `BaseHTTPRequestHandler` holds the socket open after the loop ends, the
