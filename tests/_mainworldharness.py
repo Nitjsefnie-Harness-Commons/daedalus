@@ -138,7 +138,7 @@ chrome.scripting.executeScript = async (injection) => {
     () => documents[liveDocument]);
   if (injection.func.name === '_canUseMainWorldEval') {
     probeCount++;
-    if ((mode === 'replay-probe-hang' || mode === 'eval-probe-hang')
+    if (['replay-probe-hang', 'eval-probe-hang', 'blocked'].includes(mode)
         && probeCount === 1) {
       // The first probe never answers, so the injection after it is never
       // reached: only a bound over the whole operation contains it, and the
@@ -148,7 +148,7 @@ chrome.scripting.executeScript = async (injection) => {
     // A page whose CSP refuses dynamic compilation. The probe runs for real
     // everywhere else; this mode needs the answer that routes the fix to
     // CDP, which then has a dispatch to wedge on.
-    if (mode === 'replay-cdp-timeout') {
+    if (mode === 'replay-cdp-timeout' || mode === 'blocked-later') {
       return [{ documentId: doc.id, result: false }];
     }
   }
@@ -161,10 +161,20 @@ chrome.scripting.executeScript = async (injection) => {
 };
 
 chrome.debugger.attach = async () => {
-  if (mode === 'replay-cdp-timeout' || mode === 'eval-probe-hang') return;
+  if (mode === 'replay-cdp-timeout' || mode === 'eval-probe-hang'
+      || mode.startsWith('blocked')) return;
   throw new Error('cdp unused in bound harness');
 };
-chrome.debugger.sendCommand = async (target, method) => {
+chrome.debugger.sendCommand = async (target, method, params) => {
+  if (mode.startsWith('blocked')) {
+    // An open dialog blocks the renderer: from the command named by `page`
+    // on, nothing is answered.
+    cdpDispatches.push(params.expression || method);
+    if (params.expression === '1+1' && page === 'settle') {
+      return { result: { objectId: 'held', subtype: 'promise' } };
+    }
+    return new Promise(() => {});
+  }
   if (method !== 'Runtime.evaluate') return {};
   cdpDispatches.push(method);
   // A wedged dispatch is the CDP-routed counterpart of a never-settling
@@ -285,18 +295,20 @@ async function run() {
     { filename: backgroundPath });
   await vm.runInContext('loadConfig()', context);
 
-  if (mode === 'eval-timeout') {
+  if (mode === 'eval-timeout' || mode === 'eval-probe-hang') {
     context.command = {
       id: '_eval',
       type: 'eval',
-      code: 'await new Promise(() => { evalResolvers.started = true; })',
+      code: mode === 'eval-probe-hang' ? '1+1'
+        : 'await new Promise(() => { evalResolvers.started = true; })',
       chromeTab: 7,
-      _did: 'did-eval-timeout',
+      _did: 'did-' + mode,
     };
     deliver();
     // The probe is bounded too, so the injection's own bound is identified
     // by the submitted source having run, not by being the first arming.
-    await waitForResult(() => Boolean(evalResolvers.started));
+    await waitForResult(
+      () => mode === 'eval-probe-hang' || Boolean(evalResolvers.started));
     const armed = await waitForResult(
       () => clock.armed.size > 0);
     const postedBeforeClock = postedResults.length;
@@ -308,6 +320,7 @@ async function run() {
       armed,
       postedBeforeClock,
       got,
+      dispatches: cdpDispatches.length,
       ...observed(),
       posted: postedSummary(postedResults),
     };
@@ -354,64 +367,30 @@ async function run() {
     return {};
   }
 
-  if (mode === 'eval-probe-hang') {
+  if (mode.startsWith('blocked')) {
+    context._cdpNow = () => clock.now;
     context.command = {
-      id: '_eval',
-      type: 'eval',
-      code: '1+1',
-      chromeTab: 7,
-      _did: 'did-eval-probe-hang',
+      id: '_eval', type: 'eval', chromeTab: 7, _did: 'did-' + mode,
+      code: page === 'shape' ? 'return 1+1' : '1+1',
     };
     deliver();
-    const armed = await waitForResult(
-      () => clock.armed.size > 0);
-    const postedBeforeClock = postedResults.length;
-    const at = nextDeadline();
-    if (at !== null) advanceClock(at);
-    const got = await waitForResult(
-      () => postedResults.length >= 1);
-    return {
-      armed,
-      postedBeforeClock,
-      got,
-      dispatches: cdpDispatches.length,
-      ...observed(),
-      posted: postedSummary(postedResults),
+    // Everything answerable settles before the clock moves.
+    const settled = async () => {
+      for (let turn = 0; turn < 20; turn++) await delay();
+      return postedResults.length >= 1;
     };
+    while (!await settled() && clock.armed.size) advanceClock(nextDeadline());
+    return { at: clock.now, sent: cdpDispatches, ...observed(),
+      posted: postedSummary(postedResults) };
   }
 
-  if (mode === 'replay-timeout') {
+  if (mode === 'replay-timeout' || mode === 'replay-probe-hang') {
     hotfixStoreFor([
       {
         id: 'fix1',
-        code: 'await new Promise(() => {'
-          + ' evalResolvers.fix1Started = true; })',
+        code: 'evalResolvers.fix1Ran = true;'
+          + (mode === 'replay-timeout' ? ' await new Promise(() => {})' : ''),
       },
-      { id: 'fix2', code: 'evalResolvers.fix2Ran = true' },
-    ]);
-    vm.runInContext(
-      "handleHotfixReplay(7, 'doc-7', 'https://page.example.com/',"
-      + " 'replay-doc-token')",
-      context);
-    const armed = await waitForResult(
-      () => clock.armed.size > 0);
-    const at = nextDeadline();
-    if (at !== null) advanceClock(at);
-    const reported = await waitForResult(
-      () => replayConsole().length > 0);
-    return {
-      armed,
-      reported,
-      fix1Started: Boolean(evalResolvers.fix1Started),
-      ranSecond: Boolean(evalResolvers.fix2Ran),
-      ...observed(),
-      replay: replayConsole(),
-    };
-  }
-
-  if (mode === 'replay-probe-hang') {
-    hotfixStoreFor([
-      { id: 'fix1', code: 'evalResolvers.fix1Ran = true' },
       { id: 'fix2', code: 'evalResolvers.fix2Ran = true' },
     ]);
     vm.runInContext(
@@ -528,6 +507,10 @@ def run_main_world_eval_timeout():
 
 def run_main_world_eval_inside():
     return _run_bound_child('eval-inside')
+
+
+def run_blocked_page_eval(mode, page=''):
+    return _run_bound_child(mode, '', page)
 
 
 def run_main_world_eval_probe_hang():

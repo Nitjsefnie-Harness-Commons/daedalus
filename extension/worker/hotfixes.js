@@ -101,7 +101,7 @@ async function _replayViaCdp(chromeTabId, identity, docToken, code) {
       { tabId: chromeTabId }, 'Runtime.evaluate',
       { expression, replMode: true, awaitPromise: false });
     const failure = _cdpError(evaluated);
-    await _releaseCdpObjects(chromeTabId, evaluated);
+    _releaseCdpObjects(chromeTabId, evaluated);
     return failure;
   } catch (error) {
     return error && (error.message || String(error));
