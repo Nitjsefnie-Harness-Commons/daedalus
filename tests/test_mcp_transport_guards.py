@@ -202,27 +202,26 @@ def test_poll_skips_a_result_without_generation(tmp):
     assert result == wanted, (result, wanted)
 
 
-def test_poll_retries_a_failed_or_refused_consume(tmp):
+def test_poll_returns_the_result_whatever_its_consume_brings(tmp):
     del tmp
     transport = _transport()
-    for failure in ({'consumed': False, 'resultGeneration': 'generation-2'},
+    for receipt in ({'consumed': False}, {'pending': True},
                     _answer(transport, 500, '{"error": "internal"}'),
                     transport.httpx.RemoteProtocolError('peer closed'),
+                    transport.httpx.ReadTimeout(''),
                     _answer(transport, 200, '<html>sign in</html>'),
-                    *(_answer(transport, 200, text)
-                      for text in ('[]', 'null', '"x"', '3'))):
+                    _answer(transport, 200, '[]')):
         session = _session(transport)
-        client = ClientProbe((FIRST, failure, SECOND, {
-            'consumed': True, 'resultGeneration': 'generation-2'}))
+        client = ClientProbe((FIRST, receipt))
         session.http_client = lambda client=client: client
 
         result = _capture(session.poll_result(
             '', 1, interval=0, expect_id='command',
             expect_delivery='wanted'))
 
-        assert result == SECOND, (failure, result)
+        assert result == FIRST, (receipt, result)
         takes = [call[2]['params'].get('consume') for call in client.calls]
-        assert takes == [None, '1', None, '1'], (failure, client.calls)
+        assert takes == [None, '1'], (receipt, client.calls)
 
 
 def test_poll_survives_the_transport_error_family_on_the_peek(tmp):
@@ -254,8 +253,7 @@ UNKNOWN = ('raised TimeoutError: no result within {}s, outcome unknown: '
 
 
 def test_poll_reports_an_unknown_outcome_after_a_failed_request(tmp):
-    # Past a failed request, a consume included, the deadline cannot say
-    # whether the command ran.
+    # Past a failed request the deadline cannot say whether the command ran.
     del tmp
     transport = _transport()
     for replies, expected in (
@@ -269,15 +267,9 @@ def test_poll_reports_an_unknown_outcome_after_a_failed_request(tmp):
             ([_answer(transport, 200, DEEP.decode())] * 3,
              UNKNOWN(0.001, 'Connection failed: the answer nests too deep to '
                      'decode')),
-            # A consume rides its own 30s, so its timeout is a failure.
-            ([FIRST, transport.httpx.ReadTimeout(''), {'pending': True},
-              {'pending': True}],
-             UNKNOWN(0.001, 'Connection failed: ReadTimeout')),
             ([_answer(transport, 200, '[]')] * 3,
              UNKNOWN(0.001, 'Connection failed: the answer is JSON but not '
                      'an object')),
-            ([FIRST, _answer(transport, 500, '{}')] + [{'pending': True}] * 2,
-             UNKNOWN(0.001, 'HTTP 500')),
             ([transport.httpx.ReadTimeout('')] + [{'pending': True}] * 2,
              UNKNOWN(0.001, 'Connection failed: ReadTimeout')),
             ([{'pending': True}] * 2 + [transport.httpx.ReadError('reset')],
@@ -479,30 +471,21 @@ def test_poll_hands_over_a_success_just_inside_the_deadline(tmp):
     assert actual == expected, (actual, expected)
 
 
-def test_poll_lets_the_consume_ride_the_ordinary_client_timeout(tmp):
-    # The consume claims the result, so it keeps the ordinary client timeout
-    # (the CLI waiter's convention) instead of the remaining-time budget.
+def test_poll_bounds_the_consume_by_the_budget_or_one_second(tmp):
     del tmp
     transport = _transport()
-    session = _session(transport)
-    wanted = FIRST
-    client = ClientProbe((
-        wanted,
-        {'consumed': True, 'resultGeneration': 'generation-1'},
-    ))
-    session.http_client = lambda: client
-    session.monotonic = clock_script(100.0, 100.0, 100.25, 100.5)
+    for budget, expected in ((0.5, 1.0), (5, 4.75)):
+        session = _session(transport)
+        client = ClientProbe((FIRST, {'consumed': True}))
+        session.http_client = lambda client=client: client
+        session.monotonic = clock_script(100.0, 100.0, 100.25)
 
-    result = _capture(session.poll_result(
-        '', 0.5, interval=0, expect_id='command',
-        expect_delivery='wanted'))
+        result = _capture(session.poll_result(
+            '', budget, interval=0, expect_id='command',
+            expect_delivery='wanted'))
 
-    assert result == wanted, (result, wanted)
-    consumes = [call for call in client.calls if call[1] == '/result'
-                and 'consume' in call[2].get('params', {})]
-    assert len(consumes) == 1, client.calls
-    actual = consumes[0][2].get('timeout')
-    assert actual is None, actual
+        assert result == FIRST, result
+        assert client.calls[1][2]['timeout'] == expected, client.calls
 
 
 def test_extension_command_surfaces_result_error(tmp):

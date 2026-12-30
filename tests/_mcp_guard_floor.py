@@ -501,7 +501,7 @@ GUARDS_OFF_THE_TOOL_SURFACE = {
     ('daedalus_mcp.transport', 'poll_result', 'failure is not None',
      POLL + 'test_poll_reports_an_unknown_outcome_after_a_failed_request'),
     ('daedalus_mcp.transport', '_result', 'not isinstance(answer, dict)',
-     POLL + 'test_poll_retries_a_failed_or_refused_consume'),
+     POLL + 'test_poll_reports_an_unknown_outcome_after_a_failed_request'),
     ('daedalus_mcp.transport', '_result',
      "raise ValueError('the answer nests too deep to decode') from error",
      POLL + 'test_poll_survives_a_failed_peek_from_a_real_front_end'),
@@ -588,8 +588,8 @@ GUARDS_OFF_THE_TOOL_SURFACE = {
     ('daedalus_cli.transport', 'begin', 'skipped == _MAX_INTERIM_RESPONSES',
      'tests/test_cli_error_reporting.py::test_interim_skipping_is_bounded'),
     ('daedalus_cli.transport', '_result_answer',
-     'not isinstance(answer, dict)', 'tests/test_cli_result_wait.py::'
-     'test_a_failed_consume_is_retried_and_never_reported_as_failed'),
+     'not isinstance(answer, dict)',
+     WAITS + 'test_the_result_wait_outlives_a_failed_peek'),
     ('daedalus_cli.transport', '_json_body',
      "raise ConnectionFailed('the answer nests too deep to decode') from "
      'error', WAITS + 'test_the_result_wait_outlives_a_failed_peek'),
