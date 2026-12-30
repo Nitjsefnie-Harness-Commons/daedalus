@@ -180,12 +180,37 @@ def test_a_non_json_error_body_reaches_the_operator(tmp):
             assert 'upstream is not answering' in r.stderr, (command, r.stderr)
 
 
-def test_connection_failure_is_a_clean_error(tmp):
-    port = _util.free_port()
-    r = run_cli(['tabs'], cli_env(DAEDALUS_URL=f'http://127.0.0.1:{port}',
-                                  DAEDALUS_TOKEN=TOK))
-    assert r.returncode != 0, (r.returncode, r.stdout)
-    assert 'Connection failed' in r.stderr, r.stderr
+def test_a_command_that_never_left_is_a_plain_failure(tmp):
+    del tmp
+    for port in (_util.free_port(), 'x'):  # nothing listens; no port at all
+        for command in (['tabs'], ['navigate', 'https://example.com/']):
+            r = run_cli(command, cli_env(
+                DAEDALUS_URL=f'http://127.0.0.1:{port}', DAEDALUS_TOKEN=TOK))
+            assert r.returncode == 1, (command, r)
+            assert r.stderr.startswith('Connection failed: '), (command, r)
+
+
+def test_a_lost_answer_to_a_command_is_an_unknown_outcome(tmp):
+    # Rows: a cut-off body, then a proxy's report that its upstream was lost;
+    # the bridge's own error status stays a plain failure.
+    del tmp
+    for status, body, declared, unknown in (
+            (200, b'{"ok"', 40, 'Connection failed: IncompleteRead('),
+            (502, b'', 40, 'Connection failed: IncompleteRead('),
+            (502, b'', None, 'HTTP 502: '), (504, b'', None, 'HTTP 504: '),
+            (500, b'', None, '')):
+        with html_front_end(status, body, declared) as base:
+            r = run_cli(['navigate', 'https://example.com/'],
+                        cli_env(DAEDALUS_URL=base, DAEDALUS_TOKEN=TOK))
+        assert (r.returncode, r.stdout) == (1, ''), (status, r)
+        if unknown:
+            assert r.stderr.startswith(
+                'Outcome unknown: the answer to the command was lost '
+                f'({unknown}'), (status, r)
+            assert r.stderr.endswith(
+                'may have run; check its effect before retrying.\n'), r
+        else:
+            assert r.stderr == 'HTTP 500: \n', r
 
 
 def test_missing_token_is_an_error(tmp):

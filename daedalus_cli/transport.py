@@ -139,6 +139,10 @@ def json_params(value):
             f'{value!r} is not valid JSON: {error}') from None
 
 
+_CHECK_FIRST = ('The command was sent and may have run; check its effect '
+                'before retrying.')
+
+
 def _query_path(path, params):
     query = urllib.parse.urlencode(params)
     return f'{path}?{query}' if query else path
@@ -161,6 +165,10 @@ class ConnectionFailed(Exception):
 
     An exception so the result wait, whose command is already queued, can keep
     polling instead of exiting. """
+
+
+class NotSent(ConnectionFailed):
+    """The request never went out whole."""
 
 
 class ErrorStatus(Exception):
@@ -254,7 +262,10 @@ def _exchange(req, timeout, read):
             raise ConnectionFailed(failure) from failure
         raise ErrorStatus(f'HTTP {e.code}: {detail}') from e
     except urllib.error.URLError as e:
-        raise ConnectionFailed(e.reason) from e
+        # urllib wraps only a failed connect or send.
+        raise NotSent(e.reason) from e
+    except http.client.InvalidURL as e:
+        raise NotSent(e) from e
     except (OSError, http.client.HTTPException) as e:
         raise ConnectionFailed(e) from e
 
@@ -280,10 +291,20 @@ def _request(method, path, body=None, timeout=30, headers=None):
     return _exchange(req, timeout, _json_body)
 
 
+def _may_have_arrived(failure):
+    """Only a proxy that lost the bridge's answer sends 502 or 504."""
+    if isinstance(failure, ErrorStatus):
+        return getattr(failure.__cause__, 'code', None) in (502, 504)
+    return not isinstance(failure, NotSent)
+
+
 def api(method, path, body=None, timeout=30, headers=None):
     try:
         return _request(method, path, body, timeout, headers)
     except (ConnectionFailed, ErrorStatus) as e:
+        if method == 'PUT' and _may_have_arrived(e):
+            sys.exit('Outcome unknown: the answer to the command was lost '
+                     f'({_failure_report(e)}). {_CHECK_FIRST}')
         sys.exit(_failure_report(e))
 
 
@@ -380,6 +401,5 @@ def wait_for_result(cmd_id, target_tab, delivery_id, timeout, interval=0.5):
         return res
     if failure is not None:
         sys.exit(f'Timeout ({timeout}s), outcome unknown: a result request '
-                 f'failed ({_failure_report(failure)}). The command was sent '
-                 'and may have run; check its effect before retrying.')
+                 f'failed ({_failure_report(failure)}). {_CHECK_FIRST}')
     return None
