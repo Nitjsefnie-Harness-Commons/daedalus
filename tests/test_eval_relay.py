@@ -16,7 +16,8 @@ from _relayharness import (run_eval_after_cdp_fails_mid_flight,  # noqa: E402
                            run_eval_with_poisoned_page_globals,
                            run_main_world_injection_shapes,
                            run_timed_relay)
-from _mainworldharness import (run_main_world_eval_timeout,  # noqa: E402
+from _mainworldharness import (run_blocked_page_eval,  # noqa: E402
+                               run_main_world_eval_timeout,
                                run_main_world_eval_inside,
                                run_main_world_eval_probe_hang,
                                run_hotfix_replay_timeout,
@@ -30,6 +31,9 @@ from _mainworldharness import (run_main_world_eval_timeout,  # noqa: E402
 # tests/test_starvation_bounds.py. The harness's eval-inside mode settles at
 # 9000.
 _SETTLE_MS = 10000
+_PROBE_MS, _PAGE_CHECK_MS = 7000, 2000
+_SILENT = ('the page does not respond; an open JavaScript dialog (alert, '
+           'confirm or prompt) is a likely cause')
 
 
 def _replay_errors(replay):
@@ -207,7 +211,7 @@ def test_a_main_world_eval_that_never_settles_reports_the_bound(tmp):
     del tmp
     outcome = run_main_world_eval_timeout()
     assert outcome['armed'] is True, outcome
-    assert outcome['deadlines'] == [_SETTLE_MS, _SETTLE_MS], outcome
+    assert outcome['deadlines'] == [_PROBE_MS, _SETTLE_MS], outcome
     assert outcome['postedBeforeClock'] == 0, outcome
     assert outcome['got'] is True, outcome
     assert len(outcome['posted']) == 1, outcome
@@ -229,7 +233,7 @@ def test_a_main_world_eval_settling_inside_the_bound_returns_its_value(tmp):
     del tmp
     outcome = run_main_world_eval_inside()
     assert outcome['armed'] is True, outcome
-    assert outcome['deadlines'] == [_SETTLE_MS, _SETTLE_MS], outcome
+    assert outcome['deadlines'] == [_PROBE_MS, _SETTLE_MS], outcome
     assert outcome['got'] is True, outcome
     assert len(outcome['posted']) == 1, outcome
     posted = outcome['posted'][0]
@@ -240,16 +244,44 @@ def test_a_main_world_eval_settling_inside_the_bound_returns_its_value(tmp):
     assert outcome['remaining'] == [], outcome
 
 
+def test_an_eval_on_a_blocked_page_ends_with_an_error_that_says_so(tmp):
+    # An unanswered probe is followed by a constant, never by the submitted
+    # source, which the page would run once its dialog closes. A page blocked
+    # only later has the source already, and its unanswered release holds
+    # nothing up.
+    del tmp
+    shape = 'typeof (function(){return (async()=>{return (return 1+1)})()})'
+    not_run = f'CDP eval failed: {_SILENT}; the code was not run'
+    for mode, page, at, sent, error in (
+            ('blocked', '', _PROBE_MS + _PAGE_CHECK_MS, ['1'], not_run),
+            ('blocked-later', 'shape', _SETTLE_MS, [shape], not_run),
+            ('blocked-later', '', _SETTLE_MS, ['1+1'],
+             f'CDP eval failed: CDP eval timed out after {_SETTLE_MS} ms: '
+             + _SILENT),
+            ('blocked-later', 'settle', _SETTLE_MS,
+             ['1+1', 'Runtime.awaitPromise', 'Runtime.releaseObject'],
+             'CDP eval failed: promise settlement timed out after '
+             f'{_SETTLE_MS} ms')):
+        outcome = run_blocked_page_eval(mode, page)
+        assert outcome['posted'] == [{
+            'result': None, 'error': error, 'world': 'cdp',
+            'exec_ms': None}], (mode, page, outcome)
+        assert outcome['at'] == at, (mode, page, outcome)
+        assert outcome['sent'] == sent, (mode, page, outcome)
+        assert outcome['remaining'] == [], (mode, page, outcome)
+
+
 def test_a_wedged_eval_probe_does_not_hold_the_worker(tmp):
     # A probe that never answers counts as failed: the eval is answered on CDP,
     # so a hung diagnosis does not hold the worker.
     del tmp
     outcome = run_main_world_eval_probe_hang()
     assert outcome['armed'] is True, outcome
-    assert outcome['deadlines'] == [_SETTLE_MS], outcome
+    assert outcome['deadlines'] == [
+        _PROBE_MS, _PAGE_CHECK_MS, _SETTLE_MS], outcome
     assert outcome['postedBeforeClock'] == 0, outcome
     assert outcome['got'] is True, outcome
-    assert outcome['dispatches'] == 1, outcome
+    assert outcome['dispatches'] == 2, outcome
     assert outcome['posted'] == [{
         'result': 2, 'error': None, 'world': 'cdp', 'exec_ms': None,
     }], outcome
@@ -263,7 +295,7 @@ def test_a_stuck_hotfix_fix_does_not_block_a_later_fix(tmp):
     outcome = run_hotfix_replay_timeout()
     assert outcome['armed'] is True, outcome
     assert outcome['deadlines'] == [_SETTLE_MS, _SETTLE_MS], outcome
-    assert outcome['fix1Started'] is True, outcome
+    assert outcome['fix1Ran'] is True, outcome
     assert outcome['ranSecond'] is True, outcome
     errors = _replay_errors(outcome['replay'])
     assert len(errors) == 1, outcome
@@ -320,26 +352,6 @@ def test_a_hotfix_fix_settling_inside_the_bound_is_not_a_failure(tmp):
     assert not outcome['errors'], outcome
     assert outcome['clear'], outcome
     assert outcome['remaining'] == [], outcome
-
-
-def test_the_eval_and_replay_paths_arm_only_the_named_ceiling(tmp):
-    # Read from real runs: a source-text pin cannot see a second ceiling or a
-    # stray worker timer.
-    del tmp
-    eval_outcome = run_main_world_eval_timeout()
-    replay_outcome = run_hotfix_replay_timeout()
-    assert eval_outcome['deadlines'] == [_SETTLE_MS, _SETTLE_MS], eval_outcome
-    assert replay_outcome['deadlines'] == [_SETTLE_MS, _SETTLE_MS], (
-        replay_outcome)
-    assert eval_outcome['posted'][0]['error'] == (
-        'MAIN-world eval failed: MAIN-world eval timed out after '
-        + f'{_SETTLE_MS} ms'), eval_outcome
-    replay_errors = _replay_errors(replay_outcome['replay'])
-    assert len(replay_errors) == 1, replay_outcome
-    assert replay_errors[0]['text'] == (
-        '[Daedalus] hotfix replay failed on tab 7: fix1: '
-        + f'MAIN-world hotfix fix timed out after {_SETTLE_MS} ms'), (
-            replay_outcome)
 
 
 # Stamps each world's path takes, in order, after the two the bridge wrote.

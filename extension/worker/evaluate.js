@@ -44,8 +44,8 @@ function _takeEvalRelay(relayId, tabId) {
 // The V8 inspector compiles without the page's `eval` / `Function` bindings, and REPL mode
 // supplies top-level await. That does not make the value trustworthy: page code and promise
 // machinery can still choose it.
-// Returns true after CDP dispatch, false only before submitted source runs.
-async function _evalViaCdp(cmd, chromeTabId) {
+// Returns true once a result is posted, false only before submitted source runs.
+async function _evalViaCdp(cmd, chromeTabId, pageSilent) {
   const timing = cmd._execution.timing;
   _stamp(timing, 'sw_cdp_attach');
   const claim = cdpClaimAttachment(chromeTabId);
@@ -55,7 +55,30 @@ async function _evalViaCdp(cmd, chromeTabId) {
     return false;
   }
   _stamp(timing, 'sw_cdp_ready');
+  const finish = async (val, err) => {
+    _stamp(timing, 'sw_cdp_eval_done');
+    try {
+      await postResult(
+        cmd._execution, val, err, String(chromeTabId), { world: 'cdp' });
+    } catch (_) {}
+    return true;
+  };
+  const notRun = (detail) => finish(
+    null, `CDP eval failed: ${detail}; the code was not run`);
+  const evaluate = (params) => chrome.debugger.sendCommand(
+    { tabId: chromeTabId }, 'Runtime.evaluate', params);
   try {
+    if (pageSilent) {
+      // A blocked page would run submitted source once its dialog closes, after this
+      // command had already failed, so a constant asks first.
+      try {
+        await _raceMainWorldEval(
+          evaluate({ expression: '1' }), 'page check', _PAGE_CHECK_TIMEOUT_MS);
+      } catch (error) {
+        return await notRun(
+          error.unanswered ? _PAGE_SILENT : error.message || String(error));
+      }
+    }
     let expression = cmd.code;
     try {
       if (/\breturn\b/.test(cmd.code)) {
@@ -66,15 +89,15 @@ async function _evalViaCdp(cmd, chromeTabId) {
         let isExpr = false;
         let probe;
         try {
-          probe = await chrome.debugger.sendCommand(
-            { tabId: chromeTabId }, 'Runtime.evaluate',
-            { expression: 'typeof (function(){return (async()=>{return ('
-                + stripped + ')})()})',
-              returnByValue: true });
+          probe = await _raceMainWorldEval(evaluate({
+            expression: 'typeof (function(){return (async()=>{return ('
+              + stripped + ')})()})',
+            returnByValue: true }), 'shape probe');
           isExpr = !probe.exceptionDetails;
-        } catch (_) {
+        } catch (error) {
+          if (error.unanswered) return await notRun(_PAGE_SILENT);
         } finally {
-          await _releaseCdpObjects(chromeTabId, probe);
+          _releaseCdpObjects(chromeTabId, probe);
         }
         if (!isExpr) {
           expression = cmd.code.includes('await')
@@ -90,28 +113,29 @@ async function _evalViaCdp(cmd, chromeTabId) {
     // could run its side effects twice.
     let val;
     let err;
+    let dispatched;
+    let evaluated;
     try {
-      const evaluated = await chrome.debugger.sendCommand(
-        { tabId: chromeTabId }, 'Runtime.evaluate',
-        { expression, replMode: true, awaitPromise: false }
-      );
+      dispatched = evaluate(
+        { expression, replMode: true, awaitPromise: false });
+      evaluated = await _raceMainWorldEval(dispatched, 'CDP eval');
       err = _cdpError(evaluated);
       if (!err) {
         const settled = await _cdpSettle(chromeTabId, evaluated.result);
         val = settled.value;
         err = settled.error;
       } else {
-        await _releaseCdpObjects(chromeTabId, evaluated);
+        _releaseCdpObjects(chromeTabId, evaluated);
       }
     } catch (error) {
       err = 'CDP eval failed: ' + (error.message || String(error));
+      if (error.unanswered) err += ': ' + _PAGE_SILENT;
+      if (!evaluated) {
+        dispatched?.then(
+          (late) => _releaseCdpObjects(chromeTabId, late), () => {});
+      }
     }
-    _stamp(timing, 'sw_cdp_eval_done');
-    try {
-      await postResult(
-        cmd._execution, val, err, String(chromeTabId), { world: 'cdp' });
-    } catch (_) {}
-    return true;
+    return await finish(val, err);
   } finally {
     await claim.release();
   }
@@ -143,13 +167,18 @@ function _canUseMainWorldEval(timed) {
 // (tests/test_eval_relay.py, tests/test_starvation_bounds.py) and nothing ties them; the CDP
 // bound is a serviced-time sampler, this a plain wall clock.
 const _MAIN_WORLD_EVAL_TIMEOUT_MS = 10000;
+// Probe and page check together stay under the 10 s the shortest callers wait.
+const _PROBE_TIMEOUT_MS = 7000;
+const _PAGE_CHECK_TIMEOUT_MS = 2000;
+const _PAGE_SILENT = 'the page does not respond; an open JavaScript dialog'
+  + ' (alert, confirm or prompt) is a likely cause';
 
-function _raceMainWorldEval(work, what) {
+function _raceMainWorldEval(work, what, limitMs = _MAIN_WORLD_EVAL_TIMEOUT_MS) {
   let timerId;
   const guard = new Promise((_resolve, reject) => {
-    timerId = setTimeout(() => reject(new Error(
-      `${what} timed out after ${_MAIN_WORLD_EVAL_TIMEOUT_MS} ms`)),
-      _MAIN_WORLD_EVAL_TIMEOUT_MS);
+    timerId = setTimeout(() => reject(Object.assign(
+      new Error(`${what} timed out after ${limitMs} ms`),
+      { unanswered: true })), limitMs);
   });
   return Promise.race([work, guard])
     .finally(() => clearTimeout(timerId));
@@ -219,9 +248,11 @@ async function handleEval(cmd) {
   // Prefer banner-free MAIN-world injection. The constant probe checks whether page CSP
   // permits dynamic compilation; no submitted source has run yet. It is inside the same
   // bound as the injection because a worker waiting on a routing decision serves no later
-  // command. A failed or unanswered probe counts as `false`, so CDP is the fallback.
+  // command. A failed or unanswered probe counts as `false`, so CDP is the fallback; after
+  // an unanswered one, CDP first checks that the page responds at all.
   const timing = cmd._execution.timing;
   let useMainWorld = false;
+  let pageSilent = false;
   _stamp(timing, 'sw_probe_call');
   try {
     const probe = await _raceMainWorldEval(chrome.scripting.executeScript({
@@ -229,12 +260,13 @@ async function handleEval(cmd) {
       world: 'MAIN',
       func: _canUseMainWorldEval,
       ...(timing ? { args: [true] } : {}),
-    }), 'MAIN-world probe');
+    }), 'MAIN-world probe', _PROBE_TIMEOUT_MS);
     _stamp(timing, 'sw_probe_done');
     const answer = probe[0]?.result;
     useMainWorld = timing ? answer?.ok === true : answer === true;
     _copyStamps(timing, answer, ['pg_probe']);
-  } catch (_) {
+  } catch (error) {
+    pageSilent = error?.unanswered === true;
     _stamp(timing, 'sw_probe_failed');
   }
 
@@ -299,7 +331,7 @@ async function handleEval(cmd) {
   // The probe found no usable injection path, most commonly page CSP. CDP shows Chrome's
   // debugger banner. Once CDP dispatches its result is terminal; only a pre-dispatch
   // attach or shape failure reaches the page relay.
-  if (await _evalViaCdp(cmd, chromeTabId)) return;
+  if (await _evalViaCdp(cmd, chromeTabId, pageSilent)) return;
 
   const relayId = _registerEvalRelay(cmd._execution, String(chromeTabId));
   if (!relayId) {

@@ -51,7 +51,8 @@ function _cdpNow() {
   return Date.now();
 }
 
-async function _releaseCdpObjects(chromeTabId, ...values) {
+// Not awaited: a blocked page never answers.
+function _releaseCdpObjects(chromeTabId, ...values) {
   const objectIds = new Set();
   for (const value of values) {
     const ids = [
@@ -64,17 +65,15 @@ async function _releaseCdpObjects(chromeTabId, ...values) {
     }
   }
   for (const objectId of objectIds) {
-    try {
-      await chrome.debugger.sendCommand(
-        { tabId: chromeTabId }, 'Runtime.releaseObject', { objectId });
-    } catch (_) {}
+    chrome.debugger.sendCommand(
+      { tabId: chromeTabId }, 'Runtime.releaseObject', { objectId })
+      .catch(() => {});
   }
 }
 
 // The timeout counts serviced time only: each sample adds at most 2x _CDP_SAMPLE_MS, so a
-// starved worker is not charged for the time it never ran. After a timeout,
-// `onLateResponse` receives the abandoned promise's eventual settlement.
-function _raceCdpSettlement(work, onLateResponse) {
+// starved worker is not charged for time it never ran.
+function _raceCdpSettlement(work, what, onLateResponse) {
   let sampledAtMs = _cdpNow();
   let accruedMs = 0;
   let timedOut = false;
@@ -87,19 +86,16 @@ function _raceCdpSettlement(work, onLateResponse) {
       if (accruedMs >= _CDP_PROMISE_TIMEOUT_MS) {
         timedOut = true;
         reject(new Error(
-          `promise settlement timed out after ${
-            _CDP_PROMISE_TIMEOUT_MS} ms`));
+          `${what} timed out after ${_CDP_PROMISE_TIMEOUT_MS} ms`));
         return;
       }
       samplerId = setTimeout(sample, _CDP_SAMPLE_MS);
     };
     samplerId = setTimeout(sample, _CDP_SAMPLE_MS);
   });
-  if (onLateResponse) {
-    work.then((lateResponse) => {
-      if (timedOut) onLateResponse(lateResponse);
-    }, () => {});
-  }
+  work.then((lateResponse) => {
+    if (timedOut) onLateResponse(lateResponse);
+  }, () => {});
   return Promise.race([work, guard]).finally(() => clearTimeout(samplerId));
 }
 
@@ -117,13 +113,12 @@ async function _cdpSettle(chromeTabId, remote) {
     { tabId: chromeTabId }, settle[0],
     { ...settle[1], returnByValue: true });
   try {
-    response = remote.subtype === 'promise'
-      ? await _raceCdpSettlement(responsePromise, (lateResponse) => {
-        _releaseCdpObjects(chromeTabId, lateResponse);
-      })
-      : await responsePromise;
+    response = await _raceCdpSettlement(
+      responsePromise,
+      remote.subtype === 'promise' ? 'promise settlement' : 'value read',
+      (lateResponse) => { _releaseCdpObjects(chromeTabId, lateResponse); });
     return { value: response.result?.value, error: _cdpError(response) };
   } finally {
-    await _releaseCdpObjects(chromeTabId, remote, response);
+    _releaseCdpObjects(chromeTabId, remote, response);
   }
 }
