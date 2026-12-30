@@ -785,7 +785,8 @@ and never reaches this gate.
   holds the claim.
 - `GET /tabs?token=X`: active tabs, each with `age` in seconds since its last
   registration. Nothing is pruned by age: an entry lives until unregistered or
-  replaced by a sync.
+  replaced by a sync. `&browser=1` answers `{browser, tabs}` instead of the
+  bare list, `browser` being the state `PUT /command` answers.
 - `POST /register` (body `token`, `tabId`, `url`, `title`; the first two
   required): refreshes an existing tab entry, never creates one;
   `POST /sync-tabs` replaces the token's registry and supplies new tabs. The
@@ -823,7 +824,13 @@ and never reaches this gate.
   instead of overwriting. The answer carries the assigned `did` (delivery id)
   and `command`, the exact dict the queue file holds (the submitted body minus
   routing `token` and `tab`, plus `_did` set to that id), so a caller that must
-  answer the command need not read the queue directory. The SSE frame carries
+  answer the command need not read the queue directory, and `browser`,
+  `stream_service.browser_state`'s word for the token: `connected` while a
+  stream that takes its commands (any but a dashboard's) is live,
+  `reconnecting` for 60 s, the ceiling of the extension's backoff, after the
+  last one ended or the bridge started, else `absent`. The command is queued in
+  every state; the CLI and the MCP tools fail at once on `absent` and only
+  mention `reconnecting`. The SSE frame carries
   the same id as `_did` so the extension can dedup a redelivery. Commands
   unclaimed for `DAEDALUS_CMD_TTL` seconds (default 90) are dropped, not
   delivered stale. An eval command with no `tab` (CLI `-b`, MCP

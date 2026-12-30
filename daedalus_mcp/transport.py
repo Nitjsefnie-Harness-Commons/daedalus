@@ -10,6 +10,8 @@ import weakref
 
 import httpx
 
+from daedalus_cli.transport import STILL_QUEUED
+
 
 class BridgeTransport:
     """Own one caller's bridge URL while sharing loop-keyed client caches."""
@@ -116,7 +118,10 @@ class BridgeSession:
         r = await self.http_client().put(
             path, json=body, headers=self.auth())
         r.raise_for_status()
-        return r.json()
+        answer = r.json()
+        if answer.get('browser') == 'absent':
+            raise RuntimeError(STILL_QUEUED)
+        return answer
 
     async def post(self, path: str, body: dict) -> dict:
         body = {**body, 'token': self.token()}
@@ -166,7 +171,8 @@ class BridgeSession:
     async def poll_result(self, tab: str, timeout: float,
                           interval: float = 0.5,
                           expect_id: str | None = None,
-                          expect_delivery: str | None = None) -> dict:
+                          expect_delivery: str | None = None,
+                          browser: str | None = None) -> dict:
         """Poll until the named command delivery is conditionally consumed.
 
         The delivery id rejects stale results from an earlier invocation even
@@ -180,7 +186,8 @@ class BridgeSession:
         and a fixed first sleep would add half a second to every tool call.
 
         A timeout after a failed peek, except one landing at the deadline, is
-        chained to it and names the outcome unknown."""
+        chained to it and names the outcome unknown. `browser` is what the
+        bridge answered to the command."""
         peek = {}
         if tab:
             peek['tab'] = tab
@@ -235,7 +242,9 @@ class BridgeSession:
                 f'request failed ({named}). The command was sent and may '
                 'have run; check its effect before retrying.'
             ) from failure
-        raise TimeoutError(f'no result within {timeout}s')
+        unseen = (' (no browser was connected to the bridge when the command '
+                  'was sent)' if browser == 'reconnecting' else '')
+        raise TimeoutError(f'no result within {timeout}s{unseen}')
 
     @staticmethod
     def checked_timeout(timeout: float) -> float:
@@ -272,7 +281,7 @@ class BridgeSession:
             return {'command': sent.get('command')}
         res = await self.poll_result(
             'extension', timeout, expect_id=cmd_id,
-            expect_delivery=sent.get('did'))
+            expect_delivery=sent.get('did'), browser=sent.get('browser'))
         if res.get('error'):
             raise RuntimeError(f'ext {cmd_type}: {res["error"]}')
         out = res.get('result', {})

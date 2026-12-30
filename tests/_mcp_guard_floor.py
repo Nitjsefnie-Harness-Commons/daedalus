@@ -438,11 +438,12 @@ UNWITNESSED_GUARDS = {
     # Per registered tool, keyed by the full triple so an entry cannot exempt a
     # same-named function elsewhere; a stale entry is refused. navigate,
     # reload, title and url pass _send_eval a constant id and code, so neither
-    # guard fires. ping's, segment_status's and the tab openers' branches need
-    # a poll body, HTTP status or expired wait the refusal driver cannot set;
-    # they are pinned by test_ping_raises_the_bridge_error, the
-    # test_segment_status_refuses_* pair and
+    # guard fires. The others need a poll body, bridge answer or expired wait
+    # the refusal driver cannot set; they are pinned by
+    # test_ping_raises_the_bridge_error,
+    # test_a_tool_refuses_what_only_the_bridge_can_tell_it and
     # test_a_client_reads_why_a_tool_failed_and_never_a_crash.
+    'list_tabs': {('daedalus_mcp.tools_tabs', 'list_tabs', 'tabs is None')},
     'navigate': {('daedalus_mcp.tools_eval', '_send_eval', 'not cmd_id'),
                  ('daedalus_mcp.tools_eval', '_send_eval', 'not code')},
     'reload': {('daedalus_mcp.tools_eval', '_send_eval', 'not cmd_id'),
@@ -496,7 +497,7 @@ GUARDS_OFF_THE_TOOL_SURFACE = {
     ('daedalus_mcp.transport', 'token', 'not t', 'tests/test_mcp_transport_'
      'guards.py::test_empty_token_context_is_rejected'),
     ('daedalus_mcp.transport', 'poll_result',
-     "raise TimeoutError(f'no result within {timeout}s')",
+     "raise TimeoutError(f'no result within {timeout}s{unseen}')",
      POLL + 'test_poll_reports_timeout_when_no_attempt_is_admitted'),
     ('daedalus_mcp.transport', 'poll_result', 'failure is not None',
      POLL + 'test_poll_reports_an_unknown_outcome_after_a_failed_request'),
@@ -510,6 +511,8 @@ GUARDS_OFF_THE_TOOL_SURFACE = {
      'not math.isfinite(timeout) or timeout <= 0',
      'tests/test_mcp_live_tools.py::'
      'test_a_nonpositive_timeout_admits_no_command_on_either_send_path'),
+    ('daedalus_mcp.transport', 'put', "answer.get('browser') == 'absent'",
+     POLL + 'test_a_command_no_browser_can_take_says_so'),
     ('daedalus_mcp.transport', 'ext_cmd', "res.get('error')",
      POLL + 'test_extension_command_surfaces_result_error'),
     ('daedalus_bridge.env_config', 'env_int',

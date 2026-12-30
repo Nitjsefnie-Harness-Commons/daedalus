@@ -1,5 +1,7 @@
 """Tabs tools for the Daedalus MCP front end."""
 
+from daedalus_cli.transport import NO_BROWSER, connected_tabs
+
 UNCONFIRMED = ('{}, outcome unknown: the {} may have opened. Call `list_tabs` '
                'to check before retrying.')
 
@@ -20,8 +22,12 @@ def register(mcp, bridge):
     async def list_tabs() -> list[dict]:
         """List active Daedalus-registered Chrome tabs, each with the age of
         its last registration. Entries are not pruned by age: a tab persists
-        until it is unregistered or replaced by a sync."""
-        return await bridge.get('/tabs')
+        until it is unregistered or replaced by a sync. With no browser
+        connected to the bridge it fails and says so."""
+        tabs = connected_tabs(await bridge.get('/tabs', browser='1'))
+        if tabs is None:
+            raise RuntimeError(NO_BROWSER)
+        return tabs
 
     @mcp.tool()
     async def open_tab(url: str, background: bool = False,

@@ -20,6 +20,12 @@ _stream_ids = itertools.count(1)
 _stream_lock = threading.Lock()
 _last_delivery_ts = 0.0
 
+# The extension's reconnect backoff tops out at 60 s.
+RECONNECT_SECONDS = 60
+_monotonic = time.monotonic
+_started = _monotonic()
+_last_browser = {}  # {token: when its last command stream ended}
+
 # Refused candidates are retained, so without this record the same object would
 # log on every drain pass. Key: the candidate's logical name plus the refused
 # object's incarnation (device, inode, change-time): the TTL sweep vacates
@@ -74,7 +80,7 @@ def register(token, tab):
                     print(f'[STREAM] REPLACED tab={tab[:8]}', flush=True)
         stream_id = next(_stream_ids)
         _active_streams[stream_id] = {
-            'key': key, 'tab': tab, 'killed': killed_event,
+            'key': key, 'token': token, 'tab': tab, 'killed': killed_event,
             'subscription': subscription, 'cursor': None}
     return stream_id, killed_event
 
@@ -84,6 +90,20 @@ def unregister(stream_id, killed_event):
         entry = _active_streams.get(stream_id)
         if entry is not None and entry['killed'] is killed_event:
             del _active_streams[stream_id]
+            if not entry['subscription']:
+                _last_browser[entry['token']] = _monotonic()
+
+
+def browser_state(token):
+    """`connected` while a stream that takes the token's commands is open,
+    `reconnecting` while one may still come back, else `absent`."""
+    with _stream_lock:
+        if any(entry['token'] == token and not entry['subscription']
+               for entry in _active_streams.values()):
+            return 'connected'
+        ended = _last_browser.get(token, _started)
+    return ('reconnecting' if _monotonic() - ended < RECONNECT_SECONDS
+            else 'absent')
 
 
 def snapshot():

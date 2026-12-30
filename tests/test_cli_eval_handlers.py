@@ -53,6 +53,9 @@ def _stdin(text):
         sys.stdin = original
 
 
+TABS = '/tabs?browser=1'
+
+
 def test_do_tabs_renders_one_row_per_tab_in_age_order(tmp):
     # The listing sorts by age, so the older tab must arrive first, or a
     # handler that kept the bridge's order would pass.
@@ -64,10 +67,10 @@ def test_do_tabs_renders_one_row_per_tab_in_age_order(tmp):
          'title': 'Nine'},
     ]
     recorded, out = run_cli(
-        ['tabs'], [tabs], module=commands_eval, plan=[_api_get('/tabs')],
+        ['tabs'], [tabs], module=commands_eval, plan=[_api_get(TABS)],
         token=TOK)
 
-    assert recorded.api_calls == [('GET', '/tabs', None)], recorded.api_calls
+    assert recorded.api_calls == [('GET', TABS, None)], recorded.api_calls
     # 48 and 49 spaces: the 50-wide title cell's padding plus two before the
     # url.
     assert out == (
@@ -82,7 +85,7 @@ def test_do_tabs_truncates_a_title_at_fifty_columns(tmp):
         ['tabs'],
         [[{'tabId': 'tab4', 'age': 1, 'url': 'https://three.example.com/',
            'title': 'T' * 60}]],
-        module=commands_eval, plan=[_api_get('/tabs')], token=TOK)
+        module=commands_eval, plan=[_api_get(TABS)], token=TOK)
 
     assert out == (
         '  tab4     1s  ' + 'T' * 50
@@ -95,28 +98,42 @@ def test_do_tabs_json_prints_the_list_it_was_given(tmp):
     tabs = [{'tabId': 'tab9', 'age': 5}]
     _recorded, out = run_cli(
         ['tabs', '--json'], [tabs], module=commands_eval,
-        plan=[_api_get('/tabs')], token=TOK)
+        plan=[_api_get(TABS)], token=TOK)
 
     assert out == '[\n  {\n    "tabId": "tab9",\n    "age": 5\n  }\n]\n', \
         repr(out)
 
     _recorded, out = run_cli(
         ['tabs', '--json'], [None], module=commands_eval,
-        plan=[_api_get('/tabs')], token=TOK)
+        plan=[_api_get(TABS)], token=TOK)
 
     assert out == '[]\n', repr(out)
 
     _recorded, out = run_cli(
         ['tabs'], [[{'tabId': 'tab3'}]], module=commands_eval,
-        plan=[_api_get('/tabs')], token=TOK)
+        plan=[_api_get(TABS)], token=TOK)
 
     assert out == '  tab3     ?s  ' + ' ' * 52 + '\n', repr(out)
 
-    _recorded, out = run_cli(
-        ['tabs'], [[]], module=commands_eval, plan=[_api_get('/tabs')],
-        token=TOK)
+    for answer in ([], {'browser': 'connected', 'tabs': []}):
+        _recorded, out = run_cli(
+            ['tabs'], [answer], module=commands_eval, plan=[_api_get(TABS)],
+            token=TOK)
+        assert out == 'No active tabs\n', repr(out)
 
-    assert out == 'No active tabs\n', repr(out)
+
+def test_do_tabs_fails_with_no_browser_to_have_tabs(tmp):
+    del tmp
+    tabs = [{'tabId': 'tab9', 'age': 5}]
+    for browser, listed in (('absent', tabs), ('reconnecting', [])):
+        code, out = run_cli_exit(
+            ['tabs'], [{'browser': browser, 'tabs': listed}],
+            module=commands_eval, plan=[_api_get(TABS)], token=TOK)
+        assert (code, out) == (commands_eval.NO_BROWSER, ''), (browser, code)
+    _recorded, out = run_cli(
+        ['tabs'], [{'browser': 'reconnecting', 'tabs': tabs}],
+        module=commands_eval, plan=[_api_get(TABS)], token=TOK)
+    assert out.startswith('  tab9'), out
 
 
 def test_do_put_sends_the_file_it_read_and_waits_for_the_result(tmp):

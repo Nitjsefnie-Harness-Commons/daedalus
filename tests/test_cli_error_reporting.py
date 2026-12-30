@@ -2,6 +2,7 @@
 """The CLI's failure paths: one line, on one stream, never a traceback."""
 import contextlib
 import io
+import json
 import subprocess
 import sys
 from pathlib import Path
@@ -15,6 +16,7 @@ from _queueread import queued_command  # noqa: E402
 
 sys.path.insert(0, str(_util.ROOT))
 
+from daedalus_cli import transport  # noqa: E402
 from daedalus_cli.output import print_result  # noqa: E402
 
 TOK = 'clitok'
@@ -211,6 +213,20 @@ def test_a_lost_answer_to_a_command_is_an_unknown_outcome(tmp):
                 'may have run; check its effect before retrying.\n'), r
         else:
             assert r.stderr == 'HTTP 500: \n', r
+
+
+def test_a_command_says_when_no_browser_is_connected(tmp):
+    del tmp
+    for browser, code, said in (
+            ('absent', 1, transport.STILL_QUEUED + '\n'),
+            ('reconnecting', 0, transport.NO_BROWSER
+             + ' right now; it may be reconnecting.\n'),
+            ('connected', 0, '')):
+        body = json.dumps({'did': 'd1', 'browser': browser}).encode()
+        with html_front_end(200, body) as base:
+            r = run_cli(['navigate', 'https://example.com/'],
+                        cli_env(DAEDALUS_URL=base, DAEDALUS_TOKEN=TOK))
+        assert (r.returncode, r.stderr) == (code, said), (browser, r)
 
 
 def test_missing_token_is_an_error(tmp):

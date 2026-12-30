@@ -9,6 +9,7 @@ import time
 
 from pathlib import Path
 import sys
+from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import _case_fold  # noqa: E402
@@ -63,27 +64,33 @@ def test_write_frame_emits_exact_command_event_and_flushes_once(_tmp):
 
 def test_write_frame_propagates_write_errors(_tmp):
     service = _load_service('stream_service_frame_write_error')
-    sink = _RecordingByteSink(fail_at='write')
+    for stage, flushes in (('write', 0), ('flush', 1)):
+        sink = _RecordingByteSink(fail_at=stage)
+        try:
+            service.write_frame(sink, {'id': 'frame-check'})
+        except BrokenPipeError as error:
+            assert str(error) == f'{stage} failed', error
+        else:
+            raise AssertionError(f'{stage} error was swallowed')
+        assert sink.flushes == flushes, (stage, sink.flushes)
 
-    try:
-        service.write_frame(sink, {'id': 'frame-check'})
-    except BrokenPipeError as error:
-        assert str(error) == 'write failed', error
-    else:
-        raise AssertionError('write error was swallowed')
 
-    assert sink.flushes == 0, sink.flushes
-
-    sink = _RecordingByteSink(fail_at='flush')
-
-    try:
-        service.write_frame(sink, {'id': 'frame-check'})
-    except BrokenPipeError as error:
-        assert str(error) == 'flush failed', error
-    else:
-        raise AssertionError('flush error was swallowed')
-
-    assert sink.flushes == 1, sink.flushes
+def test_browser_state_follows_the_streams_that_take_commands(_tmp):
+    service: Any = _load_service('stream_service_browser_state')
+    clock = [service._started]
+    service._monotonic = lambda: clock[0]
+    assert service.browser_state('tok') == 'reconnecting'  # just started
+    clock[0] += 60
+    service.register('tok', service.command_queue.DASHBOARD_TAB)
+    service.register('other', 'extension')
+    assert service.browser_state('tok') == 'absent'
+    for tab in ('extension', ''):
+        stream = service.register('tok', tab)
+        assert service.browser_state('tok') == 'connected', tab
+        service.unregister(*stream)
+        assert service.browser_state('tok') == 'reconnecting', tab
+        clock[0] += 60
+        assert service.browser_state('tok') == 'absent', tab
 
 
 def test_queue_drain_honors_explicit_ttl_and_frame_writer(tmp):
@@ -465,109 +472,65 @@ def test_poll_answers_empty_for_a_missing_or_malformed_file(tmp):
     assert path.exists(), path
 
 
-def test_the_delivered_queue_line_carries_no_full_token(tmp):
-    # The queue name is <token>_<tab>, and every drain fires this line, so a
-    # full name would print the credential on every delivered command.
+def _redacted_line(action, answer):
+    output = io.StringIO()
+    with contextlib.redirect_stdout(output):
+        got = action()
+    assert got == answer, got
+    line = output.getvalue()
+    assert 'tok-verify' not in line, line
+    return line
+
+
+# Queue and legacy names open with the token, and `secret=` is passed per call
+# site, so every line a drain prints has its own row below.
+def test_no_drained_line_carries_the_full_token(tmp):
     service = _load_service('stream_service_deliver_redact')
-    qdir = Path(tmp) / 'commands' / 'tok-verify_tab1'
-    qdir.mkdir(parents=True)
-    (qdir / '0000000000001_000001.json').write_text(
-        '{"id":"fresh"}', encoding='utf-8')
-    output = io.StringIO()
-    with contextlib.redirect_stdout(output):
-        delivered = service.drain_queue(
-            qdir, None, None, command_ttl=100,
-            frame_writer=lambda frame: None, secret='tok-verify')
-    assert delivered == 1, delivered
-    line = output.getvalue()
-    assert 'tok-verify' not in line, line
-    assert 'tok-veri…' in line, line
-
-    qdir = Path(tmp) / 'commands' / 'tok-verify_tab2'
-    qdir.mkdir(parents=True)
-    expired = qdir / '0000000000002_000002.json'
-    expired.write_text('{"id":"expired"}', encoding='utf-8')
     stale = time.time() - 150
-    os.utime(expired, (stale, stale))
-    output = io.StringIO()
-    with contextlib.redirect_stdout(output):
-        service.drain_queue(
+    for tab, body, delivered, said in (
+            ('tab1', '{"id":"fresh"}', 1, 'DELIVERED q=tok-veri…_tab1 '),
+            ('tab2', '{"id":"expired"}', 0, 'TTL-DROP tok-veri…_tab2/'),
+            ('tab3', None, 0, 'REFUSED q=tok-veri…_tab3/')):
+        qdir = Path(tmp) / 'commands' / f'tok-verify_{tab}'
+        entry = qdir / '0000000000001_000001.json'
+        if body is None:
+            entry.mkdir(parents=True)
+        else:
+            qdir.mkdir(parents=True)
+            entry.write_text(body, encoding='utf-8')
+        if tab == 'tab2':
+            os.utime(entry, (stale, stale))
+        line = _redacted_line(lambda qdir=qdir: service.drain_queue(
             qdir, None, None, command_ttl=100,
-            frame_writer=lambda frame: None, secret='tok-verify')
-    line = output.getvalue()
-    assert 'tok-verify' not in line, line
-    assert '[STREAM] TTL-DROP tok-veri…_tab2/' in line, line
+            frame_writer=lambda frame: None, secret='tok-verify'), delivered)
+        assert f'[STREAM] {said}' in line, line
 
-    qdir = Path(tmp) / 'commands' / 'tok-verify_tab3'
-    qdir.mkdir(parents=True)
-    (qdir / 'refused-entry.json').mkdir()
-    output = io.StringIO()
-    with contextlib.redirect_stdout(output):
-        service.drain_queue(
-            qdir, None, None, command_ttl=100,
-            frame_writer=lambda frame: None, secret='tok-verify')
-    line = output.getvalue()
-    assert 'tok-verify' not in line, line
-    assert '[STREAM] REFUSED q=tok-veri…_tab3/' in line, line
-
-
-def test_the_poll_refused_line_carries_no_full_token(tmp):
-    # `secret=` is passed per call site, so the poll producer needs its own
-    # test: dropping `secret=token` there would leak the whole token.
-    _case_fold.require_second_name(
-        Path(tmp), "poll's refusal redacts the token's legacy file",
-        os.link, 'give one file a second name (a hard link)')
-    service = _load_service('stream_service_poll_refused_redact')
-    cq = service.command_queue
-    cmd_dir = Path(tmp)
-    _, legacy = cq.command_target_names('tokverify')
-    entry = cmd_dir / legacy
-    twin = cmd_dir / 'twin.json'
-    twin.write_text('{}', encoding='utf-8')
-    os.link(twin, entry)  # a hard link carries two names: poll refuses it
-    output = io.StringIO()
-    with contextlib.redirect_stdout(output):
-        answer = service.poll_legacy(cmd_dir, 'tokverify')
-    assert answer == (200, {}), answer
-    line = output.getvalue()
-    assert '[STREAM] REFUSED' in line, line
-    assert 'tokverify' not in line, line
-    assert 'tokverif…' in line, line
-
-
-def test_the_legacy_refused_line_carries_no_full_token(tmp):
-    # The legacy-drain producer's own `secret=` argument needs its own test.
-    service = _load_service('stream_service_legacy_redact')
     legacy = Path(tmp) / 'tok-verify_tab4.json'
     legacy.write_text('{"id":"legacy"}', encoding='utf-8')
-    output = io.StringIO()
-    with contextlib.redirect_stdout(output):
-        delivered = service.drain_legacy_file(
-            legacy, 'tab4', command_ttl=100,
-            frame_writer=lambda frame: None, secret='tok-verify')
-    assert delivered == 1, delivered
-    line = output.getvalue()
-    assert 'tok-verify' not in line, line
-    assert 'tok-veri…' in line, line
+    line = _redacted_line(lambda: service.drain_legacy_file(
+        legacy, 'tab4', command_ttl=100,
+        frame_writer=lambda frame: None, secret='tok-verify'), 1)
+    assert '[STREAM] DELIVERED legacy=tok-veri…' in line, line
 
+
+def test_no_refused_legacy_line_carries_the_full_token(tmp):
     _case_fold.require_second_name(
-        Path(tmp), 'a refused legacy drop keeps the token out of its line',
+        Path(tmp), 'a refusal redacts the name of the legacy file',
         os.link, 'give one file a second name (a hard link)')
-    service = _load_service('stream_service_legacy_refused_redact')
-    legacy = Path(tmp) / 'tok-verify_tab6.json'
-    twin = Path(tmp) / 'tok-verify_tab6_twin.json'
-    twin.write_text('{}', encoding='utf-8')
-    os.link(twin, legacy)  # a hard link carries two names: the drain refuses
-    output = io.StringIO()
-    with contextlib.redirect_stdout(output):
-        delivered = service.drain_legacy_file(
-            legacy, 'tab6', command_ttl=100,
-            frame_writer=lambda frame: None, secret='tok-verify')
-    assert delivered == 0, delivered
-    line = output.getvalue()
-    assert '[STREAM] REFUSED' in line, line
-    assert 'tok-verify' not in line, line
-    assert 'tok-veri…' in line, line
+    service = _load_service('stream_service_refused_redact')
+    polled, drained = (
+        Path(tmp) / f'tok-verify{tab}.json' for tab in ('', '_tab6'))
+    for entry in (polled, drained):
+        twin = entry.with_suffix('.twin')
+        twin.write_text('{}', encoding='utf-8')
+        os.link(twin, entry)  # a hard link carries two names: refused
+    for action, answer in (
+            (lambda: service.poll_legacy(Path(tmp), 'tok-verify'), (200, {})),
+            (lambda: service.drain_legacy_file(
+                drained, 'tab6', command_ttl=100,
+                frame_writer=lambda frame: None, secret='tok-verify'), 0)):
+        line = _redacted_line(action, answer)
+        assert '[STREAM] REFUSED legacy=tok-veri…' in line, line
 
 
 def _symlinked_legacy_file(command_dir):
