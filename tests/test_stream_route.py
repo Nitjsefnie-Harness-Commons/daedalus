@@ -84,6 +84,7 @@ def _one_tick(route, sink, tmp, token, tab, *, keepalive=15, clock=None):
     # the dashboard drain keeps its cursor in the registry entry.
     steps = iter(clock if clock is not None else (0.0, 0.0, 0.0, 0.0))
     route._now = lambda: next(steps, 5000.0)
+    route.stream_service._unanswered.clear()  # another test's
     targets = route.resolve_targets(tmp, token, tab)
     assert targets is not None, 'the fixture targets were refused'
     stream_id, killed = route.stream_service.register(token, tab)

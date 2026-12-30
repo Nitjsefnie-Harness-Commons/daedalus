@@ -41,6 +41,29 @@ def _first_stream_data(response):
             return json.loads(line[len(b'data: '):])
 
 
+def test_a_command_lost_in_a_dead_stream_reaches_its_replacement(tmp):
+    token = 'lifecycle-test'
+
+    def send(name):
+        status, sent = _util.request(base + '/command', 'PUT', body={
+            'token': token, 'tab': '7', 'id': name, 'code': '1'})
+        assert (status, json.loads(sent)['browser']) == (200, 'connected')
+        return json.loads(sent)['did']
+
+    with _util.bridge(tmp, env={'DAEDALUS_TOKEN': token}) as (base, _):
+        dead, unread = _open_stream(base, 'extension')
+        lost = send('lost')
+        # Read here only to know it was written; its peer never answers.
+        assert _first_stream_data(unread)['_did'] == lost
+        live, response = _open_stream(base, 'extension')
+        send('next')
+        frames = [_first_stream_data(response) for _ in range(2)]
+        dead.close()
+        live.close()
+    assert [frame['id'] for frame in frames] == ['lost', 'next'], frames
+    assert (frames[0]['_did'], frames[0]['chromeTab']) == (lost, '7'), frames
+
+
 def _wait_for_stream_count(base, expected):
     deadline = time.time() + 5
     while True:

@@ -75,6 +75,39 @@ def test_write_frame_propagates_write_errors(_tmp):
         assert sink.flushes == flushes, (stage, sink.flushes)
 
 
+def test_an_unanswered_frame_is_resent_to_the_next_stream_only(_tmp):
+    service: Any = _load_service('stream_service_resend')
+    now_ms = int(time.time() * 1000)
+    first, second = threading.Event(), threading.Event()
+    lost, answered, stale, own = (
+        f'{now_ms}_1', f'{now_ms}_2', f'{now_ms - 91000}_3', 'legacy-1-2-0')
+    for did in (lost, answered, stale, own, None, 7):
+        service.write_remembered(
+            _RecordingByteSink(), 'tok', first, 90, {'id': 'x', '_did': did})
+    service.write_remembered(
+        _RecordingByteSink(), 'other', first, 90, {'id': 'x', '_did': 'o'})
+    service.result_store.record_delivery(answered)
+
+    def resent(stream, sink=None):
+        sink = sink or _RecordingByteSink()
+        service.resend_unanswered(sink, 'tok', stream)
+        return [did for did in (lost, answered, stale, own, 'o')
+                if f'"_did": "{did}"'.encode() in sink.data]
+
+    assert resent(first) == []
+    try:
+        resent(second, _RecordingByteSink(fail_at='write'))
+    except BrokenPipeError:
+        pass  # a failed resend stays due
+    assert resent(second) == [lost, own]
+    assert resent(second) == []
+
+    service._UNANSWERED_LIMIT = 1
+    service.write_remembered(
+        _RecordingByteSink(), 'tok', first, 90, {'id': 'x', '_did': 'new'})
+    assert [did for _, did in service._unanswered] == ['new']
+
+
 def test_browser_state_follows_the_streams_that_take_commands(_tmp):
     service: Any = _load_service('stream_service_browser_state')
     clock = [service._started]
