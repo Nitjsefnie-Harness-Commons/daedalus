@@ -364,17 +364,10 @@ jobs:
   #   `run:` block, over-broad `permissions:`, credential persistence after
   #   checkout, unpinned action references.
   #
-  # Both tools are pinned, and actionlint is verified by checksum rather than
-  # trusted from the release page: a linter that runs before every other gate
-  # is a supply-chain position worth defending.
-  #
-  # The checksum below is recorded HERE rather than read from the release's own
-  # checksums file, which is the property that matters: it is a value this
-  # repository decides and anyone reviewing this line can check, rather than a
-  # value republished by whoever published the binary. The actionlint build
-  # comes from a fork of ours, so the checksum file beside the asset is written
-  # by the same party as the asset. Upstream's release is not immutable either,
-  # so the delta is who holds write access, not whether the tag can move.
+  # Both tools are pinned. The actionlint checksum is recorded HERE, not read
+  # from the release's own checksums file: that file is written by whoever
+  # published the binary, while this value is reviewed in this repository. The
+  # build comes from a fork of ours, and no release of it is immutable.
   #
   # A suppression belongs at the offending line as a `# zizmor: ignore[rule]`
   # comment with a justification, never as a raised threshold here — a
@@ -1206,3 +1199,8 @@ jobs:
         run: python3 scripts/ci/aggregate_gate.py
       - if: github.event_name == 'pull_request' || github.ref_name == github.event.repository.default_branch
         uses: Nitjsefnie-Actions/freshness@bdf5152dd12b0c116a179ef59598d0ba7defd00e # v1.4.0
+        with:
+          exclude-paths: |
+            .github/comment-share.json
+            .github/size-baseline.json
+            .github/test-times.json
