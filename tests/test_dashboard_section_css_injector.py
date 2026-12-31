@@ -591,3 +591,27 @@ def test_remove_drops_a_failed_record_and_refuses_a_live_one(_tmp):
         'a{--seed:1}', 'b{--seed:2}'], report
     assert [e['css'] for e in report['left']] == [
         'b{--seed:2}', 'a{--seed:1}'], report
+
+
+def test_a_rule_for_the_active_tab_is_removed_from_the_tab_it_went_to(_tmp):
+    report = _run('container.find("[data-role=css]").value = "a{color:red}";\n'
+                  'button("INJECT").click();\n' + SETTLED
+                  + 'button("remove", container).click();\n' + SETTLED
+                  + 'sectionReport({ toasts: toasts() });\n',
+                  setup=TABS_ONLY, answers=(INJECTED, REMOVED))
+    injected, removed = shared.commands(report)
+    assert 'tabId' not in injected, report
+    assert (removed['type'], removed['tabId']) == ('remove-css', 5), report
+    assert _store(report) == [], report
+
+
+def test_a_record_whose_tab_is_closed_can_be_removed(_tmp):
+    report = _run('container.all().filter((el) => el.tag === "button"\n'
+                  '  && el.textContent === "remove").forEach((el, at) => {\n'
+                  '  if (rowTexts(container)[at + 1][1] === "11")'
+                  ' el.click(); });\n' + SETTLED
+                  + 'sectionReport({ toasts: toasts() });\n',
+                  answers=("answer('remove-css',"
+                           " { error: 'No tab with id: 11.' });\n",))
+    assert [entry['tabId'] for entry in _store(report)] == [''], report
+    assert [toast['type'] for toast in report['toasts']] == ['ok'], report

@@ -1,9 +1,9 @@
 // §05 HOTFIXES — persistent code injected on every page load.
 
-import { h, field, clear, fmtDateTime, truncate, errMsg, toast, armedAction } from './_util.js';
-import { extCmd } from '../api.js';
+import { h, field, clear, fmtDateTime, truncate, errMsg, toast, armedAction, loadPerBridge } from './_util.js';
+import { extCmd, bridgeSettings } from '../api.js';
 
-export function mount(container) {
+export function mount(container, bus) {
   const root = h('div', {},
     h('div', { class: 'toolbar' },
       h('button', { data: { role: 'refresh' } }, 'refresh'),
@@ -140,5 +140,5 @@ export function mount(container) {
     catch (e) { toast(errMsg(e), 'err'); }
   });
 
-  load();
+  loadPerBridge(bus, bridgeSettings, load);
 }

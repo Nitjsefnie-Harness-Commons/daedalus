@@ -1,13 +1,13 @@
 // §11 UPLOADS — paged browser of $DAEDALUS_DIR/uploads/<token>/…
 
-import { h, clear, fmtSize, fmtDateTime, truncate, errMsg, toast, armedAction } from './_util.js';
-import { api, getToken, objectUrl } from '../api.js';
+import { h, clear, fmtSize, fmtDateTime, truncate, errMsg, toast, armedAction, loadPerBridge } from './_util.js';
+import { api, getToken, objectUrl, bridgeSettings } from '../api.js';
 
 const PAGE_SIZE = 50;
 // The types the bridge stores as screenshots, which an <img> can show.
 const PREVIEWABLE = /\.(png|jpe?g|webp)$/i;
 
-export function mount(container) {
+export function mount(container, bus) {
   const root = h('div', {},
     h('div', { class: 'toolbar' },
       h('button', { data: { role: 'refresh' } }, 'refresh'),
@@ -191,5 +191,5 @@ export function mount(container) {
     } catch (e) { toast(errMsg(e), 'err'); }
   }, { confirmLabel: 'confirm wipe everything' }));
 
-  load();
+  loadPerBridge(bus, bridgeSettings, load);
 }

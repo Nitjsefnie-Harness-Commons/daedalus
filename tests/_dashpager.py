@@ -59,7 +59,7 @@ const { mount } = await bounded(
 phase('dashboard module imported');
 phase('dashboard call started');
 const container = new El('div');
-mount(container);
+mount(container, { on() {} });
 await bounded(settle(), 'first listing render', _dashnodeStepTimeoutMs);
 const metaEl = container.find('[data-role=meta]');
 const prevBtn = container.find('[data-role=prev]');
@@ -118,7 +118,7 @@ const { mount } = await bounded(
 phase('dashboard module imported');
 phase('dashboard call started');
 const container = new El('div');
-mount(container);
+mount(container, { on() {} });
 await bounded(settle(), 'listing with one row render', _dashnodeStepTimeoutMs);
 const metaEl = container.find('[data-role=meta]');
 const listEl = container.find('[data-role=list]');

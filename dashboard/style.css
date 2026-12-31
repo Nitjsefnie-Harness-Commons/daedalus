@@ -274,6 +274,11 @@ button.danger:hover { border-color: var(--red); color: var(--red); }
 button.ghost { border-color: transparent; color: var(--text-dim); padding: 3px 8px; }
 button.ghost:hover { color: var(--amber); border-color: var(--border-2); }
 button.sm { font-size: 10.5px; padding: 3px 8px; }
+button.in-row {
+  border: 0; padding: 0; color: inherit; font-size: 11px; letter-spacing: 0;
+  max-width: 100%; overflow: hidden; text-align: left; text-overflow: ellipsis;
+  text-transform: none; white-space: nowrap;
+}
 
 /* Armed state — waiting for a second click to confirm a destructive action. */
 button.armed, .btn.armed {

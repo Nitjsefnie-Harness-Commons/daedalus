@@ -27,10 +27,10 @@ function appendAll(target, items) {
   }
 }
 
-// `placeholder` labels the empty-value option, for sections where "no tab named" means the active one.
-// Without one, the select shows `emptyLabel` when the list is empty, since it would offer nothing.
+// `placeholder` labels the empty-value option, which stays the choice until the user makes one:
+// a select without it would aim at its first tab. An empty list shows `emptyLabel` instead.
 export function bindTabSelector(select, options) {
-  const { getToken, api, bus, placeholder = null,
+  const { getToken, api, bus, placeholder,
           emptyLabel = null, errorLabel = null, interval = 0 } = options;
 
   function only(label) {
@@ -53,15 +53,11 @@ export function bindTabSelector(select, options) {
     }
     const current = select.value;
     clear(select);
-    if (placeholder !== null) {
-      select.appendChild(h('option', { value: '' }, placeholder));
-    }
+    select.appendChild(h('option', { value: '' },
+      tabs.length === 0 && emptyLabel !== null ? emptyLabel : placeholder));
     for (const t of tabs) {
       select.appendChild(h('option', { value: t.tabId },
         `${t.tabId}  ${truncate(t.title || t.url || '', 60)}`));
-    }
-    if (tabs.length === 0 && placeholder === null && emptyLabel !== null) {
-      select.appendChild(h('option', { value: '' }, emptyLabel));
     }
     // Keep the selection only while its tab is listed: a stale value would aim the next command at a gone tab.
     if (current && Array.from(select.options).some((o) => o.value === current)) {
@@ -79,6 +75,21 @@ export function bindTabSelector(select, options) {
   });
   if (interval) setInterval(populate, interval);
   return populate;
+}
+
+// Loads now, and again once the stream connects with other settings than the last load had.
+export function loadPerBridge(bus, settings, load) {
+  let loaded;
+  const run = () => { loaded = settings(); load(); };
+  bus.on((ev) => {
+    if (ev.__internal && ev.status === 'connected' && settings() !== loaded) run();
+  });
+  run();
+}
+
+// For what a click on its row opens: the button takes the focus, and its click bubbles.
+export function rowButton(text) {
+  return h('button', { class: 'in-row' }, text);
 }
 
 // Every section shares one document, so the `for`/`id` pair needs a document-wide unique id.
@@ -111,7 +122,8 @@ export function fmtTime(ms) {
 export function fmtDateTime(ms) {
   if (!ms) return '—';
   const d = new Date(typeof ms === 'number' ? ms * (ms < 1e12 ? 1000 : 1) : Date.parse(ms));
-  return d.toISOString().replace('T', ' ').slice(0, 19);
+  const local = new Date(d - d.getTimezoneOffset() * 60000);
+  return local.toISOString().replace('T', ' ').slice(0, 19);
 }
 
 export function fmtSize(n) {

@@ -48,7 +48,7 @@ const { mount } = await bounded(
 phase('dashboard module imported');
 phase('dashboard call started');
 const container = new El('div');
-mount(container);
+mount(container, { on() {} });
 function rowFor(id) {
   return container.find('[data-role=list]').all().find(
     (el) => el.tag === 'tr' && el.textContent.includes(id));

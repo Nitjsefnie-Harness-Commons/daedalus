@@ -162,14 +162,6 @@ def test_the_five_result_pane_states_are_distinguishable(_tmp):
         refused
 
 
-def test_a_run_in_flight_has_not_reached_the_wire_yet(_tmp):
-    report = _run(
-        _press() + 'sectionReport({ pane: pane(), sent: sent() });\n',
-        answers=(ANSWER_TEXT,))
-    assert report['pane'] == ['pane', 'running…'], report
-    assert report['sent'] == [], report
-
-
 def test_a_call_sends_the_trimmed_method_and_an_empty_params_object(_tmp):
     # An empty box is `{}`, not an absent member: "no arguments" versus
     # "nothing to send" on the bridge.

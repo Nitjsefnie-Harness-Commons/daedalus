@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """What the dashboard does with what the bridge tells it, run in a Node VM."""
 import json
+import os
 import re
 import sys
 from pathlib import Path
@@ -8,9 +9,12 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import _dashfetch  # noqa: E402
 import _dashnode  # noqa: E402
-import _dashnode_retry_control as retry  # noqa: E402
+import _util  # noqa: E402
+from _bridge import BRIDGE_ENV, TOK  # noqa: E402
 from _jsread import blank_js_comments  # noqa: E402
+from _noderun import run_node_argv, run_node_program  # noqa: E402
 from _repo import ROOT  # noqa: E402
+from _stream_fake import require_node  # noqa: E402
 from _worker_sources import event_target_stub  # noqa: E402
 
 
@@ -250,7 +254,7 @@ function response(status, data) {
   // the scenario knows before the first request. GET is the only method
   // either leg is sent with, so a POST to the same target is a different
   // request.
-  const PEEK = '/result?tab=extension';
+  const PEEK = '/result?tab=extension&delivery=command-delivery';
   const CONSUME = PEEK + '&consume=1&expected=result-generation';
   const ENVELOPE = {
     id: 'dashboard-command',
@@ -561,117 +565,95 @@ def test_no_dashboard_export_is_unreferenced(_tmp):
     assert not unused, f'exported but referenced nowhere: {unused}'
 
 
-# A `test_` function in a non-suite module never runs, so the doubles live in
-# `tests/_dashnode_retry_control.py`.
-def test_windows_retries_one_outer_timeout_then_returns_success(_tmp):
-    result, events, diagnostic = retry._controlled_run(
-        'win32', (101, [retry._timeout(),
-                        retry._outcome(-9, 'first', 'error')]),
-        (202, [retry._outcome(0, 'second success', 'second stderr')]))
-    assert result.stdout == 'second success', result
-    assert [event[:2] for event in events] == [
-        ('popen', 101), ('communicate', 101), ('kill', 101),
-        ('communicate', 101), ('popen', 202), ('communicate', 202)], events
-    assert diagnostic.count('\n') == 1, diagnostic
-    expected = ('recovered', 'attempt 1', 'pid 101')
-    assert all(part in diagnostic for part in expected), diagnostic
+_SHARED_SLOT = r"""
+const [apiPath, base, token] = process.argv.slice(1);
+globalThis.localStorage = {
+  getItem: (key) => (key === 'daedalus-token' ? token : base),
+};
+const realFetch = globalThis.fetch;
+const post = (did, id) => realFetch(base + '/result', {
+  method: 'POST', headers: { Authorization: 'Bearer ' + token },
+  body: JSON.stringify({ token, tabId: 'extension', id, result: id,
+    error: null, ts: 1, _did: did }),
+});
+// Another client's result lands behind each of the dashboard's own.
+globalThis.fetch = async (target, init) => {
+  const answer = await realFetch(target, init);
+  if (String(target).endsWith('/command')) {
+    const { did } = await answer.clone().json();
+    await post(did, JSON.parse(init.body).id);
+    await post('another-' + did, 'another');
+  }
+  return answer;
+};
+(async () => {
+  const { runCommand } = await import('data:text/javascript;base64,'
+    + require('fs').readFileSync(apiPath).toString('base64'));
+  const seen = await Promise.all(['one', 'two'].map(
+    (id) => runCommand({ type: 'list-hotfixes', id, timeout: 5000 })
+      .then((ok) => ok.result, (error) => error.message)));
+  process.stdout.write(JSON.stringify(seen));
+})();
+"""
 
 
-def test_two_windows_outer_timeouts_keep_both_attempt_records(_tmp):
-    failure, events, _ = retry._controlled_run(
-        'win32', (301, [retry._timeout(), retry._outcome(
-            -9, 'complete one', '[phase] dashboard module imported\n')]),
-        (302, [retry._timeout(), retry._outcome(
-            -9, 'complete two', '[phase] dashboard call settled\n')]))
-    expected = ('after 2 attempts', 'attempt 1:', 'attempt 2:', 'pid: 301',
-                'pid: 302', "executable: '/node'", "argv: ('/node',",
-                'outer timeout: 5s', 'kill issued: yes',
-                'drain outcome: completed', 'return code: -9',
-                'last phase: dashboard module imported',
-                'last phase: dashboard call settled', 'complete one',
-                'complete two')
-    assert all(part in failure for part in expected), failure
-    assert [event[0] for event in events].count('popen') == 2, events
+def test_the_dashboard_reads_its_own_results_beside_another_clients(tmp):
+    with _util.bridge(tmp, env=BRIDGE_ENV) as (base, _docroot):
+        done = run_node_program(
+            require_node(), _SHARED_SLOT,
+            [str(ROOT / 'dashboard' / 'api.js'), base, TOK], cwd=ROOT)
+    assert done.returncode == 0, (done.returncode, done.stderr)
+    assert json.loads(done.stdout) == ['one', 'two'], done.stdout
 
 
-def test_cumulative_byte_timeout_output_is_decoded_once(_tmp):
-    failure, _, _ = retry._controlled_run('linux', (402, [
-        retry._timeout(b'A\xe2'), retry._timeout(b'A\xe2\x82\xacB')]))
-    assert "stdout: 'A€B'; stderr: ''" in failure and '�' not in failure
-    invalid, _, _ = retry._controlled_run('linux', (403, [
-        retry._timeout(b'A\xff'), retry._timeout(b'A\xffB')]))
-    assert "stdout: 'A�B'; stderr: ''" in invalid, invalid
+_TIMES = r"""
+import('data:text/javascript;base64,' + require('fs').readFileSync(
+  process.argv[1]).toString('base64')).then((util) => {
+  const at = Date.UTC(2026, 6, 1, 20, 0, 0);
+  process.stdout.write(JSON.stringify([
+    util.fmtTime(at), util.fmtDateTime(at), util.fmtDateTime(at / 1000)]));
+});
+"""
 
 
-def test_windows_deterministic_failure_after_retry_does_not_retry(_tmp):
-    failure, events, _ = retry._controlled_run(
-        'win32', (501, [retry._outcome(
-            7, 'deterministic output', 'deterministic error')]),
-        (502, [retry._outcome(0, 'wrong retry')]))
-    assert isinstance(failure, str), failure
-    assert all(part in failure for part in (
-        'deterministic output', 'deterministic error')), failure
-    assert [event[0] for event in events].count('popen') == 1, events
+def test_every_time_the_dashboard_shows_is_local(_tmp):
+    done = run_node_argv(
+        require_node(),
+        ['-e', _TIMES, str(ROOT / 'dashboard' / 'sections' / '_util.js')],
+        cwd=ROOT, environment={**os.environ, 'TZ': 'Asia/Tokyo'})
+    assert done.returncode == 0, (done.returncode, done.stderr)
+    assert json.loads(done.stdout) == [
+        '05:00:00', '2026-07-02 05:00:00', '2026-07-02 05:00:00'], done.stdout
 
 
-def test_retry_launch_waits_for_first_child_cleanup(_tmp):
-    def finish(process):
-        process.events.append(('drain-complete', process.pid))
-        process.returncode = -9
-        return '', ''
-
-    def before_popen(pid, events):
-        if pid == 602:
-            assert ('drain-complete', 601) in events, events
-
-    result, events, _ = retry._controlled_run(
-        'win32', (601, [retry._timeout(), finish]),
-        (602, [retry._outcome(0, 'success')]), before_popen=before_popen)
-    assert result.stdout == 'success', result
-    assert events.index(('drain-complete', 601)) < next(
-        i for i, event in enumerate(events) if event[:2] == ('popen', 602))
-
-
-def test_windows_does_not_retry_when_child_cleanup_cannot_finish(_tmp):
-    failure, events, _ = retry._controlled_run(
-        'win32', (701, [retry._timeout(), retry._timeout('partial', 'error')]),
-        (702, [retry._outcome(0, 'wrong overlap')]))
-    assert isinstance(failure, str), failure
-    assert 'drain outcome: timed out' in failure, failure
-    assert [event[0] for event in events].count('popen') == 1, events
+_RELOADS = r"""
+import(require('url').pathToFileURL(process.argv[1])).then((util) => {
+  let token = '';
+  let loads = 0;
+  let emit;
+  const seen = [];
+  util.loadPerBridge(
+    { on: (fn) => { emit = fn; } }, () => token, () => { loads += 1; });
+  for (const [next, event] of [
+    ['', { __internal: true, status: 'connected' }],
+    ['one', { __internal: true, status: 'connecting' }],
+    ['one', { status: 'connected' }],
+    ['one', { __internal: true, status: 'connected' }],
+    ['one', { __internal: true, status: 'connected' }],
+  ]) {
+    token = next;
+    emit(event);
+    seen.push(loads);
+  }
+  process.stdout.write(JSON.stringify(seen));
+});
+"""
 
 
-def test_windows_retries_when_timed_out_drain_is_reaped(_tmp):
-    # A fully cleaned-up first child leaves no reason to decline the platform's
-    # one transient-stall retry.
-    result, events, diagnostic = retry._controlled_run(
-        'win32', (801, [retry._timeout(), retry._timeout('partial', 'error')],
-                  {'wait_succeeds': True}),
-        (802, [retry._outcome(0, 'recovered')]))
-    assert [event[0] for event in events].count('popen') == 2, (result, events)
-    assert [event[0] for event in events].count('wait') == 1, events
-    assert result.stdout == 'recovered', result
-    assert 'recovered' in diagnostic and 'drain timed out' in diagnostic, (
-        diagnostic)
-
-
-def test_windows_reader_cleanup_settles_before_pipe_close_and_reap(_tmp):
-    # Cleanup settling enables the retry, so the ordering is pinned on the
-    # retried run.
-    result, events, _ = retry._controlled_run(
-        'win32', (901, [retry._timeout(), retry._timeout('partial', 'error')],
-                  {'wait_succeeds': True, 'held_readers': True}),
-        (902, [retry._outcome(0, 'recovered')]))
-    assert [event[0] for event in events].count('popen') == 2, (result, events)
-    steps = [event[:2] for event in events]
-    required = [
-        ('kill', 901), ('reader-cancel', 'stdout'),
-        ('reader-cancel', 'stderr'), ('reader-join', 'stdout'),
-        ('reader-join', 'stderr'), ('pipe-close', 'stdout'),
-        ('pipe-close', 'stderr'), ('wait', 901)]
-    positions = [steps.index(step) for step in required]
-    assert positions == sorted(positions), events
-    budgets = [event[2] for event in events
-               if event[0] in ('reader-join', 'wait')]
-    assert budgets[0] > budgets[1] > budgets[2] >= 0, budgets
-    assert result.stdout == 'recovered', result
+def test_a_panel_loads_again_once_connected_with_another_token(_tmp):
+    done = run_node_argv(
+        require_node(),
+        ['-e', _RELOADS, str(ROOT / 'dashboard' / 'sections' / '_util.js')],
+        cwd=ROOT)
+    assert done.returncode == 0, (done.returncode, done.stderr)
+    assert json.loads(done.stdout) == [1, 1, 1, 2, 2], done.stdout

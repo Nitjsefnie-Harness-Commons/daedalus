@@ -17,17 +17,19 @@ function sectionQueryValue(target, name) {
   return null;
 }
 
-// `api.js` adds `consume` and `expected` to the poll target to consume
-// what it peeked, so the plan a scenario writes for the poll answers
-// both legs and a generation it could not have known in advance.
+// `api.js` asks for its own delivery and adds `consume` and `expected` to
+// consume what it peeked, so the plan a scenario writes for the poll
+// answers both legs and ids it could not have known in advance.
 function pollTarget(target) {
-  if (sectionQueryValue(target, 'consume') !== '1') return target;
+  const delivery = sectionQueryValue(target, 'delivery');
+  if (delivery === null || !LEDGER.command
+      || delivery !== LEDGER.command.did) return target;
   const at = target.indexOf('?');
   const kept = [];
   for (const pair of target.slice(at + 1).split('&')) {
     const eq = pair.indexOf('=');
     const key = pair.slice(0, eq < 0 ? pair.length : eq);
-    if (key !== 'consume' && key !== 'expected') kept.push(pair);
+    if (!['delivery', 'consume', 'expected'].includes(key)) kept.push(pair);
   }
   return target.slice(0, at) + '?' + kept.join('&');
 }

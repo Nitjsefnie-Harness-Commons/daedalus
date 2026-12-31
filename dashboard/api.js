@@ -17,6 +17,11 @@ export function setServer(s) {
   localStorage.setItem(KEY_SERVER, (s || '').trim());
 }
 
+// Changes when the dashboard is pointed at another bridge or identity.
+export function bridgeSettings() {
+  return getServer() + ' ' + getToken();
+}
+
 export function url(path) {
   return (getServer() || '') + path;
 }
@@ -84,22 +89,6 @@ function nextId(prefix = 'dash') {
 
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 
-// Per-tab mutex: results share one `{token}_{tab}` file, so concurrent calls on
-// one tab can cross-deliver. Commands go to per-target FIFO directories and do not collide.
-const _tabLocks = new Map();
-
-function withTabLock(tab, fn) {
-  const key = tab || '__broadcast__';
-  const prev = _tabLocks.get(key) || Promise.resolve();
-  const next = prev.catch(() => {}).then(fn);
-  _tabLocks.set(key, next);
-  const release = () => {
-    if (_tabLocks.get(key) === next) _tabLocks.delete(key);
-  };
-  next.then(release, release);
-  return next;
-}
-
 // tab: 'extension' for typed cmds, chromeTabId for evals, '' for broadcast.
 export async function runCommand({ tab = 'extension', type, code, id, timeout = 15000, fields = {} } = {}) {
   const token = getToken();
@@ -107,39 +96,37 @@ export async function runCommand({ tab = 'extension', type, code, id, timeout = 
   const cmdId = id || nextId(type || 'eval');
   const tabParam = tab || '';
 
-  return withTabLock(tabParam, async () => {
-    const payload = { token, tab: tabParam, id: cmdId };
-    if (type) payload.type = type;
-    if (code) payload.code = code;
-    Object.assign(payload, fields);
-    const sent = await api.put('/command', payload);
-    const deliveryId = sent && sent.did;
-    if (!deliveryId) throw new Error('Command response has no delivery id');
+  const payload = { token, tab: tabParam, id: cmdId };
+  if (type) payload.type = type;
+  if (code) payload.code = code;
+  Object.assign(payload, fields);
+  const sent = await api.put('/command', payload);
+  const deliveryId = sent && sent.did;
+  if (!deliveryId) throw new Error('Command response has no delivery id');
 
-    const t0 = Date.now();
-    const pollMs = 250;
-    while (Date.now() - t0 < timeout) {
-      await sleep(pollMs);
-      // Conditional consume deletes only the generation just peeked, so a result another caller put in the shared slot survives.
-      const res = await api.get('/result' + q({ tab: tabParam }));
-      if (!res || res.pending) continue;
-      if (res.id !== cmdId || res.deliveryId !== deliveryId) continue;
-      const generation = res.resultGeneration;
-      if (!generation) continue;
-      const consumed = await api.get('/result' + q({
-        tab: tabParam, consume: 1, expected: generation,
-      }));
-      if (!consumed || consumed.consumed !== true
-          || consumed.resultGeneration !== generation) continue;
-      if (res.error) {
-        const err = new Error(res.error);
-        err.resultEnvelope = res;
-        throw err;
-      }
-      return { result: res.result, envelope: res };
+  const t0 = Date.now();
+  const pollMs = 250;
+  while (Date.now() - t0 < timeout) {
+    await sleep(pollMs);
+    // By delivery: any client's next result overwrites the slot a tab's clients share.
+    const res = await api.get('/result' + q({ tab: tabParam, delivery: deliveryId }));
+    if (!res || res.pending) continue;
+    if (res.id !== cmdId || res.deliveryId !== deliveryId) continue;
+    const generation = res.resultGeneration;
+    if (!generation) continue;
+    const consumed = await api.get('/result' + q({
+      tab: tabParam, delivery: deliveryId, consume: 1, expected: generation,
+    }));
+    if (!consumed || consumed.consumed !== true
+        || consumed.resultGeneration !== generation) continue;
+    if (res.error) {
+      const err = new Error(res.error);
+      err.resultEnvelope = res;
+      throw err;
     }
-    throw new Error(`Timeout (${timeout}ms) waiting for ${cmdId}`);
-  });
+    return { result: res.result, envelope: res };
+  }
+  throw new Error(`Timeout (${timeout}ms) waiting for ${cmdId}`);
 }
 
 export async function extCmd(type, fields = {}, opts = {}) {

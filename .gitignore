@@ -313,7 +313,6 @@
 !/tests/_dashfield.py
 !/tests/_dashnode.py
 !/tests/_dashnode_dom.py
-!/tests/_dashnode_retry_control.py
 !/tests/_dashpager.py
 !/tests/_dashqueue.py
 !/tests/_dashsection.py
@@ -486,6 +485,7 @@
 !/tests/test_dashboard_eval.py
 !/tests/test_dashboard_fanout.py
 !/tests/test_dashboard_hotfixes.py
+!/tests/test_dashboard_real_browser.py
 !/tests/test_dashboard_section_block_rules.py
 !/tests/test_dashboard_section_cdp.py
 !/tests/test_dashboard_section_cookies.py

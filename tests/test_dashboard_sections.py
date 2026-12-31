@@ -56,7 +56,7 @@ const { mount } = await bounded(
 phase('dashboard module imported');
 phase('dashboard call started');
 const container = new El('div');
-mount(container);
+mount(container, { on() {} });
 await bounded(settle(), 'uploads listing render', _dashnodeStepTimeoutMs);
 const rendered = container.all().map((el) => el.attrs.href)
   .filter((href) => href !== undefined);
@@ -164,7 +164,7 @@ const { mount } = await bounded(
 phase('dashboard module imported');
 phase('dashboard call started');
 const container = new El('div');
-mount(container);
+mount(container, { on() {} });
 await bounded(settle(), 'first listing render', _dashnodeStepTimeoutMs);
 container.byText('download').click();
 await bounded(settle(), 'first file fetch', _dashnodeStepTimeoutMs);
@@ -257,7 +257,7 @@ const { mount } = await bounded(
 phase('dashboard module imported');
 phase('dashboard call started');
 const container = new El('div');
-mount(container);
+mount(container, { on() {} });
 await bounded(settle(), 'first listing render', _dashnodeStepTimeoutMs);
 container.byText('download').click();
 await bounded(settle(), 'first download', _dashnodeStepTimeoutMs);
@@ -340,7 +340,7 @@ const uploads = [];
 // only listing it can ask for.
 const LISTING = '/upload?limit=200&offset=0';
 const imageSelector = (path) => '/screenshot?path=' + encodeURIComponent(path);
-const PEEK = '/result?tab=extension';
+const PEEK = '/result?tab=extension&delivery=';
 let envelope;
 // Every capture this fake minted, because the section fetches the
 // whole recent grid rather than only the newest.
@@ -369,7 +369,7 @@ globalThis.fetch = async (target, init = {}) => {
         + commands.length + '.png', size: 3, format: 'png', tabUrl: '' },
       error: null, world: 'extension',
     };
-    consumeTarget = PEEK + '&consume=1&expected='
+    consumeTarget = PEEK + envelope.deliveryId + '&consume=1&expected='
       + encodeURIComponent(envelope.resultGeneration);
     mintedPaths.add(imageSelector(envelope.result.path));
     uploads.push({ id: command.id,
@@ -377,7 +377,8 @@ globalThis.fetch = async (target, init = {}) => {
       mtime: commands.length, path: envelope.result.path });
     return jsonResponse({ ok: true, did: envelope.deliveryId });
   }
-  if ((target === PEEK || target === consumeTarget) && method === 'GET') {
+  if ([PEEK + envelope?.deliveryId, consumeTarget].includes(target)
+      && method === 'GET') {
     return jsonResponse({ ...envelope, consumed: true });
   }
   if (mintedPaths.has(target) && method === 'GET') {
