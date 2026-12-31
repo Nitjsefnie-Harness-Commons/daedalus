@@ -9,7 +9,6 @@ from typing import NoReturn
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _jsread import (js_bracket_end, js_mask,  # noqa: E402
                      js_split_top_level)
-from _cmdqueue_faults import _callee_name  # noqa: E402
 from _repo import ROOT  # noqa: E402
 
 # The reader enumerates the identity of what it counts and refuses any shape it
@@ -30,6 +29,18 @@ FORWARDING_FILES = frozenset({
     'daedalus_cli/invoke.py',
     'daedalus_mcp/transport.py',
 })
+
+
+def _callee_name(node):
+    """The final identifier a call or value resolves to, or None."""
+    func = node.func if isinstance(node, ast.Call) else node
+    if isinstance(func, ast.Attribute):
+        return func.attr
+    if isinstance(func, ast.Name):
+        return func.id
+    if isinstance(func, ast.Subscript):
+        return _callee_name(func.value)
+    return None
 
 
 def _relative(path):
