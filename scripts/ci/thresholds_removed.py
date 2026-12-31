@@ -11,6 +11,10 @@ BASELINE_FAMILIES = frozenset({
     'long_line_baseline', 'type_error_baseline', 'js_coverage_baseline',
 })
 
+REASONS = frozenset({'bug', 'definition', 'graduated'})
+# A graduated record was dropped at zero, so any count is a new breach.
+EXEMPTING = REASONS - {'graduated'}
+
 
 class Declarations(frozenset[str]):
     """Exact entry tokens or bare baseline-family declarations."""
@@ -22,7 +26,8 @@ class Declarations(frozenset[str]):
                 if family in self or f'{family}.{path}' in self}
 
 
-def declared(base_rev: str | None, head_rev: str, root: Path) -> Declarations:
+def declared(base_rev: str | None, head_rev: str, root: Path,
+             reasons: frozenset[str] = REASONS) -> Declarations:
     """Read declarations; malformed lines admit nothing, failed reads raise."""
     if not base_rev or not base_rev.strip():
         raise ValueError('cannot read removal history: no judged base')
@@ -46,9 +51,10 @@ def declared(base_rev: str | None, head_rev: str, root: Path) -> Declarations:
         for token in match[1].split(','):
             entry, separator, kind = (
                 part.strip() for part in token.partition('='))
-            if not separator or not entry or kind not in ('bug', 'definition'):
+            if not separator or not entry or kind not in REASONS:
                 break
-            entries.add(entry)
+            if kind in reasons:
+                entries.add(entry)
         else:
             declarations.update(entries)
     return Declarations(declarations)
@@ -58,7 +64,7 @@ def exempt_paths(base_rev, head_rev, root, family, head_entries, candidates):
     if not base_rev or not base_rev.strip():
         return set()
     try:
-        declarations = declared(base_rev, head_rev, root)
+        declarations = declared(base_rev, head_rev, root, EXEMPTING)
         if not declarations or family not in BASELINE_FAMILIES:
             return set()
         proc = subprocess.run(

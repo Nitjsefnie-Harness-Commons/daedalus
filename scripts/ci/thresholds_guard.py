@@ -14,8 +14,10 @@ else:
     thresholds_removed = importlib.import_module('thresholds_removed')
 
 REMOVAL_REMEDY = (
-    'Declare removals with Thresholds-Removed: <entry>=<bug|definition> '
-    'in the judged range; use the full entry or bare baseline family. '
+    'Declare removals with Thresholds-Removed: '
+    '<entry>=<bug|definition|graduated> in the judged range, graduated '
+    'when the count reached zero; use the full entry or bare baseline '
+    'family. '
     'A path entry needs no declaration only when its file is no longer '
     'tracked. A breach is never a removal reason.')
 

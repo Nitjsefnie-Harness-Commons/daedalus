@@ -201,9 +201,12 @@ their own tests: drop redundant cases, merge parametrisations, or delete
 repeated assertions. A feature must still record a sufficient budget; its
 subject does not waive the line gate.
 
-**Remove a recorded threshold only when the measurement is defective or
-its definition changed.** Declare the reason in the judged range with
-`Thresholds-Removed: <entry>=<bug|definition>`; entries use `family.path` or
+**Remove a recorded threshold only when its count reached zero, the
+measurement is defective or its definition changed.** Declare the reason in
+the judged range with
+`Thresholds-Removed: <entry>=<graduated|bug|definition>`; a count that comes
+back is exempt under the last two, never under `graduated`. Entries use
+`family.path` or
 a bare baseline family declaring its entries. A path whose file is no longer
 tracked needs no declaration. A breach is never a removal reason. The
 direction guard runs in `tests.yml`'s `thresholds` job, which `Aggregate
