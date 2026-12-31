@@ -136,9 +136,6 @@ TOOL_COMMANDS = {
          [_put('/command', {'id': '_ping', 'code': 'document.title'})]),
     ],
     'navigate': [
-        ({}, [_put('/command',
-                   {'id': '_nav',
-                    'code': 'location.href = "https://example.com"'})]),
         ({'tab_id': 'tab'},
          [_put('/command',
                {'id': '_nav', 'tab': 'tab',
@@ -454,6 +451,7 @@ def unpinned_parameter_gaps(tool_name, optional, covered):
 
 
 TOOL_REFUSALS = {
+    'navigate': [({}, ValueError, 'navigate needs a tab_id')],
     'exec': [
         ({'cmd_id': ''}, ValueError, 'cmd_id is required'),
         ({'code': ''}, ValueError, 'code is empty'),

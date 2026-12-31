@@ -63,8 +63,8 @@ def register(mcp, bridge):
     async def exec(cmd_id: str, code: str, tab_id: str = '',
                    broadcast: bool = False, wait: bool = True,
                    timeout: float = 15.0) -> dict:
-        """Evaluate JS in a tab. `tab_id=''` + `broadcast=True` sends the
-    command with no tab; the extension runs it once, in the browser's
+        """Evaluate JS in a tab, for 10 seconds at most whatever `timeout` is.
+    `tab_id=''` + `broadcast=True` runs it once, in the browser's
     active tab. Waited results retain the server's exact `world` marker,
     including `page:<hostname>`."""
         target = '' if broadcast else tab_id
@@ -74,9 +74,8 @@ def register(mcp, bridge):
     async def put(cmd_id: str, code: str, tab_id: str = '',
                   broadcast: bool = False, wait: bool = True,
                   timeout: float = 15.0) -> dict:
-        """Evaluate inline JS source in the tab. MCP callers read their own
-    files; the bridge server does not open caller-named paths. Waited results
-    retain the server's exact `world` marker, including `page:<hostname>`."""
+        """Evaluate inline JS source in the tab, as `exec` does. MCP callers
+    read their own files; the bridge server opens no caller-named path."""
         target = '' if broadcast else tab_id
         return await _send_eval(cmd_id, code.strip(), target, wait, timeout)
 
@@ -124,8 +123,13 @@ def register(mcp, bridge):
 
     @mcp.tool()
     async def navigate(url: str, tab_id: str = '') -> dict:
-        """Set `location.href = url` in `tab_id` (via eval, does not wait for
-        result). Returns the command the bridge enqueued."""
+        """Set `location.href = url` in the required `tab_id`, via eval,
+        not waiting for the page as `ext_navigate` does. Returns the command
+        the bridge enqueued."""
+        if not tab_id:
+            raise ValueError(
+                'navigate needs a tab_id: `list_tabs` names the open tabs, '
+                '`open_tab` opens a new one')
         code = f'location.href = {json.dumps(url)}'
         return await _send_eval(
             '_nav', code, tab_id, wait=False, timeout=0)
