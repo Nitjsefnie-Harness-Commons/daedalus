@@ -109,11 +109,11 @@ async function postResult(execution, result, error, tabId, extra = {}) {
     if (resp) {
       if (resp.ok) return;
       lastStatus = resp.status;
-      // Other 4xx are credential, routing or shape problems no retry fixes.
-      if (resp.status === 413) {
-        await _postResultTooLarge(execution, payload, body);
+      if (resp.status === 413 || resp.status === 400) {
+        await _postRefusal(execution, payload, body, resp);
         return;
       }
+      // Other 4xx are credential or routing problems no retry fixes.
       if (resp.status < 500) {
         console.error('[Daedalus] Result POST for command ' + execution.id
           + (execution.deliveryId
@@ -132,18 +132,23 @@ async function postResult(execution, result, error, tabId, extra = {}) {
   }
 }
 
-// The oversized body is the worker's own doing, so the caller gets a small terminal error
+// The bridge refused what the result holds, so the caller gets a small terminal error
 // instead of timing out. One POST, never retried or recursive.
-async function _postResultTooLarge(execution, refused, body) {
-  const substitute = {
-    ...refused,
-    result: null,
-    ts: Date.now(),
-    error: {
+async function _postRefusal(execution, refused, body, resp) {
+  let error;
+  if (resp.status === 413) {
+    error = {
       message: 'result too large',
       size: new TextEncoder().encode(body).length,
-    },
-  };
+    };
+  } else {
+    const answer = await resp.json().catch(() => null);
+    error = {
+      message: 'the bridge refused the result: '
+        + (answer?.error || 'HTTP ' + resp.status),
+    };
+  }
+  const substitute = { ...refused, result: null, ts: Date.now(), error };
   try {
     const resp = await fetch(execution.resultRoute.serverUrl + '/result', {
       method: 'POST',
