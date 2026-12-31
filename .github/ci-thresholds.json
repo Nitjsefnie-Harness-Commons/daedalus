@@ -70,7 +70,7 @@
     "extension/options.js": 51,
     "extension/page.js": 101,
     "extension/worker/blocking.js": 28,
-    "extension/worker/capture.js": 2,
+    "extension/worker/capture.js": 1,
     "extension/worker/cdp.js": 10,
     "extension/worker/cookies.js": 29,
     "extension/worker/evaluate.js": 11,
