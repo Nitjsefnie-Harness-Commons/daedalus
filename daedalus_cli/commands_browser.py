@@ -233,7 +233,9 @@ def do_ext_navigate(args):
     if args.chrome_tab is not None:
         fields['tabId'] = args.chrome_tab
     result = ext_cmd('_nav', 'navigate', **fields)
-    print(f'Navigated tab {result.get("tabId", "?")} {MARK["out"]} {args.url}')
+    print(f'Navigated tab {result.get("tabId", "?")} {MARK["out"]} {args.url}'
+          + (' (the old page is still there)' if result.get('pending')
+             else ''))
 
 
 def do_ext_reload(args):

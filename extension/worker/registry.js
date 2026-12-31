@@ -1,4 +1,4 @@
-/* exported registerTab, registerAllTabs, _wakeTab */
+/* exported registerTab, registerAllTabs, _watchTab, _tabUntil, _wakeTab */
 /* global config, configured, bridgeHeaders, _raceMainWorldEval */
 
 // fetch resolves normally for 401, 413 and 500, so error handling is centralised
@@ -75,6 +75,30 @@ chrome.tabs.onRemoved.addListener((tabId) => unregisterTab(tabId));
 // A Chrome may give a tab it discards a new id.
 chrome.tabs.onReplaced.addListener((_added, removed) => unregisterTab(removed));
 
+// Calls `onUpdate` with each change of the tab, until the returned function is called.
+function _watchTab(tabId, onUpdate) {
+  const listener = (id, change, tab) => {
+    if (id === tabId) onUpdate(tab, change);
+  };
+  chrome.tabs.onUpdated.addListener(listener);
+  return () => chrome.tabs.onUpdated.removeListener(listener);
+}
+
+// Answers false when no change shows the tab `ready` within the bound.
+async function _tabUntil(tabId, ready, limitMs) {
+  let stop;
+  const reached = new Promise((resolve) => {
+    stop = _watchTab(tabId, (tab) => { if (ready(tab)) resolve(true); });
+  });
+  try {
+    return await _raceMainWorldEval(reached, 'tab change', limitMs);
+  } catch (_) {
+    return false;
+  } finally {
+    stop();
+  }
+}
+
 const _WAKE_TIMEOUT_MS = 5000;
 
 // A tab Chrome discarded to save memory has no page until it is loaded again. One still
@@ -82,20 +106,8 @@ const _WAKE_TIMEOUT_MS = 5000;
 async function _wakeTab(tabId) {
   const { discarded } = await chrome.tabs.get(tabId);
   if (!discarded) return;
-  let onUpdated;
-  const complete = new Promise((resolve) => {
-    onUpdated = (id, { status }) => {
-      if (id === tabId && status === 'complete') resolve();
-    };
-  });
-  chrome.tabs.onUpdated.addListener(onUpdated);
-  try {
-    await chrome.tabs.reload(tabId);
-    await _raceMainWorldEval(complete, 'reload', _WAKE_TIMEOUT_MS)
-      .catch(() => {});
-  } finally {
-    chrome.tabs.onUpdated.removeListener(onUpdated);
-  }
+  await chrome.tabs.reload(tabId);
+  await _tabUntil(tabId, (tab) => tab.status === 'complete', _WAKE_TIMEOUT_MS);
 }
 
 // ─── Register all tabs ───

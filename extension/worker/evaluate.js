@@ -2,6 +2,7 @@
 /* exported _executeMainWorldEval, _asFunctionBody, handleEval */
 /* global cdpClaimAttachment, _releaseCdpObjects */
 /* global _cdpError, _cdpSettle, postResult, _stamp, _copyStamps, _wakeTab */
+/* global _tabUntil, _watchTab */
 
 const _evalRelays = new Map();
 const _EVAL_RELAY_MAX = 1000;
@@ -45,7 +46,7 @@ function _takeEvalRelay(relayId, tabId) {
 // supplies top-level await. That does not make the value trustworthy: page code and promise
 // machinery can still choose it.
 // Returns true once a result is posted, false only before submitted source runs.
-async function _evalViaCdp(cmd, chromeTabId, pageSilent) {
+async function _evalViaCdp(cmd, chromeTabId, pageSilent, documentId) {
   const timing = cmd._execution.timing;
   _stamp(timing, 'sw_cdp_attach');
   const claim = cdpClaimAttachment(chromeTabId);
@@ -126,7 +127,13 @@ async function _evalViaCdp(cmd, chromeTabId, pageSilent) {
         _releaseCdpObjects(chromeTabId, evaluated);
       }
     } catch (error) {
-      err = 'CDP eval failed: ' + (error.message || String(error));
+      const message = error.message || String(error);
+      // Reported just before the new document takes the old one's place.
+      if (/navigated or closed/.test(message)) {
+        await _tabUntil(chromeTabId, (tab) => !tab.pendingUrl, 1000);
+      }
+      err = 'CDP eval failed: ' + (!/timed out/.test(message)
+        && await _leftDocument(chromeTabId, documentId) || message);
       if (error.unanswered) err += ': ' + _PAGE_SILENT;
       if (!evaluated) {
         dispatched?.then(
@@ -137,6 +144,39 @@ async function _evalViaCdp(cmd, chromeTabId, pageSilent) {
   } finally {
     await claim.release();
   }
+}
+
+// Says where the tab went when the document a script ran in is gone, else null. Ids are
+// compared because Chrome still injects into a document it keeps for the back button.
+async function _leftDocument(tabId, documentId) {
+  if (!documentId) return null;
+  try {
+    const [frame] = await _raceMainWorldEval(chrome.scripting.executeScript({
+      target: { tabId },
+      world: 'MAIN',
+      injectImmediately: true,
+      func: () => {},
+    }), 'document check', _PAGE_CHECK_TIMEOUT_MS);
+    if (frame.documentId === documentId) return null;
+  } catch (error) {
+    if (error.unanswered) return null;
+  }
+  const tab = await chrome.tabs.get(tabId).catch(() => null);
+  return tab ? `the page navigated to ${tab.url} before the script ended`
+    : 'the tab was closed before the script ended';
+}
+
+// `executeScript` never settles once its document is gone.
+function _untilLeft(tabId, documentId) {
+  let stop;
+  const left = new Promise((_resolve, reject) => {
+    stop = _watchTab(tabId, async (_tab, change) => {
+      if (change.status !== 'loading') return;
+      const where = await _leftDocument(tabId, documentId);
+      if (where) reject(new Error(where));
+    });
+  });
+  return { left, stop };
 }
 
 function _canUseMainWorldEval(timed) {
@@ -264,6 +304,7 @@ async function handleEval(cmd) {
   const timing = cmd._execution.timing;
   let useMainWorld = false;
   let pageSilent = false;
+  let documentId;
   _stamp(timing, 'sw_probe_call');
   try {
     const probe = await _raceMainWorldEval(chrome.scripting.executeScript({
@@ -274,6 +315,7 @@ async function handleEval(cmd) {
     }), 'MAIN-world probe', _PROBE_TIMEOUT_MS);
     _stamp(timing, 'sw_probe_done');
     const answer = probe[0]?.result;
+    documentId = probe[0]?.documentId;
     useMainWorld = timing ? answer?.ok === true : answer === true;
     _copyStamps(timing, answer, ['pg_probe']);
   } catch (error) {
@@ -287,18 +329,22 @@ async function handleEval(cmd) {
       cmd._execution, null, 'MAIN-world eval failed: ' + detail,
       String(chromeTabId), { world: 'page-main' });
     _stamp(timing, 'sw_eval_call');
+    const { left, stop } = _untilLeft(chromeTabId, documentId);
     try {
-      results = await _raceMainWorldEval(chrome.scripting.executeScript({
-        target: { tabId: chromeTabId },
-        world: 'MAIN',
-        func: _executeMainWorldEval,
-        args: timing ? [cmd.code, true] : [cmd.code],
-      }), 'MAIN-world eval');
+      results = await _raceMainWorldEval(Promise.race([
+        chrome.scripting.executeScript({
+          target: { tabId: chromeTabId },
+          world: 'MAIN',
+          func: _executeMainWorldEval,
+          args: timing ? [cmd.code, true] : [cmd.code],
+        }), left]), 'MAIN-world eval');
       _stamp(timing, 'sw_eval_done');
     } catch (error) {
       _stamp(timing, 'sw_eval_failed');
       await failMainWorld(error.message || String(error));
       return;
+    } finally {
+      stop();
     }
     if (!Array.isArray(results) || results.length === 0) {
       await failMainWorld('no result frame');
@@ -342,7 +388,7 @@ async function handleEval(cmd) {
   // The probe found no usable injection path, most commonly page CSP. CDP shows Chrome's
   // debugger banner. Once CDP dispatches its result is terminal; only a pre-dispatch
   // attach or shape failure reaches the page relay.
-  if (await _evalViaCdp(cmd, chromeTabId, pageSilent)) return;
+  if (await _evalViaCdp(cmd, chromeTabId, pageSilent, documentId)) return;
 
   const relayId = _registerEvalRelay(cmd._execution, String(chromeTabId));
   if (!relayId) {

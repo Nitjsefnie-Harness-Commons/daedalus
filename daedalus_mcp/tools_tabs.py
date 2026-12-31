@@ -86,8 +86,9 @@ def register(mcp, bridge):
     @mcp.tool()
     async def ext_navigate(url: str, chrome_tab: int | None = None,
                            wait: bool = True) -> dict:
-        """Navigate `chrome_tab` (or active tab) to `url`. Works on chrome://
-        pages. `wait=False` returns the command the bridge enqueued."""
+        """Navigate `chrome_tab` (or active tab, chrome:// too) to `url`;
+        `pending`: not in 8 s. `wait=False` returns the
+        command enqueued."""
         fields: dict = {'url': url}
         if chrome_tab is not None:
             fields['tabId'] = int(chrome_tab)

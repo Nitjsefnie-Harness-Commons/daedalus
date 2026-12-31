@@ -302,6 +302,43 @@ def test_a_discarded_tab_is_loaded_again_and_a_closed_one_is_named(tmp):
         assert f'No tab with id: {now}' in actual['error'], actual
 
 
+def test_navigations_and_closes_answer_with_what_the_page_did(tmp):
+    token = 'navigatedtok'
+    env = {'DAEDALUS_TOKEN_OVERRIDE': token, 'DAEDALUS_MCP_PORT': '0'}
+    with _util.bridge(tmp, env=env) as (url, _docroot), \
+            eval_page_server() as pages, \
+            real_extension_page(tmp, url, token,
+                                pages + '/plain.html') as (_node, _page, _tab):
+
+        def run(kind, **fields):
+            return real_ext_command(url, token, kind, {'type': kind, **fields})
+
+        tab = run('open-tab', url=pages + '/plain.html')['result']['tabId']
+        for page in ('/plain.html', '/strict.html'):
+            # An eval in the page just left would answer its address.
+            slow = f'{pages}/slow.html?{page[1:]}'
+            sent = run('navigate', tabId=tab, url=slow)
+            assert sent['result'] == {'tabId': tab, 'url': slow}, sent
+            actual = real_eval(url, token, str(tab), 'e', 'location.href')
+            assert actual['result'] == slow, actual
+            run('navigate', tabId=tab, url=pages + page)
+            actual = real_eval(
+                url, token, str(tab), 'leave',
+                f'location.href = {slow!r};'
+                ' await new Promise((r) => setTimeout(r, 6000))')
+            assert f'the page navigated to {slow}' in actual['error'], actual
+        real_eval(url, token, str(tab), 'guard',
+                  'addEventListener("beforeunload",'
+                  ' (e) => e.preventDefault()); 1')
+        for kind in ('mousePressed', 'mouseReleased'):
+            # Chrome asks only on a page somebody has clicked.
+            run('cdp', tabId=tab, method='Input.dispatchMouseEvent',
+                params={'type': kind, 'x': 5, 'y': 5, 'button': 'left',
+                        'clickCount': 1})
+        [error] = run('close-tab', tabId=tab)['result']['errors']
+        assert 'Leave site?' in error['error'], error
+
+
 def test_cdp_eval_throw_is_terminal(tmp):
     token = 'cdpthrowtok'
     with _util.bridge(

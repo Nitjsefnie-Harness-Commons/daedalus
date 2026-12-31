@@ -101,11 +101,14 @@ const chrome = {
     onChanged: eventTarget(),
   },
   tabs: {
-    onUpdated: eventTarget(),
+    onUpdated: eventTarget([], true),
     onCreated: eventTarget(), onReplaced: eventTarget(),
     onRemoved: eventTarget(),
     query: async () => [{ id: 7, url: '', title: 'Page' }],
-    get: async (tabId) => ({ id: tabId, url: '', title: 'Page' }),
+    get: async (id) => {
+      if (tabGone()) throw new Error('No tab with id: ' + id);
+      return { id, url: documents[liveDocument].url, title: 'Page' };
+    },
     sendMessage: async () => {},
   },
 """ + INERT_WORKER_APIS + r"""
@@ -114,6 +117,9 @@ const chrome = {
 const PAGE_URL = 'https://page.example.com/';
 const documents = { 'doc-7': { id: 'doc-7', url: PAGE_URL, live: true } };
 let liveDocument = 'doc-7';
+function tabGone() {
+  return page === 'gone' || (page === 'closed' && liveDocument === 'doc-8');
+}
 
 // The tab's document. Chrome's resolution of an injection target is the
 // shared stub — a bare tab id lands on whatever the tab holds at injection
@@ -130,6 +136,7 @@ let liveDocument = 'doc-7';
 // rather than silently run in the wrong one.
 chrome.scripting.executeScript = async (injection) => {
   injections.push({ ...injection, func: injection.func.name });
+  if (tabGone()) throw new Error('No tab with id: 7');
   if (injection.world !== 'MAIN') {
     throw new Error('unmodelled injection world ' + injection.world);
   }
@@ -148,7 +155,8 @@ chrome.scripting.executeScript = async (injection) => {
     // A page whose CSP refuses dynamic compilation. The probe runs for real
     // everywhere else; this mode needs the answer that routes the fix to
     // CDP, which then has a dispatch to wedge on.
-    if (mode === 'replay-cdp-timeout' || mode === 'blocked-later') {
+    if (mode === 'replay-cdp-timeout' || mode === 'blocked-later'
+        || page === 'csp') {
       return [{ documentId: doc.id, result: false }];
     }
   }
@@ -162,7 +170,7 @@ chrome.scripting.executeScript = async (injection) => {
 
 chrome.debugger.attach = async () => {
   if (mode === 'replay-cdp-timeout' || mode === 'eval-probe-hang'
-      || mode.startsWith('blocked')) return;
+      || mode.startsWith('blocked') || page === 'csp') return;
   throw new Error('cdp unused in bound harness');
 };
 chrome.debugger.sendCommand = async (target, method, params) => {
@@ -177,6 +185,12 @@ chrome.debugger.sendCommand = async (target, method, params) => {
   }
   if (method !== 'Runtime.evaluate') return {};
   cdpDispatches.push(method);
+  if (page === 'csp') {
+    return new Promise((_resolve, reject) => {
+      evalResolvers.finish = () => reject(
+        new Error('Inspected target navigated or closed'));
+    });
+  }
   // A wedged dispatch is the CDP-routed counterpart of a never-settling
   // page promise: the per-fix bound is what contains it.
   if (mode === 'replay-cdp-timeout') return new Promise(() => {});
@@ -357,6 +371,25 @@ async function run() {
     };
   }
 
+  if (mode === 'eval-left') {
+    context.command = {
+      id: '_eval', type: 'eval', chromeTab: 7,
+      code: 'await new Promise((resolve) => {'
+        + ' evalResolvers.finish = () => resolve("V"); })',
+    };
+    deliver();
+    await waitForResult(() => Boolean(evalResolvers.finish));
+    documents['doc-8'] = { id: 'doc-8', url: PAGE_URL + 'next', live: true };
+    if (page !== 'same') liveDocument = 'doc-8';
+    chrome.tabs.onUpdated.dispatch(7, { status: 'loading' }, {});
+    for (let turn = 0; turn < 20; turn++) await delay();
+    evalResolvers.finish?.();
+    for (let turn = 0; turn < 20; turn++) await delay();
+    chrome.tabs.onUpdated.dispatch(7, { status: 'loading' }, {});
+    await waitForResult(() => postedResults.length >= 1);
+    return { posted: postedSummary(postedResults) };
+  }
+
   if (mode === 'eval-plain' || mode === 'eval-throws') {
     context.command = {
       id: '_eval', type: 'eval', chromeTab: 7, _did: 'did-' + mode,
@@ -507,6 +540,10 @@ def run_main_world_eval_timeout():
 
 def run_main_world_eval_inside():
     return _run_bound_child('eval-inside')
+
+
+def run_eval_left(page):
+    return _run_bound_child('eval-left', '', page)['posted']
 
 
 def run_blocked_page_eval(mode, page=''):

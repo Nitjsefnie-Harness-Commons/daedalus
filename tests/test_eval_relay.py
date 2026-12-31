@@ -17,7 +17,7 @@ from _relayharness import (run_eval_after_cdp_fails_mid_flight,  # noqa: E402
                            run_main_world_injection_shapes,
                            run_timed_relay)
 from _mainworldharness import (run_blocked_page_eval,  # noqa: E402
-                               run_main_world_eval_timeout,
+                               run_eval_left, run_main_world_eval_timeout,
                                run_main_world_eval_inside,
                                run_main_world_eval_probe_hang,
                                run_hotfix_replay_timeout,
@@ -224,6 +224,21 @@ def test_a_main_world_eval_that_never_settles_reports_the_bound(tmp):
     assert posted['world'] == 'page-main', outcome
     # A leaked one-shot timer delays an MV3 worker suspend.
     assert outcome['remaining'] == [], outcome
+
+
+def test_an_eval_whose_document_is_gone_says_where_the_page_went(tmp):
+    del tmp
+    for page, result, error in (
+            ('same', 'V', None),
+            ('other', None, 'MAIN-world eval failed: the page navigated to '
+             'https://page.example.com/next before the script ended'),
+            ('csp', None, 'CDP eval failed: the page navigated to '
+             'https://page.example.com/next before the script ended'),
+            ('closed', None, 'MAIN-world eval failed: the tab was closed '
+             'before the script ended'),
+            ('gone', None, 'No tab with id: 7')):
+        [posted] = run_eval_left(page)
+        assert (posted['result'], posted['error']) == (result, error), posted
 
 
 def test_a_main_world_eval_settling_inside_the_bound_returns_its_value(tmp):
