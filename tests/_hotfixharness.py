@@ -39,6 +39,7 @@ const injections = [];
 const submitted = [];
 const attachCalls = [];
 const detachCalls = [];
+const attached = new Set();
 const timers = [];
 const storageStore = {
   'daedalus-token': 'hotfix-token',
@@ -401,8 +402,12 @@ const chrome = {
     attach: async (target) => {
       attachCalls.push(target.tabId);
       if (spec.attach === 'fail') throw new Error('debugger refused');
+      attached.add(target.tabId);
     },
-    detach: async (target) => { detachCalls.push(target.tabId); },
+    detach: async (target) => {
+      if (!attached.delete(target.tabId)) throw new Error('not attached');
+      detachCalls.push(target.tabId);
+    },
     sendCommand: cdpEvaluateCommand,
   },
   cookies: { getAll: async () => [], remove: async () => null },
