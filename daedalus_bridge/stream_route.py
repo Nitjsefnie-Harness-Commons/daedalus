@@ -49,7 +49,7 @@ def resolve_targets(cmd_dir, token, tab):
 def serve_stream(wfile, *, cmd_dir, token, tab, targets, killed_event,
                  command_ttl, keepalive, max_age, client_label):
     """The caller has written the headers and owns register and unregister."""
-    label = tab[:8] if tab else 'none'
+    label = tab or 'none'
     print(f'[STREAM] CONNECT token={token[:8]} tab={label} '
           f'from={client_label}', flush=True)
     if tab == stream_service.EXTENSION_TAB:

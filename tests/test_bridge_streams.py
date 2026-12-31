@@ -42,11 +42,12 @@ def test_put_command_broadcast_writes_queue_file(tmp):
 def test_put_command_per_tab_goes_to_tab_queue(tmp):
     with _util.bridge(tmp, env=BRIDGE_ENV) as (base, docroot):
         status, body = put_command(
-            base, {'token': TOK, 'id': 'c2', 'code': '2+2', 'tab': 'tab1'})
+            base, {'token': TOK, 'id': 'c2', 'code': '2+2',
+                   'tab': '1083024110'})
         assert status == 200, (status, body)
         body = json.loads(body)
-        assert body['target'] == 'tab=tab1', body
-        files = queue_files(docroot, f'{TOK}_tab1')
+        assert body['target'] == 'tab=1083024110', body
+        files = queue_files(docroot, f'{TOK}_1083024110')
         assert len(files) == 1, files
         data = json.loads(files[0].read_text(encoding='utf-8'))
         assert data['id'] == 'c2'

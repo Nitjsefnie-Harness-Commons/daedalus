@@ -85,7 +85,7 @@ def register(token, tab):
                 if old['key'] == key:
                     old['killed'].set()
                     del _active_streams[old_id]
-                    print(f'[STREAM] REPLACED tab={tab[:8]}', flush=True)
+                    print(f'[STREAM] REPLACED tab={tab}', flush=True)
         stream_id = next(_stream_ids)
         _active_streams[stream_id] = {
             'key': key, 'token': token, 'tab': tab, 'killed': killed_event,

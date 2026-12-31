@@ -84,7 +84,7 @@ def test_the_dashboard_exemption_is_the_exact_name(tmp):
         assert first_killed.is_set(), (
             f'{tab!r} did not replace its predecessor')
         assert not second_killed.is_set()
-        assert f'REPLACED tab={tab[:8]}' in out.getvalue(), (
+        assert f'REPLACED tab={tab}' in out.getvalue(), (
             tab, out.getvalue())
 
 
