@@ -78,6 +78,7 @@ chrome.debugger.attach = async (target, version) => {
   attached.add(target.tabId);
 };
 chrome.debugger.detach = async (target) => {
+  if (!attached.has(target.tabId)) throw new Error('Debugger is not attached');
   record('debugger.detach', [target]);
   maybeReject(plan.chromeReject, 'debugger.detach');
   attached.delete(target.tabId);
@@ -175,6 +176,11 @@ async function runStep(step) {
   }
   if (step.debuggerDetached !== undefined) {
     dispatchTo(chrome.debugger.onDetach, step.debuggerDetached);
+    return;
+  }
+  if (step.workerRestart) {
+    evaluate('for (const tab in _netCaptures) delete _netCaptures[tab];'
+      + ' _cdpClaims.clear()');
     return;
   }
   throw new Error('unmodelled step: ' + Object.keys(step).join(','));

@@ -71,6 +71,8 @@ function setTimeoutStandIn(callback, _delay) {
 """ + event_target_stub() + r"""
 const chrome = {
   storage: {
+    session: { get: async () => ({}), set: async () => {},
+               remove: async () => {} },
     local: {
       get: async (keys) => {
         const out = {};

@@ -39,7 +39,9 @@ const attachCalls = [];
 const detachCalls = [];
 const bgConsole = [];
 const order = [];
-const live = new Set();
+// Tabs an earlier worker left attached, and tabs another program holds.
+const live = new Set(spec.orphans || []);
+const foreign = new Set(spec.foreign || []);
 const settling = new Set();
 const posted = [];
 let attachFailures = spec.attachFailures || 0;
@@ -60,6 +62,8 @@ const detachEvents = [];
 
 const chrome = {
   storage: {
+    session: { get: async () => ({}), set: async () => {},
+               remove: async () => {} },
     local: {
       get: async () => ({
         'daedalus-token': 'attach-token',
@@ -91,7 +95,7 @@ const chrome = {
       }
       // A tab stays held until the DETACH settles, not until the call is
       // made: that is the window a claim has to chain through.
-      if (live.has(tabId) || settling.has(tabId)) {
+      if (live.has(tabId) || settling.has(tabId) || foreign.has(tabId)) {
         return Promise.reject(new Error(
           'Another debugger is already attached'));
       }
@@ -100,6 +104,9 @@ const chrome = {
     },
     detach(target) {
       const tabId = target.tabId;
+      if (!live.has(tabId)) {
+        return Promise.reject(new Error('Debugger is not attached'));
+      }
       detachCalls.push(tabId);
       order.push('detach:' + tabId);
       // Chrome's `detach` returns a promise, but the CALL can fail before

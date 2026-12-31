@@ -4,7 +4,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _debugger_attachment_harness import (  # noqa: E402
-    _by_id, _cdp, run_attachment_case)
+    REFUSAL, _by_id, _cdp, run_attachment_case)
 
 
 def test_a_kept_session_is_forgotten_when_chrome_detaches_us(tmp):
@@ -162,10 +162,10 @@ def test_a_refused_detach_on_a_transient_release_is_survived_and_traced(tmp):
             {'claim': {'tabId': 7}},
             {'settle': 8},
         ]})
-    assert outcome['detachCalls'] == [7], outcome
+    assert outcome['detachCalls'] == [7, 7], outcome
     assert outcome['unhandled'] == [], outcome
-    # The later claim ran, so the release settled. `live == [7]` is Chrome's
-    # holding (the detach was refused), not a claim's.
+    # The later claim ran, so the release settled; its refused attach tried the
+    # detach again. `live == [7]` is Chrome's holding, not a claim's.
     assert outcome['attachCalls'] == [7, 7], outcome
     assert outcome['live'] == [7], outcome
     assert any('detach refused' in line for line in outcome['refused']), \
@@ -186,7 +186,7 @@ def test_a_detach_that_throws_is_survived_and_traced(tmp):
             {'claim': {'tabId': 7}},
             {'settle': 8},
         ]})
-    assert outcome['detachCalls'] == [7], outcome
+    assert outcome['detachCalls'] == [7, 7], outcome
     assert outcome['unhandled'] == [], outcome
     assert any('detach threw' in line for line in outcome['refused']), outcome
     assert outcome['attachCalls'] == [7, 7], outcome
@@ -207,7 +207,7 @@ def test_a_detach_that_throws_at_the_forget_site_is_traced(tmp):
             {'claim': {'tabId': 7}},
             {'settle': 8},
         ]})
-    assert outcome['detachCalls'] == [7], outcome
+    assert outcome['detachCalls'] == [7, 7], outcome
     assert outcome['unhandled'] == [], outcome
     assert any('detach refused' in line
                for line in outcome['refused']), outcome
@@ -234,3 +234,37 @@ def test_a_claim_arriving_after_a_refused_detach_still_works(tmp):
     assert outcome['attachCalls'] == [7, 7], outcome
     assert outcome['unhandled'] == [], outcome
     assert outcome['live'] == [7], outcome
+
+
+def test_an_attachment_an_earlier_worker_left_is_taken_over(tmp):
+    del tmp
+    actions = [{'dispatch': _cdp('after', tabId=7)}, {'drain': True}]
+    orphaned = run_attachment_case({'orphans': [7], 'actions': actions})
+    assert _by_id(orphaned)['after']['error'] is None, orphaned
+    assert orphaned['order'] == [
+        'attach:7', 'detach:7', 'attach:7', 'detach:7'], orphaned
+    # Another program's debugger is not ours to detach.
+    foreign = run_attachment_case({'foreign': [7], 'actions': actions})
+    assert _by_id(foreign)['after']['error'] == REFUSAL, foreign
+
+
+def test_a_kept_session_ends_with_the_call_that_releases_it(tmp):
+    del tmp
+    release = _cdp('release', tabId=7, release_session=True)
+    outcome = run_attachment_case({'actions': [
+        {'dispatch': _cdp('kept', tabId=7, keep_session=True)},
+        {'dispatch': _cdp('both', tabId=7, keep_session=True,
+                          release_session=True)},
+        {'drain': True}, {'dispatch': release}, {'drain': True},
+    ]})
+    assert outcome['order'] == ['attach:7', 'detach:7'], outcome
+    assert _by_id(outcome)['release']['error'] is None, outcome
+    assert 'exclude' in _by_id(outcome)['both']['error'], outcome
+    # A running capture keeps the attachment the session shared with it.
+    shared = run_attachment_case({'actions': [
+        {'dispatch': {'id': 'cap', 'type': 'net-capture', 'tabId': 7}},
+        {'drain': True},
+        {'dispatch': _cdp('kept', tabId=7, keep_session=True)},
+        {'drain': True}, {'dispatch': release}, {'drain': True},
+    ]})
+    assert shared['live'] == [7], shared

@@ -200,8 +200,14 @@ def chrome_stub(token, server, send_command):
     # (caller's `let`), which `Runtime.releaseObject` bookkeeping mutates; the
     # caller defines both under these names, and `send_command` shares them.
     template = r"""
+const sessionStore = {};
 const chrome = {
   storage: {
+    session: {
+      get: async (key) => ({ [key]: sessionStore[key] }),
+      set: async (entries) => { Object.assign(sessionStore, entries); },
+      remove: async (key) => { delete sessionStore[key]; },
+    },
     local: {
       get: async () => ({
         'daedalus-token': __TOKEN__,

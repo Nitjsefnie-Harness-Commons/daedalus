@@ -156,6 +156,8 @@ function clearScheduled(id) {
 
 const chrome = {
   storage: {
+    session: { get: async () => ({}), set: async () => {},
+               remove: async () => {} },
     local: {
       get: async (keys) => {
         const out = {};
@@ -271,10 +273,13 @@ const chrome = {
       // but fails to enable the domain.
       if (attachCalls === 1) throw new Error('Another debugger"""
     r""" is already attached');
+      debuggerAttached.add(target.tabId);
     },
     detach: async (target) => {
+      if (!debuggerAttached.delete(target.tabId)) {
+        throw new Error('Debugger is not attached');
+      }
       detachCalls++;
-      debuggerAttached.delete(target.tabId);
     },
     sendCommand: async (_target, method) => {
       if (method === 'Network.enable' && attachCalls === 2
