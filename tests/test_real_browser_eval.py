@@ -16,7 +16,7 @@ from _realbrowser import (BrowserEnvironmentSkipped,  # noqa: E402
                           _devtools_targets, browser_requirements,
                           cdp_call, cdp_eval, declared_worker,
                           eval_page_server, hostile_eval_matrix,
-                          real_extension_page)
+                          ready_worker, real_extension_page)
 from _realbrowser_workers import _worker_targets  # noqa: E402
 from _repo import EXTENSION_ROOT  # noqa: E402
 sys.path.insert(0, str(_util.ROOT))
@@ -322,12 +322,14 @@ def test_a_timed_eval_carries_every_page_main_leg_and_untimed_none(tmp):
 
 
 def _stop_worker(node, port):
-    worker = _worker_targets(
-        _devtools_targets(port), declared_worker(EXTENSION_ROOT))[0]
+    # The browser may hold another extension's worker of the same script name.
+    worker, _reached, error = ready_worker(node, _worker_targets(
+        _devtools_targets(port), declared_worker(EXTENSION_ROOT)))
+    assert worker, error
     status, version = _util.get_json(f'http://127.0.0.1:{port}/json/version')
     assert status == 200, version
     cdp_call(node, version['webSocketDebuggerUrl'], 'Target.closeTarget',
-             {'targetId': worker['id']})
+             {'targetId': worker.rsplit('/', 1)[1]})
 
 
 def test_a_tab_under_capture_stays_usable_after_the_worker_restarts(tmp):
