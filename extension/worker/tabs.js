@@ -48,9 +48,18 @@ async function handleExtReload(cmd) {
   setTimeout(() => chrome.runtime.reload(), 500);
 }
 
+// Chrome takes an address without a scheme for a page of the extension, and the host
+// of `localhost:3000` for a scheme.
+function _requireScheme(url) {
+  if (!/^\s*[a-z][a-z\d+.-]*:(?!\d)/i.test(url)) {
+    throw new Error(`The address "${url}" has no scheme such as https:`);
+  }
+}
+
 async function handleOpenTab(cmd) {
   try {
     if (!cmd.url) return postResult(cmd._execution, null, 'Missing url', 'extension');
+    _requireScheme(cmd.url);
     const opts = { url: cmd.url };
     if (cmd.active !== undefined) opts.active = cmd.active;
     if (cmd.pinned) opts.pinned = true;
@@ -58,7 +67,7 @@ async function handleOpenTab(cmd) {
     const t0 = Date.now();
     const tab = await chrome.tabs.create(opts);
     const create_ms = Date.now() - t0;
-    await postResult(cmd._execution, { tabId: tab.id, url: tab.url, windowId: tab.windowId, create_ms }, null, 'extension');
+    await postResult(cmd._execution, { tabId: tab.id, url: tab.pendingUrl || tab.url, windowId: tab.windowId, create_ms }, null, 'extension');
   } catch (e) {
     await postResult(cmd._execution, null, e.message, 'extension');
   }
@@ -68,6 +77,8 @@ async function handleOpenTabs(cmd) {
   try {
     const urls = Array.isArray(cmd.urls) ? cmd.urls : [];
     if (urls.length === 0) return postResult(cmd._execution, null, 'Missing urls', 'extension');
+    // Before any tab opens, so that a corrected call opens none twice.
+    urls.forEach(_requireScheme);
     const baseOpts = {};
     if (cmd.active !== undefined) baseOpts.active = cmd.active;
     if (cmd.pinned) baseOpts.pinned = true;
@@ -86,7 +97,8 @@ async function handleOpenTabs(cmd) {
     const errors = [];
     settled.forEach((r, i) => {
       if (r.status === 'fulfilled') {
-        opened.push({ tabId: r.value.id, url: r.value.url, windowId: r.value.windowId });
+        const { id, pendingUrl, url, windowId } = r.value;
+        opened.push({ tabId: id, url: pendingUrl || url, windowId });
       } else {
         errors.push({ url: urls[i], error: r.reason?.message || String(r.reason) });
       }
@@ -113,6 +125,7 @@ async function handleFocusTab(cmd) {
 async function handleNavigate(cmd) {
   try {
     if (!cmd.url) return postResult(cmd._execution, null, 'Missing url', 'extension');
+    _requireScheme(cmd.url);
     let tabId = cmd.tabId;
     if (!tabId) {
       const [active] = await chrome.tabs.query({ active: true, currentWindow: true });

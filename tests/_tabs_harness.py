@@ -78,13 +78,11 @@ chrome.tabs.create = (details) => {
     return Promise.reject(reject);
   }
   createdCount += 1;
-  // A resolved Tab carries Chrome's own url, not the requested one; handing
-  // back the request would make the two indistinguishable. A host-free
-  // fragment marks the value as this double's own without naming a
-  // deployment host.
+  // Until the page commits, Chrome's own form of the address, marked here by a
+  // fragment, is the `pendingUrl` and `url` is empty.
   const resolved = details.url + '#resolved';
   return Promise.resolve({
-    id: 99 + createdCount, windowId: 1, url: resolved,
+    id: 99 + createdCount, windowId: 1, url: '', pendingUrl: resolved,
   });
 };
 // The states a tab passes through once a navigation has started, unless the
