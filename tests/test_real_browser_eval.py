@@ -264,6 +264,20 @@ def test_cdp_eval_throw_is_terminal(tmp):
                 assert side_effects == 1, side_effects
 
 
+def test_a_result_nested_too_deep_for_the_bridge_still_answers(tmp):
+    env = {'DAEDALUS_TOKEN_OVERRIDE': 'deeptok', 'DAEDALUS_MCP_PORT': '0'}
+    with _util.bridge(tmp, env=env) as (url, _docroot):
+        with eval_page_server() as pages:
+            with real_extension_page(
+                    tmp, url, 'deeptok',
+                    pages + '/strict.html') as (_node, _page, tab_id):
+                actual = real_eval(
+                    url, 'deeptok', tab_id, 'deep',
+                    'let deep = 1; for (let i = 0; i < 120; i++)'
+                    ' deep = [deep]; return deep')
+    assert 'too deeply nested' in str(actual['error']), actual
+
+
 def test_a_timed_eval_carries_every_page_main_leg_and_untimed_none(tmp):
     token = 'timingtok'
     chain = ['srv_enqueue_us', 'srv_write_us', 'sw_recv', 'sw_probe_call',

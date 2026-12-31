@@ -197,38 +197,45 @@ def test_401_is_named_and_never_retried(tmp):
         assert name in line, line
 
 
-def test_400_is_named_and_never_retried(tmp):
-    del tmp
-    seen = _post({'status': 400}, command_id='cmd-bad-shape')
-    assert len(seen['requests']) == 1, seen
-    assert seen['timerDelays'] == [], seen
-    assert len(seen['errors']) == 1, seen
-    line = seen['errors'][0]
-    for name in ('400', 'cmd-bad-shape'):
-        assert name in line, line
-
-
-def test_413_gets_a_substitute_result_in_one_more_post(tmp):
-    """The oversized body is the worker's own doing; it answers anyway."""
-    del tmp
-    seen = _post(
-        {'status': 413}, {'status': 200}, did='delivery-413', tab_id='7',
-        result='oversized result body é', extra={'world': 'page:example.com'})
-    assert len(seen['requests']) == 2, seen
-    assert seen['timerDelays'] == [], seen
-    refused = seen['requests'][0]
-    substitute = seen['requests'][1]['payload']
-    assert seen['requests'][1]['url'] == refused['url'], seen
+def _assert_substituted(seen, error, refused=0):
+    """The last request answers for the refused one, and nothing is logged."""
+    assert len(seen['requests']) == refused + 2, seen
+    assert seen['errors'] == [], seen
+    first, last = seen['requests'][refused:]
+    substitute = last['payload']
+    assert last['url'] == first['url'], seen
     for key in ('token', 'tabId', 'id', 'world', '_did'):
-        assert substitute[key] == refused['payload'][key], (key, seen)
+        assert substitute[key] == first['payload'][key], (key, seen)
     assert substitute['token'] == 'result-token', seen
     assert substitute['result'] is None, seen
-    assert substitute['error'] == {
-        'message': 'result too large',
-        'size': len(refused['body'].encode('utf-8')),
-    }, seen
-    assert substitute['ts'] >= refused['payload']['ts'], seen
-    assert seen['errors'] == [], seen
+    if error is None:
+        error = {'message': 'result too large',
+                 'size': len(first['body'].encode('utf-8'))}
+    assert substitute['error'] == error, seen
+    assert substitute['ts'] >= first['payload']['ts'], seen
+
+
+def test_a_refused_body_gets_a_substitute_result_in_one_more_post(tmp):
+    """What the result holds is the worker's own doing; it answers anyway."""
+    del tmp
+    sent = {'did': 'delivery-refused', 'tab_id': '7',
+            'result': 'refused result body é',
+            'extra': {'world': 'page:example.com'}}
+    deep = {'error': 'JSON body too deeply nested'}
+    for refusal, error in (
+            ({'status': 413}, None),
+            ({'status': 400, 'body': deep}, {
+                'message': 'the bridge refused the result: '
+                           'JSON body too deeply nested'}),
+            ({'status': 400, 'body': None}, {
+                'message': 'the bridge refused the result: HTTP 400'})):
+        seen = _post(refusal, {'status': 200}, **sent)
+        assert seen['timerDelays'] == [], seen
+        _assert_substituted(seen, error)
+    seen = _post({'status': 503}, {'status': 502}, {'status': 413},
+                 {'status': 200}, **sent)
+    assert seen['timerDelays'] == [300, 600], seen
+    _assert_substituted(seen, None, refused=2)
 
 
 def test_a_refused_substitute_is_logged_once(tmp):
@@ -249,28 +256,6 @@ def test_a_dead_substitute_network_error_is_logged_once(tmp):
     assert seen['errors'] == [
         '[Daedalus] Substitute result POST failed: TypeError: substitute down',
     ], seen
-
-
-def test_413_on_the_last_attempt_after_5xx_still_substitutes(tmp):
-    del tmp
-    seen = _post(
-        {'status': 503}, {'status': 502}, {'status': 413}, {'status': 200},
-        did='delivery-413-late', tab_id='7',
-        result='late oversized é body', extra={'world': 'page:example.com'})
-    assert len(seen['requests']) == 4, seen
-    assert seen['timerDelays'] == [300, 600], seen
-    assert seen['errors'] == [], seen
-    refused = seen['requests'][2]
-    substitute = seen['requests'][3]['payload']
-    assert seen['requests'][3]['url'] == refused['url'], seen
-    for key in ('token', 'tabId', 'id', 'world', '_did'):
-        assert substitute[key] == refused['payload'][key], (key, seen)
-    assert substitute['result'] is None, seen
-    assert substitute['error'] == {
-        'message': 'result too large',
-        'size': len(refused['body'].encode('utf-8')),
-    }, seen
-    assert substitute['ts'] >= refused['payload']['ts'], seen
 
 
 def test_network_error_after_5xx_logs_exactly_once(tmp):
