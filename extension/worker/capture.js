@@ -1,5 +1,38 @@
 /* exported handleScreenshot */
-/* global bridgeHeaders, postResult, _serializer */
+/* global bridgeHeaders, postResult, _raceMainWorldEval, _serializer */
+
+// Chrome allows two captures a second, by its own clock.
+const _CAPTURE_SPACING_MS = 1050;
+const _CAPTURE_TIMEOUT_MS = 8000;
+const _PAINT_TIMEOUT_MS = 1000;
+let _capturedAt = [];
+
+async function _paceCapture() {
+  const due = _capturedAt[1] + _CAPTURE_SPACING_MS - Date.now();
+  if (!(due > 0)) return;
+  await new Promise((resolve) => setTimeout(
+    resolve, Math.min(due, _CAPTURE_SPACING_MS)));
+}
+
+// A tab just brought forward shows its last frame until it paints.
+async function _painted(tabId) {
+  try {
+    await _raceMainWorldEval(chrome.scripting.executeScript({
+      target: { tabId },
+      func: () => new Promise((resolve) => {
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+      }),
+    }), 'paint', _PAINT_TIMEOUT_MS);
+  } catch (_) {}
+}
+
+function _captureWindow(windowId, options) {
+  _capturedAt = [Date.now(), _capturedAt[0]];
+  return _raceMainWorldEval(
+    chrome.tabs.captureVisibleTab(windowId, options),
+    'The capture of a window that may be minimized or hidden',
+    _CAPTURE_TIMEOUT_MS);
+}
 
 async function handleScreenshot(cmd) {
   try {
@@ -9,12 +42,20 @@ async function handleScreenshot(cmd) {
       if (!active) return postResult(cmd._execution, null, 'No active tab', 'extension');
       chromeTabId = active.id;
     }
-    const tab = await chrome.tabs.get(typeof chromeTabId === 'number' ? chromeTabId : parseInt(chromeTabId));
+    chromeTabId = typeof chromeTabId === 'number' ? chromeTabId : parseInt(chromeTabId);
+    let tab;
     const fmt = cmd.format || 'png';
     // captureVisibleTab captures the window's ACTIVE tab, so the target is brought
     // forward and the previous tab restored. Serialized: interleaved captures would
     // restore each other's tab.
     const dataUrl = await _captureQueue(async () => {
+      await _paceCapture();
+      // Read in turn: an earlier capture may have had the tab in front.
+      tab = await chrome.tabs.get(chromeTabId);
+      const { state } = await chrome.windows.get(tab.windowId);
+      if (state === 'minimized') {
+        throw new Error('The window of this tab is minimized; restore it first');
+      }
       let restore = null;
       if (!tab.active) {
         const [previous] = await chrome.tabs.query({
@@ -24,7 +65,8 @@ async function handleScreenshot(cmd) {
         await chrome.tabs.update(tab.id, { active: true });
       }
       try {
-        return await chrome.tabs.captureVisibleTab(tab.windowId, {
+        if (!tab.active) await _painted(tab.id);
+        return await _captureWindow(tab.windowId, {
           format: fmt,
           quality: cmd.quality || 80,
         });
