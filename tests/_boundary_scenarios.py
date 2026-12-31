@@ -563,18 +563,16 @@ async function runClearPartitioned() {
     { name: 'ordinary', domain: 'example.test', path: '/', secure: false },
     { name: 'chips', domain: 'example.test', path: '/', secure: false,
       partitionKey: { topLevelSite: 'http://example.test' } });
-  context.clearCommand = {
-    id: 'clear-partitioned',
-    type: 'clear-cookies',
-    url: 'http://example.test/',
-    _did: 'did-clear-partitioned',
-  };
-  await vm.runInContext('dispatchCommand(clearCommand)', context);
+  for (const type of ['cookies', 'clear-cookies']) {
+    context.cookieCommand = {
+      id: type, type, url: 'http://example.test/', _did: 'did-' + type };
+    await vm.runInContext('dispatchCommand(cookieCommand)', context);
+  }
+  const [listing, clearing] = resultPayloads.map((item) => item.result);
   return {
+    listed: listing.map((cookie) => cookie.name),
     remaining: cookieJar.map((cookie) => cookie.name),
-    posted: resultPayloads.map((item) => ({
-      result: item.result, error: item.error,
-    })),
+    clearing,
     removeCalls: removeCalls.map((details) => ({
       name: details.name, partitionKey: details.partitionKey || null,
     })),

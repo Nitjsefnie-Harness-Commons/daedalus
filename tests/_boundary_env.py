@@ -52,7 +52,8 @@ SCENARIO_PLANS = {
         'planned_stream': [503, 503, 503, 'hang'],
         'statuses': [503, 503, 503, 'hang'],
     },
-    'clear-partitioned': {'planned': [SYNC, RESULT], 'planned_stream': [503]},
+    'clear-partitioned': {'planned': [SYNC, RESULT, RESULT],
+                          'planned_stream': [503]},
     'unblock-zero': {'planned': [SYNC, RESULT], 'planned_stream': [503]},
     'hotfix-race': {'planned': [SYNC, RESULT, RESULT],
                     'planned_stream': [503]},
@@ -290,7 +291,10 @@ const chrome = {
     },
   },
   cookies: {
-    getAll: async () => cookieJar.map((cookie) => ({ ...cookie })),
+    // As Chrome does: partitioned cookies only when a partition is asked for.
+    getAll: async (details) => cookieJar.filter(
+      (cookie) => details.partitionKey || !cookie.partitionKey).map(
+      (cookie) => ({ ...cookie })),
     remove: async (details) => {
       removeCalls.push(details);
       // Chrome matches a partitioned cookie only when the partition is named,
