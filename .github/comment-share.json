@@ -759,10 +759,6 @@
     1040,
     5989
   ],
-  "tests/test_cli_error_reporting.py": [
-    929,
-    6059
-  ],
   "tests/test_cli_hotfixes.py": [
     448,
     2721
