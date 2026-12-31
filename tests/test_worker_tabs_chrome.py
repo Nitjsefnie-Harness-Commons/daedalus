@@ -180,6 +180,23 @@ def test_open_tabs_empty_urls_is_refused_without_creating(tmp):
     assert apis(outcome, CREATE) == [], outcome
 
 
+def test_an_address_without_a_scheme_is_refused_before_any_tab_changes(tmp):
+    del tmp
+    good = 'https://a.example.com'
+    for bad in ('example.com/start', 'localhost:3000', '/start', '//a.b'):
+        for fields in ({'type': 'open-tab', 'url': bad},
+                       {'type': 'open-tabs', 'urls': [good, bad]},
+                       {'type': 'navigate', 'tabId': 7, 'url': bad}):
+            outcome = run_tabs([command(**fields)])
+            assert _error(outcome) == (
+                f'The address "{bad}" has no scheme such as https:')
+            assert apis(outcome, CREATE, UPDATE) == [], outcome
+    pages = ['about:blank', 'chrome://version', 'data:text/html,1',
+             'HTTP://a.example.com:80']
+    outcome = run_tabs([command(type='open-tabs', urls=pages)])
+    assert [made[1][0]['url'] for made in apis(outcome, CREATE)] == pages
+
+
 def test_open_tabs_outer_catch_posts_the_create_failure(tmp):
     del tmp
     # A synchronous create rejection aborts the map() before allSettled sees
