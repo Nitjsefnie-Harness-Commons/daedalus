@@ -429,8 +429,6 @@ def _import_targets(path, root):
     # (`use(sys)`);
     #   - a string assembled at runtime (interpolated f-string, `''.join`,
     #     `.format()`, `%`, a concatenation with a name).
-    # `test_mcp_import_refusals.py` enumerates this module's refusal sites from
-    # the source; `_refuse_default` alone spells three at one site.
     targets = set()
     source = path.read_text(encoding='utf-8')
     tree = ast.parse(source)
