@@ -565,6 +565,7 @@
 !/tests/test_queued_command.py
 !/tests/test_ratchet_push.py
 !/tests/test_real_browser_eval.py
+!/tests/test_real_browser_screenshot.py
 !/tests/test_relay_example_placeholders.py
 !/tests/test_release_dispatch.py
 !/tests/test_release_scan.py
@@ -611,6 +612,7 @@
 !/tests/test_version_set_atomic.py
 !/tests/test_wf_refusals.py
 !/tests/test_wfjobs.py
+!/tests/test_worker_capture.py
 !/tests/test_worker_close_tab.py
 !/tests/test_worker_command_types.py
 !/tests/test_worker_module_boundary.py

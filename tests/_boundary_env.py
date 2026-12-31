@@ -242,6 +242,7 @@ const chrome = {
       });
     },
   },
+  windows: { get: async () => ({ state: 'normal' }) },
   scripting: {
     executeScript: async () => {
       throw new Error('scripting unavailable in residual relay test');

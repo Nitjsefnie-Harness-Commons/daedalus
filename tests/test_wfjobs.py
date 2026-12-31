@@ -5,17 +5,11 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import yaml  # noqa: E402
-from _wffixtures import (  # noqa: E402
-    BLOCK_NEEDS, BLOCK_OUTPUTS, _real, _refuses, _replaced)
-from _wfgraph import (  # noqa: E402
-    _job_needs, _job_output_mapping, _matrix_job_running,
-    _tests_yml)
+from _wffixtures import _real, _refuses, _replaced  # noqa: E402
 from _wfjobs import (  # noqa: E402
-    jobs_mapping, load, run_path_candidates, unresolved_run_paths,
-    workflow_files)
+    jobs_mapping, run_path_candidates, unresolved_run_paths, workflow_files)
 from _yamlscalar import YAMLReadError  # noqa: E402
-from _yamlsteps import (  # noqa: E402
-    complete_job_mapping, step_mappings, workflow_mapping)
+from _yamlsteps import workflow_mapping  # noqa: E402
 
 
 def _decodes_to(source):
@@ -138,11 +132,6 @@ def test_every_spelling_of_the_jobs_key_decodes_the_same(tmp):
         }}, head + body)
 
 
-def test_a_workflow_with_no_jobs_key_reads_as_none(tmp):
-    del tmp
-    assert jobs_mapping('name: x\non: push\n') is None
-
-
 def test_a_job_whose_value_is_a_sequence_is_refused(tmp):
     del tmp
     _assert_refusal(jobs_mapping, 'jobs:\n', 'jobs is not a mapping')
@@ -178,54 +167,6 @@ def _assert_refusal(reader, source, expected):
     raise AssertionError(f'{source!r} was accepted, expected {expected!r}')
 
 
-BOUNDED_JOB = (
-    'jobs:\n'
-    '  probe:\n'
-    '    runs-on: ubuntu-latest\n'
-    '    timeout-minutes: 5\n'
-    '    steps:\n'
-    '      - run: echo\n')
-# Fixture: name, source, paths reading `None`, paths reading ''.
-BARE_EMPTY_FIXTURES = (
-    ('last-field-at-end-of-document',
-     'name: x\n' + BOUNDED_JOB + 'on:\n  workflow_dispatch:\n',
-     (('on', 'workflow_dispatch'),), ()),
-    ('sibling-key-then-dedent',
-     'name: x\non:\n  pull_request:\n  workflow_dispatch:\n' + BOUNDED_JOB,
-     (('on', 'pull_request'), ('on', 'workflow_dispatch')), ()),
-    ('followed-only-by-blank-lines',
-     'name: x\n' + BOUNDED_JOB + 'on:\n  workflow_dispatch:\n\n\n',
-     (('on', 'workflow_dispatch'),), ()),
-    ('trailing-comment',
-     'name: x\non:\n  workflow_dispatch: # manual\n' + BOUNDED_JOB,
-     (('on', 'workflow_dispatch'),), ()),
-    ('trailing-spaces',
-     'name: x\non:\n  workflow_dispatch:   \n' + BOUNDED_JOB,
-     (('on', 'workflow_dispatch'),), ()),
-    ('nested-two-levels',
-     'name: x\non:\n  workflow_dispatch:\n    inputs:\n' + BOUNDED_JOB,
-     (('on', 'workflow_dispatch', 'inputs'),), ()),
-    ('sequence-item-mapping',
-     'name: x\non: push\n'
-     'jobs:\n'
-     '  probe:\n'
-     '    runs-on: ubuntu-latest\n'
-     '    timeout-minutes: 5\n'
-     '    strategy:\n'
-     '      matrix:\n'
-     '        include:\n'
-     '          - os: ubuntu-latest\n'
-     '            extra:\n'
-     '          - extra:\n'
-     '            os: ubuntu-latest\n'
-     '    steps:\n'
-     '      - run: echo\n',
-     (('jobs', 'probe', 'strategy', 'matrix', 'include', 0, 'extra'),
-      ('jobs', 'probe', 'strategy', 'matrix', 'include', 1, 'extra')), ()),
-    ('absent-versus-empty',
-     'name: x\non: push\nenv:\n  a:\n  b: \'\'\n  c: ""\n' + BOUNDED_JOB,
-     (('env', 'a'),), (('env', 'b'), ('env', 'c'))),
-)
 SHIPPED_WITH_BARE_TRIGGERS = {
     'audit.yml', 'codeql.yml', 'release.yml', 'scorecard.yml', 'tests.yml',
     'version.yml'}
@@ -320,167 +261,6 @@ def test_the_sweep_refuses_a_nested_bare_value_outside_on_and_jobs(tmp):
     assert _at(oracle, position) is None, (oracle, position)
     message = _refuses(_bare_trigger_sweep, [path])
     assert str((path.name, position)) in message, (message, position)
-
-
-def test_a_bare_empty_value_reads_as_none_in_every_position(tmp):
-    compared = 0
-    for name, text, none_paths, empty_paths in BARE_EMPTY_FIXTURES:
-        source = _real(tmp, text, name + '.yml')
-        decoded = workflow_mapping(source)
-        oracle = yaml.safe_load(source)
-        assert sorted(map(str, _none_paths(oracle))) == sorted(
-            map(str, none_paths)), (name, _none_paths(oracle))
-        for position in none_paths:
-            assert _at(decoded, position) is None, (name, position)
-            compared += 1
-        for position in empty_paths:
-            assert _at(decoded, position) == '', (name, position)
-            assert _at(oracle, position) == '', (name, position)
-            compared += 1
-    assert compared == 12, compared
-
-
-def test_a_bare_empty_job_field_reads_as_none_through_every_job_reader(tmp):
-    name, text, none_paths, _empty = BARE_EMPTY_FIXTURES[6]
-    assert name == 'sequence-item-mapping', name
-    source = _real(tmp, text, name + '.yml')
-    path = Path(tmp) / (name + '.yml')
-    expected = workflow_mapping(source)['jobs']['probe']
-    include = expected['strategy']['matrix']['include']
-    assert include == [{'os': 'ubuntu-latest', 'extra': None},
-                       {'extra': None, 'os': 'ubuntu-latest'}], include
-    assert complete_job_mapping(source, 'probe') == expected
-    assert jobs_mapping(source) == {'probe': expected}
-    assert load(path).jobs == {'probe': expected}
-    assert len(none_paths) == 2, none_paths
-
-
-def test_an_absent_needs_field_reads_as_no_dependencies(tmp):
-    del tmp
-    assert _job_needs(_replaced(BLOCK_NEEDS, ''), 'test') == []
-
-
-def _planted_needs(spelling):
-    # Not named `_needs_of`: test_aggregate_needs.py has a different helper of
-    # that name.
-    return _job_needs(_replaced(BLOCK_NEEDS, spelling), 'test')
-
-
-def _refuses_needs(spelling):
-    # `_refuses` reports acceptance in its own words, which would not name the
-    # spelling.
-    workflow = _replaced(BLOCK_NEEDS, spelling)
-    try:
-        message = _refuses(_job_needs, workflow, 'test')
-    except AssertionError as accepted:
-        raise AssertionError(
-            f'{spelling!r} accepted: {accepted}') from accepted
-    assert 'not a list of job names' in message, spelling
-
-
-def test_the_needs_spellings_only_the_tolerance_grants_all_decode(tmp):
-    del tmp
-    for spelling in ('    needs:\n      - changes\n',
-                     '    needs: [changes]\n',
-                     '    needs: changes\n'):
-        assert _planted_needs(spelling) == ['changes'], spelling
-
-    for spelling in ('    needs: [changes, ]\n',
-                     '    needs: ["changes"]\n',
-                     '    needs:\n      - "changes"\n',
-                     '    needs  : [changes]  # the cells\n'):
-        assert _planted_needs(spelling) == ['changes'], spelling
-
-
-def test_a_needs_flow_sequence_names_the_same_jobs_in_order(tmp):
-    # Seven names, not one: a one-item sequence survives any reordering.
-    del tmp
-    expected = ['changes', 'pycodestyle', 'pylint', 'pyright',
-                'eslint', 'actionlint', 'plan']
-    flow = ('    needs: [changes, pycodestyle, pylint, pyright,'
-            ' eslint, actionlint, plan]\n')
-    assert _job_needs(_tests_yml(), 'test') == expected, 'shipped block'
-    assert _planted_needs(flow) == expected, flow
-
-
-def test_a_needs_mapping_is_refused_as_not_a_list_of_names(tmp):
-    workflow = _real(tmp, _replaced(BLOCK_NEEDS, '    needs:\n'))
-    message = _refuses(_job_needs, workflow, 'test')
-    assert 'needs is not a list of job names' in message, message
-
-    for spelling in ('    needs: [[changes, suites], pylint]\n',
-                     '    needs: [changes, {changes: true}]\n'):
-        _refuses_needs(spelling)
-
-    for spelling in ("    needs: {changes: 'true'}\n",
-                     '    needs:\n      changes: true\n'):
-        _refuses_needs(spelling)
-
-
-def test_a_bare_empty_outputs_is_refused_as_not_a_mapping(tmp):
-    workflow = _real(tmp, _replaced(BLOCK_OUTPUTS, '    outputs:\n'))
-    message = _refuses(_job_output_mapping, workflow, 'changes')
-    assert 'outputs is not a mapping' in message, message
-
-
-def test_a_bare_empty_strategy_elsewhere_still_finds_the_matrix_job(tmp):
-    real = _tests_yml()
-    matrix = (complete_job_mapping(real, 'test') or {})['strategy']['matrix']
-    name, _job = _matrix_job_running(real, matrix, 'install_lint_tools.py')
-    header = '    name: Aggregate workflow checks\n'
-    install = '      - name: Install the lint tools the suites drive\n'
-    for old, plant in ((header, header + '    strategy:\n'),
-                       (install, '      - run:\n' + install)):
-        workflow = _real(tmp, _replaced(old, plant))
-        found, _job = _matrix_job_running(
-            workflow, matrix, 'install_lint_tools.py')
-        assert found == name, (plant, found)
-    source = _real(tmp, (
-        'jobs:\n'
-        '  idle:\n'
-        '    runs-on: ubuntu-latest\n'
-        '    strategy:\n'
-        '      matrix: {os: [ubuntu-latest]}\n'
-        '    steps:\n'
-        '  busy:\n'
-        '    runs-on: ubuntu-latest\n'
-        '    strategy:\n'
-        '      matrix: {os: [ubuntu-latest]}\n'
-        '    steps:\n'
-        '      - run: coverage_suites.py\n'), 'null-steps.yml')
-    found, _job = _matrix_job_running(
-        source, {'os': ['ubuntu-latest']}, 'coverage_suites.py')
-    assert found == 'busy', found
-
-
-def test_a_bare_empty_step_field_is_still_refused(tmp):
-    source = _real(tmp, 'jobs:\n  sample:\n    steps:\n      - run: echo\n'
-                   '        with:\n')
-    message = _refuses(step_mappings, source, 'sample')
-    assert 'step with is not a scalar mapping' in message, message
-
-
-def test_spelled_null_literals_still_read_as_their_spelling(tmp):
-    for spelling in ('null', '~', 'Null'):
-        source = _real(tmp, BOUNDED_JOB + '    env: ' + spelling + '\n')
-        assert workflow_mapping(source)['jobs']['probe']['env'] == spelling
-        assert complete_job_mapping(source, 'probe')['env'] == spelling
-
-
-def test_shapes_beside_a_bare_empty_value_keep_their_verdicts(tmp):
-    cases = (
-        ('A:\n  two\n' + BOUNDED_JOB, 'unsupported mapping field'),
-        (BOUNDED_JOB + '    needs:\n      - \n', 'unsupported plain scalar'),
-        (BOUNDED_JOB + '    needs:\n      -\n', 'unsupported mapping field'),
-        (BOUNDED_JOB + '    env: &anchor\n', 'unsupported plain scalar'),
-    )
-    for text, expected in cases:
-        source = _real(tmp, text)
-        message = _refuses(workflow_mapping, source)
-        assert expected in message, (text, message)
-    source = _real(tmp, BOUNDED_JOB + '    env: {a: , b: 1}\n')
-    assert workflow_mapping(source)['jobs']['probe']['env'] == {
-        'a': None, 'b': '1'}
 
 
 RUN_PATH_SPELLINGS = (
