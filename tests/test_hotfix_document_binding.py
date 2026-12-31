@@ -305,6 +305,31 @@ def test_a_refused_attach_runs_nothing_and_is_not_detached_afterwards(tmp):
     assert not _errors(ran), ran
 
 
+def test_a_fix_may_return_early_on_either_channel(tmp):
+    del tmp
+    for code in ('if (location.pathname === "/") return;\n' + FIX + ' // end',
+                 'await null; if (!location) return;\n' + FIX):
+        case = {'documents': [SITE, SITE], 'current': 1, 'asker': 1,
+                'fixes': [{'id': 'fix1', 'code': code}]}
+        for probe in (True, False):
+            outcome = run_hotfix_case(dict(case, probe=probe))
+            assert _delivered(outcome) == {'doc-2': ['fix1']}, outcome
+        # Another document than the one that asked still refuses the fix.
+        outcome = run_hotfix_case(dict(case, probe=False, asker=0))
+        assert _delivered(outcome) == {}, outcome
+
+
+def test_a_return_inside_a_function_leaves_the_fix_its_page_globals(tmp):
+    del tmp
+    outcome = run_hotfix_case({
+        'documents': [SITE], 'probe': False, 'globals': ['answer'],
+        'fixes': [{'id': 'fix1', 'code':
+                   'function one() { return 1; } var answer = one();'}],
+    })
+    assert outcome['globals'] == {'doc-1.answer': 1}, outcome
+    assert not _errors(outcome), outcome
+
+
 def test_a_cdp_command_the_debugger_refuses_is_reported_and_released(tmp):
     # The attach took, so a leaked attachment would leave the debugger held for
     # later CDP features in this tab. The message is the browser's own, not

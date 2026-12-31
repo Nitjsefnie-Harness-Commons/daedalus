@@ -2,7 +2,7 @@
 /* exported handleClearAllHotfixes, handleSetPermanent, handleListHotfixes */
 /* global VERSION, _serializer, cdpClaimAttachment */
 /* global _cdpError, _releaseCdpObjects */
-/* global _canUseMainWorldEval, _executeMainWorldEval */
+/* global _canUseMainWorldEval, _executeMainWorldEval, _asFunctionBody */
 /* global _raceMainWorldEval, postResult */
 /* global storageEntryBytes */
 /* global _parseMatch, _scopeRefusal */
@@ -24,7 +24,8 @@ async function _eligibleHotfixes() {
   if (!stored || !Array.isArray(stored.fixes)) return [];
   return stored.fixes.filter(
     f => f && typeof f.code === 'string'
-      && (f.permanent === true || stored.version === VERSION));
+      && (f.permanent === true
+        || (f.version ?? stored.version) === VERSION));
 }
 
 // Chrome supplies a url on every content-script message, so null means an
@@ -95,11 +96,18 @@ async function _replayViaCdp(chromeTabId, identity, docToken, code) {
     const refuse = (read, expected) => 'if (' + read + ' !== '
       + JSON.stringify(expected) + ') throw new Error('
       + JSON.stringify(DOCUMENT_GONE) + ');\n';
-    const expression = refuse(DOC_TOKEN_IDENTITY, docToken)
-      + refuse(PAGE_IDENTITY, identity) + code;
-    const evaluated = await chrome.debugger.sendCommand(
+    const evaluate = (expression) => chrome.debugger.sendCommand(
       { tabId: chromeTabId }, 'Runtime.evaluate',
       { expression, replMode: true, awaitPromise: false });
+    let source = code;
+    if (/\breturn\b/.test(code)) {
+      // Nothing runs past the throw: a SyntaxError is a bare `return`.
+      const probe = await evaluate('throw 0;' + code);
+      if (/^SyntaxError/.test(_cdpError(probe))) source = _asFunctionBody(code);
+      _releaseCdpObjects(chromeTabId, probe);
+    }
+    const evaluated = await evaluate(refuse(DOC_TOKEN_IDENTITY, docToken)
+      + refuse(PAGE_IDENTITY, identity) + source);
     const failure = _cdpError(evaluated);
     _releaseCdpObjects(chromeTabId, evaluated);
     return failure;
@@ -248,7 +256,11 @@ async function handleStoreHotfix(cmd) {
     const outcome = await _withHotfixLock(async () => {
       const data = await chrome.storage.local.get([HOTFIX_KEY]);
       const stored = data[HOTFIX_KEY] || { version: VERSION, fixes: [] };
-      stored.version = VERSION;
+      // Fixes of an older version keep it.
+      if (stored.version !== VERSION) {
+        for (const fix of stored.fixes) fix.version ??= stored.version;
+        stored.version = VERSION;
+      }
       const existing = stored.fixes.find(f => f.id === cmd.fixId);
       const permanent = (cmd.permanent === true) ? true
                       : (cmd.permanent === false) ? false
@@ -348,6 +360,8 @@ async function handleSetPermanent(cmd) {
       if (!fix) return {
         id: cmd.fixId, permanent: cmd.permanent, found: false,
       };
+      // It goes on until the next version.
+      if (fix.permanent && !cmd.permanent) fix.version = VERSION;
       fix.permanent = cmd.permanent;
       await chrome.storage.local.set({ [HOTFIX_KEY]: stored });
       return { id: cmd.fixId, permanent: cmd.permanent, found: true };

@@ -193,7 +193,16 @@ def test_a_hotfix_replays_on_a_page_that_forbids_eval_and_blob(tmp):
                 stored = real_ext_command(bridge_url, token, 'store-csp-fix', {
                     'type': 'store-hotfix',
                     'fixId': 'csp-fix',
-                    'code': 'globalThis.__hotfixApplied = true;',
+                    'code': 'const ready = (() => { return true; })();\n'
+                            'globalThis.__hotfixApplied = ready;',
+                    'permanent': True,
+                })
+                assert stored.get('error') is None, stored
+                stored = real_ext_command(bridge_url, token, 'store-return', {
+                    'type': 'store-hotfix',
+                    'fixId': 'returns-early',
+                    'code': 'if (!globalThis.__hotfixApplied) return;\n'
+                            'globalThis.__returnApplied = true;',
                     'permanent': True,
                 })
                 assert stored.get('error') is None, stored
@@ -206,7 +215,7 @@ def test_a_hotfix_replays_on_a_page_that_forbids_eval_and_blob(tmp):
                     if cdp_eval(node, page,
                                 'globalThis.__evalPageReady === true') is True:
                         applied = cdp_eval(
-                            node, page, 'globalThis.__hotfixApplied === true')
+                            node, page, 'globalThis.__returnApplied === true')
                         if applied is True:
                             break
                     time.sleep(0.1)

@@ -47,7 +47,7 @@ def register(mcp, bridge):
     async def clear_hotfixes(include_permanent: bool = False,
                              wait: bool = True) -> dict:
         """Remove stored hotfixes. By default, permanent fixes are preserved;
-        set `include_permanent=True` to nuke everything. `wait=False`
+        `include_permanent=True` removes all. `wait=False`
         returns the command the bridge enqueued."""
         return await bridge.ext_cmd(
             '_clear_all_hf', 'clear-all-hotfixes', wait=wait,
@@ -56,9 +56,9 @@ def register(mcp, bridge):
     @mcp.tool()
     async def list_hotfixes(wait: bool = True) -> dict:
         """List stored hotfixes. Returns
-        {version, fixes:[{id,ts,code,permanent,match},...]} — `match` is the
-        fix's site scope, and a fix stored without one has no `match`.
-        `wait=False` returns the command the bridge enqueued."""
+        {version, fixes:[{id,ts,code,permanent,match,version},...]}: only a
+        scoped fix has a `match`, only one not of the record's version its
+        own. `wait=False` returns the command the bridge enqueued."""
         return await bridge.ext_cmd(
             '_list_hf', 'list-hotfixes', wait=wait)
 

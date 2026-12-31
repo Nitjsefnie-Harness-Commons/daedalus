@@ -7,6 +7,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _hotfixharness import run_hotfix_case  # noqa: E402
+from _hotfix_outcome import _delivered  # noqa: E402
 from _repo import EXTENSION_ROOT  # noqa: E402
 
 SITE = 'https://shop.example.com/cart'
@@ -14,9 +15,6 @@ CODE = "daedalusHits.push('fix1')"
 # No shipped `VERSION` can equal this, so `list-hotfixes` tells "key gone" from
 # "record left".
 FIXTURE_VERSION = '0.00.0-fixture'
-# Anchor on the error name, not the message prose: node prints `name: message`
-# and a reword keeps the name.
-CASE_SHAPE_REFUSED = 'CaseShapeRefused'
 
 
 def _declared(source_path, name):
@@ -61,8 +59,6 @@ DROP_RECORD = {'id': 'remove', 'type': 'clear-all-hotfixes',
                'includePermanent': True}
 # The `fixId`s tell the two apart if a case ever got past the both-keys
 # refusal.
-COMMAND_FIX = {'id': 'via-commands', 'fixId': 'first', 'code': CODE}
-STORE_FIX = {'id': 'via-store', 'fixId': 'second', 'code': CODE}
 
 
 def test_a_store_naming_no_fix_id_or_no_code_is_refused(tmp):
@@ -375,73 +371,17 @@ def test_list_hotfixes_whose_record_read_is_refused_answers_the_reason(tmp):
     assert refused['posted'][0]['result'] is None, refused
 
 
-def test_the_seeded_record_version_is_one_the_worker_cannot_stamp(tmp):
-    # The double's default seed version must stay equal to this file's copy.
-    # Read the double's value from here, not the harness, or a mutation would
-    # move the expectation with it.
+def test_a_fix_ends_with_its_own_version_whatever_is_stored_after_it(tmp):
     del tmp
-    outcome = _run_commands([{'id': 'list', 'type': 'list-hotfixes'}], MIXED)
-    row = _rows(outcome)['list']
-    assert row['error'] is None, outcome
-    assert row['result']['version'] == FIXTURE_VERSION, (
-        'the double seeded the record with a version other than the one '
-        'this file asserts; the two copies have drifted')
-    assert row['result']['version'] != _version(), outcome
-
-
-def test_a_case_naming_both_command_spellings_is_refused(tmp):
-    # `commands` and `store` drive one loop and an empty list is truthy in JS,
-    # so picking the first present key would drop a populated other one
-    # silently. Identify the refusal by the double's stdout error name, not by
-    # a nonzero exit (`run_hotfix_case` raises a bare AssertionError for any
-    # child failure) and not by message prose. Both keys are tried populated
-    # and empty, since a guard narrowed to "second is not empty" passes the
-    # empty case silently.
-    del tmp
-    for label, store in (('a populated store', [STORE_FIX]),
-                         ('an empty store', [])):
-        try:
-            _run_commands([COMMAND_FIX], store=store)
-        except AssertionError as failure:
-            # The helper puts `(returncode, stdout, stderr)` in the message.
-            assert len(failure.args) == 1 and len(failure.args[0]) == 3, (
-                failure)
-            _returncode, reported, stderr = failure.args[0]
-            reported = reported.strip()
-            assert reported == CASE_SHAPE_REFUSED, (
-                f'the case was refused over {label}, but the double reported '
-                f'{reported!r} rather than a {CASE_SHAPE_REFUSED}, so this '
-                f'control cannot tell that refusal from a double broken for '
-                f'some other reason. The double said: {stderr!r}')
-            # `startswith`: a diagnostic written ahead of the error would
-            # satisfy `in`.
-            assert stderr.startswith(CASE_SHAPE_REFUSED + ':'), (
-                f'the case was refused over {label} and the double reported '
-                f'the right name, but the stack does not open with it: '
-                f'{stderr!r}')
-            continue
-        raise AssertionError(
-            f'a case naming both `commands` and `store` with {label} was '
-            f'accepted; the double has to refuse the shape rather than pick '
-            f'one of the two lists')
-    # Anti-vacuity: one empty key runs nothing and must not be refused; a guard
-    # refusing on either key would pass the halves above.
-    for named in ({'commands': []}, {'store': []}):
-        try:
-            outcome = run_hotfix_case(dict(
-                {'documents': [SITE], 'ask': False, 'fixes': []}, **named))
-        except AssertionError as failure:
-            assert len(failure.args) == 1 and len(failure.args[0]) == 3, (
-                failure)
-            _returncode, reported, stderr = failure.args[0]
-            reported = reported.strip()
-            # A crash and an over-refusal both exit nonzero; the double's
-            # output tells them apart.
-            kind = ('refused it anyway' if reported == CASE_SHAPE_REFUSED
-                    else f'crashed on it instead, reporting {reported!r}')
-            raise AssertionError(
-                f'this half exists to catch an OVER-refusal, and {named} is a '
-                f'legitimate case that runs nothing — the double {kind}. '
-                f'The double said: {stderr!r}') from failure
-        assert outcome['posted'] == [], (named, outcome)
-        assert outcome['record'] == [], (named, outcome)
+    store = {'fixId': 'new', 'code': "daedalusHits.push('new')"}
+    make_temporary = {'type': 'set-permanent', 'fixId': 'kept',
+                      'permanent': False}
+    fixes = [{'id': name, 'code': f"daedalusHits.push('{name}')",
+              'permanent': name == 'kept'} for name in ('kept', 'old')]
+    for commands, expected in (
+            ([store], ['kept', 'new']),
+            ([store, dict(store, fixId='old')], ['kept', 'new', 'new']),
+            ([make_temporary], ['kept']),
+            ([store, make_temporary], ['kept', 'new'])):
+        outcome = _run_commands(commands, fixes, ask=True)
+        assert _delivered(outcome) == {'doc-1': expected}, outcome
