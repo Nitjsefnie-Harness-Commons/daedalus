@@ -29,8 +29,11 @@ def register(mcp, bridge):
             v = body.pop('result')
             if isinstance(v, str) and v.lstrip().startswith(('{', '[')):
                 try:
-                    v = json.loads(v)
-                except ValueError:
+                    decoded = json.loads(v)
+                    # JSON has no NaN or 1e999.
+                    json.dumps(decoded, allow_nan=False)
+                    v = decoded
+                except (ValueError, RecursionError):
                     pass
             body['value'] = v
         return body
