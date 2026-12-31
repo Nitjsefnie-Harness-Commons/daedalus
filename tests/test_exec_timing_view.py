@@ -306,7 +306,7 @@ def test_exec_renders_timing_only_for_a_result_that_carries_it(tmp):
     assert json.dumps(run(_RESULT, '1')) == (
         '{"id": "c", "tabId": "7", "error": null, "ts": 1, "world": '
         '"page-main", "exec_ms": 0, "resultGeneration": "g", "deliveryId": '
-        '"d1", "roundtrip_ms": 9, "value": 4}'), reads
+        '"d1", "roundtrip_ms": 9, "value": "4"}'), reads
     assert not reads
     stamps = {'srv_enqueue_us': 1, 'srv_write_us': 1, 'sw_recv': 3.0,
               'sw_post': 4.0, 'srv_result_us': 6000}
@@ -319,3 +319,18 @@ def test_exec_renders_timing_only_for_a_result_that_carries_it(tmp):
         assert view['legs'][-1]['ms'] == 7994.0, view
         assert view['total_ms'] == 8000.0, view
     assert reads == ['wall', 'window'] * 2, reads
+
+
+def test_exec_decodes_only_objects_and_arrays(tmp):
+    del tmp
+    bridge = _Bridge({})
+    tools = tools_eval.register(_Server(), bridge)
+
+    def value(text):
+        bridge.body = {**_RESULT, 'result': text}
+        return asyncio.run(tools['exec']('c', 'document.title', '7'))['value']
+
+    for text in ('3.10', '1e5', 'NaN', '4', 'true', 'null', '"hi"', '[bad'):
+        assert value(text) == text, text
+    assert value('{"a":[1]}') == {'a': [1]}
+    assert value(' [false, null]') == [False, None]
