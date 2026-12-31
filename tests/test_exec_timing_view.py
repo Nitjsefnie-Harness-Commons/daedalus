@@ -332,5 +332,6 @@ def test_exec_decodes_only_objects_and_arrays(tmp):
 
     for text in ('3.10', '1e5', 'NaN', '4', 'true', 'null', '"hi"', '[bad'):
         assert value(text) == text, text
+    assert value(4) == 4
     assert value('{"a":[1]}') == {'a': [1]}
     assert value(' [false, null]') == [False, None]

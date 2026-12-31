@@ -12,6 +12,7 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import _mcp_load  # noqa: E402
 import _util  # noqa: E402
+from _mcp_poll_outcome import _poll_outcome  # noqa: E402
 
 suite_scope = _mcp_load.token_env
 DEPS = importlib.util.find_spec('httpx') is not None
@@ -29,13 +30,6 @@ def _session(transport, token='mcptok', url='http://127.0.0.1:18001'):
     token_var = ContextVar(
         'mcp_transport_token_' + str(time.time_ns()), default=token)
     return transport.BridgeSession(url, token_var)
-
-
-def _capture(coroutine):
-    try:
-        return asyncio.run(coroutine)
-    except Exception as failure:  # noqa: BLE001
-        return f'raised {type(failure).__name__}: {failure}'
 
 
 def test_sessions_keep_distinct_token_contexts(tmp):
@@ -116,16 +110,16 @@ def test_an_extension_command_answers_on_the_terms_its_wait_set(tmp):
     session.put = put
     session.poll_result = poll_result
 
-    unwaited = _capture(session.ext_cmd(
+    unwaited = _poll_outcome(session.ext_cmd(
         '_ss', 'screenshot', timeout=-1, wait=False))
     assert unwaited == {'command': {
         'id': '_ss', 'type': 'screenshot', 'tab': 'extension',
         '_did': 'delivery'}}, unwaited
     assert polls == [] and len(sent) == 1, (polls, sent)
 
-    plain = _capture(session.ext_cmd('_ss', 'screenshot'))
+    plain = _poll_outcome(session.ext_cmd('_ss', 'screenshot'))
     assert plain == {'path': '_ss/shot.png', 'size': 3}, plain
-    grafted = _capture(session.ext_cmd(
+    grafted = _poll_outcome(session.ext_cmd(
         '_ss', 'screenshot', include_roundtrip=True))
     assert grafted == {
         'path': '_ss/shot.png', 'size': 3, 'roundtrip_ms': 41}, grafted
@@ -135,11 +129,11 @@ def test_an_extension_command_answers_on_the_terms_its_wait_set(tmp):
         return {'error': None}
 
     session.poll_result = no_result
-    assert _capture(session.ext_cmd('_ss', 'screenshot')) == {}
+    assert _poll_outcome(session.ext_cmd('_ss', 'screenshot')) == {}
 
     # The waited limb still refuses, and refuses before the PUT.
     before = len(sent)
-    refused = _capture(session.ext_cmd('_ss', 'screenshot', timeout=-1))
+    refused = _poll_outcome(session.ext_cmd('_ss', 'screenshot', timeout=-1))
     assert refused == (
         "raised ValueError: timeout must be a finite positive number of "
         "seconds; got -1"), refused
