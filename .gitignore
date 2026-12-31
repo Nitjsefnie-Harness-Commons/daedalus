@@ -304,7 +304,6 @@
 !/tests/_cli_parse.py
 !/tests/_clientstate.py
 !/tests/_cmdqueue.py
-!/tests/_cmdqueue_faults.py
 !/tests/_command_candidates.py
 !/tests/_command_type_readers.py
 !/tests/_daedalus_env.py
@@ -563,7 +562,6 @@
 !/tests/test_path_safety.py
 !/tests/test_plant_restore.py
 !/tests/test_pyright_scope.py
-!/tests/test_queued_command.py
 !/tests/test_ratchet_push.py
 !/tests/test_real_browser_eval.py
 !/tests/test_real_browser_screenshot.py
