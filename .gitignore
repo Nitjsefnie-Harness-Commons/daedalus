@@ -193,6 +193,10 @@
 !/dashboard/sections/tabs.js
 !/dashboard/sections/uploads.js
 
+# ─── docs ───
+!/docs/
+!/docs/dashboard.png
+
 # ─── examples ───
 !/examples/
 !/examples/hls-segment-relay.js

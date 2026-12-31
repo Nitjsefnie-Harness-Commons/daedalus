@@ -8,10 +8,31 @@ network capture.
 You can drive it through the `daedalus` CLI, an MCP client, or the browser
 dashboard.
 
+![The dashboard: live events and the open tabs](docs/dashboard.png)
+
+The same from a shell that has the bridge's token in `DAEDALUS_TOKEN`:
+
+```console
+$ daedalus tabs
+  1083024110     4s  Example Domain                                      https://example.com/
+$ DAEDALUS_ID=1083024110 daedalus exec page-title 'document.title'
+→ page-title → tab=1083024110  (14 bytes)
+← page-title  tab=1083024110  @channel=page-main  0.1ms
+Example Domain
+```
+
 ## Install
 
 Daedalus has two parts: an unpacked Chrome extension and the bridge in this
-repository.
+repository. They need git, Python 3.14 or newer, and Chrome or Chromium 120 or
+newer.
+
+### Get the repository
+
+```bash
+git clone https://github.com/Nitjsefnie-Harness-Commons/daedalus
+cd daedalus
+```
 
 ### Load the extension
 
@@ -29,11 +50,17 @@ first-run setup below.
 
 ### Install the Python package
 
-From the repository root, install the CLI:
+From the repository root, install the CLI into a virtual environment:
 
 ```bash
+python3 -m venv .venv
+. .venv/bin/activate
 pip install .
 ```
+
+On Windows, activate it with `.venv\Scripts\activate`. Activate it in every
+shell that runs `daedalus` or the bridge. If your system's `python3` is older
+than 3.14, create the environment with a newer one, such as `python3.14`.
 
 Install the optional MCP dependencies if you plan to use an MCP client:
 
@@ -44,6 +71,24 @@ pip install ".[mcp]"
 The bridge itself is implemented with the Python standard library. Without the
 `mcp` extra, it still serves the CLI and dashboard surfaces and reports the MCP
 bootstrap failure at startup.
+
+### Update
+
+From the repository root, with the virtual environment active:
+
+```bash
+git pull
+pip install .
+```
+
+Install `".[mcp]"` again instead if you use MCP. Then restart the bridge and
+click the reload button of Daedalus on `chrome://extensions`.
+
+### Remove
+
+Stop the bridge, click **Remove** on Daedalus's card on `chrome://extensions`,
+and delete the repository directory. It holds the virtual environment and, as
+started below, the bridge's data in `.daedalus`.
 
 ## First run: evaluate JavaScript in a tab
 
@@ -212,12 +257,22 @@ its own cap allow.
 ## Release verification
 
 Published releases include a wheel, source distribution, and `SHA256SUMS`.
-Each artifact also carries a GitHub build attestation. Verify the wheel with:
+The wheel holds only the `daedalus` client, for a machine that talks to a
+bridge elsewhere; the bridge and the extension come from the repository. Each
+artifact also carries a GitHub build attestation. Download the wheel, verify
+it, and install it in a virtual environment:
 
 ```bash
+gh release download --repo Nitjsefnie-Harness-Commons/daedalus \
+  --pattern '*.whl' --pattern SHA256SUMS
+sha256sum --check --ignore-missing SHA256SUMS
 gh attestation verify daedalus_cli-<version>-py3-none-any.whl \
   --repo Nitjsefnie-Harness-Commons/daedalus
+pip install daedalus_cli-<version>-py3-none-any.whl
 ```
+
+The client reads the bridge's address from `DAEDALUS_URL` and the token from
+`DAEDALUS_TOKEN`.
 
 The checksum proves that the published files belong to the same release; the
 attestation identifies the workflow, commit, and runner that built the
