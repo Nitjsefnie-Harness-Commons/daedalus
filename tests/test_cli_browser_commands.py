@@ -57,6 +57,8 @@ def test_do_cdp_sends_empty_params_and_neither_option_when_none_given(tmp):
          f'{IN} _cdp\n{{}}\n'),
         ('Profiler.enable', ['--keep-session'], {}, {'keep_session': True},
          {}, f'{IN} _cdp\n{{}}\n'),
+        ('Profiler.stop', ['--release-session'], {},
+         {'release_session': True}, {}, f'{IN} _cdp\n{{}}\n'),
     )
     for method, flags, params, fields, result, expected in cases:
         body = {'id': '_cdp', 'type': 'cdp', 'method': method,

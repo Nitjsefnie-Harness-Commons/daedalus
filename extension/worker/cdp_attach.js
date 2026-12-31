@@ -14,9 +14,8 @@ function cdpClaimAttachment(tabId, { keep } = {}) {
   const held = _cdpClaims.get(tabId);
   if (held) {
     held.refs += 1;
-    // Unreachable at every shipped call site, kept on purpose: cdp.js never releases a kept
-    // claim, so the `keep` arm in `_cdpRelease` never fires.
-    if (keep) held.keep = true;
+    // Absent leaves a kept session kept; only an explicit false ends it.
+    if (keep !== undefined) held.keep = keep;
     return _cdpClaimHandle(held);
   }
   const entry = {

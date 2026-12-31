@@ -94,6 +94,8 @@ def do_cdp(args):
         cmd['tabId'] = args.chrome_tab
     if args.keep_session:
         cmd['keep_session'] = True
+    if args.release_session:
+        cmd['release_session'] = True
     sent = api('PUT', '/command', cmd)
     res = wait_for_result('_cdp', 'extension', sent.get('did'), 30)
     if res is None:

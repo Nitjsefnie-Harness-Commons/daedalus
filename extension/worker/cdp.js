@@ -18,8 +18,13 @@ async function handleCdp(cmd) {
       ? chromeTabId : parseInt(chromeTabId);
 
     // An existing attachment is joined, not attached over, and only this call's share is
-    // released. A kept session is the caller's to keep.
-    const keep = !!cmd.keep_session;
+    // released. A kept session is the caller's to keep, until `release_session` ends it.
+    if (cmd.keep_session && cmd.release_session) return postResult(
+      cmd._execution, null,
+      'keep_session and release_session exclude each other', 'extension');
+    let keep;
+    if (cmd.keep_session) keep = true;
+    if (cmd.release_session) keep = false;
     const claim = cdpClaimAttachment(chromeTabId, { keep });
     try {
       await claim.ready;
@@ -32,7 +37,7 @@ async function handleCdp(cmd) {
         { tabId: chromeTabId }, cmd.method, cmd.params || {});
       await postResult(cmd._execution, result, null, 'extension');
     } finally {
-      if (!keep) await claim.release();
+      await claim.release();
     }
   } catch (e) {
     await postResult(cmd._execution, null, e.message, 'extension');

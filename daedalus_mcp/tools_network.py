@@ -71,6 +71,7 @@ def register(mcp, bridge):
     async def cdp(method: str, params: dict | None = None,
                   chrome_tab: int | None = None,
                   keep_session: bool = False,
+                  release_session: bool = False,
                   wait: bool = True) -> dict:
         """Send a raw CDP command. Example: method='Page.captureScreenshot'.
 
@@ -78,7 +79,9 @@ def register(mcp, bridge):
     the call returns — required for CDP domains that hold state across calls
     (Profiler.enable → Profiler.start → … → Profiler.stop, HeapProfiler,
     Tracing).
-    The next call without keep_session=True detaches.
+    The session stays until a call with release_session=True, which detaches
+    once its own command has run (unless a network capture still runs), or
+    until the tab closes.
     `wait=False` returns the command the bridge enqueued.
     """
         fields: dict = {'method': method, 'params': params or {}}
@@ -86,6 +89,8 @@ def register(mcp, bridge):
             fields['tabId'] = int(chrome_tab)
         if keep_session:
             fields['keep_session'] = True
+        if release_session:
+            fields['release_session'] = True
         return await bridge.ext_cmd(
             '_cdp', 'cdp', timeout=30, wait=wait, **fields)
 

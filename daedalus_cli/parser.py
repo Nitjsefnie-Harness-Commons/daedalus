@@ -122,10 +122,13 @@ def build_parser():
     s.add_argument('-p', '--params', type=json_params,
                    help='JSON params string')
     s.add_argument('--chrome-tab', type=chrome_tab_id, help='Chrome tab ID')
-    s.add_argument('--keep-session', action='store_true',
-                   help='Hold the chrome.debugger session after this call '
-                        '(for Profiler.enable/start/stop, HeapProfiler, '
-                        'Tracing)')
+    session = s.add_mutually_exclusive_group()
+    session.add_argument('--keep-session', action='store_true',
+                         help='Hold the chrome.debugger session after this '
+                              'call (for Profiler.enable/start/stop, '
+                              'HeapProfiler, Tracing)')
+    session.add_argument('--release-session', action='store_true',
+                         help='End a held session once this call has run')
     s.add_argument('--raw', action='store_true', help='Print raw JSON')
 
     s = sub.add_parser('fetch-timings',
