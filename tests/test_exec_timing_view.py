@@ -323,15 +323,15 @@ def test_exec_renders_timing_only_for_a_result_that_carries_it(tmp):
 
 def test_exec_decodes_only_objects_and_arrays(tmp):
     del tmp
-    bridge = _Bridge({})
-    tools = tools_eval.register(_Server(), bridge)
+    tools = tools_eval.register(_Server(), bridge := _Bridge({}))
 
     def value(text):
         bridge.body = {**_RESULT, 'result': text}
         return asyncio.run(tools['exec']('c', 'document.title', '7'))['value']
 
-    for text in ('3.10', '1e5', 'NaN', '4', 'true', 'null', '"hi"', '[bad'):
-        assert value(text) == text, text
+    for text in ('3.10', '1e5', 'NaN', '4', 'true', 'null', '"hi"', '[bad',
+                 '[NaN]', '{"a": -Infinity}', '[1e999]', '[' * 100000):
+        assert value(text) == text, text[:40]
     assert value(4) == 4
     assert value('{"a":[1]}') == {'a': [1]}
     assert value(' [false, null]') == [False, None]
