@@ -1,5 +1,5 @@
-/* exported registerTab, registerAllTabs */
-/* global config, configured, bridgeHeaders */
+/* exported registerTab, registerAllTabs, _wakeTab */
+/* global config, configured, bridgeHeaders, _raceMainWorldEval */
 
 // fetch resolves normally for 401, 413 and 500, so error handling is centralised
 // here. Returns the parsed answer, or null when refused or never arrived.
@@ -62,13 +62,41 @@ chrome.tabs.onCreated.addListener((tab) => {
   if (configured() && tab.id) scheduleRegisterAllTabs();
 });
 
-chrome.tabs.onRemoved.addListener((tabId) => {
+function unregisterTab(tabId) {
   if (configured()) {
     // Immediate removal + full sync to ensure clean state
     registryPost('/unregister', { token: config.token, tabId: String(tabId) });
     scheduleRegisterAllTabs();
   }
-});
+}
+
+chrome.tabs.onRemoved.addListener((tabId) => unregisterTab(tabId));
+
+// A Chrome may give a tab it discards a new id.
+chrome.tabs.onReplaced.addListener((_added, removed) => unregisterTab(removed));
+
+const _WAKE_TIMEOUT_MS = 5000;
+
+// A tab Chrome discarded to save memory has no page until it is loaded again. One still
+// loading at the bound is left to the command, which reports what it meets.
+async function _wakeTab(tabId) {
+  const { discarded } = await chrome.tabs.get(tabId);
+  if (!discarded) return;
+  let onUpdated;
+  const complete = new Promise((resolve) => {
+    onUpdated = (id, { status }) => {
+      if (id === tabId && status === 'complete') resolve();
+    };
+  });
+  chrome.tabs.onUpdated.addListener(onUpdated);
+  try {
+    await chrome.tabs.reload(tabId);
+    await _raceMainWorldEval(complete, 'reload', _WAKE_TIMEOUT_MS)
+      .catch(() => {});
+  } finally {
+    chrome.tabs.onUpdated.removeListener(onUpdated);
+  }
+}
 
 // ─── Register all tabs ───
 

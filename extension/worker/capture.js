@@ -1,5 +1,5 @@
 /* exported handleScreenshot */
-/* global bridgeHeaders, postResult, _raceMainWorldEval, _serializer */
+/* global bridgeHeaders, postResult, _raceMainWorldEval, _serializer, _wakeTab */
 
 // Chrome allows two captures a second, by its own clock.
 const _CAPTURE_SPACING_MS = 1050;
@@ -43,6 +43,7 @@ async function handleScreenshot(cmd) {
       chromeTabId = active.id;
     }
     chromeTabId = typeof chromeTabId === 'number' ? chromeTabId : parseInt(chromeTabId);
+    await _wakeTab(chromeTabId);
     let tab;
     const fmt = cmd.format || 'png';
     // captureVisibleTab captures the window's ACTIVE tab, so the target is brought
@@ -89,7 +90,7 @@ async function handleScreenshot(cmd) {
     try {
       uploadResult = await uploadResp.json();
     } catch (_) {}
-    // A rejected upload stored nothing; reporting success would give `error: null` with no path.
+    // A rejected upload stored nothing; success would give `error: null` with no path.
     if (!uploadResp.ok) {
       const detail = (uploadResult && uploadResult.error)
         || 'HTTP ' + uploadResp.status;

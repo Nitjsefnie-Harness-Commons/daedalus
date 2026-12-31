@@ -1,6 +1,6 @@
 /* exported handleNetCapture */
 /* exported handleNetCaptureStop, handleNetCaptureGet */
-/* global cdpClaimAttachment, cdpForgetAttachment, postResult */
+/* global cdpClaimAttachment, cdpForgetAttachment, postResult, _wakeTab */
 
 // The claim holds the attachment while the capture runs; stop releases it.
 const _netCaptures = {}; // tabId → { requests, maxRequests, claim }
@@ -151,10 +151,11 @@ async function handleNetCapture(cmd) {
       return postResult(cmd._execution, { already: true, tabId: chromeTabId, buffered: _netCaptures[chromeTabId].requests.length }, null, 'extension');
     }
 
-    // Published only after attach and Network.enable succeed; otherwise the
-    // next call answers `already: true` over an unattached tab, and a failed
-    // Network.enable leaks the attachment. The claim can only join a kept CDP
-    // session's.
+    await _wakeTab(chromeTabId);
+
+    // Published only after attach and Network.enable succeed: earlier, the next
+    // call would answer `already: true` over an unattached tab, and a failed
+    // Network.enable would leak it. The claim can only join a kept CDP session's.
     let claim = null;
     try {
       claim = cdpClaimAttachment(chromeTabId);

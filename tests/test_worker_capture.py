@@ -16,7 +16,7 @@ const vm = require('vm');
 const [root, planText] = process.argv.slice(1);
 const plan = JSON.parse(planText);
 const tabs = new Map([[1, { id: 1, windowId: 9, active: true }],
-  [2, { id: 2, windowId: 9, active: false }]]);
+  [2, { id: 2, windowId: 9, active: false, discarded: plan.discarded }]]);
 const taken = [];
 const posted = [];
 const timers = new Map();
@@ -50,6 +50,7 @@ const context = vm.createContext({
         }
         taken.push(now);
         for (let i = 0; i < 5; i++) await turn();
+        if (active().discarded) return 'data:image/png;base64,blank';
         return `data:image/png;base64,tab${active().id}/${painted}`;
       },
     },
@@ -65,6 +66,7 @@ const context = vm.createContext({
     posted[execution.id] = error || `${result.path} ${result.tabUrl}`;
   },
   TextEncoder,
+  _wakeTab: async (id) => { tabs.get(id).discarded = false; },
 });
 for (const name of ['util.js', 'evaluate.js', 'capture.js']) {
   vm.runInContext(fs.readFileSync(root + '/' + name, 'utf8'), context,
@@ -107,6 +109,11 @@ def test_overlapping_captures_of_a_background_tab_all_show_it(tmp):
     del tmp
     for apart in range(1, 9):
         assert _captures(2, 2, apart=apart) == ['tab2/2 tab 2'] * 2, apart
+
+
+def test_a_discarded_tab_is_loaded_before_its_picture_is_taken(tmp):
+    del tmp
+    assert _captures(2, discarded=True) == ['tab2/2 tab 2']
 
 
 def test_captures_in_a_row_keep_to_the_two_a_second_chrome_allows(tmp):

@@ -56,7 +56,7 @@ const chrome = {
   },
   tabs: {
     onUpdated: eventTarget(updateListeners),
-    onCreated: eventTarget(),
+    onCreated: eventTarget(), onReplaced: eventTarget(),
     onRemoved: eventTarget(),
     get: async id => ({ ...tabs.get(id) }),
     query(_query, callback) { callback([...tabs.values()]); },

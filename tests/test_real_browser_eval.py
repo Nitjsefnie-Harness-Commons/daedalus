@@ -255,6 +255,53 @@ def test_strict_csp_page_uses_cdp_once_after_source_free_preflight(tmp):
                 assert state['sideEffects'] == 1, state
 
 
+def test_a_discarded_tab_is_loaded_again_and_a_closed_one_is_named(tmp):
+    token = 'discardedtok'
+    env = {'DAEDALUS_TOKEN_OVERRIDE': token, 'DAEDALUS_MCP_PORT': '0'}
+    with _util.bridge(tmp, env=env) as (url, _docroot), \
+            eval_page_server() as pages, \
+            real_extension_page(tmp, url, token,
+                                pages + '/plain.html') as (node, page, _tab):
+        worker, _reached, error = ready_worker(node, _worker_targets(
+            _devtools_targets(urllib.parse.urlsplit(page).port),
+            declared_worker(EXTENSION_ROOT)))
+        assert worker, error
+
+        def run(kind, **fields):
+            return real_ext_command(url, token, kind, {'type': kind, **fields})
+
+        def registered():
+            return [tab['tabId'] for tab in _util.get_json(
+                f'{url}/tabs?token={token}')[1]]
+
+        def discarded():
+            tab = run('open-tab', url=pages + '/plain.html',
+                      active=False)['result']['tabId']
+            assert real_eval(url, token, str(tab), 'r', '1')['result'] == 1
+            return tab, cdp_eval(
+                node, worker, f'chrome.tabs.discard({tab}).then((t) => t.id)')
+
+        before, now = discarded()
+        # Past the 250 ms a sync waits, before the 30 s heartbeat repairs it.
+        deadline = time.monotonic() + 10
+        # Not every Chrome gives a discarded tab a new id.
+        while (str(now) not in registered()
+               or before != now and str(before) in registered()):
+            assert time.monotonic() < deadline, (before, now, registered())
+            time.sleep(0.1)
+        actual = real_eval(url, token, str(now), 'e', 'location.pathname')
+        assert actual['result'] == '/plain.html', actual
+        for kind, fields in (
+                ('cdp', {'method': 'Runtime.evaluate',
+                         'params': {'expression': '1'}}),
+                ('inject-css', {'css': 'body{}'}), ('net-capture', {})):
+            actual = run(kind, tabId=discarded()[1], **fields)
+            assert actual['error'] is None, (kind, actual)
+        run('close-tab', tabId=now)
+        actual = real_eval(url, token, str(now), 'e', '1')
+        assert f'No tab with id: {now}' in actual['error'], actual
+
+
 def test_cdp_eval_throw_is_terminal(tmp):
     token = 'cdpthrowtok'
     with _util.bridge(

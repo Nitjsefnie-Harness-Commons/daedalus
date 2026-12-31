@@ -2,6 +2,7 @@
 /* exported handleNavigate, handleReload, handleInjectCss, handleRemoveCss */
 /* exported handleExtReload, handleFetchTimings */
 /* global VERSION, _fetchTimings, _hasNativeToBase64, postResult */
+/* global _wakeTab */
 
 async function handleCloseTab(cmd) {
   if (cmd.tabIds !== undefined && cmd.tabIds !== null
@@ -143,6 +144,7 @@ async function handleInjectCss(cmd) {
       tabId = active.id;
     }
     tabId = typeof tabId === 'number' ? tabId : parseInt(tabId);
+    await _wakeTab(tabId);
     await chrome.scripting.insertCSS({
       target: { tabId, allFrames: !!cmd.allFrames },
       css: cmd.css,

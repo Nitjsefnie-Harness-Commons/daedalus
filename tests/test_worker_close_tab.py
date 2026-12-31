@@ -94,7 +94,7 @@ const chrome = {
   },
   tabs: {
     onUpdated: eventTarget(),
-    onCreated: eventTarget(),
+    onCreated: eventTarget(), onReplaced: eventTarget(),
     onRemoved: onRemovedTarget,
     query(_query, callback) {
       if (plan.failQuery && _query.active) {
@@ -106,9 +106,7 @@ const chrome = {
       }
       return Promise.resolve([]);
     },
-    get: async () => {
-      throw new Error('unmodelled chrome.tabs.get');
-    },
+    get: async (id) => ({ id }),
     remove: async (tabId) => {
       removeCalls.push(tabId);
       const rejects = plan.reject || {};
