@@ -49,14 +49,16 @@ function buildBackground(utilPath, gmPath, makeStorage) {
 // A content frame's chrome: a direct handle on the shared store (the pre-fix
 // content script's path) plus a sendMessage that routes gm-storage to the
 // shared background with sender.origin = this frame's own origin.
-// `deadWorker` refuses to answer at all, the two ways a worker that never
-// ran can present itself: Chrome's lastError, and a bare absent response.
+// `deadWorker` names how the extension fails to answer.
 function frameChrome(storage, background, origin, deadWorker = 'none') {
   const runtime = {
     lastError: null,
     onMessage: { addListener() {} },
     sendMessage(msg, callback) {
       if (msg && msg.type === 'gm-storage') {
+        if (deadWorker === 'reloaded') {
+          throw new Error('Extension context invalidated.');
+        }
         if (deadWorker === 'lastError') {
           runtime.lastError = { message: 'Could not establish connection.' };
           try { if (callback) callback(undefined); }
@@ -150,7 +152,7 @@ const context = Object.assign({
   TextEncoder,
   setInterval: () => 1,
   clearInterval() {},
-  setTimeout: () => 1,
+  setTimeout: () => 1, clearTimeout() {},
   console: { log() {}, error() {} },
 }, contentScriptPage());
 function SINGLE() { return 'https://storage-test.example.com'; }
@@ -337,7 +339,7 @@ const context = Object.assign({
   TextEncoder,
   setInterval: () => 1,
   clearInterval() {},
-  setTimeout: () => 1,
+  setTimeout: () => 1, clearTimeout() {},
   console: { log() {}, error() {} },
 }, contentScriptPage());
 vm.runInNewContext(
@@ -380,16 +382,15 @@ Promise.all(settled).then(() => {
 
 
 _DEAD_WORKER_HARNESS = _PRELUDE + r"""
-// A frame whose service worker never answers a gm-storage message. The store
-// itself works, so what the page sees is the relay's own dead-worker arm and
-// nothing else. Chrome reports an undelivered message through lastError; the
-// bare absent response is the same failure as the belt under it, and each
+// A frame whose gm-storage messages are never answered. The store itself
+// works, so what the page sees is the relay's own failure arm; each failure
 // names itself in the message the page receives.
 const [contentPath, pagePath, utilPath, gmPath, deadWorker] =
   process.argv.slice(1);
 
 const listeners = {};
 const messages = [];
+const timers = [];
 
 const windowObject = {
   addEventListener(type, listener) {
@@ -400,8 +401,6 @@ const windowObject = {
   },
 };
 
-// The store itself works, so a third `makeStorage` would be a copy of a
-// double this harness is not the subject of: the dead worker is.
 const background = buildBackground(utilPath, gmPath, () => ({
   get(keys, callback) { callback({}); },
   set(values, callback) { callback(); },
@@ -419,7 +418,8 @@ const context = Object.assign({
   TextEncoder,
   setInterval: () => 1,
   clearInterval() {},
-  setTimeout: () => 1,
+  setTimeout: (run) => timers.push(run),
+  clearTimeout: (id) => { delete timers[id - 1]; },
   console: { log() {}, error() {} },
 }, contentScriptPage());
 vm.runInNewContext(
@@ -451,7 +451,9 @@ for (const [name, call] of [
       error: String(error && error.message) }; },
   ));
 }
-flushMessages();
+// `gone` is a page whose content script no longer hears it.
+if (deadWorker === 'gone') timers.forEach((run) => run());
+else flushMessages();
 
 Promise.all(settled).then(() => {
   process.stdout.write(JSON.stringify(outcomes), () => process.exit(0));

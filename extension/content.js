@@ -33,7 +33,17 @@ function _takeSlice(msg) {
 
 window.addEventListener('message', (e) => {
   if (e.source !== window || !e.data || e.data.direction !== 'daedalus-page-to-bg') return;
-  const msg = e.data;
+  try {
+    _relay(e.data);
+  } catch (err) {
+    window.postMessage({ direction: 'daedalus-bg-to-page', reqId: e.data.reqId,
+      handler: e.data.handler, event: 'error',
+      error: chrome.runtime && chrome.runtime.id ? err.message
+        : 'the Daedalus extension was reloaded; reload the page' }, '*');
+  }
+});
+
+function _relay(msg) {
   const reqId = msg.reqId;
 
   if (GM_STORAGE_HANDLERS.has(msg.handler)) {
@@ -159,7 +169,7 @@ window.addEventListener('message', (e) => {
       }
     });
   }
-});
+}
 
 function _stamped(timing, name) {
   return { ...timing, [name]: performance.timeOrigin + performance.now() };

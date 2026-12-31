@@ -51,35 +51,35 @@
         if (cb.ontimeout) cb.ontimeout({});
       }
     } else if (msg.handler === 'openInTab') {
-      delete _pending[msg.reqId];
+      _settle(msg.reqId);
     } else if (msg.handler === 'getValue') {
       if (msg.error && cb.reject) cb.reject(new Error(msg.error));
       else if (cb.resolve) cb.resolve(msg.value);
-      delete _pending[msg.reqId];
+      _settle(msg.reqId);
     } else if (msg.handler === 'setValue' || msg.handler === 'deleteValue') {
       if (msg.error && cb.reject) cb.reject(new Error(msg.error));
       else if (cb.resolve) cb.resolve();
-      delete _pending[msg.reqId];
+      _settle(msg.reqId);
     } else if (msg.handler === 'listValues') {
       if (msg.error && cb.reject) cb.reject(new Error(msg.error));
       else if (cb.resolve) cb.resolve(msg.keys);
-      delete _pending[msg.reqId];
+      _settle(msg.reqId);
     } else if (msg.handler === 'download') {
       if (msg.event === 'load' && cb.onload) cb.onload();
       if (msg.event === 'error' && cb.onerror) cb.onerror({ error: msg.error });
-      delete _pending[msg.reqId];
+      _settle(msg.reqId);
     } else if (msg.handler === 'setClipboard') {
       if (msg.error && cb.reject) cb.reject(new Error(msg.error));
       else if (cb.resolve) cb.resolve();
-      delete _pending[msg.reqId];
+      _settle(msg.reqId);
     } else if (msg.handler === 'segmentJob') {
       if (msg.error && cb.reject) cb.reject(new Error(msg.error));
       else if (cb.resolve) cb.resolve(msg.sig);
-      delete _pending[msg.reqId];
+      _settle(msg.reqId);
     } else {
       // notification and addStyle are fire and forget.
       if (cb.resolve) cb.resolve();
-      delete _pending[msg.reqId];
+      _settle(msg.reqId);
     }
   });
 
@@ -230,6 +230,20 @@
     return reqId;
   }
 
+  // Rejects a call whose answer cannot come any more, long after any live relay's.
+  function gmCall(handler, detail) {
+    return new Promise((resolve, reject) => {
+      const reqId = gmPost(handler, detail);
+      _pending[reqId] = { resolve, reject };
+      _backstops[reqId] = {
+        timer: setTimeout(() => {
+          _settle(reqId);
+          reject(new Error('the Daedalus extension did not answer; reload the page'));
+        }, RELAY_TIMEOUT_MS + BACKSTOP_MARGIN_MS),
+      };
+    });
+  }
+
   // Native Uint8Array.prototype.toBase64 exists in Chrome 137+. TextDecoder('latin1') is
   // windows-1252 per WHATWG, so it cannot be the fallback.
   const _hasNativeToBase64 = typeof Uint8Array.prototype.toBase64 === 'function';
@@ -302,31 +316,19 @@
     },
 
     getValue: function(key, defaultValue) {
-      return new Promise((resolve, reject) => {
-        const reqId = gmPost('getValue', { key, defaultValue });
-        _pending[reqId] = { resolve, reject };
-      });
+      return gmCall('getValue', { key, defaultValue });
     },
 
     setValue: function(key, value) {
-      return new Promise((resolve, reject) => {
-        const reqId = gmPost('setValue', { key, value });
-        _pending[reqId] = { resolve, reject };
-      });
+      return gmCall('setValue', { key, value });
     },
 
     deleteValue: function(key) {
-      return new Promise((resolve, reject) => {
-        const reqId = gmPost('deleteValue', { key });
-        _pending[reqId] = { resolve, reject };
-      });
+      return gmCall('deleteValue', { key });
     },
 
     listValues: function() {
-      return new Promise((resolve, reject) => {
-        const reqId = gmPost('listValues', {});
-        _pending[reqId] = { resolve, reject };
-      });
+      return gmCall('listValues', {});
     },
 
     addStyle: function(css) {
@@ -337,10 +339,7 @@
 
     setClipboard: function(text, type) {
       // A promise because the write can be refused.
-      return new Promise((resolve, reject) => {
-        const reqId = gmPost('setClipboard', { text, type: type || 'text/plain' });
-        _pending[reqId] = { resolve, reject };
-      });
+      return gmCall('setClipboard', { text, type: type || 'text/plain' });
     },
 
     notification: function(opts) {
@@ -359,10 +358,7 @@
 
     segmentJob: function(job) {
       // Sent as given: the worker alone decides what a job is and which origin may mint.
-      return new Promise((resolve, reject) => {
-        const reqId = gmPost('segmentJob', { job });
-        _pending[reqId] = { resolve, reject };
-      });
+      return gmCall('segmentJob', { job });
     },
 
     info: { script: { version: '0.28.0.1' }, scriptHandler: 'Daedalus' },
