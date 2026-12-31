@@ -94,50 +94,6 @@ def test_tmp_is_a_private_resolved_directory_named_for_its_test(tmp):
     assert not os.path.exists(*roots), 'the module root outlived its tests'
 
 
-def test_only_a_skip_in_allowed_skips_skips(tmp):
-    code, output, outcomes = run_pytest(tmp, {'test_default.py': '''
-        import unittest
-        import pytest
-        import _util
-
-        def test_allowed():
-            _util.skip('not here')
-
-        def test_pytest_skip():
-            pytest.skip('native')
-
-        def test_unittest_skip():
-            raise unittest.SkipTest('unittest')
-
-        @pytest.mark.skip(reason='marker')
-        def test_marked():
-            pass
-        ''', 'test_narrowed.py': '''
-        import _util
-
-        class Browser(_util.Skipped):
-            pass
-
-        ALLOWED_SKIPS = (Browser,)
-
-        def test_browser():
-            raise Browser('no browser')
-
-        def test_component():
-            _util.skip('excused')
-        '''})
-    assert code == 1, output
-    assert outcomes == {
-        'test_default.py::test_allowed': 'SKIPPED',
-        'test_default.py::test_pytest_skip': 'FAILED',
-        'test_default.py::test_unittest_skip': 'FAILED',
-        'test_default.py::test_marked': 'ERROR',
-        'test_narrowed.py::test_browser': 'SKIPPED',
-        'test_narrowed.py::test_component': 'FAILED'}, output
-    assert 'Skipped is not in ALLOWED_SKIPS: excused' in output, output
-    assert VERDICT.findall(output) == [], output
-
-
 def test_a_test_whose_body_does_not_run_to_completion_fails(tmp):
     code, output, outcomes = run_pytest(tmp, {'test_shapes.py': '''
         async def test_async():

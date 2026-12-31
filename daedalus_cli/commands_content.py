@@ -140,7 +140,7 @@ def do_net_capture_stop(args):
     print(f'Captured {len(requests)} requests from tab '
           f'{result.get("tabId", "?")}')
     for r in requests:
-        status = r.get('status', '???')
+        status = r.get('status') or r.get('error', '???')
         method = r.get('method', '?')
         url = r.get('url', '')[:120]
         rtype = r.get('type', '')
@@ -162,7 +162,7 @@ def do_net_capture_get(args):
         return
     print(f'{len(requests)} requests on tab {result.get("tabId", "?")}')
     for r in requests:
-        status = r.get('status', '???')
+        status = r.get('status') or r.get('error', '???')
         method = r.get('method', '?')
         url = r.get('url', '')[:120]
         rtype = r.get('type', '')

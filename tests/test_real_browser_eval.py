@@ -365,3 +365,34 @@ def test_a_tab_under_capture_stays_usable_after_the_worker_restarts(tmp):
                 params={'expression': '1 + 1'}),
             run('net-capture')]
     assert [a.get('error') for a in answers] == [None] * 3, answers
+
+
+def test_what_a_frame_of_another_site_loads_is_captured(tmp):
+    token = 'framecaptok'
+    with _util.bridge(
+            tmp, env={'DAEDALUS_TOKEN_OVERRIDE': token,
+                      'DAEDALUS_MCP_PORT': '0'}) as (url, _docroot), \
+            eval_page_server() as pages, \
+            real_extension_page(tmp, url, token,
+                                pages + '/plain.html') as (_node, _page, tab):
+
+        def run(kind, **fields):
+            answer = real_ext_command(url, token, kind, {
+                'type': kind, 'tabId': int(tab), **fields})
+            assert answer.get('error') is None, answer
+            return answer['result']
+
+        run('net-capture')
+        script = pages.replace('127.0.0.1', 'localhost') + '/plain.js'
+        framed = real_eval(url, token, tab, 'frame', f"""
+            const frame = document.createElement('iframe');
+            frame.src = {script!r}.replace('.js', '.html');
+            const loaded = new Promise((r) => {{ frame.onload = r; }});
+            document.body.append(frame); await loaded; return 1""")
+        assert framed.get('result') == 1, framed
+        deadline = time.monotonic() + 10
+        while not any(entry['url'] == script and entry.get('body')
+                      for entry in run('net-capture-get',
+                                       bodies=True)['requests']):
+            assert time.monotonic() < deadline, run('net-capture-get')
+            time.sleep(0.2)

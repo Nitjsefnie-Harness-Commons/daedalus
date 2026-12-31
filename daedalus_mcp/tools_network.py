@@ -55,8 +55,8 @@ def register(mcp, bridge):
                               bodies: bool = False,
                               wait: bool = True) -> dict:
         """Return current capture buffer (does not stop). Optional regex
-        `url_filter` on URL or type. `wait=False` returns the command the
-        bridge enqueued."""
+        `url_filter` on URL or type. A failed request has `error`.
+        `wait=False` returns the enqueued command."""
         fields: dict = {}
         if chrome_tab is not None:
             fields['tabId'] = int(chrome_tab)
