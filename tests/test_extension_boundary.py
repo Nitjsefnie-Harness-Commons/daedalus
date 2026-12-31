@@ -404,19 +404,15 @@ def test_a_delivery_id_is_spent_once_across_worker_restarts(tmp):
     assert actual['posted'].count('did-dedup-1') == 1, actual
 
 
-def test_clearing_cookies_removes_the_partitioned_ones_too(tmp):
-    # `chrome.cookies.remove` matches a partitioned (CHIPS) cookie only when
-    # `partitionKey` is passed; the removed count must follow actual removals.
+def test_partitioned_cookies_are_listed_and_cleared_too(tmp):
+    # Chrome lists and removes a partitioned (CHIPS) cookie only when
+    # `partitionKey` is passed; the removed count follows actual removals.
     del tmp
     actual = run_extension_result_boundary('clear-partitioned')
-    assert actual['remaining'] == [], actual
-    assert len(actual['posted']) == 1, actual
-    assert actual['posted'][0]['error'] is None, actual
-    assert actual['posted'][0]['result']['removed'] == 2, actual
-    assert actual['posted'][0]['result']['failed'] == [], actual
-    partitioned = [call for call in actual['removeCalls']
-                   if call['partitionKey']]
-    assert len(partitioned) == 1, actual['removeCalls']
+    partitions = [call['partitionKey'] for call in actual.pop('removeCalls')]
+    assert actual == {'listed': ['ordinary', 'chips'], 'remaining': [],
+                      'clearing': {'removed': 2, 'failed': []}}, actual
+    assert partitions == [None, {'topLevelSite': 'http://example.test'}]
 
 
 def test_rule_id_zero_is_refused_rather_than_removing_everything(tmp):

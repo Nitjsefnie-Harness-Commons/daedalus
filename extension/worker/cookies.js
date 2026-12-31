@@ -2,12 +2,17 @@
 /* exported handleRemoveCookie, handleClearCookies */
 /* global postResult */
 
+function _matchingCookies(cmd) {
+  // Without a partition key, Chrome leaves every partitioned cookie out.
+  const details = { partitionKey: {} };
+  if (cmd.domain) details.domain = cmd.domain;
+  if (cmd.url) details.url = cmd.url;
+  return chrome.cookies.getAll(details);
+}
+
 async function handleCookies(cmd) {
   try {
-    const details = {};
-    if (cmd.domain) details.domain = cmd.domain;
-    if (cmd.url) details.url = cmd.url;
-    const cookies = await chrome.cookies.getAll(details);
+    const cookies = await _matchingCookies(cmd);
     await postResult(cmd._execution, cookies, null, 'extension');
   } catch (e) {
     await postResult(cmd._execution, null, e.message, 'extension');
@@ -42,10 +47,7 @@ async function handleRemoveCookie(cmd) {
 
 async function handleClearCookies(cmd) {
   try {
-    const details = {};
-    if (cmd.domain) details.domain = cmd.domain;
-    if (cmd.url) details.url = cmd.url;
-    const cookies = await chrome.cookies.getAll(details);
+    const cookies = await _matchingCookies(cmd);
     let removed = 0;
     const failed = [];
     for (const c of cookies) {
