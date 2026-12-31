@@ -91,7 +91,7 @@ async function _evalViaCdp(cmd, chromeTabId, pageSilent) {
         try {
           probe = await _raceMainWorldEval(evaluate({
             expression: 'typeof (function(){return (async()=>{return ('
-              + stripped + ')})()})',
+              + stripped + '\n)})()})',
             returnByValue: true }), 'shape probe');
           isExpr = !probe.exceptionDetails;
         } catch (error) {
@@ -101,8 +101,8 @@ async function _evalViaCdp(cmd, chromeTabId, pageSilent) {
         }
         if (!isExpr) {
           expression = cmd.code.includes('await')
-            ? '(async()=>{' + cmd.code + '})()'
-            : '(function(){' + cmd.code + '})()';
+            ? '(async()=>{' + cmd.code + '\n})()'
+            : '(function(){' + cmd.code + '\n})()';
         }
       }
     } catch (_) {
@@ -184,7 +184,8 @@ function _raceMainWorldEval(work, what, limitMs = _MAIN_WORLD_EVAL_TIMEOUT_MS) {
     .finally(() => clearTimeout(timerId));
 }
 
-function _executeMainWorldEval(code, timed) {
+// The source may end in a comment: break the line.
+function _executeMainWorldEval(code, timed, detached) {
   const now = () => {
     try { return performance.timeOrigin + performance.now(); } catch (_) {}
   };
@@ -197,39 +198,40 @@ function _executeMainWorldEval(code, timed) {
     }
     return envelope;
   };
+  const failure = (error) => error?.message || String(error ?? '')
+    || 'the script failed without a reason';
   try {
     const started = performance.now();
     const complete = (value) => stamped({
       ...value,
       ms: +(performance.now() - started).toFixed(1),
     });
-    const errorResult = (error) => complete({
-      e: error && (error.message || String(error)),
-    });
+    const settled = (value) => Promise.resolve(value).then(
+      (result) => complete({ r: result }),
+      (error) => complete({ e: failure(error) }));
+    const answer = (value) => (!detached && typeof value?.then === 'function'
+      ? settled(value) : complete({ r: value }));
     const stripped = code.replace(/[\s;]+$/, '');
     let isExpr = false;
     try {
-      new Function('return (async()=>{return (' + stripped + ')})()');
+      new Function('return (async()=>{return (' + stripped + '\n)})()');
       isExpr = true;
     } catch (_) {}
     const hasAwait = code.includes('await');
     const hasReturn = /\breturn\b/.test(code);
     if (hasAwait) {
       const body = isExpr
-        ? 'return (async()=>{return (' + stripped + ')})()'
-        : 'return (async()=>{' + code + '})()';
-      return Promise.resolve((new Function(body))()).then(
-        (result) => complete({ r: result }),
-        (error) => errorResult(error)
-      );
+        ? 'return (async()=>{return (' + stripped + '\n)})()'
+        : 'return (async()=>{' + code + '\n})()';
+      return settled((new Function(body))());
     }
     if (hasReturn) {
-      const body = isExpr ? 'return (' + stripped + ')' : code;
-      return complete({ r: (new Function(body))() });
+      const body = isExpr ? 'return (' + stripped + '\n)' : code;
+      return answer((new Function(body))());
     }
-    return complete({ r: eval(code) });
+    return answer(eval(code));
   } catch (error) {
-    return stamped({ e: error && (error.message || String(error)) });
+    return stamped({ e: failure(error) });
   }
 }
 

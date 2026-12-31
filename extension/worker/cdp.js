@@ -40,7 +40,8 @@ async function handleCdp(cmd) {
 }
 
 function _cdpError(response) {
-  return response.exceptionDetails?.exception?.description
+  const exception = response.exceptionDetails?.exception;
+  return exception?.description || String(exception?.value ?? '')
     || response.exceptionDetails?.text || null;
 }
 
