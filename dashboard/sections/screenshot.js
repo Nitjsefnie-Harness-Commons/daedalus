@@ -1,7 +1,7 @@
 // §03 SCREENSHOT — capture and view per tab.
 
-import { h, field, spacer, clear, fmtSize, fmtDateTime, truncate, errMsg, toast, bindTabSelector } from './_util.js';
-import { api, extCmd, getToken, objectUrl } from '../api.js';
+import { h, field, spacer, clear, fmtSize, fmtDateTime, truncate, errMsg, toast, bindTabSelector, loadPerBridge } from './_util.js';
+import { api, extCmd, getToken, objectUrl, bridgeSettings } from '../api.js';
 
 export function mount(container, bus) {
   const root = h('div', {},
@@ -129,5 +129,5 @@ export function mount(container, bus) {
       recent.appendChild(h('div', { class: 'red small' }, errMsg(e)));
     }
   }
-  loadRecent();
+  loadPerBridge(bus, bridgeSettings, loadRecent);
 }

@@ -1,6 +1,6 @@
 // §07 NET CAPTURE — CDP-backed request/response capture.
 
-import { h, field, spacer, clear, fmtSize, truncate, errMsg, toast, pretty, bindTabSelector } from './_util.js';
+import { h, field, spacer, clear, fmtSize, truncate, errMsg, toast, pretty, bindTabSelector, rowButton } from './_util.js';
 import { api, extCmd, getToken } from '../api.js';
 
 export function mount(container, bus) {
@@ -119,7 +119,7 @@ export function mount(container, bus) {
       h('td', { class: r.error || r.status >= 400 ? 'mono red' : r.status >= 300 ? 'mono amber' : 'mono green' }, String(r.status || (r.error ? 'failed' : '-'))),
       h('td', { class: 'mono' }, r.method || ''),
       h('td', { class: 'dim small' }, r.type || ''),
-      h('td', { class: 'url' }, truncate(r.url || '', 140)),
+      h('td', { class: 'url' }, rowButton(truncate(r.url || '', 140))),
       h('td', { class: 'num' }, fmtSize(r.encodedLength || 0)),
     );
     // Expand on click to show headers + body

@@ -33,9 +33,9 @@ globalThis.fetch = async (target, init) => {
     if (where !== '/command') return refuse(where);
     puts.push(JSON.parse(options.body));
     const sent = puts[puts.length - 1].tab;
-    const poll = sent ? '/result?tab=' + sent : '/result';
-    resultTargets = [poll, poll + (sent ? '&' : '?')
-      + 'consume=1&expected=gen'];
+    const poll = '/result?' + (sent ? 'tab=' + sent + '&' : '')
+      + 'delivery=delivery';
+    resultTargets = [poll, poll + '&consume=1&expected=gen'];
     return jsonResponse({ ok: true, did: 'delivery' });
   }
   if (where === '/tabs') return jsonResponse(tabs);

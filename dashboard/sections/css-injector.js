@@ -105,9 +105,14 @@ export function mount(container, bus) {
               const f = { css: s.css };
               if (s.tabId) f.tabId = Number(s.tabId);
               if (s.allFrames) f.allFrames = true;
-              try { await extCmd('remove-css', f); }
-              catch (e) { toast(errMsg(e), 'err'); return; }
-              toast('removed', 'ok');
+              try {
+                await extCmd('remove-css', f);
+                toast('removed', 'ok');
+              } catch (e) {
+                // The rule went with its tab.
+                if (!/^No tab with id/.test(errMsg(e))) { toast(errMsg(e), 'err'); return; }
+                toast('removed: its tab is closed', 'ok');
+              }
               dropByContents(s);
             },
           }, 'remove'),
@@ -138,18 +143,22 @@ export function mount(container, bus) {
     const sessions = load();
     sessions.push({ css: f.css, tabId: f.tabId || '', allFrames: !!f.allFrames, ts: Date.now() });
     if (!persist(sessions, 'session not recorded: ')) return;
-    try {
-      const r = await extCmd('inject-css', f);
-      toast(`injected ${r && r.injected} chars → tab ${r && r.tabId}`, 'ok');
-    } catch (e) {
-      toast(errMsg(e), 'err');
-      // Mark the unconfirmed reservation failed. Re-read the store: another window may have changed it
-      // during the command, and writing the old array back would clobber or resurrect records.
+    // Re-read the store: another window may have changed it during the command.
+    const amend = (change) => {
       const all = load();
       const at = findByContents(all, sessions[sessions.length - 1]);
       if (at < 0) { renderSessions(); return; }
-      all[at].failed = true;
+      Object.assign(all[at], change);
       persist(all, 'session not marked: ');
+    };
+    try {
+      const r = await extCmd('inject-css', f);
+      toast(`injected ${r && r.injected} chars → tab ${r && r.tabId}`, 'ok');
+      // Another tab may be the active one when the rule is removed.
+      if (!f.tabId && r && r.tabId) amend({ tabId: r.tabId });
+    } catch (e) {
+      toast(errMsg(e), 'err');
+      amend({ failed: true });
     }
   });
   root.querySelector('[data-role=remove]').addEventListener('click', async () => {

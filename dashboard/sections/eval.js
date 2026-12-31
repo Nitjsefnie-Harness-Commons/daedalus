@@ -1,6 +1,6 @@
 // §02 EVAL — run JS in a target tab.
 
-import { h, field, clear, fmtTime, truncate, errMsg, toast, pretty, formatEvalWorld, bindTabSelector } from './_util.js';
+import { h, field, clear, fmtTime, truncate, errMsg, toast, pretty, formatEvalWorld, bindTabSelector, rowButton } from './_util.js';
 import { api, runCommand, getToken } from '../api.js';
 
 const HISTORY_KEY = 'daedalus-dash-eval-history';
@@ -64,7 +64,7 @@ export function mount(container, bus) {
 
   // Polls too: operators type into this selector, so it must not go stale between events.
   bindTabSelector(sel, {
-    getToken, api, bus, emptyLabel: '(no tabs)', interval: 12000,
+    getToken, api, bus, placeholder: '(choose a tab)', emptyLabel: '(no tabs)', interval: 12000,
     errorLabel: (e) => `(err: ${errMsg(e)})`,
   });
 
@@ -132,7 +132,7 @@ export function mount(container, bus) {
       },
         h('span', { class: 'dimmer small' }, fmtTime(e.ts)),
         h('span', { class: 'small', style: { color: e.ok ? 'var(--green)' : 'var(--red)' } }, e.ok ? 'ok' : 'err'),
-        h('span', { class: 'mono-sm', style: { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, truncate(e.code, 80)),
+        rowButton(truncate(e.code, 80)),
       );
       historyEl.appendChild(row);
     }

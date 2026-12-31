@@ -1,9 +1,9 @@
 // §08 FETCH TIMINGS — diagnostic ring buffer from the service worker's fetch relay.
 
-import { h, clear, fmtSize, truncate, errMsg, toast, armedAction } from './_util.js';
-import { extCmd } from '../api.js';
+import { h, clear, fmtSize, truncate, errMsg, toast, armedAction, loadPerBridge } from './_util.js';
+import { extCmd, bridgeSettings } from '../api.js';
 
-export function mount(container) {
+export function mount(container, bus) {
   const root = h('div', {},
     h('div', { class: 'toolbar' },
       h('button', { data: { role: 'refresh' } }, 'refresh'),
@@ -90,5 +90,5 @@ export function mount(container) {
     try { await load({ reset: true }); toast('reset', 'ok'); }
     catch (e) { toast(errMsg(e), 'err'); }
   }, { confirmLabel: 'confirm reset' }));
-  load();
+  loadPerBridge(bus, bridgeSettings, load);
 }

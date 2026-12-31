@@ -38,7 +38,6 @@
     "tests/test_ci_workflows.py": 5,
     "tests/test_cli_arg_audit.py": 3,
     "tests/test_command_queue_unit.py": 5,
-    "tests/test_dashboard_behaviour.py": 12,
     "tests/test_delivery_stripe_acceptance.py": 1,
     "tests/test_exclusive_bind.py": 6,
     "tests/test_gitignore_generator.py": 1,
