@@ -48,9 +48,23 @@ function _cdpClaimHandle(entry) {
   };
 }
 
+// An attachment outlives the worker that made it. No claim is held here, so an attached tab is
+// either an earlier worker's, which our detach ends, or another program's, which it cannot.
+async function _cdpAttachOnce(tabId) {
+  try {
+    return await chrome.debugger.attach({ tabId }, '1.3');
+  } catch (error) {
+    try {
+      await chrome.debugger.detach({ tabId });
+    } catch (_) {
+      throw error;
+    }
+    return chrome.debugger.attach({ tabId }, '1.3');
+  }
+}
+
 function _cdpAttach(tabId) {
-  const attach = () => Promise.resolve(
-    chrome.debugger.attach({ tabId }, '1.3'));
+  const attach = () => _cdpAttachOnce(tabId);
   const settling = _cdpDetaching.get(tabId);
   if (!settling) return attach();
   return settling.then(attach, attach);

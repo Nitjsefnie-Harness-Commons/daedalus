@@ -13,6 +13,22 @@ const _netCaptures = {}; // tabId → { requests, maxRequests, claim }
 const NET_CAPTURE_DEFAULT = 1000;
 const NET_CAPTURE_MAX = 20000;
 
+// Session storage outlives the worker, so a capture that ended with it is told from none.
+const _CAPTURE_LOST = 'The capture on this tab was lost when the extension'
+  + ' worker restarted; start a new one';
+const _captureKey = (tabId) => 'daedalus-net-capture-' + tabId;
+
+async function _notCapturing(tabId, otherwise) {
+  const key = _captureKey(tabId);
+  const stored = await chrome.storage.session.get(key);
+  return stored[key] ? _CAPTURE_LOST : otherwise;
+}
+
+function _forgetCapture(tabId) {
+  delete _netCaptures[tabId];
+  return chrome.storage.session.remove(_captureKey(tabId)).catch(() => {});
+}
+
 function _netCaptureLimit(value) {
   if (value === undefined || value === null || value === '') return NET_CAPTURE_DEFAULT;
   const limit = Number(value);
@@ -88,6 +104,7 @@ async function handleNetCapture(cmd) {
       await claim.ready;
       // A joined attachment still needs the domain enabled for this capture.
       await chrome.debugger.sendCommand({ tabId: chromeTabId }, 'Network.enable', {});
+      await chrome.storage.session.set({ [_captureKey(chromeTabId)]: true });
     } catch (e) {
       if (claim) await claim.release();
       return postResult(cmd._execution, null, e.message, 'extension');
@@ -112,7 +129,10 @@ async function handleNetCaptureStop(cmd) {
     chromeTabId = typeof chromeTabId === 'number' ? chromeTabId : parseInt(chromeTabId);
 
     const cap = _netCaptures[chromeTabId];
-    if (!cap) return postResult(cmd._execution, { stopped: false, reason: 'not capturing' }, null, 'extension');
+    if (!cap) {
+      const reason = await _notCapturing(chromeTabId, 'not capturing');
+      return postResult(cmd._execution, { stopped: false, reason }, null, 'extension');
+    }
 
     if (cmd.bodies) {
       for (const entry of cap.requests) {
@@ -127,7 +147,7 @@ async function handleNetCaptureStop(cmd) {
     }
 
     const requests = cap.requests.slice();
-    delete _netCaptures[chromeTabId];
+    await _forgetCapture(chromeTabId);
     // A kept CDP session on the same tab keeps the attachment.
     if (cap.claim) await cap.claim.release();
     await postResult(cmd._execution, { stopped: true, tabId: chromeTabId, count: requests.length, requests }, null, 'extension');
@@ -147,7 +167,10 @@ async function handleNetCaptureGet(cmd) {
     chromeTabId = typeof chromeTabId === 'number' ? chromeTabId : parseInt(chromeTabId);
 
     const cap = _netCaptures[chromeTabId];
-    if (!cap) return postResult(cmd._execution, null, 'Not capturing on this tab', 'extension');
+    if (!cap) {
+      const error = await _notCapturing(chromeTabId, 'Not capturing on this tab');
+      return postResult(cmd._execution, null, error, 'extension');
+    }
 
     let requests = cap.requests;
     if (cmd.filter) {
@@ -178,7 +201,7 @@ chrome.debugger.onEvent.addListener(_netEventHandler);
 // One attachment serves capture and kept sessions, so the claim decides
 // whether there is anything to give back.
 chrome.tabs.onRemoved.addListener((tabId) => {
-  delete _netCaptures[tabId];
+  _forgetCapture(tabId);
   cdpForgetAttachment(tabId, { detach: true });
 });
 
@@ -186,7 +209,7 @@ chrome.tabs.onRemoved.addListener((tabId) => {
 // stops answering `already: true`; there is nothing left to detach.
 chrome.debugger.onDetach.addListener((source) => {
   if (source && source.tabId != null) {
-    delete _netCaptures[source.tabId];
+    _forgetCapture(source.tabId);
     cdpForgetAttachment(source.tabId, { detach: false });
   }
 });

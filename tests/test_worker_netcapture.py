@@ -102,9 +102,8 @@ def test_an_attach_failure_publishes_no_capture(tmp):
     assert errors(outcome) == ['Another debugger is already attached'], outcome
     assert outcome['state']['captures'] == [], outcome
     assert apis(outcome, SEND) == [], outcome
-    # Chrome refuses precisely when DevTools owns the tab, so detaching here
-    # would tear down the debugger the user opened. The attach never succeeded,
-    # so the recorded call is the whole observable.
+    # Another program's debugger is not ours to detach: Chrome refuses that,
+    # and the double records only a detach that ended an attachment.
     assert apis(outcome, DETACH) == [], outcome
 
 
@@ -304,6 +303,21 @@ def test_a_stop_detaches_only_the_attachment_it_owns(tmp):
 def test_a_read_without_a_capture_reports_not_capturing(tmp):
     outcome = run_capture([read()])
     assert errors(outcome) == ['Not capturing on this tab'], outcome
+
+
+def test_a_capture_its_worker_took_along_is_reported_lost(tmp):
+    lost = ('The capture on this tab was lost when the extension worker '
+            'restarted; start a new one')
+    outcome = run_capture([
+        start(5), {'workerRestart': True}, read(5), stop(5), read(6),
+        start(5), stop(5), read(5)])
+    assert [error for error in errors(outcome) if error] == [
+        lost, 'Not capturing on this tab', 'Not capturing on this tab'
+    ], outcome
+    assert {'stopped': False, 'reason': lost} in answers(outcome), outcome
+    gone = run_capture([start(5), {'workerRestart': True},
+                        {'debuggerDetached': {'tabId': 5}}, read(5)])
+    assert errors(gone)[-1] == 'Not capturing on this tab', gone
 
 
 def test_a_read_without_a_tab_id_resolves_the_active_tab(tmp):

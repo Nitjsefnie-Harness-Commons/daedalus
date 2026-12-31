@@ -4,6 +4,7 @@ import json
 import shutil
 import sys
 import time
+import urllib.parse
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -12,9 +13,11 @@ from _deliveries import real_eval, real_ext_command  # noqa: E402
 from _realbrowser_broken_worker import (  # noqa: E402
     BROKEN_WORKER_TOKEN, assert_broken_worker_is_a_failure)
 from _realbrowser import (BrowserEnvironmentSkipped,  # noqa: E402
-                          browser_requirements, cdp_call, cdp_eval,
+                          _devtools_targets, browser_requirements,
+                          cdp_call, cdp_eval, declared_worker,
                           eval_page_server, hostile_eval_matrix,
                           real_extension_page)
+from _realbrowser_workers import _worker_targets  # noqa: E402
 from _repo import EXTENSION_ROOT  # noqa: E402
 sys.path.insert(0, str(_util.ROOT))
 import daedalus_cli.output as CLI_OUTPUT  # noqa: E402
@@ -293,3 +296,46 @@ def test_a_timed_eval_carries_every_page_main_leg_and_untimed_none(tmp):
     assert [leg['leg'] for leg in view['legs']] == [
         f'{a} -> {b}' for a, b in zip(chain, chain[1:])], view
     assert (view['world'], view['missing']) == ('page-main', []), view
+
+
+def _stop_worker(node, port):
+    worker = _worker_targets(
+        _devtools_targets(port), declared_worker(EXTENSION_ROOT))[0]
+    status, version = _util.get_json(f'http://127.0.0.1:{port}/json/version')
+    assert status == 200, version
+    cdp_call(node, version['webSocketDebuggerUrl'], 'Target.closeTarget',
+             {'targetId': worker['id']})
+
+
+def test_a_tab_under_capture_stays_usable_after_the_worker_restarts(tmp):
+    token = 'restartdbgtok'
+    with _util.bridge(
+            tmp, env={'DAEDALUS_TOKEN_OVERRIDE': '', 'DAEDALUS_TOKEN': token,
+                      'DAEDALUS_MCP_PORT': '0'}) as (bridge_url, _docroot), \
+            eval_page_server() as pages, \
+            real_extension_page(tmp, bridge_url, token,
+                                pages + '/strict.html') as (node, page, tab):
+
+        def run(kind, **fields):
+            return real_ext_command(bridge_url, token, kind, {
+                'type': kind, 'tabId': int(tab), **fields})
+
+        started = run('net-capture')
+        assert started.get('error') is None, started
+        _stop_worker(node, urllib.parse.urlsplit(page).port)
+        # The page's keepalive port wakes a new worker, which reconnects.
+        deadline = time.time() + 60
+        while True:
+            try:
+                lost = run('net-capture-get')
+                break
+            except AssertionError:
+                if time.time() > deadline:
+                    raise
+        assert 'worker restarted' in lost['error'], lost
+        answers = [
+            real_eval(bridge_url, token, tab, 'e', '1 + 1'),
+            run('cdp', method='Runtime.evaluate',
+                params={'expression': '1 + 1'}),
+            run('net-capture')]
+    assert [a.get('error') for a in answers] == [None] * 3, answers
