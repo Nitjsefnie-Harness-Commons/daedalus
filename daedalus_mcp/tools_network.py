@@ -79,9 +79,7 @@ def register(mcp, bridge):
     the call returns — required for CDP domains that hold state across calls
     (Profiler.enable → Profiler.start → … → Profiler.stop, HeapProfiler,
     Tracing).
-    The session stays until a call with release_session=True, which detaches
-    once its own command has run (unless a network capture still runs), or
-    until the tab closes.
+    It stays until a call with release_session=True has run, or the tab closes.
     `wait=False` returns the command the bridge enqueued.
     """
         fields: dict = {'method': method, 'params': params or {}}
