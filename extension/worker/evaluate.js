@@ -1,5 +1,5 @@
 /* exported _takeEvalRelay, _canUseMainWorldEval, _raceMainWorldEval */
-/* exported _executeMainWorldEval, handleEval */
+/* exported _executeMainWorldEval, _asFunctionBody, handleEval */
 /* global cdpClaimAttachment, _releaseCdpObjects */
 /* global _cdpError, _cdpSettle, postResult, _stamp, _copyStamps */
 
@@ -100,9 +100,7 @@ async function _evalViaCdp(cmd, chromeTabId, pageSilent) {
           _releaseCdpObjects(chromeTabId, probe);
         }
         if (!isExpr) {
-          expression = cmd.code.includes('await')
-            ? '(async()=>{' + cmd.code + '\n})()'
-            : '(function(){' + cmd.code + '\n})()';
+          expression = _asFunctionBody(cmd.code);
         }
       }
     } catch (_) {
@@ -184,7 +182,12 @@ function _raceMainWorldEval(work, what, limitMs = _MAIN_WORLD_EVAL_TIMEOUT_MS) {
     .finally(() => clearTimeout(timerId));
 }
 
-// The source may end in a comment: break the line.
+// The source may end in a comment.
+function _asFunctionBody(code) {
+  return (code.includes('await') ? '(async()=>{' : '(function(){')
+    + code + '\n})()';
+}
+
 function _executeMainWorldEval(code, timed, detached) {
   const now = () => {
     try { return performance.timeOrigin + performance.now(); } catch (_) {}

@@ -303,7 +303,7 @@ function evaluateIn(doc, expression) {
     doc.pending = (answer) => settle(answer);
     doc.server.eval(expression, doc.page, 'hotfix-cdp.js', (error, value) => {
       settle(error
-        ? { exception: String((error && error.message) || error) }
+        ? { exception: String(error) }
         : { value });
     });
   });
