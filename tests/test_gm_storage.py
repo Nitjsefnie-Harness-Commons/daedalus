@@ -31,25 +31,22 @@ def test_a_failed_storage_write_rejects_instead_of_resolving(tmp):
             name, outcome)
 
 
-def test_a_worker_that_never_answered_rejects_every_gm_call(tmp):
+def test_a_gm_call_nobody_answered_is_rejected(tmp):
     # An unreachable worker hands the callback nothing and reports through
-    # lastError.
+    # lastError; a reloaded extension's content script throws on every call;
+    # one whose page replaced its document no longer hears any.
     del tmp
-    reported = _gm_harness.run_dead_worker('lastError')
-    assert set(reported) == {
-        'getValue', 'setValue', 'deleteValue', 'listValues'}, reported
-    for name, outcome in sorted(reported.items()):
-        assert outcome == {
-            'settled': 'rejected',
-            'error': 'Could not establish connection.',
-        }, (name, outcome)
-
-    silent = _gm_harness.run_dead_worker('silent')
-    for name, outcome in sorted(silent.items()):
-        assert outcome == {
-            'settled': 'rejected',
-            'error': 'no response from background (service worker dead?)',
-        }, (name, outcome)
+    for dead, error in (
+            ('lastError', 'Could not establish connection.'),
+            ('silent', 'no response from background (service worker dead?)'),
+            ('reloaded',
+             'the Daedalus extension was reloaded; reload the page'),
+            ('gone', 'the Daedalus extension did not answer; '
+                     'reload the page')):
+        reported = _gm_harness.run_dead_worker(dead)
+        assert reported == dict.fromkeys(
+            ('getValue', 'setValue', 'deleteValue', 'listValues'),
+            {'settled': 'rejected', 'error': error}), (dead, reported)
 
 
 def test_page_storage_rejects_coercible_reserved_keys(tmp):
