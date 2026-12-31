@@ -3,8 +3,8 @@
 
 The scope an operator sets is a value the MCP surface forwards and then
 reads back out of the extension's own record, so both directions are
-pinned here against the tool that registration actually produced — not
-against a re-implementation of it. Absence is pinned alongside, because a
+pinned here against the tool that registration actually produced.
+Absence is pinned alongside, because a
 surface that always sends the field would satisfy the forward direction
 while narrowing every unscoped fix to a pattern nobody wrote.
 """
@@ -17,6 +17,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import _daedalus_env  # noqa: E402
 import _mcp_tool_commands  # noqa: E402
 import _util  # noqa: E402
+from _mcp_tools_helpers import ToolRegistry  # noqa: E402
 
 sys.path.insert(0, str(_util.ROOT))
 
@@ -31,24 +32,12 @@ def _load_composition(marker):
     def bridge_session(*_args, **_kwargs):
         return _BridgeProbe(marker)
 
-    with mock.patch.object(mcpserver, 'MCPServer', _ToolRegistry), \
+    with mock.patch.object(mcpserver, 'MCPServer', ToolRegistry), \
             mock.patch.object(
                 mcp_transport, 'BridgeSession', bridge_session):
         with _daedalus_env.isolated({}):
             return _util.load(_util.ROOT / 'daedalus_mcp' / 'server.py',
                               f'mcp_server_hotfix_{marker}')
-
-
-class _ToolRegistry:
-    def __init__(self, *_args, **_kwargs):
-        self.registered = {}
-
-    def tool(self):
-        def decorate(fn):
-            self.registered[fn.__name__] = fn
-            return fn
-
-        return decorate
 
 
 class _BridgeProbe:
