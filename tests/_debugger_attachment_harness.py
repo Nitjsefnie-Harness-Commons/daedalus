@@ -171,7 +171,7 @@ const context = vm.createContext({
   AbortController,
   TextDecoder,
   TextEncoder,
-  URL,
+  URL, navigator: { userAgent: "Chrome/148" },
   performance,
   btoa,
   atob,

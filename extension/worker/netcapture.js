@@ -2,14 +2,10 @@
 /* exported handleNetCaptureStop, handleNetCaptureGet */
 /* global cdpClaimAttachment, cdpForgetAttachment, postResult */
 
-// Network capture (CDP).
-
 // The claim holds the attachment while the capture runs; stop releases it.
 const _netCaptures = {}; // tabId → { requests, maxRequests, claim }
 
-// The buffer lives in the service worker, so its size is a memory budget. The
-// limit is validated: -1 would evict the only event on arrival, 1e9 would
-// buffer everything.
+// The buffer lives in the worker, so its size is a memory budget.
 const NET_CAPTURE_DEFAULT = 1000;
 const NET_CAPTURE_MAX = 20000;
 
@@ -38,13 +34,62 @@ function _netCaptureLimit(value) {
   return Math.min(limit, NET_CAPTURE_MAX);
 }
 
+// Ended entry → the debugger session with its body. A redirect has none.
+const _bodySessions = new WeakMap();
+
+function _setResponse(entry, response) {
+  entry.status = response.status;
+  entry.statusText = response.statusText || '';
+  entry.responseHeaders = response.headers || {};
+  entry.mimeType = response.mimeType || '';
+  entry.responseUrl = response.url || '';
+}
+
+function _setEnded(entry, encodedLength) {
+  entry.done = true;
+  entry.encodedLength = encodedLength || 0;
+}
+
+// A frame from another site has a debugger session of its own, and waits in it until its
+// requests are captured.
+async function _attachFrames(session, on) {
+  // Frame sessions exist from Chrome 125 on.
+  if (!(/Chrome\/(\d+)/.exec(navigator.userAgent)?.[1] >= 125)) return;
+  await chrome.debugger.sendCommand(session, 'Target.setAutoAttach', {
+    autoAttach: on, waitForDebuggerOnStart: on, flatten: true,
+    filter: [{ type: 'iframe' }],
+  });
+}
+
+function _frameAttached(session, capturing) {
+  const setup = [];
+  if (capturing) {
+    setup.push(chrome.debugger.sendCommand(session, 'Network.enable', {}),
+      _attachFrames(session, true));
+  }
+  // Without a capture too, after a worker restart: the frame waits.
+  setup.push(chrome.debugger.sendCommand(session, 'Runtime.runIfWaitingForDebugger', {}));
+  return Promise.allSettled(setup);
+}
+
 function _netEventHandler(source, method, params) {
   const tabId = source.tabId;
   const cap = _netCaptures[tabId];
+  if (method === 'Target.attachedToTarget') {
+    _frameAttached({ tabId, sessionId: params.sessionId }, cap);
+    return;
+  }
   if (!cap) return;
+  // The hops of a redirect share one id. A frame's document starts in its parent's session.
+  const current = () => cap.requests.findLast(r => r.requestId === params.requestId);
 
   if (method === 'Network.requestWillBeSent') {
-    const entry = {
+    const hop = params.redirectResponse && current();
+    if (hop) {
+      _setResponse(hop, params.redirectResponse);
+      _setEnded(hop, params.redirectResponse.encodedDataLength);
+    }
+    cap.requests.push({
       requestId: params.requestId,
       url: params.request.url,
       method: params.request.method,
@@ -54,27 +99,39 @@ function _netEventHandler(source, method, params) {
       frameId: params.frameId || '',
       ts: params.wallTime || (params.timestamp ? params.timestamp * 1000 : Date.now()),
       initiator: params.initiator ? (params.initiator.url || params.initiator.type || '') : '',
-    };
-    cap.requests.push(entry);
+    });
   } else if (method === 'Network.responseReceived') {
-    const entry = cap.requests.find(r => r.requestId === params.requestId);
-    if (entry) {
-      entry.status = params.response.status;
-      entry.statusText = params.response.statusText || '';
-      entry.responseHeaders = params.response.headers || {};
-      entry.mimeType = params.response.mimeType || '';
-      entry.responseUrl = params.response.url || '';
-    }
+    const entry = current();
+    if (entry) _setResponse(entry, params.response);
   } else if (method === 'Network.loadingFinished') {
-    const entry = cap.requests.find(r => r.requestId === params.requestId);
+    const entry = current();
     if (entry) {
-      entry.done = true;
-      entry.encodedLength = params.encodedDataLength || 0;
+      _setEnded(entry, params.encodedDataLength);
+      _bodySessions.set(entry, source);
+    }
+  } else if (method === 'Network.loadingFailed') {
+    const entry = current();
+    if (entry) {
+      _setEnded(entry);
+      entry.error = params.errorText || params.blockedReason || 'failed';
     }
   }
 
   if (cap.requests.length > cap.maxRequests) {
     cap.requests.shift();
+  }
+}
+
+async function _fetchBodies(requests) {
+  for (const entry of requests) {
+    const session = _bodySessions.get(entry);
+    if (!session || entry.body) continue;
+    try {
+      const resp = await chrome.debugger.sendCommand(
+        session, 'Network.getResponseBody', { requestId: entry.requestId });
+      entry.body = resp.body;
+      entry.bodyBase64 = resp.base64Encoded || false;
+    } catch (_) {}
   }
 }
 
@@ -105,13 +162,14 @@ async function handleNetCapture(cmd) {
       // A joined attachment still needs the domain enabled for this capture.
       await chrome.debugger.sendCommand({ tabId: chromeTabId }, 'Network.enable', {});
       await chrome.storage.session.set({ [_captureKey(chromeTabId)]: true });
+      _netCaptures[chromeTabId] = { requests: [], maxRequests: limit, claim };
+      // Existing frames attach within this call.
+      await _attachFrames({ tabId: chromeTabId }, true);
     } catch (e) {
+      await _forgetCapture(chromeTabId);
       if (claim) await claim.release();
       return postResult(cmd._execution, null, e.message, 'extension');
     }
-    _netCaptures[chromeTabId] = {
-      requests: [], maxRequests: limit, claim,
-    };
     await postResult(cmd._execution, { capturing: true, tabId: chromeTabId }, null, 'extension');
   } catch (e) {
     await postResult(cmd._execution, null, e.message, 'extension');
@@ -134,21 +192,12 @@ async function handleNetCaptureStop(cmd) {
       return postResult(cmd._execution, { stopped: false, reason }, null, 'extension');
     }
 
-    if (cmd.bodies) {
-      for (const entry of cap.requests) {
-        if (entry.done && !entry.body) {
-          try {
-            const resp = await chrome.debugger.sendCommand({ tabId: chromeTabId }, 'Network.getResponseBody', { requestId: entry.requestId });
-            entry.body = resp.body;
-            entry.bodyBase64 = resp.base64Encoded || false;
-          } catch (_) {}
-        }
-      }
-    }
+    if (cmd.bodies) await _fetchBodies(cap.requests);
 
     const requests = cap.requests.slice();
     await _forgetCapture(chromeTabId);
-    // A kept CDP session on the same tab keeps the attachment.
+    // A kept CDP session on the same tab keeps the attachment, but not the frames'.
+    await _attachFrames({ tabId: chromeTabId }, false).catch(() => {});
     if (cap.claim) await cap.claim.release();
     await postResult(cmd._execution, { stopped: true, tabId: chromeTabId, count: requests.length, requests }, null, 'extension');
   } catch (e) {
@@ -178,17 +227,7 @@ async function handleNetCaptureGet(cmd) {
       requests = requests.filter(r => pat.test(r.url) || pat.test(r.type));
     }
 
-    if (cmd.bodies) {
-      for (const entry of requests) {
-        if (entry.done && !entry.body) {
-          try {
-            const resp = await chrome.debugger.sendCommand({ tabId: chromeTabId }, 'Network.getResponseBody', { requestId: entry.requestId });
-            entry.body = resp.body;
-            entry.bodyBase64 = resp.base64Encoded || false;
-          } catch (_) {}
-        }
-      }
-    }
+    if (cmd.bodies) await _fetchBodies(requests);
 
     await postResult(cmd._execution, { tabId: chromeTabId, count: requests.length, requests }, null, 'extension');
   } catch (e) {

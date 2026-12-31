@@ -90,14 +90,15 @@ chrome.debugger.detach = async (target) => {
 // the plan did not model fails loudly rather than answering a quiet `{}`.
 const bodyAnswers = plan.bodies || {};
 async function handleDebuggerCommand(_target, method, params) {
-  record('debugger.sendCommand', [{ tabId: _target.tabId }, method, params]);
+  record('debugger.sendCommand', [_target, method, params]);
   if (!attached.has(_target.tabId)) {
     throw new Error(
       'Cannot send protocol message: tab ' + _target.tabId
       + ' holds no debugger attachment');
   }
   maybeReject(plan.sendCommandReject, method);
-  if (method === 'Network.enable') return {};
+  if (['Network.enable', 'Target.setAutoAttach',
+       'Runtime.runIfWaitingForDebugger'].includes(method)) return {};
   // A second modelled method, so a kept session and a capture can tell
   // their two protocol calls apart instead of driving one method twice.
   if (method === 'Runtime.enable') return { modelled: 'Runtime.enable' };
@@ -129,6 +130,7 @@ const context = vm.createContext({
   AbortController,
   TextDecoder,
   URL,
+  navigator: { userAgent: plan.userAgent || 'Chrome/148.0.0.0' },
   performance,
   atob,
   btoa,
@@ -302,6 +304,8 @@ DETACH = 'debugger.detach'
 SEND = 'debugger.sendCommand'
 QUERY = 'tabs.query'
 ENABLE = 'Network.enable'
+AUTO_ATTACH = 'Target.setAutoAttach'
+RESUME = 'Runtime.runIfWaitingForDebugger'
 BODY = 'Network.getResponseBody'
 # Pinned whole, so a reworded or truncated refusal fails on the equality.
 BOUND = 'maxRequests must be an integer from 1 to 20000'
@@ -309,6 +313,12 @@ BOUND = 'maxRequests must be an integer from 1 to 20000'
 FROZEN = 1750000000123
 
 _ids = iter(range(1, 100000))
+
+
+def frames_call(tab, on=True, **session):
+    return [SEND, [{'tabId': tab, **session}, AUTO_ATTACH, {
+        'autoAttach': on, 'waitForDebuggerOnStart': on, 'flatten': True,
+        'filter': [{'type': 'iframe'}]}]]
 
 
 def attach_call(tab):
@@ -345,8 +355,9 @@ def keep(tab=5):
                            keep_session=True)}
 
 
-def event(tab, method, **params):
-    return {'netEvent': {'source': {'tabId': tab}, 'method': method,
+def event(tab, method, session=None, **params):
+    source = {'tabId': tab, **({'sessionId': session} if session else {})}
+    return {'netEvent': {'source': source, 'method': method,
                          'params': params}}
 
 

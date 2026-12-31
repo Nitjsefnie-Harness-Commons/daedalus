@@ -116,7 +116,7 @@ export function mount(container, bus) {
 
   function requestRow(r) {
     const tr = h('tr', {},
-      h('td', { class: r.status >= 400 ? 'mono red' : r.status >= 300 ? 'mono amber' : 'mono green' }, String(r.status || '-')),
+      h('td', { class: r.error || r.status >= 400 ? 'mono red' : r.status >= 300 ? 'mono amber' : 'mono green' }, String(r.status || (r.error ? 'failed' : '-'))),
       h('td', { class: 'mono' }, r.method || ''),
       h('td', { class: 'dim small' }, r.type || ''),
       h('td', { class: 'url' }, truncate(r.url || '', 140)),
@@ -130,7 +130,7 @@ export function mount(container, bus) {
       const detail = h('tr', { data: { detail: '1' } },
         h('td', { colspan: '5', style: { background: 'var(--bg)' } },
           h('pre', { class: 'pane', style: { margin: '0' } }, pretty({
-            url: r.url, method: r.method, status: r.status, statusText: r.statusText,
+            url: r.url, method: r.method, status: r.status, statusText: r.statusText, error: r.error,
             mimeType: r.mimeType, requestHeaders: r.headers, responseHeaders: r.responseHeaders,
             initiator: r.initiator, ts: r.ts,
             bodyBase64: r.bodyBase64 || false,

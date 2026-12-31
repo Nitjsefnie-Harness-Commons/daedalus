@@ -5,11 +5,10 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _netcapture_harness import (  # noqa: E402
-    ATTACH, BOUND, DETACH, ENABLE, FROZEN, QUERY, SEND, answers, apis,
-    attach_call, channels, cmd, detach_call, entries, errors, finished,
-    ids, keep,
-    read, request, run_capture, send_call, sent_bodies, start, stop,
-    worlds)
+    ATTACH, BODY, BOUND, DETACH, ENABLE, FROZEN, QUERY, RESUME, SEND,
+    answers, apis, attach_call, channels, cmd, detach_call, entries, errors,
+    event, finished, frames_call, ids, keep, read, request, response,
+    run_capture, send_call, sent_bodies, start, stop, worlds)
 
 
 def test_a_capture_without_a_tab_id_resolves_the_active_tab(tmp):
@@ -92,7 +91,8 @@ def test_a_kept_cdp_session_skips_the_attach_and_enables_the_domain(tmp):
     outcome = run_capture([keep(5), start(5)])
     assert apis(outcome, ATTACH) == [attach_call(5)], outcome
     assert apis(outcome, SEND) == [
-        send_call(5, 'Runtime.enable'), send_call(5, ENABLE)], outcome
+        send_call(5, 'Runtime.enable'), send_call(5, ENABLE),
+        frames_call(5)], outcome
     assert answers(outcome)[-1] == {'capturing': True, 'tabId': 5}, outcome
 
 
@@ -145,7 +145,7 @@ def test_a_failed_rollback_detach_is_swallowed_too(tmp):
 def test_a_capture_attaches_before_enabling_the_domain(tmp):
     outcome = run_capture([start()])
     assert apis(outcome, ATTACH, SEND) == [
-        attach_call(5), send_call(5, ENABLE)], outcome
+        attach_call(5), send_call(5, ENABLE), frames_call(5)], outcome
 
 
 def test_a_stop_without_a_capture_reports_not_capturing(tmp):
@@ -535,3 +535,60 @@ def test_a_stop_swallows_a_detach_that_failed(tmp):
     ], chromeReject={'debugger.detach': 'target closed'})
     assert apis(outcome, DETACH) == [detach_call(5)], outcome
     assert answers(outcome)[-1]['count'] == 1, outcome
+
+
+def test_each_hop_of_a_redirect_carries_its_own_response(tmp):
+    # Chrome reports every hop under one requestId and hands the redirect's
+    # response to the next hop's requestWillBeSent.
+    login, home = 'https://a.example.com/login', 'https://a.example.com/home'
+    outcome = run_capture([
+        start(), request(5, 'r1', login, 'GET', {}),
+        request(5, 'r1', home, 'GET', {}, redirectResponse={
+            'url': login, 'status': 302, 'headers': {'location': home}}),
+        response(5, 'r1', url=home, status=200),
+        finished(5, 'r1'), read(bodies=True),
+    ], bodies={'r1': {'body': 'home'}})
+    assert [(entry['url'], entry['status'], entry['done'], entry.get('body'))
+            for entry in entries(outcome)] == [
+                (login, 302, True, None), (home, 200, True, 'home')], outcome
+
+
+def test_a_failed_request_differs_from_one_still_running(tmp):
+    outcome = run_capture([
+        start(), *(request(5, name, 'https://a.example.com/api', 'GET', {})
+                   for name in ('r1', 'r2', 'r3')),
+        event(5, 'Network.loadingFailed', requestId='r1',
+              errorText='net::ERR_CONNECTION_REFUSED'),
+        event(5, 'Network.loadingFailed', requestId='r2', errorText='',
+              blockedReason='csp'), read(bodies=True),
+    ])
+    assert [(entry.get('done'), entry.get('error'))
+            for entry in entries(outcome)] == [
+                (True, 'net::ERR_CONNECTION_REFUSED'), (True, 'csp'),
+                (None, None)], outcome
+    assert sent_bodies(outcome) == [], outcome
+
+
+def test_a_frame_of_another_site_is_captured_in_its_own_session(tmp):
+    # Chrome holds the new frame until it is told to run.
+    def attached(tab):
+        return event(tab, 'Target.attachedToTarget', sessionId='s1')
+
+    url = 'https://frame.example.com/'
+    outcome = run_capture([
+        start(), attached(5), request(5, 'r1', url, 'GET', {}),
+        event(5, 'Network.loadingFinished', 's1', requestId='r1'),
+        attached(6), stop(bodies=True),
+    ], bodies={'r1': {'body': 'framed'}})
+    frame = {'tabId': 5, 'sessionId': 's1'}
+    assert apis(outcome, SEND) == [
+        send_call(5, ENABLE), frames_call(5),
+        [SEND, [frame, ENABLE, {}]], frames_call(5, sessionId='s1'),
+        [SEND, [frame, RESUME, {}]],
+        [SEND, [{**frame, 'tabId': 6}, RESUME, {}]],
+        [SEND, [frame, BODY, {'requestId': 'r1'}]],
+        frames_call(5, False)], outcome
+    assert entries(outcome)[0]['body'] == 'framed', outcome
+    # Chrome before 125 has no session to send a frame's commands to.
+    old = run_capture([start(), stop()], userAgent='Chrome/124.0.0.0')
+    assert apis(old, SEND) == [send_call(5, ENABLE)], old

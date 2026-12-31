@@ -424,7 +424,7 @@ function makeContext() {
     AbortController,
     TextDecoder,
     TextEncoder,
-    URL,
+    URL, navigator: { userAgent: "Chrome/148" },
     performance,
     btoa,
     setTimeout: schedule,

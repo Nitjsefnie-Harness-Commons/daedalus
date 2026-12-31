@@ -181,7 +181,7 @@ const context = vm.createContext({
   crypto: { randomUUID: () => 'relay-1' },
   AbortController,
   TextDecoder,
-  URL,
+  URL, navigator: { userAgent: "Chrome/148" },
   performance,
   atob,
   btoa,
