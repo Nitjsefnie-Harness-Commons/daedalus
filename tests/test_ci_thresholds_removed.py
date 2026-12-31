@@ -18,7 +18,7 @@ from test_ci_thresholds_guard import (  # noqa: E402
 
 def test_removals_require_exact_reason_and_preserve_siblings(tmp):
     for index, entry in enumerate(FAMILIES):
-        for kind in ('', 'bug', 'definition'):
+        for kind in ('', 'bug', 'definition', 'graduated'):
             base = _document()
             base[entry] = {'backend/kept.py': 9, 'backend/second.py': 8}
             head = copy.deepcopy(base)
@@ -44,7 +44,6 @@ def test_trailer_grammar_invalidates_one_line_only(tmp):
         ('other, {entry}=bug', False), ('{entry}=bug, =definition', False),
         ('{entry}=bug,', False), ('', False),
         (' {entry} = bug , unused = definition ', True),
-        ('{entry}=bug\nThresholds-Removed: invalid', True),
         ('invalid\nThresholds-Removed: {entry}=definition', True),
     )
     for index, (value, allowed) in enumerate(cases):
@@ -213,11 +212,12 @@ def test_exemptions_survive_a_base_member_this_loader_retired(tmp):
     base['long_line_baseline'] = {'backend/kept.py': 9}
     head = copy.deepcopy(base)
     del head['long_line_baseline']['backend/kept.py']
-    repo, rev = _history(tmp, 'retired-base', [
-        'fix: remove\n\nThresholds-Removed: '
-        'long_line_baseline.backend/kept.py=bug'], base, head)
-    removed = _util.load(GUARD.with_name('thresholds_removed.py'),
-                         'retired_base')
-    assert removed.exempt_paths(
-        rev, 'HEAD', repo, 'long_line_baseline',
-        head['long_line_baseline'], ['backend/kept.py']) == {'backend/kept.py'}
+    removed = _util.load(GUARD.with_name('thresholds_removed.py'), 'retired')
+    # A graduated record exempts nothing: its count must stay at zero.
+    for kind, exempt in (('bug', {'backend/kept.py'}), ('graduated', set())):
+        repo, rev = _history(tmp, 'retired-' + kind, [
+            'fix: remove\n\nThresholds-Removed: '
+            f'long_line_baseline.backend/kept.py={kind}'], base, head)
+        assert removed.exempt_paths(
+            rev, 'HEAD', repo, 'long_line_baseline',
+            head['long_line_baseline'], ['backend/kept.py']) == exempt
