@@ -368,7 +368,7 @@ class Handler(RequestMixin):
             return self._json(400, {'error': 'invalid path component'})
         except OSError:
             return self._json(500, {'error': 'command storage failure'})
-        target = f'tab={tab[:8]}' if tab else 'broadcast'
+        target = f'tab={tab}' if tab else 'broadcast'
         print(
             f'[PUT-CMD] {target} id={log_safe(cmd_id)} did={did}',
             flush=True)

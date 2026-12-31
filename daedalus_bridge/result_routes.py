@@ -34,7 +34,7 @@ def accept_result(res_dir, cmd_dir, token, body, max_delivery_results):
     except ValueError:
         return 400, {'error': 'invalid path component'}
     print(
-        f'[RESULT] tab={tab_id[:8] if tab_id else "none"} '
+        f'[RESULT] tab={tab_id or "none"} '
         f'id={log_safe(body.get("id", ""))}', flush=True)
     # _did's leading ms is the clamped order-mark, so after a backwards clock
     # step it runs ahead of the wall clock and roundtrip_ms below can be

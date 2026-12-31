@@ -70,7 +70,7 @@ def print_result(res, raw=False):
     world = res.get('world', '')
     ms = res.get('exec_ms')
     if t:
-        hdr += f'  tab={t[:12]}'
+        hdr += f'  tab={t}'
     if world:
         hdr += f'  @{_format_eval_world(world)}'
     if isinstance(ms, (int, float)):
