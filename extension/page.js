@@ -93,28 +93,24 @@
   // Agents often wrap code in IIFEs like `(async()=>{return X})()`; the statement-style wrap
   // would discard the return value. Parsed in an async context so top-level `await` passes.
   function _isExpression(codeExpr) {
-    try { new Function('return (async()=>{return (' + codeExpr + ')})()'); return true; }
+    try { new Function('return (async()=>{return (' + codeExpr + '\n)})()'); return true; }
     catch (_) { return false; }
   }
   function _stripTrailing(code) {
     return code.replace(/[\s;]+$/, '');
   }
+  // A line break precedes every bracket that closes a wrapper: the source may end in a comment.
   function _wrap(code, key, hasAwait, hasReturn) {
     const codeExpr = _stripTrailing(code);
     const isExpr = _isExpression(codeExpr);
+    const run = (value) => "try{window['" + key + "']={r:" + value
+      + "}}catch(e){window['" + key + "']={e}}";
     if (hasAwait) {
-      if (isExpr) {
-        return "(async()=>{try{const __r=await(async()=>{return (" + codeExpr + ")})();window['" + key + "']={r:__r}}catch(e){window['" + key + "']={e:e.message||String(e)}}})()";
-      }
-      return "(async()=>{try{const __r=await(async()=>{" + code + "})();window['" + key + "']={r:__r}}catch(e){window['" + key + "']={e:e.message||String(e)}}})()";
-    } else if (hasReturn) {
-      if (isExpr) {
-        return "try{window['" + key + "']={r:(" + codeExpr + ")}}catch(e){window['" + key + "']={e:e.message||String(e)}}";
-      }
-      return "try{window['" + key + "']={r:(()=>{" + code + "})()}}catch(e){window['" + key + "']={e:e.message||String(e)}}";
-    } else {
-      return "try{window['" + key + "']={r:(" + code + ")}}catch(e){window['" + key + "']={e:e.message||String(e)}}";
+      const body = isExpr ? 'return (' + codeExpr + '\n)' : code + '\n';
+      return '(async()=>{' + run('await(async()=>{' + body + '})()') + '})()';
     }
+    if (hasReturn && !isExpr) return run('(()=>{' + code + '\n})()');
+    return run('(' + (hasReturn ? codeExpr : code) + '\n)');
   }
 
   window.addEventListener('message', (e) => {
@@ -140,8 +136,13 @@
       if (timing) stamp('pg_done');
       window.postMessage(timing ? { ...message, timing } : message, '*');
     };
-    const postR = (r) => post({ r });
-    const postE = (err) => post({ e: (err && (err.message || String(err))) });
+    const postE = (err) => post({
+      e: err?.message || String(err ?? '') || 'the script failed without a reason',
+    });
+    const postR = (r) => {
+      if (typeof r?.then !== 'function') return post({ r });
+      Promise.resolve(r).then((value) => post({ r: value })).then(null, postE);
+    };
 
     const runCspFallback = () => {
       const wrapped = _wrap(code, key, hasAwait, hasReturn);
@@ -153,13 +154,14 @@
         }
       };
       document.addEventListener('securitypolicyviolation', cspListener);
-      const finish = (err, result) => {
+      const finish = (answer) => {
         if (done) return;
         done = true;
         try { delete window[key]; } catch (_) {}
         document.removeEventListener('securitypolicyviolation', cspListener);
-        if (err) postE(err); else postR(result);
+        answer();
       };
+      const fail = (message) => finish(() => postE(message));
       let blobUrl;
       try {
         const blob = new Blob([wrapped], { type: 'application/javascript' });
@@ -170,7 +172,7 @@
         s.onerror = () => { try { URL.revokeObjectURL(blobUrl); } catch (_) {} s.remove(); };
         (document.head || document.documentElement).appendChild(s);
       } catch (err) {
-        finish({ message: 'CSP-fallback setup: ' + (err && (err.message || String(err))) });
+        fail('CSP-fallback setup: ' + (err && (err.message || String(err))));
         return;
       }
       const start = Date.now();
@@ -179,14 +181,13 @@
         if (done) return;
         const v = window[key];
         if (v && ('r' in v || 'e' in v)) {
-          if ('e' in v) return finish({ message: v.e });
-          return finish(null, v.r);
+          return finish(() => ('e' in v ? postE(v.e) : postR(v.r)));
         }
         if (cspBlocked && Date.now() - start > 200) {
-          return finish({ message: 'CSP blocks eval and blob: scripts — use cdp tool' });
+          return fail('CSP blocks eval and blob: scripts — use cdp tool');
         }
         if (Date.now() - start > timeoutMs) {
-          return finish({ message: 'CSP-fallback timeout — use cdp tool' });
+          return fail('CSP-fallback timeout — use cdp tool');
         }
         setTimeout(tick, 10);
       };
@@ -199,13 +200,12 @@
     try {
       if (hasAwait) {
         const body = isExpr
-          ? 'return (async()=>{return (' + codeExpr + ')})()'
-          : 'return (async()=>{' + code + '})()';
-        const fn = new Function(body);
-        fn().then(postR, postE);
+          ? 'return (async()=>{return (' + codeExpr + '\n)})()'
+          : 'return (async()=>{' + code + '\n})()';
+        postR((new Function(body))());
       } else if (hasReturn) {
         if (isExpr) {
-          try { postR((new Function('return (' + codeExpr + ')'))()); }
+          try { postR((new Function('return (' + codeExpr + '\n)'))()); }
           catch (err) { if (_isCspEval(err)) return runCspFallback(); postE(err); }
         } else {
           try { postR((new Function(code))()); }

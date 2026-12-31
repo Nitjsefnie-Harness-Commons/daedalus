@@ -134,7 +134,7 @@ async function _replayHotfix(chromeTabId, documentId, identity, docToken, code,
         target: { tabId: chromeTabId, documentIds: [documentId] },
         world: 'MAIN',
         func: _executeMainWorldEval,
-        args: [code],
+        args: [code, false, true],
       });
     } catch (error) {
       return error && (error.message || String(error));
