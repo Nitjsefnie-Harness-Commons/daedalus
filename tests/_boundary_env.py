@@ -180,7 +180,7 @@ const chrome = {
   },
   tabs: {
     onUpdated: eventTarget(),
-    onCreated: eventTarget(),
+    onCreated: eventTarget(), onReplaced: eventTarget(),
     onRemoved: eventTarget(),
     create: async (details) => {
       createdTabs.push(details);

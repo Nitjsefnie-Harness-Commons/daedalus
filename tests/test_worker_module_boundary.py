@@ -49,7 +49,7 @@ _WORKER_NON_COMMAND_OWNERSHIP = (
     ('worker/config.js', ('_executionContext', 'config', 'configured',
                           'loadConfig', 'postResult'),
      ('chrome.storage.onChanged.addListener',)),
-    ('worker/registry.js', ('registerTab', 'registerAllTabs'),
+    ('worker/registry.js', ('registerTab', 'registerAllTabs', '_wakeTab'),
      ('chrome.tabs.onUpdated.addListener',
       'chrome.tabs.onCreated.addListener',
       'chrome.tabs.onRemoved.addListener')),

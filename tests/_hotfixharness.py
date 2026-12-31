@@ -383,7 +383,7 @@ const chrome = {
   },
   tabs: {
     onUpdated: eventTarget(),
-    onCreated: eventTarget(),
+    onCreated: eventTarget(), onReplaced: eventTarget(),
     onRemoved: eventTarget(),
     query: async () => [{ id: TAB_ID, url: currentDocument.url,
                            title: 'Page' }],

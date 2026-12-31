@@ -220,7 +220,7 @@ const chrome = {
   },
   tabs: {
     onUpdated: eventTarget(),
-    onCreated: eventTarget(),
+    onCreated: eventTarget(), onReplaced: eventTarget(),
     onRemoved: eventTarget(),
     query(_query, callback) {
       const tabs = [{ id: 7, url: '', title: 'Page' }];
@@ -230,6 +230,7 @@ const chrome = {
       }
       return Promise.resolve(tabs);
     },
+    get: async (id) => ({ id }),
   },
   debugger: {
     onEvent: eventTarget(),
@@ -303,6 +304,7 @@ def event_target_stub():
 function eventTarget(retained = [], dispatches = false) {
   const target = {
     addListener(listener) { retained.push(listener); },
+    removeListener: (gone) => retained.splice(retained.indexOf(gone), 1),
     listeners: retained,
   };
   if (dispatches) {

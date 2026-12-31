@@ -95,10 +95,12 @@ chrome.tabs.update = async (tabId, changes) => {
 chrome.tabs.reload = async (tabId, options) => {
   record('tabs.reload', [tabId, options]);
   maybeReject('tabs.reload');
+  if (!plan.loads) return;
+  for (const listener of [...chrome.tabs.onUpdated.listeners]) {
+    listener(tabId, { status: 'complete' });
+  }
 };
-chrome.tabs.get = async () => {
-  throw new Error('unmodelled chrome.tabs.get');
-};
+chrome.tabs.get = async () => ({ discarded: plan.discarded });
 chrome.tabs.sendMessage = async () => {
   throw new Error('unmodelled chrome.tabs.sendMessage');
 };

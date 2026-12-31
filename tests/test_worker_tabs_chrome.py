@@ -334,6 +334,16 @@ def test_inject_css_reports_the_length_and_carries_all_frames(tmp):
         'tabId': 5, 'injected': len(CSS)}, outcome
 
 
+def test_inject_css_loads_a_discarded_tab_first_within_a_bound(tmp):
+    del tmp
+    for loads in (True, False):
+        outcome = run_tabs([command(type='inject-css', tabId=5, css=CSS)],
+                           discarded=True, loads=loads, runTimers=True)
+        assert [call['api'] for call in outcome['calls']] == [
+            RELOAD, INSERT], outcome
+        assert _result(outcome)['injected'] == len(CSS), outcome
+
+
 def test_inject_css_defaults_all_frames_to_false(tmp):
     del tmp
     outcome = run_tabs([command(

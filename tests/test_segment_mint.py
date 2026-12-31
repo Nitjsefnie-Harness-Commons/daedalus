@@ -85,7 +85,7 @@ const chrome = {
   },
   tabs: {
     onUpdated: eventTarget(),
-    onCreated: eventTarget(),
+    onCreated: eventTarget(), onReplaced: eventTarget(),
     onRemoved: eventTarget(),
     query(_query, callback) {
       if (callback) {

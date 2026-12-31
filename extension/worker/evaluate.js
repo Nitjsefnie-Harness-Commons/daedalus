@@ -1,7 +1,7 @@
 /* exported _takeEvalRelay, _canUseMainWorldEval, _raceMainWorldEval */
 /* exported _executeMainWorldEval, _asFunctionBody, handleEval */
 /* global cdpClaimAttachment, _releaseCdpObjects */
-/* global _cdpError, _cdpSettle, postResult, _stamp, _copyStamps */
+/* global _cdpError, _cdpSettle, postResult, _stamp, _copyStamps, _wakeTab */
 
 const _evalRelays = new Map();
 const _EVAL_RELAY_MAX = 1000;
@@ -249,6 +249,12 @@ async function handleEval(cmd) {
   }
   chromeTabId = typeof chromeTabId === 'number'
     ? chromeTabId : parseInt(chromeTabId);
+  try {
+    await _wakeTab(chromeTabId);
+  } catch (error) {
+    return postResult(
+      cmd._execution, null, error.message, String(chromeTabId));
+  }
 
   // Prefer banner-free MAIN-world injection. The constant probe checks whether page CSP
   // permits dynamic compilation; no submitted source has run yet. It is inside the same

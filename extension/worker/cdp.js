@@ -1,6 +1,6 @@
 /* exported handleCdp, _cdpError */
 /* exported _releaseCdpObjects, _cdpSettle */
-/* global cdpClaimAttachment, postResult */
+/* global cdpClaimAttachment, postResult, _wakeTab */
 
 async function handleCdp(cmd) {
   if (!cmd.method) return postResult(
@@ -16,6 +16,8 @@ async function handleCdp(cmd) {
     }
     chromeTabId = typeof chromeTabId === 'number'
       ? chromeTabId : parseInt(chromeTabId);
+
+    await _wakeTab(chromeTabId);
 
     // An existing attachment is joined, not attached over, and only this call's share is
     // released. A kept session is the caller's to keep, until `release_session` ends it.

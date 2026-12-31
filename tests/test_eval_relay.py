@@ -358,7 +358,7 @@ def test_a_hotfix_fix_settling_inside_the_bound_is_not_a_failure(tmp):
 # Stamps each world's path takes, in order, after the two the bridge wrote.
 # `page-main` and `cdp` have no content-script hop; the relay harness never
 # fires the receipt tick (`sw_tick`).
-_PROBE = ['sw_recv', 'sw_probe_call', 'sw_tick']
+_PROBE = ['sw_recv', 'sw_tick', 'sw_probe_call']
 _STAMPS = {
     'eval-plain': _PROBE + ['sw_probe_done', 'pg_probe', 'sw_eval_call',
                             'sw_eval_done', 'pg_eval_start', 'pg_eval_end'],
