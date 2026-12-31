@@ -230,6 +230,15 @@ def test_navigate_updates_the_named_tab(tmp):
         'tabId': 5, 'url': 'https://new.example.com'}, outcome
 
 
+def test_navigate_says_when_the_old_page_is_still_there(tmp):
+    del tmp
+    outcome = run_tabs([command(type='navigate', tabId=5,
+                                url='https://new.example.com')],
+                       loads=False, runTimers=True)
+    assert _result(outcome) == {
+        'tabId': 5, 'url': 'https://new.example.com', 'pending': True}, outcome
+
+
 def test_navigate_resolves_the_active_tab_when_none_is_named(tmp):
     del tmp
     outcome = run_tabs([command(

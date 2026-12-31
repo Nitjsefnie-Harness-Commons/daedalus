@@ -59,7 +59,7 @@ function _cdpNow() {
   return Date.now();
 }
 
-// Not awaited: a blocked page never answers.
+// A blocked page never answers.
 function _releaseCdpObjects(chromeTabId, ...values) {
   const objectIds = new Set();
   for (const value of values) {

@@ -128,18 +128,20 @@ def test_do_focus_tab_names_the_tab_and_window_or_a_placeholder_for_each(tmp):
 def test_do_ext_navigate_carries_the_chrome_tab_only_when_it_was_given(tmp):
     # The active tab is implicit; --chrome-tab names even tab zero.
     del tmp
+    held = ' (the old page is still there)'
     cases = (([], {'url': 'https://example.com/'}, 42),
              (['--chrome-tab', '0'],
               {'url': 'https://example.com/', 'tabId': 0}, 0))
     for flags, fields, tab in cases:
         recorded, out = run_cli(
             ['ext-navigate', 'https://example.com/', *flags],
-            [{'tabId': tab}], module=commands_browser,
+            [{'tabId': tab, 'pending': not tab}], module=commands_browser,
             plan=[_ext_cmd('_nav', 'navigate', fields)], token=TOK)
         assert recorded.calls == [('_nav', 'navigate', fields)], \
             recorded.calls
         assert _rendered(out) == (
-            f'Navigated tab {tab} {OUT} https://example.com/\n'), repr(out)
+            f'Navigated tab {tab} {OUT} https://example.com/'
+            f'{"" if tab else held}\n'), repr(out)
 
 
 def test_do_ext_reload_names_the_cache_bypass_in_its_output_too(tmp):

@@ -2,7 +2,11 @@
 /* exported handleNavigate, handleReload, handleInjectCss, handleRemoveCss */
 /* exported handleExtReload, handleFetchTimings */
 /* global VERSION, _fetchTimings, _hasNativeToBase64, postResult */
-/* global _wakeTab */
+/* global _raceMainWorldEval, _tabUntil, _wakeTab */
+
+// Under the 10 s the callers wait.
+const _CLOSE_TIMEOUT_MS = 5000;
+const _NAVIGATE_TIMEOUT_MS = 8000;
 
 async function handleCloseTab(cmd) {
   if (cmd.tabIds !== undefined && cmd.tabIds !== null
@@ -15,14 +19,19 @@ async function handleCloseTab(cmd) {
   ids = ids.map(id => typeof id === 'number' ? id : parseInt(id));
   const closed = [];
   const errors = [];
-  for (const id of ids) {
-    try {
-      await chrome.tabs.remove(id);
-      closed.push(id);
-    } catch (e) {
-      errors.push({ id, error: e.message });
+  // All at once, so that several dialogs share one bound.
+  const settled = await Promise.allSettled(ids.map((id) => _raceMainWorldEval(
+    chrome.tabs.remove(id), 'the close', _CLOSE_TIMEOUT_MS)));
+  settled.forEach(({ status, reason }, i) => {
+    if (status === 'fulfilled') {
+      closed.push(ids[i]);
+    } else {
+      errors.push({ id: ids[i], error: reason.unanswered
+        ? 'the tab is still open; its page likely asks "Leave site?"'
+          + ' in a dialog that holds it'
+        : reason.message });
     }
-  }
+  });
   await postResult(cmd._execution, { closed, errors }, null, 'extension');
 }
 
@@ -111,8 +120,13 @@ async function handleNavigate(cmd) {
       tabId = active.id;
     }
     tabId = typeof tabId === 'number' ? tabId : parseInt(tabId);
-    const tab = await chrome.tabs.update(tabId, { url: cmd.url });
-    await postResult(cmd._execution, { tabId: tab.id, url: cmd.url }, null, 'extension');
+    await chrome.tabs.update(tabId, { url: cmd.url });
+    // Chrome clears `pendingUrl` once the new document has replaced the old one.
+    const arrived = await _tabUntil(
+      tabId, (tab) => !tab.pendingUrl, _NAVIGATE_TIMEOUT_MS);
+    await postResult(cmd._execution, {
+      tabId, url: cmd.url, ...(arrived ? {} : { pending: true }),
+    }, null, 'extension');
   } catch (e) {
     await postResult(cmd._execution, null, e.message, 'extension');
   }

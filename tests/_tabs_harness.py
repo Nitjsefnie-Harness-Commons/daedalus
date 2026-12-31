@@ -87,18 +87,23 @@ chrome.tabs.create = (details) => {
     id: 99 + createdCount, windowId: 1, url: resolved,
   });
 };
-chrome.tabs.update = async (tabId, changes) => {
-  record('tabs.update', [tabId, changes]);
+// The states a tab passes through once a navigation has started, unless the
+// plan holds it.
+function changes(tabId, states) {
+  if (plan.loads === false) return;
+  setImmediate(() => states.forEach((tab) => [
+    ...chrome.tabs.onUpdated.listeners].forEach((l) => l(tabId, {}, tab))));
+}
+chrome.tabs.update = async (tabId, details) => {
+  record('tabs.update', [tabId, details]);
   maybeReject('tabs.update');
+  changes(tabId, [{ pendingUrl: details.url }, {}]);
   return { id: tabId, windowId: 4 };
 };
 chrome.tabs.reload = async (tabId, options) => {
   record('tabs.reload', [tabId, options]);
   maybeReject('tabs.reload');
-  if (!plan.loads) return;
-  for (const listener of [...chrome.tabs.onUpdated.listeners]) {
-    listener(tabId, { status: 'complete' });
-  }
+  changes(tabId, [{ status: 'loading' }, { status: 'complete' }]);
 };
 chrome.tabs.get = async () => ({ discarded: plan.discarded });
 chrome.tabs.sendMessage = async () => {

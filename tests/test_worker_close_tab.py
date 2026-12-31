@@ -62,7 +62,9 @@ const onRemovedTarget = eventTarget([], true);
 // stream's reconnect cannot loop.
 const deferredTimers = [];
 let dispatchingEvent = false;
-function setTimeoutStandIn(callback, _delay) {
+let heldByDialog = false;
+function setTimeoutStandIn(callback, delay) {
+  if (heldByDialog && delay === 5000) setImmediate(callback);
   if (!dispatchingEvent) return 1;
   deferredTimers.push(callback);
   return deferredTimers.length;
@@ -111,6 +113,10 @@ const chrome = {
       removeCalls.push(tabId);
       const rejects = plan.reject || {};
       const message = rejects[String(tabId)];
+      if (message === null) {
+        heldByDialog = true;
+        return new Promise(() => {});
+      }
       if (message !== undefined) throw new Error(message);
       // Chrome's own signature is (tabId, removeInfo), and a removal that
       // refused above never reaches this line.
@@ -289,6 +295,9 @@ def test_each_tab_shape_gets_its_close_answer(tmp):
     del tmp
     one_refused = {'closed': [1, 3],
                    'errors': [{'id': 2, 'error': 'cannot close 2'}]}
+    one_held = {'closed': [1, 3], 'errors': [{'id': 2, 'error': (
+        'the tab is still open; its page likely asks "Leave site?" in a '
+        'dialog that holds it')}]}
     for fields, reject, removes, result, error, unregisters in (
             *(({'tabIds': value}, None, [], None, _WRONG_SHAPE, [])
               for value in ('7', 0, False, True, 7, {})),
@@ -303,7 +312,9 @@ def test_each_tab_shape_gets_its_close_answer(tmp):
              {'closed': [5], 'errors': []}, None, ['5']),
             ({}, None, [], None, 'Missing tabId or tabIds', []),
             ({'tabIds': [1, '2', 3]}, {'2': 'cannot close 2'}, [1, 2, 3],
-             one_refused, None, ['1', '3'])):
+             one_refused, None, ['1', '3']),
+            ({'tabIds': [1, 2, 3]}, {'2': None}, [1, 2, 3], one_held, None,
+             ['1', '3'])):
         try:
             outcome = _run_close_tab(_command(**fields), reject=reject,
                                      unregistered=len(unregisters))

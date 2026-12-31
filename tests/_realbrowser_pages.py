@@ -3,6 +3,7 @@ import contextlib
 import http.server
 import sys
 import threading
+import time
 import urllib.parse
 from pathlib import Path
 
@@ -69,6 +70,9 @@ class _EvalPageHandler(http.server.BaseHTTPRequestHandler):
             '/plain.js': (
                 PLAIN_EVAL_SCRIPT.encode(), 'text/javascript', None),
         }
+        if path == '/slow.html':
+            time.sleep(1.5)
+            path = '/plain.html'
         fixture = pages.get(path)
         if fixture is None:
             self.send_error(404)
