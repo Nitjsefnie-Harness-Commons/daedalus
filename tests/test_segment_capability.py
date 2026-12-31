@@ -192,8 +192,8 @@ def test_segment_routes_accept_a_capability_header(tmp):
         status, payload = _util.get_json(
             base + f'/segment-status?job={job}',
             headers={'X-Daedalus-Segment-Sig': sig})
-        assert status == 200 and payload == {'done': [1], 'count': 1}, (
-            status, payload)
+        assert (status, payload) == (
+            200, {'done': [1], 'count': 1, 'total': 1})
 
 
 def test_a_wrong_segment_capability_header_is_refused(tmp):
@@ -334,5 +334,5 @@ def test_a_query_sig_still_authorizes_a_segment_route(tmp):
         assert status == 200, (status, raw)
         status, payload = _util.get_json(
             base + f'/segment-status?job={job}&sig={sig}')
-        assert status == 200 and payload == {'done': [1], 'count': 1}, (
-            status, payload)
+        assert (status, payload) == (
+            200, {'done': [1], 'count': 1, 'total': 1})

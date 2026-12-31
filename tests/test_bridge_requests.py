@@ -288,7 +288,7 @@ def test_a_complete_segment_body_still_stores(tmp):
             status, payload = _util.get_json(
                 base + f'/segment-status?job={job}&sig={sig}')
             assert (status, payload) == (
-                200, {'done': [0], 'count': 1}), payload
+                200, {'done': [0], 'count': 1, 'total': 1}), payload
 
 
 def test_a_short_json_body_is_refused_before_parsing(tmp):

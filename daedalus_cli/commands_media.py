@@ -47,15 +47,20 @@ def do_segment_status(args):
               headers={SEGMENT_SIG_HEADER: sig})
     count = res.get('count', 0)
     done = res.get('done', [])
-    print(f'Job: {args.job}  Segments: {count}')
+    total = res.get('total')
+    print(f'Job: {args.job}  Segments: {count}'
+          + (f' of {total}' if total else ''))
     if done:
         full = set(range(min(done), max(done) + 1))
         gaps = sorted(full - set(done))
         if gaps:
             print(f'Gaps ({len(gaps)}): {gaps[:30]}'
                   f'{"..." if len(gaps) > 30 else ""}')
-        else:
+        elif total and count >= total:
             print(f'Complete: {min(done)}–{max(done)}')
+        else:
+            print(f'Stored: {min(done)}–{max(done)}, '
+                  + ('incomplete' if total else 'total unknown'))
 
 
 def do_screenshot(args):

@@ -43,7 +43,7 @@ MARK = _output_markers()
 
 
 def validate_result(res):
-    expected = {'id', 'result', 'error', 'ts'}
+    expected = {'id', 'error', 'ts'}
     missing = expected - set(res.keys())
     if missing:
         print(f'{MARK["warn"]} Missing fields: {", ".join(sorted(missing))}',

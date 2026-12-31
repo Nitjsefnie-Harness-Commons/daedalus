@@ -32,6 +32,7 @@ class Admission(NamedTuple):
     lock: threading.Lock
     # The write refuses a record that no longer holds this sig.
     sig: str
+    total: int | None
 
 
 def header_params(headers, params):
@@ -76,8 +77,8 @@ def admit_segment(seg_dir_root, params, sig):
     except (ValueError, OverflowError):
         return 400, {'error': 'seg must be a bounded ASCII decimal'}
 
-    # `total` is untrusted page-supplied metadata; only the server-minted
-    # record controls storage.
+    # `total` is untrusted page-supplied metadata, kept only for
+    # `/segment-status`; the server-minted record controls storage.
     try:
         seg_dir = path_safety.under(seg_dir_root, job)
         # Holds the lock because a legacy record has no `max_*` fields until
@@ -97,7 +98,15 @@ def admit_segment(seg_dir_root, params, sig):
     # Decided once here so a refusal is a 400 about the request, not a storage
     # error later.
     return Admission(
-        job, segment_index, quota, seg_dir, seg_dir_root, lock, sig)
+        job, segment_index, quota, seg_dir, seg_dir_root, lock, sig,
+        _stated_total(total))
+
+
+def _stated_total(text):
+    if (text.isascii() and text.isdecimal()
+            and len(text) <= SEGMENT_DECIMAL_MAX_DIGITS):
+        return int(text) or None
+    return None
 
 
 def _holds(record, sig):
@@ -110,7 +119,8 @@ def store_segment(raw, admission):
     # Admission settled the capability, shapes and quota. The listing, byte sum
     # and write are atomic under this job's own stripe, so two segments cannot
     # both spend the same remaining bytes.
-    job, segment_index, quota, seg_dir, seg_dir_root, lock, sig = admission
+    (job, segment_index, quota, seg_dir, seg_dir_root, lock, sig,
+     total) = admission
     _, max_count, max_bytes = quota
     marks = segment_store.timing_marks()
     with lock:
@@ -181,7 +191,7 @@ def store_segment(raw, admission):
             segment_store.write_usage(
                 seg_dir_root, job,
                 stored_count + (0 if replacing else 1),
-                stored_bytes - replaced_bytes + len(raw))
+                stored_bytes - replaced_bytes + len(raw), total)
             if marks is not None:
                 marks.append(('record', time.perf_counter()))
                 segment_store.log_timing(
@@ -200,10 +210,10 @@ def segment_status(seg_dir_root, params, sig):
     # either can leave the namespace.
     try:
         seg_dir = path_safety.under(seg_dir_root, job)
-        authorized = segment_store.sig_ok(seg_dir_root, job, sig)
+        record = segment_store.record_for_sig(seg_dir_root, job, sig)
     except ValueError:
         return 400, {'error': 'bad job'}
-    if not authorized:
+    if record is None:
         # Unknown job and wrong sig get the same answer: no existence oracle.
         return 403, {'error': 'bad sig'}
     try:
@@ -212,7 +222,10 @@ def segment_status(seg_dir_root, params, sig):
                       and f.stem.isdecimal()) if seg_dir.is_dir() else []
     except OSError:
         return 500, {'error': 'segment storage failure'}
-    return 200, {'done': done, 'count': len(done)}
+    answer = {'done': done, 'count': len(done)}
+    if 'total' in record:
+        answer['total'] = record['total']
+    return 200, answer
 
 
 def lookup_job(seg_dir_root, token, params):

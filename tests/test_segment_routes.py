@@ -90,9 +90,9 @@ def _symlink_or_skip(link, target):
         _util.skip(f'this filesystem will not hold a symlink: {why}')
 
 
-def _admit_and_store(routes, sig, job, index, raw, root=SEG_DIR):
+def _admit_and_store(routes, sig, job, index, raw, root=SEG_DIR, total=''):
     admitted = routes.admit_segment(
-        root, {'job': [job], 'seg': [str(index)]}, sig)
+        root, {'job': [job], 'seg': [str(index)], 'total': [total]}, sig)
     assert isinstance(admitted, routes.Admission), admitted
     return routes.store_segment(raw, admitted)
 
@@ -198,6 +198,15 @@ def test_status_lists_the_stored_indices_in_order(_tmp):
     assert routes.segment_status(
         SEG_DIR, {'job': ['status-job']}, sig) == (
             200, {'done': [0, 1, 2], 'count': 3})
+    # Only a positive bounded decimal is kept, and it outlives an upload
+    # that names none; a longer playlist replaces it.
+    for total, kept in (('7', 7), ('', 7), ('0', 7), ('\u0663', 7),
+                        ('9' * 21, 7), ('x', 7), ('12', 12)):
+        assert _admit_and_store(routes, sig, 'status-job', 0, b'zz',
+                                total=total) == (200, {'ok': True})
+        assert routes.segment_status(
+            SEG_DIR, {'job': ['status-job']}, sig) == (
+                200, {'done': [0, 1, 2], 'count': 3, 'total': kept}), total
 
 
 def test_status_refuses_a_wrong_sig(tmp):

@@ -14,6 +14,7 @@ import _drain  # noqa: E402
 import _util  # noqa: E402
 from _cli_helpers import BRIDGE_ENV, CLI, TOK, cli_env, run_cli  # noqa: E402
 from _queueread import queued_command  # noqa: E402
+from _segments import mint_job, post_segment  # noqa: E402
 
 
 def test_uploads_list_and_delete(tmp):
@@ -193,21 +194,20 @@ def test_segment_job_subcommand_prints_a_working_capability(tmp):
 
 
 def test_segment_status_subcommand(tmp):
-    job = 'cliseg-' + uuid.uuid4().hex[:12]
     with _util.bridge(tmp, env=BRIDGE_ENV) as (base, _docroot):
-        status, body = _util.post_json(base + '/segment-job',
-                                       {'token': TOK, 'job': job})
-        assert status == 200, (status, body)
-        status, _ = _util.request(
-            base + f'/segment?job={job}&seg=0&total=2&sig={body["sig"]}',
-            'POST',
-            body=b'\x47', headers={'Content-Type': 'application/octet-stream'})
-        assert status == 200, status
-        r = run_cli(['segment-status', job],
-                    cli_env(DAEDALUS_URL=base, DAEDALUS_TOKEN=TOK))
-        assert r.returncode == 0, (r.returncode, r.stderr)
-        assert f'Job: {job}' in r.stdout and 'Segments: 1' in r.stdout, (
-            r.stdout)
+        env = cli_env(DAEDALUS_URL=base, DAEDALUS_TOKEN=TOK)
+        sig = mint_job(base, TOK, 'cliseg')[1]['sig']
+        for segment, total, shown in (
+                (3, '', '1\nStored: 3–3, total unknown'),
+                (5, '3', '2 of 3\nGaps (1): [4]'),
+                (4, '4', '3 of 4\nStored: 3–5, incomplete'),
+                (4, '3', '3 of 3\nComplete: 3–5')):
+            status, body = post_segment(base, 'cliseg', sig, segment,
+                                        total=total)
+            assert status == 200, body
+            r = run_cli(['segment-status', 'cliseg'], env)
+            assert (r.returncode, r.stdout) == (
+                0, f'Job: cliseg  Segments: {shown}\n'), (shown, r)
 
 
 def test_segment_status_subcommand_encodes_job_and_capability(tmp):
