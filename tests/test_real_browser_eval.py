@@ -346,15 +346,16 @@ def test_a_tab_under_capture_stays_usable_after_the_worker_restarts(tmp):
         started = run('net-capture')
         assert started.get('error') is None, started
         _stop_worker(node, urllib.parse.urlsplit(page).port)
-        # The page's keepalive port wakes a new worker, which reconnects.
+        # The old worker may answer once more before it ends; the page's
+        # keepalive port then wakes a new one, which reconnects.
         deadline = time.time() + 60
-        while True:
+        lost = {}
+        while not lost.get('error'):
+            assert time.time() < deadline, lost
             try:
                 lost = run('net-capture-get')
-                break
             except AssertionError:
-                if time.time() > deadline:
-                    raise
+                continue
         assert 'worker restarted' in lost['error'], lost
         answers = [
             real_eval(bridge_url, token, tab, 'e', '1 + 1'),
