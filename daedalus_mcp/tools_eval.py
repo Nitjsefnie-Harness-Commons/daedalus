@@ -27,7 +27,7 @@ def register(mcp, bridge):
             body = public_result(body)
         if isinstance(body, dict) and 'result' in body:
             v = body.pop('result')
-            if isinstance(v, str):
+            if isinstance(v, str) and v.lstrip().startswith(('{', '[')):
                 try:
                     v = json.loads(v)
                 except ValueError:
