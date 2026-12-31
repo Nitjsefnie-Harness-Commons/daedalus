@@ -153,7 +153,6 @@ Path.read_text = _real_read_text
 
 path.write_text('{', encoding='utf-8')
 out['sig_on_corrupt'] = segment_store.record_for_sig(root, job, 'any-sig')
-out['sig_ok_on_corrupt'] = segment_store.sig_ok(root, job, 'any-sig')
 
 path.write_text(json.dumps({'token': 't'}), encoding='utf-8')
 out['sig_absent'] = segment_store.record_for_sig(root, job, 'any-sig')
@@ -178,7 +177,6 @@ def test_a_record_that_cannot_be_read_is_never_an_absent_one(tmp):
         'unreadable': 'refused',
         'vanished': None,
         'sig_on_corrupt': None,
-        'sig_ok_on_corrupt': False,
         'sig_absent': None,
         'sig_not_ascii': None,
         'supplied_not_ascii': None,
@@ -531,7 +529,8 @@ print('BARE ' + json.dumps({
     'quota': segment_store.quota(loaded),
     'usage': segment_store.usage(loaded),
     'dirty_cleared': not segment_store.needs_recount(root, job),
-    'sig_ok': segment_store.sig_ok(root, job, record['sig']),
+    'sig_ok': segment_store.record_for_sig(
+        root, job, record['sig']) == loaded,
 }, sort_keys=True))
 '''
 
@@ -564,9 +563,8 @@ segment_store.record_path(held, job).write_text(
     json.dumps(record), encoding='utf-8')
 sig = record['sig']
 print('BARE ' + json.dumps({
-    'held': segment_store.sig_ok(held, job, sig),
-    'elsewhere': segment_store.sig_ok(elsewhere, job, sig),
-    'record_elsewhere': segment_store.record_for_sig(elsewhere, job, sig),
+    'held': segment_store.record_for_sig(held, job, sig) == record,
+    'elsewhere': segment_store.record_for_sig(elsewhere, job, sig),
 }, sort_keys=True))
 '''
 
@@ -574,11 +572,7 @@ print('BARE ' + json.dumps({
 def test_a_capability_authorizes_only_under_the_root_holding_it(tmp):
     # Resolving the record from configuration would make both answers agree.
     _root, answer = _bare_probe(tmp, _ROOT_SCOPED_SIG_PROBE)
-    assert answer == {
-        'held': True,
-        'elsewhere': False,
-        'record_elsewhere': None,
-    }, answer
+    assert answer == {'held': True, 'elsewhere': None}, answer
 
 
 @isolated_env

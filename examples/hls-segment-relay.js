@@ -7,10 +7,10 @@
 //   __PLAYLIST__ absolute URL of the media playlist (.m3u8)
 //   __CONC__     concurrent workers (default 3)
 //
-// This script calls only the last two endpoints; /segment-job is reached from the CLI or MCP,
+// This script calls only the last two endpoints; /segment-job is for CLI, MCP
 // or through `GM.segmentJob` by the extension:
 //   POST /segment-job                        {token, job} -> {ok, sig}
-//   GET  /segment-status?job=J               -> {done:[1,2,...], count:N}
+//   GET  /segment-status?job=J               -> {done:[1,2,...], count:N, total:T}
 //   POST /segment                            raw arraybuffer body
 //
 // The sig goes in the X-Daedalus-Segment-Sig header, not the query: it authorizes the job until the

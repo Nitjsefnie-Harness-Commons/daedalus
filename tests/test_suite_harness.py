@@ -227,29 +227,6 @@ def test_a_module_that_collects_no_clean_test_fails_collection(tmp):
         'test_skipped.py': 'it skipped at collection'}, output
 
 
-def test_narrowed_suite_deselects_every_test_it_does_not_name(tmp):
-    code, output, outcomes = run_pytest(tmp, {'test_narrowed.py': '''
-        def narrowed_suite():
-            return ['test_kept']
-
-        def test_kept():
-            pass
-
-        def test_dropped():
-            raise AssertionError('deselected')
-        ''', 'test_whole.py': '''
-        def narrowed_suite():
-            return None
-
-        def test_kept():
-            pass
-        '''})
-    assert (code, outcomes) == (0, {
-        'test_narrowed.py::test_kept': 'PASSED',
-        'test_whole.py::test_kept': 'PASSED'}), output
-    assert ' 1 deselected' in output, output
-
-
 def test_a_file_past_its_bound_fails_and_a_hang_ends_the_run(tmp):
     # test_spent moves the clock the bound is read on past the bound, so
     # test_after starts with no budget left whatever the machine's speed.

@@ -209,12 +209,12 @@ def test_segment_resume_contract(tmp):
 
         status, body = _util.get_json(base + f'/segment-status?job={job}&sig={sig}')
         assert status == 200, (status, body)
-        assert body == {'done': [0, 1, 3], 'count': 3}, body
+        assert body == {'done': [0, 1, 3], 'count': 3, 'total': 4}, body
 
         status, _ = post_seg(1, b'segment-1-RETRY')
         assert status == 200, status
         status, body = _util.get_json(base + f'/segment-status?job={job}&sig={sig}')
-        assert body == {'done': [0, 1, 3], 'count': 3}, body
+        assert body == {'done': [0, 1, 3], 'count': 3, 'total': 4}, body
         assert (seg_dir / '000001.ts').read_bytes() == b'segment-1-RETRY'
 
 

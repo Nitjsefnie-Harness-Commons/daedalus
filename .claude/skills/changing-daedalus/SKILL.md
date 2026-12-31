@@ -931,8 +931,10 @@ and never reaches this gate.
   buffering its segment. Job, seg and total may instead travel in
   `X-Daedalus-Segment-Job`, `-Seg` and `-Total` (percent-encoded UTF-8) at
   `/segment`, with the same validation.
-- `GET /segment-status?job=X`: received segments `{done[], count}`; capability
-  in `X-Daedalus-Segment-Sig` or `&sig=S`.
+- `GET /segment-status?job=X`: received segments `{done[], count, total}`;
+  capability in `X-Daedalus-Segment-Sig` or `&sig=S`. `total` is the last
+  positive decimal a stored segment named, kept in the job record and trusted
+  for nothing else; the key is absent while none has.
 
 `DAEDALUS_MAX_BODY_SIZE` (default `64 * 1024 * 1024` bytes) bounds every
 `POST`, `PUT` and `DELETE` body: no `Content-Length` at all → 411, invalid or

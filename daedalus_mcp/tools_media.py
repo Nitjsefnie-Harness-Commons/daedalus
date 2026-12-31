@@ -71,11 +71,11 @@ def register(mcp, bridge):
 
     @mcp.tool()
     async def segment_status(job: str) -> dict:
-        """HLS segment relay status for `job`. Returns {count, done, gaps}.
+        """HLS segment relay status for `job`. Returns {count, done, gaps},
+    and `total` once an upload named one. `gaps` lists only holes between
+    stored ones: complete is no gap and `count` = `total`.
 
-    Creates nothing: the capability is looked up, not minted. A job that does
-    not exist raises rather than being brought into being by the question, and
-    one owned by a different token raises too.
+    Creates nothing: a job that is absent or another token's raises.
     """
         client = bridge.http_client()
         found = await client.get(

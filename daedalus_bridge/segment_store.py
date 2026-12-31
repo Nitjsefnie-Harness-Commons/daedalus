@@ -186,10 +186,6 @@ def record_for_sig(seg_dir_root, job, sig):
     return record if hmac.compare_digest(expected, sig) else None
 
 
-def sig_ok(seg_dir_root, job, sig):
-    return record_for_sig(seg_dir_root, job, sig) is not None
-
-
 def quota(record):
     max_index = record.get('max_segment_index')
     max_count = record.get('max_segment_count')
@@ -296,7 +292,7 @@ def mark_dirty(seg_dir_root, job):
     return True
 
 
-def write_usage(seg_dir_root, job, count, stored):
+def write_usage(seg_dir_root, job, count, stored, total=None):
     """Read-modify-write under the caller's lock. An unreadable record is left
     alone: only the mint may answer for corruption, and overwriting would
     destroy the owner and capability a resume depends on.
@@ -314,6 +310,8 @@ def write_usage(seg_dir_root, job, count, stored):
     dirty = _dirty_path(seg_dir_root, job)
     record['stored_count'] = count
     record['stored_bytes'] = stored
+    if total is not None:
+        record['total'] = total
     tmp = record_temp_path(seg_dir_root, job)
     try:
         atomic_file.write_text_retrying(tmp, json.dumps(record))
