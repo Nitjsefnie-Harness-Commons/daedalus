@@ -71,7 +71,7 @@
     "extension/worker/blocking.js": 28,
     "extension/worker/capture.js": 1,
     "extension/worker/cdp.js": 10,
-    "extension/worker/cookies.js": 29,
+    "extension/worker/cookies.js": 8,
     "extension/worker/evaluate.js": 10,
     "extension/worker/gm_storage.js": 7,
     "extension/worker/messaging.js": 16,
