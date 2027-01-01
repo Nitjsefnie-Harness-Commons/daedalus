@@ -49,7 +49,7 @@ from daedalus_bridge.env_config import CMD_TTL_DEFAULT  # noqa: E402
 COMMAND_TOKEN = 'journeycmd'
 DASHBOARD_TOKEN = 'journeydash'
 
-COMMAND_TAB = 'journeytab'
+COMMAND_TAB = '1083024110'
 DASHBOARD_TAB = 'journeyfan'
 DASHBOARD_URL = 'https://journey.example.com/panel'
 DASHBOARD_TITLE = 'journey panel'
