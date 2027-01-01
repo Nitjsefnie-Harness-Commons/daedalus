@@ -4,7 +4,7 @@ from collections.abc import Iterable
 
 # Tracks the EXTENSION's version, not this package's; the wire format is what
 # is versioned. `scripts/check_versions.py` enforces that they agree.
-__version__ = "0.29.0"
+__version__ = "0.29.0.1"
 
 # The non-URL carrier for an HLS job capability. Not Authorization: a segment
 # route never sees the bridge token, and its poster is page JavaScript in a
