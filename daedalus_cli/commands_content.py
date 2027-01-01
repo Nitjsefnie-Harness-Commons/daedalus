@@ -10,12 +10,16 @@ from .transport import (
     api, named_tab_field, tab_field, token, wait_for_result)
 
 
+def _read_css(path):
+    try:
+        with open(path, encoding='utf-8') as f:
+            return f.read()
+    except OSError as exc:
+        sys.exit(f'Cannot read {path}: {exc.strerror}')
+
+
 def do_inject_css(args):
-    if args.file:
-        with open(args.file, encoding='utf-8') as f:
-            css = f.read()
-    else:
-        css = args.css
+    css = _read_css(args.file) if args.file else args.css
     fields: dict = {'css': css, **named_tab_field(args.chrome_tab)}
     if args.all_frames:
         fields['allFrames'] = True
@@ -25,11 +29,7 @@ def do_inject_css(args):
 
 
 def do_remove_css(args):
-    if args.file:
-        with open(args.file, encoding='utf-8') as f:
-            css = f.read()
-    else:
-        css = args.css
+    css = _read_css(args.file) if args.file else args.css
     fields: dict = {'css': css, **named_tab_field(args.chrome_tab)}
     if args.all_frames:
         fields['allFrames'] = True

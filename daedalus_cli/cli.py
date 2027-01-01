@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
 """Daedalus bridge CLI entry point."""
+import os
+import sys
+
 from .commands_browser import (do_cdp, do_clear_cookies, do_close_tab,
                                do_cookies, do_ext_navigate, do_ext_reload,
                                do_ext_self_reload, do_fetch_timings,
@@ -69,7 +72,14 @@ def main():
     # output.configure_stdio() already runs at that module's import; calling it
     # here would pin UTF-8 and override an explicit PYTHONIOENCODING.
     args = build_parser().parse_args()
-    DISPATCH[args.cmd](args)
+    try:
+        DISPATCH[args.cmd](args)
+        sys.stdout.flush()
+    except BrokenPipeError:
+        # A final flush at interpreter shutdown would retry the same write.
+        with open(os.devnull, 'wb') as sink:
+            os.dup2(sink.fileno(), sys.stdout.fileno())
+        sys.exit(1)
 
 
 if __name__ == '__main__':
