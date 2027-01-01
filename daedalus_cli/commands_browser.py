@@ -232,6 +232,10 @@ def do_focus_tab(args):
           f'window={result.get("windowId", "?")}')
 
 
+def _still_there(result):
+    return ' (the old page is still there)' if result.get('pending') else ''
+
+
 def do_ext_navigate(args):
     # Works on any page including chrome://.
     fields = {'url': args.url, **tab_field(args.chrome_tab)}
@@ -239,9 +243,8 @@ def do_ext_navigate(args):
         sys.exit('No tab named: pass --chrome-tab or set DAEDALUS_ID to one '
                  'of the ids `tabs` lists')
     result = ext_cmd('_nav', 'navigate', **fields)
-    print(f'Navigated tab {result.get("tabId", "?")} {MARK["out"]} {args.url}'
-          + (' (the old page is still there)' if result.get('pending')
-             else ''))
+    print(f'Navigated tab {result.get("tabId", "?")} {MARK["out"]} '
+          + result.get('url', args.url) + _still_there(result))
 
 
 def do_ext_reload(args):
@@ -250,4 +253,5 @@ def do_ext_reload(args):
         fields['bypassCache'] = True
     result = ext_cmd('_reload', 'reload', **fields)
     print(f'Reloaded tab {result.get("tabId", "?")}'
-          + (' (bypass cache)' if args.bypass_cache else ''))
+          + (' (bypass cache)' if args.bypass_cache else '')
+          + _still_there(result))

@@ -2,7 +2,7 @@
 /* exported handleNavigate, handleReload, handleInjectCss, handleRemoveCss */
 /* exported handleExtReload, handleFetchTimings */
 /* global VERSION, _fetchTimings, _hasNativeToBase64, postResult */
-/* global _raceMainWorldEval, _tabUntil, _wakeTab */
+/* global _raceMainWorldEval, _wakeTab */
 
 // Under the 10 s the callers wait.
 const _CLOSE_TIMEOUT_MS = 5000;
@@ -122,6 +122,41 @@ async function handleFocusTab(cmd) {
   }
 }
 
+// Answers the `url` of the page that `start` asks for once it has replaced the old one,
+// or `pending` at the bound. Throws Chrome's reason for no page.
+async function _nextPage(tabId, start) {
+  const nav = chrome.webNavigation;
+  let begun = false;
+  let settle;
+  const seen = new Promise((resolve) => { settle = resolve; });
+  const inTab = (heed) => (details) => {
+    if (details.tabId === tabId && details.frameId === 0) heed(details);
+  };
+  const listeners = [
+    // Starting a page aborts one still on its way.
+    [nav.onBeforeNavigate, inTab(() => { begun = true; })],
+    [nav.onErrorOccurred, inTab((details) => { if (begun) settle(details); })],
+    [nav.onCommitted, inTab(settle)],
+    // A change of the fragment alone keeps the page.
+    [nav.onReferenceFragmentUpdated, inTab(settle)],
+  ];
+  for (const [event, listener] of listeners) event.addListener(listener);
+  let page;
+  try {
+    await start();
+    page = await _raceMainWorldEval(seen, 'navigation', _NAVIGATE_TIMEOUT_MS)
+      .catch(() => null);
+  } finally {
+    for (const [event, listener] of listeners) event.removeListener(listener);
+  }
+  if (!page) return { pending: true };
+  if (!page.error) return { url: page.url };
+  throw new Error(`${page.url} could not be loaded: ${page.error}`
+    + (page.error === 'net::ERR_ABORTED'
+      ? ' (the address gave no page, such as a download, or the load was stopped)'
+      : ''));
+}
+
 async function handleNavigate(cmd) {
   try {
     if (!cmd.url) return postResult(cmd._execution, null, 'Missing url', 'extension');
@@ -133,13 +168,10 @@ async function handleNavigate(cmd) {
       tabId = active.id;
     }
     tabId = typeof tabId === 'number' ? tabId : parseInt(tabId);
-    await chrome.tabs.update(tabId, { url: cmd.url });
-    // Chrome clears `pendingUrl` once the new document has replaced the old one.
-    const arrived = await _tabUntil(
-      tabId, (tab) => !tab.pendingUrl, _NAVIGATE_TIMEOUT_MS);
-    await postResult(cmd._execution, {
-      tabId, url: cmd.url, ...(arrived ? {} : { pending: true }),
-    }, null, 'extension');
+    const page = await _nextPage(
+      tabId, () => chrome.tabs.update(tabId, { url: cmd.url }));
+    await postResult(
+      cmd._execution, { tabId, url: cmd.url, ...page }, null, 'extension');
   } catch (e) {
     await postResult(cmd._execution, null, e.message, 'extension');
   }
@@ -154,8 +186,11 @@ async function handleReload(cmd) {
       tabId = active.id;
     }
     tabId = typeof tabId === 'number' ? tabId : parseInt(tabId);
-    await chrome.tabs.reload(tabId, { bypassCache: !!cmd.bypassCache });
-    await postResult(cmd._execution, { tabId, bypassCache: !!cmd.bypassCache }, null, 'extension');
+    const bypassCache = !!cmd.bypassCache;
+    const page = await _nextPage(
+      tabId, () => chrome.tabs.reload(tabId, { bypassCache }));
+    await postResult(
+      cmd._execution, { tabId, bypassCache, ...page }, null, 'extension');
   } catch (e) {
     await postResult(cmd._execution, null, e.message, 'extension');
   }

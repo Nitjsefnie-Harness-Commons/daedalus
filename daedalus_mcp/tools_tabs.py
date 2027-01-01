@@ -86,9 +86,9 @@ def register(mcp, bridge):
     @mcp.tool()
     async def ext_navigate(url: str, chrome_tab: int | None = None,
                            wait: bool = True) -> dict:
-        """Navigate `chrome_tab` (or active tab, chrome:// too) to `url`;
-        `pending`: not in 8 s. `wait=False` returns the
-        command enqueued."""
+        """Navigate `chrome_tab` (or active tab, chrome://). Answers the
+        `url` reached or, after 8 s, `pending`; fails with Chrome's reason.
+        `wait=False` returns the command."""
         fields: dict = {'url': url}
         if chrome_tab is not None:
             fields['tabId'] = int(chrome_tab)
@@ -99,8 +99,8 @@ def register(mcp, bridge):
     async def ext_reload(chrome_tab: int | None = None,
                          bypass_cache: bool = False,
                          wait: bool = True) -> dict:
-        """Reload `chrome_tab` (or active tab). `bypass_cache=True` forces
-        no-cache. `wait=False` returns the command the bridge enqueued."""
+        """Reload `chrome_tab` (or active tab); see `ext_navigate`.
+        `wait=False` returns the command."""
         fields: dict = {}
         if chrome_tab is not None:
             fields['tabId'] = int(chrome_tab)

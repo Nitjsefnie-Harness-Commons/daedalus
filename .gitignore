@@ -564,6 +564,7 @@
 !/tests/test_ratchet_push.py
 !/tests/test_real_browser_cookies.py
 !/tests/test_real_browser_eval.py
+!/tests/test_real_browser_navigation.py
 !/tests/test_real_browser_screenshot.py
 !/tests/test_relay_example_placeholders.py
 !/tests/test_release_dispatch.py

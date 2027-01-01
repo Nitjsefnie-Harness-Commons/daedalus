@@ -85,23 +85,33 @@ chrome.tabs.create = (details) => {
     id: 99 + createdCount, windowId: 1, url: '', pendingUrl: resolved,
   });
 };
-// The states a tab passes through once a navigation has started, unless the
-// plan holds it.
-function changes(tabId, states) {
+chrome.webNavigation = Object.fromEntries([
+  'onBeforeNavigate', 'onErrorOccurred', 'onCommitted',
+  'onReferenceFragmentUpdated'].map((name) => [name, eventTarget([], true)]));
+// What a tab reports once a page was asked for, unless the plan holds it.
+function loads(tabId, url) {
   if (plan.loads === false) return;
-  setImmediate(() => states.forEach((tab) => [
-    ...chrome.tabs.onUpdated.listeners].forEach((l) => l(tabId, {}, tab))));
+  const events = plan.navigation || [['onBeforeNavigate'], ['onCommitted']];
+  setImmediate(() => {
+    for (const [name, details] of events) {
+      chrome.webNavigation[name].dispatch(
+        { tabId, frameId: 0, url, ...details });
+    }
+    for (const listener of [...chrome.tabs.onUpdated.listeners]) {
+      listener(tabId, {}, { status: 'complete' });
+    }
+  });
 }
 chrome.tabs.update = async (tabId, details) => {
   record('tabs.update', [tabId, details]);
   maybeReject('tabs.update');
-  changes(tabId, [{ pendingUrl: details.url }, {}]);
+  loads(tabId, details.url);
   return { id: tabId, windowId: 4 };
 };
 chrome.tabs.reload = async (tabId, options) => {
   record('tabs.reload', [tabId, options]);
   maybeReject('tabs.reload');
-  changes(tabId, [{ status: 'loading' }, { status: 'complete' }]);
+  loads(tabId, 'https://reloaded.example.com/');
 };
 chrome.tabs.get = async () => ({ discarded: plan.discarded });
 chrome.tabs.sendMessage = async () => {
@@ -240,6 +250,8 @@ async function run() {
     posted: resultPayloads,
     outcomes,
     timers,
+    listening: Object.values(chrome.webNavigation).filter(
+      (event) => event.listeners.length).length,
     version: vm.runInContext('VERSION', context),
     hasNativeToBase64: vm.runInContext('_hasNativeToBase64', context),
   };

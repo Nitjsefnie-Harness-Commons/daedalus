@@ -26,7 +26,6 @@ function deferred() {
 const command = deferred();
 """ + chrome_stub(
     "'relay-token'", "''", "(() => { throw Error('CDP'); })") + r"""
-chrome.tabs.reload = () => command.promise;
 const readStorage = chrome.storage.local.get;
 chrome.storage.local.get = (keys) => keys.includes('daedalus-hotfixes')
   ? command.promise : readStorage(keys);
@@ -48,6 +47,7 @@ context.setTimeout = (fn, ms) => {
 context.clearTimeout = (timer) => timers.delete(timer);
 vm.runInContext(fs.readFileSync(backgroundPath, 'utf8'), context,
   { filename: backgroundPath });
+context.handleReload = () => command.promise;
 const state = () => vm.runInContext(
   '[_relayInFlight, _relayWaiters.length, _pendingCommands]', context);
 function send(message) {

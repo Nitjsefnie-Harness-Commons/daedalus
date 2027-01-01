@@ -73,6 +73,11 @@ class _EvalPageHandler(http.server.BaseHTTPRequestHandler):
         if path == '/slow.html':
             time.sleep(1.5)
             path = '/plain.html'
+        if path == '/away':
+            self.send_response(302)
+            self.send_header('Location', '/plain.html')
+            self.end_headers()
+            return
         fixture = pages.get(path)
         if fixture is None:
             self.send_error(404)

@@ -13,6 +13,8 @@ CREATE = 'tabs.create'
 QUERY = 'tabs.query'
 UPDATE = 'tabs.update'
 RELOAD = 'tabs.reload'
+RELOADED = 'https://reloaded.example.com/'
+A, B, OLD = (f'https://{name}.example.com/' for name in ('a', 'b', 'old'))
 WINDOW = 'windows.update'
 INSERT = 'scripting.insertCSS'
 REMOVE = 'scripting.removeCSS'
@@ -76,21 +78,6 @@ def test_open_tab_carries_active_pinned_and_window_options(tmp):
         'url': 'https://a.example.com#resolved',
         'windowId': 1,
     }, outcome
-
-
-def test_open_tab_create_rejection_posts_the_message(tmp):
-    del tmp
-    outcome = run_tabs(
-        [command(type='open-tab', url='https://a.example.com')],
-        createReject={'https://a.example.com': 'planned create rejection'})
-    assert _error(outcome) == 'planned create rejection', outcome
-
-
-def test_open_tab_missing_url_is_refused_without_creating(tmp):
-    del tmp
-    outcome = run_tabs([command(type='open-tab')])
-    assert _error(outcome) == 'Missing url', outcome
-    assert apis(outcome, CREATE) == [], outcome
 
 
 def test_open_tabs_creates_every_url_in_order(tmp):
@@ -166,20 +153,6 @@ def test_open_tabs_non_error_rejection_is_stringified(tmp):
     }, outcome
 
 
-def test_open_tabs_missing_urls_is_refused_without_creating(tmp):
-    del tmp
-    outcome = run_tabs([command(type='open-tabs')])
-    assert _error(outcome) == 'Missing urls', outcome
-    assert apis(outcome, CREATE) == [], outcome
-
-
-def test_open_tabs_empty_urls_is_refused_without_creating(tmp):
-    del tmp
-    outcome = run_tabs([command(type='open-tabs', urls=[])])
-    assert _error(outcome) == 'Missing urls', outcome
-    assert apis(outcome, CREATE) == [], outcome
-
-
 def test_an_address_without_a_scheme_is_refused_before_any_tab_changes(tmp):
     del tmp
     good = 'https://a.example.com'
@@ -221,22 +194,6 @@ def test_focus_tab_activates_the_tab_then_focuses_the_window(tmp):
     assert _result(outcome) == {'tabId': 5, 'windowId': 4}, outcome
 
 
-def test_focus_tab_missing_tab_id_is_refused_without_updating(tmp):
-    del tmp
-    outcome = run_tabs([command(type='focus-tab')])
-    assert _error(outcome) == 'Missing tabId', outcome
-    assert apis(outcome, UPDATE, WINDOW) == [], outcome
-
-
-def test_focus_tab_update_rejection_posts_the_message(tmp):
-    del tmp
-    outcome = run_tabs([command(type='focus-tab', tabId=5)],
-                       chromeReject={'tabs.update': 'planned update failure'})
-    assert _error(outcome) == 'planned update failure', outcome
-    assert apis(outcome, UPDATE, WINDOW) == [
-        [UPDATE, [5, {'active': True}]]], outcome
-
-
 def test_navigate_updates_the_named_tab(tmp):
     del tmp
     outcome = run_tabs([command(
@@ -247,13 +204,37 @@ def test_navigate_updates_the_named_tab(tmp):
         'tabId': 5, 'url': 'https://new.example.com'}, outcome
 
 
-def test_navigate_says_when_the_old_page_is_still_there(tmp):
+def test_navigate_and_reload_answer_what_became_of_the_page(tmp):
     del tmp
-    outcome = run_tabs([command(type='navigate', tabId=5,
-                                url='https://new.example.com')],
-                       loads=False, runTimers=True)
-    assert _result(outcome) == {
-        'tabId': 5, 'url': 'https://new.example.com', 'pending': True}, outcome
+    begun, error = ['onBeforeNavigate'], 'onErrorOccurred'
+    stopped = [error, {'error': 'net::ERR_ABORTED', 'url': OLD}]
+    for navigation, answer in (
+            # A redirect, and one whose start stopped an earlier page.
+            ([stopped, begun, ['onCommitted', {'url': B}]],
+             {'url': B}),
+            ([['onReferenceFragmentUpdated', {'url': B + '#c'}]],
+             {'url': B + '#c'}),
+            # Another tab's page and a frame's are not this tab's.
+            ([begun, ['onCommitted', {'tabId': 6}], [error, {'frameId': 3}]],
+             {'pending': True}),
+            ([begun, [error, {'error': 'net::ERR_FAILED',
+                              'url': B}]],
+             f'{B} could not be loaded: net::ERR_FAILED'),
+            ([begun, stopped],
+             f'{OLD} could not be loaded: net::ERR_ABORTED (the address '
+             'gave no page, such as a download, or the load was stopped)')):
+        outcome = run_tabs(
+            [command(type='navigate', tabId=5, url=A),
+             command(type='reload', tabId=5)], navigation=navigation,
+            runTimers='pending' in answer)
+        assert outcome['listening'] == 0, outcome
+        for posted, asked in zip(outcome['posted'], (
+                {'url': A}, {'bypassCache': False}), strict=True):
+            if isinstance(answer, str):
+                assert posted['error'] == answer, (navigation, posted)
+            else:
+                assert posted['result'] == {
+                    'tabId': 5, **asked, **answer}, (navigation, posted)
 
 
 def test_navigate_resolves_the_active_tab_when_none_is_named(tmp):
@@ -268,33 +249,6 @@ def test_navigate_resolves_the_active_tab_when_none_is_named(tmp):
         'tabId': 7, 'url': 'https://new.example.com'}, outcome
 
 
-def test_navigate_no_active_tab_is_refused_without_updating(tmp):
-    del tmp
-    outcome = run_tabs(
-        [command(type='navigate', url='https://new.example.com')],
-        activeTabs=[])
-    assert _error(outcome) == 'No active tab', outcome
-    assert apis(outcome, UPDATE) == [], outcome
-
-
-def test_navigate_missing_url_is_refused_before_any_handler_query(tmp):
-    del tmp
-    # The boot-time callback-form query is off the record.
-    outcome = run_tabs([command(type='navigate')])
-    assert _error(outcome) == 'Missing url', outcome
-    assert apis(outcome, QUERY, UPDATE) == [], outcome
-
-
-def test_navigate_update_rejection_posts_the_message(tmp):
-    del tmp
-    outcome = run_tabs([command(type='navigate', tabId=5,
-                                url='https://new.example.com')],
-                       chromeReject={'tabs.update': 'planned update failure'})
-    assert _error(outcome) == 'planned update failure', outcome
-    assert apis(outcome, UPDATE) == [
-        [UPDATE, [5, {'url': 'https://new.example.com'}]]], outcome
-
-
 def test_reload_passes_bypass_cache_true(tmp):
     del tmp
     outcome = run_tabs([command(
@@ -302,16 +256,7 @@ def test_reload_passes_bypass_cache_true(tmp):
     assert apis(outcome, RELOAD) == [
         [RELOAD, [5, {'bypassCache': True}]]], outcome
     assert _result(outcome) == {
-        'tabId': 5, 'bypassCache': True}, outcome
-
-
-def test_reload_defaults_bypass_cache_to_false(tmp):
-    del tmp
-    outcome = run_tabs([command(type='reload', tabId=5)])
-    assert apis(outcome, RELOAD) == [
-        [RELOAD, [5, {'bypassCache': False}]]], outcome
-    assert _result(outcome) == {
-        'tabId': 5, 'bypassCache': False}, outcome
+        'tabId': 5, 'bypassCache': True, 'url': RELOADED}, outcome
 
 
 def test_reload_uses_the_active_tab_when_none_is_named(tmp):
@@ -320,14 +265,7 @@ def test_reload_uses_the_active_tab_when_none_is_named(tmp):
     assert apis(outcome, RELOAD) == [
         [RELOAD, [7, {'bypassCache': True}]]], outcome
     assert _result(outcome) == {
-        'tabId': 7, 'bypassCache': True}, outcome
-
-
-def test_reload_no_active_tab_is_refused_without_reloading(tmp):
-    del tmp
-    outcome = run_tabs([command(type='reload')], activeTabs=[])
-    assert _error(outcome) == 'No active tab', outcome
-    assert apis(outcome, RELOAD) == [], outcome
+        'tabId': 7, 'bypassCache': True, 'url': RELOADED}, outcome
 
 
 def test_reload_coerces_a_string_tab_id(tmp):
@@ -336,28 +274,7 @@ def test_reload_coerces_a_string_tab_id(tmp):
     assert apis(outcome, RELOAD) == [
         [RELOAD, [5, {'bypassCache': False}]]], outcome
     assert _result(outcome) == {
-        'tabId': 5, 'bypassCache': False}, outcome
-
-
-def test_reload_rejection_posts_the_message(tmp):
-    del tmp
-    outcome = run_tabs([command(type='reload', tabId=5)],
-                       chromeReject={'tabs.reload': 'planned reload failure'})
-    assert _error(outcome) == 'planned reload failure', outcome
-    assert apis(outcome, RELOAD) == [
-        [RELOAD, [5, {'bypassCache': False}]]], outcome
-
-
-def test_inject_css_reports_the_length_and_carries_all_frames(tmp):
-    del tmp
-    outcome = run_tabs([command(
-        type='inject-css', tabId=5, css=CSS, allFrames=True)])
-    assert apis(outcome, INSERT) == [[INSERT, [{
-        'target': {'tabId': 5, 'allFrames': True},
-        'css': CSS,
-    }]]], outcome
-    assert _result(outcome) == {
-        'tabId': 5, 'injected': len(CSS)}, outcome
+        'tabId': 5, 'bypassCache': False, 'url': RELOADED}, outcome
 
 
 def test_inject_css_loads_a_discarded_tab_first_within_a_bound(tmp):
@@ -370,112 +287,60 @@ def test_inject_css_loads_a_discarded_tab_first_within_a_bound(tmp):
         assert _result(outcome)['injected'] == len(CSS), outcome
 
 
-def test_inject_css_defaults_all_frames_to_false(tmp):
+def test_css_goes_to_the_named_or_active_tab_and_its_frames_on_demand(tmp):
     del tmp
-    outcome = run_tabs([command(
-        type='inject-css', tabId=5, css=CSS)])
-    assert apis(outcome, INSERT) == [[INSERT, [{
-        'target': {'tabId': 5, 'allFrames': False},
-        'css': CSS,
-    }]]], outcome
-    assert _result(outcome) == {
-        'tabId': 5, 'injected': len(CSS)}, outcome
+    for kind, api, count in (('inject-css', INSERT, 'injected'),
+                             ('remove-css', REMOVE, 'removed')):
+        for fields, tab, frames in (
+                ({'tabId': 5, 'allFrames': True}, 5, True),
+                ({'tabId': 5}, 5, False), ({}, 7, False)):
+            outcome = run_tabs([command(type=kind, css=CSS, **fields)])
+            assert apis(outcome, api) == [[api, [{
+                'target': {'tabId': tab, 'allFrames': frames},
+                'css': CSS}]]], outcome
+            assert _result(outcome) == {
+                'tabId': tab, count: len(CSS)}, outcome
 
 
-def test_inject_css_resolves_the_active_tab_when_none_is_named(tmp):
+def test_a_command_lacking_its_subject_is_refused_untouched(tmp):
     del tmp
-    outcome = run_tabs([command(type='inject-css', css=CSS)])
-    assert apis(outcome, INSERT) == [[INSERT, [{
-        'target': {'tabId': 7, 'allFrames': False},
-        'css': CSS,
-    }]]], outcome
-    assert _result(outcome) == {'tabId': 7, 'injected': len(CSS)}, outcome
+    page = {'url': 'https://new.example.com'}
+    for kind, fields, lacking in (
+            ('open-tab', {}, 'Missing url'),
+            ('open-tabs', {}, 'Missing urls'),
+            ('open-tabs', {'urls': []}, 'Missing urls'),
+            ('focus-tab', {}, 'Missing tabId'),
+            ('navigate', {}, 'Missing url'),
+            ('inject-css', {'tabId': 5}, 'Missing css'),
+            ('remove-css', {'tabId': 5}, 'Missing css'),
+            ('navigate', page, 'No active tab'),
+            ('reload', {}, 'No active tab'),
+            ('inject-css', {'css': CSS}, 'No active tab'),
+            ('remove-css', {'css': CSS}, 'No active tab')):
+        outcome = run_tabs([command(type=kind, **fields)], activeTabs=[])
+        assert _error(outcome) == lacking, (kind, outcome)
+        # The boot-time callback-form query is off the record.
+        asked = [QUERY] if lacking == 'No active tab' else []
+        assert [call['api'] for call in outcome['calls']] == asked, outcome
 
 
-def test_inject_css_missing_css_is_refused_without_inserting(tmp):
+def test_a_refusal_of_chrome_is_the_only_answer(tmp):
     del tmp
-    outcome = run_tabs([command(type='inject-css', tabId=5)])
-    assert _error(outcome) == 'Missing css', outcome
-    assert apis(outcome, INSERT) == [], outcome
-
-
-def test_inject_css_no_active_tab_is_refused_without_inserting(tmp):
-    del tmp
-    outcome = run_tabs(
-        [command(type='inject-css', css=CSS)], activeTabs=[])
-    assert _error(outcome) == 'No active tab', outcome
-    assert apis(outcome, INSERT) == [], outcome
-
-
-def test_inject_css_insert_rejection_posts_only_the_error(tmp):
-    del tmp
-    # _error pins exactly one post, so posting success before the insert fails.
-    outcome = run_tabs([command(type='inject-css', tabId=5, css=CSS)],
-                       chromeReject={
-                           'scripting.insertCSS': 'planned insert failure'})
-    assert _error(outcome) == 'planned insert failure', outcome
-    assert apis(outcome, INSERT) == [[INSERT, [{
-        'target': {'tabId': 5, 'allFrames': False},
-        'css': CSS,
-    }]]], outcome
-
-
-def test_remove_css_reports_the_length_and_carries_all_frames(tmp):
-    del tmp
-    outcome = run_tabs([command(
-        type='remove-css', tabId=5, css=CSS, allFrames=True)])
-    assert apis(outcome, REMOVE) == [[REMOVE, [{
-        'target': {'tabId': 5, 'allFrames': True},
-        'css': CSS,
-    }]]], outcome
-    assert _result(outcome) == {
-        'tabId': 5, 'removed': len(CSS)}, outcome
-
-
-def test_remove_css_defaults_all_frames_to_false(tmp):
-    del tmp
-    outcome = run_tabs([command(
-        type='remove-css', tabId=5, css=CSS)])
-    assert apis(outcome, REMOVE) == [[REMOVE, [{
-        'target': {'tabId': 5, 'allFrames': False},
-        'css': CSS,
-    }]]], outcome
-    assert _result(outcome) == {
-        'tabId': 5, 'removed': len(CSS)}, outcome
-
-
-def test_remove_css_resolves_the_active_tab_when_none_is_named(tmp):
-    del tmp
-    outcome = run_tabs([command(type='remove-css', css=CSS)])
-    assert apis(outcome, REMOVE) == [[REMOVE, [{
-        'target': {'tabId': 7, 'allFrames': False},
-        'css': CSS,
-    }]]], outcome
-    assert _result(outcome) == {'tabId': 7, 'removed': len(CSS)}, outcome
-
-
-def test_remove_css_missing_css_is_refused_without_removing(tmp):
-    del tmp
-    outcome = run_tabs([command(type='remove-css', tabId=5)])
-    assert _error(outcome) == 'Missing css', outcome
-    assert apis(outcome, REMOVE) == [], outcome
-
-
-def test_remove_css_no_active_tab_is_refused_without_removing(tmp):
-    del tmp
-    outcome = run_tabs(
-        [command(type='remove-css', css=CSS)], activeTabs=[])
-    assert _error(outcome) == 'No active tab', outcome
-    assert apis(outcome, REMOVE) == [], outcome
-
-
-def test_remove_css_removal_rejection_posts_the_message(tmp):
-    del tmp
-    outcome = run_tabs([command(type='remove-css', tabId=5, css=CSS)],
-                       chromeReject={
-                           'scripting.removeCSS': 'planned removal failure'})
-    assert _error(outcome) == 'planned removal failure', outcome
-    assert apis(outcome, REMOVE) == [[REMOVE, [{
-        'target': {'tabId': 5, 'allFrames': False},
-        'css': CSS,
-    }]]], outcome
+    css = {'target': {'tabId': 5, 'allFrames': False}, 'css': CSS}
+    for kind, fields, api, arguments in (
+            ('open-tab', {'url': A}, CREATE,
+             [{'url': A}]),
+            ('focus-tab', {'tabId': 5}, UPDATE, [5, {'active': True}]),
+            ('navigate', {'tabId': 5, 'url': A}, UPDATE,
+             [5, {'url': A}]),
+            ('reload', {'tabId': 5}, RELOAD, [5, {'bypassCache': False}]),
+            ('inject-css', {'tabId': 5, 'css': CSS}, INSERT, [css]),
+            ('remove-css', {'tabId': 5, 'css': CSS}, REMOVE, [css])):
+        outcome = run_tabs(
+            [command(type=kind, **fields)], chromeReject={api: 'planned'},
+            createReject={A: 'planned'})
+        # _error pins exactly one post.
+        assert _error(outcome) == 'planned', (kind, outcome)
+        assert [[call['api'], call['args']] for call in outcome['calls']] == [
+            [api, arguments]], outcome
+        assert outcome['listening'] == 0, outcome
