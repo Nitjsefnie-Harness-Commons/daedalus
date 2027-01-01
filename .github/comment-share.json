@@ -196,8 +196,8 @@
     2163
   ],
   "daedalus_mcp/tools_eval.py": [
-    1624,
-    4895
+    1587,
+    5053
   ],
   "daedalus_mcp/tools_hotfixes.py": [
     1256,
@@ -220,12 +220,12 @@
     7853
   ],
   "dashboard/api.js": [
-    673,
-    4030
+    552,
+    3671
   ],
   "dashboard/sections/css-injector.js": [
-    926,
-    5430
+    906,
+    5586
   ],
   "dashboard/sse.js": [
     612,
@@ -478,10 +478,6 @@
   "tests/_clientstate.py": [
     551,
     2138
-  ],
-  "tests/_cmdqueue_faults.py": [
-    1356,
-    5229
   ],
   "tests/_dashfetch.py": [
     357,
