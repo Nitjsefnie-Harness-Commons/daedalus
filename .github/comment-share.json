@@ -163,10 +163,6 @@
     327,
     936
   ],
-  "daedalus_cli/commands_media.py": [
-    537,
-    3512
-  ],
   "daedalus_cli/output.py": [
     387,
     2021
@@ -204,12 +200,12 @@
     4895
   ],
   "daedalus_mcp/tools_hotfixes.py": [
-    1259,
-    2607
+    1256,
+    2604
   ],
   "daedalus_mcp/tools_media.py": [
-    1889,
-    5253
+    1888,
+    5252
   ],
   "daedalus_mcp/tools_network.py": [
     1051,
@@ -240,8 +236,8 @@
     1421
   ],
   "examples/hls-segment-relay.js": [
-    2452,
-    5602
+    2447,
+    5597
   ],
   "examples/kill-hls.js": [
     361,
@@ -284,8 +280,8 @@
     3418
   ],
   "extension/worker/config.js": [
-    1186,
-    4430
+    1177,
+    4606
   ],
   "extension/worker/evaluate.js": [
     2106,
@@ -431,10 +427,6 @@
     2780,
     12029
   ],
-  "tests/_block_field_probes.py": [
-    503,
-    3332
-  ],
   "tests/_boundary.py": [
     818,
     3531
@@ -563,10 +555,6 @@
     402,
     1198
   ],
-  "tests/_mcp_arm_derivation.py": [
-    1040,
-    5171
-  ],
   "tests/_mcp_code_eval.py": [
     3032,
     14113
@@ -576,8 +564,8 @@
     1545
   ],
   "tests/_mcp_import_closure.py": [
-    3358,
-    15002
+    3236,
+    14880
   ],
   "tests/_mcp_import_fixtures.py": [
     161,
@@ -816,8 +804,8 @@
     664
   ],
   "tests/test_hotfix_commands.py": [
-    3467,
-    15992
+    2567,
+    13633
   ],
   "tests/test_hotfix_document_binding.py": [
     3301,
@@ -862,10 +850,6 @@
   "tests/test_mcp_hotfix_scope.py": [
     1059,
     5230
-  ],
-  "tests/test_mcp_import_refusals.py": [
-    2432,
-    15865
   ],
   "tests/test_mcp_poll_pause.py": [
     255,
