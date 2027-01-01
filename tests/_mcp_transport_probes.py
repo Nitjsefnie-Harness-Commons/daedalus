@@ -2,13 +2,11 @@
 
 
 class ResponseProbe:
-    def __init__(self, body, status_error=None):
+    def __init__(self, body):
         self.body = body
-        self.status_error = status_error
 
     def raise_for_status(self):
-        if self.status_error is not None:
-            raise self.status_error
+        pass
 
     def json(self):
         return self.body

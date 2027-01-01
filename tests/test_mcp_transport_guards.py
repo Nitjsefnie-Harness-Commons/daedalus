@@ -12,8 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import _util  # noqa: E402
 from _frontend import (  # noqa: E402
     TruncatingFrontEndHandler, truncating_front_end)
-from _mcp_transport_probes import (  # noqa: E402
-    ClientProbe, ResponseProbe, clock_script)
+from _mcp_transport_probes import ClientProbe, clock_script  # noqa: E402
 
 
 DEPS = importlib.util.find_spec('httpx') is not None
@@ -90,14 +89,14 @@ def test_empty_token_context_is_rejected(tmp):
 def test_body_verbs_authorize_and_propagate_http_status_errors(tmp):
     del tmp
     transport = _transport()
-    refused = ResponseProbe({'error': 'HTTP 500'}, RuntimeError('HTTP 500'))
+    refused = _answer(transport, 502, '<html>no JSON</html>')
     for verb, name, path, answer in (
             ('post', 'post', '/segment-job', {'ok': True}),
             ('delete', 'DELETE', '/upload', {'deleted': True})):
         for client, expected in (
                 (ClientProbe(), answer),
                 (ClientProbe(**{f'{verb}_response': refused}),
-                 'raised RuntimeError: HTTP 500')):
+                 'raised RuntimeError: HTTP 502: Bad Gateway')):
             session = _session(transport)
             session.http_client = lambda client=client: client
 
