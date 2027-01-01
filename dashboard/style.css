@@ -190,6 +190,7 @@ a:hover { color: var(--amber); }
   background: var(--panel);
   border: 1px solid var(--border);
   padding: 14px;
+  overflow-x: auto;
 }
 
 /* ─── Generic table ─── */
@@ -478,5 +479,10 @@ details.collapse > div { margin-top: 6px; padding: 8px 10px; background: var(--b
   .rail-list a { padding: 4px 10px; }
   .stage { margin-left: 0; padding: calc(var(--top-h) + 14px) 12px calc(var(--status-h) + 18px); }
   .topbar-meta { gap: 8px; }
-  .topbar-meta .meta-pair.sse ~ .meta-pair { display: none; }
+}
+
+/* What is hidden here stands in the status line, the rail or the settings too. */
+@media (max-width: 600px) {
+  .topbar-meta .meta-pair:not(.sse), .statusline .sl-spacer ~ .sl-pair { display: none; }
+  .statusline { gap: 6px; white-space: nowrap; }
 }
