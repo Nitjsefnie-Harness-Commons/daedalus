@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
 """Daedalus bridge CLI entry point."""
+import errno
 import os
+import stat
 import sys
+from contextlib import redirect_stdout
 
 from .commands_browser import (do_cdp, do_clear_cookies, do_close_tab,
                                do_cookies, do_ext_navigate, do_ext_reload,
@@ -68,18 +71,43 @@ DISPATCH = {
 }
 
 
+class _CommandOutput:
+    """Keep pipe handling local to stdout writes and flushes."""
+
+    def __init__(self, stream):
+        self.stream = stream
+
+    def write(self, text):
+        return self._send(text)
+
+    def flush(self):
+        self._send()
+
+    def _send(self, text=None):
+        try:
+            if text is None:
+                return self.stream.flush()
+            return self.stream.write(text)
+        except OSError as exc:
+            # Windows can report a closed pipe as EINVAL instead of EPIPE.
+            if exc.errno not in (errno.EPIPE, errno.EINVAL):
+                raise
+            fd = self.stream.fileno()
+            if not stat.S_ISFIFO(os.fstat(fd).st_mode):
+                raise
+            # A final flush at shutdown would retry the same write.
+            with open(os.devnull, 'wb') as sink:
+                os.dup2(sink.fileno(), fd)
+            sys.exit(1)
+
+
 def main():
     # output.configure_stdio() already runs at that module's import; calling it
     # here would pin UTF-8 and override an explicit PYTHONIOENCODING.
     args = build_parser().parse_args()
-    try:
+    with redirect_stdout(_CommandOutput(sys.stdout)) as output:
         DISPATCH[args.cmd](args)
-        sys.stdout.flush()
-    except BrokenPipeError:
-        # A final flush at interpreter shutdown would retry the same write.
-        with open(os.devnull, 'wb') as sink:
-            os.dup2(sink.fileno(), sys.stdout.fileno())
-        sys.exit(1)
+        output.flush()
 
 
 if __name__ == '__main__':

@@ -78,3 +78,27 @@ def test_prefixed_token_and_tab_precede_legacy_environment(tmp):
         with patch.dict(os.environ, env, clear=True):
             assert transport.token() == ('t-' + want if want else 'durable')
             assert transport.tab() == ('i-' + want if want else '')
+
+
+def test_only_stdout_pipe_errors_are_quiet(tmp):
+    del tmp
+    # Windows reports a closed pipe as EINVAL, even on a buffered flush.
+    setup = """
+import errno, sys
+from unittest.mock import patch
+from daedalus_cli import cli
+sys.argv = ['daedalus', 'tabs']
+def fail(*args):
+    raise OSError(errno.EINVAL, 'command failure')
+"""
+    for method in ('write', 'flush'):
+        code = setup + f"""
+cli.DISPATCH['tabs'] = lambda args: print('data')
+with patch.object(sys.stdout, '{method}', fail):
+    cli.main()
+"""
+        r = run_python(code, cli_env())
+        assert (r.returncode, r.stderr) == (1, ''), (method, r)
+    code = setup + "cli.DISPATCH['tabs'] = fail\ncli.main()"
+    r = run_python(code, cli_env())
+    assert r.returncode == 1 and 'command failure' in r.stderr, r
