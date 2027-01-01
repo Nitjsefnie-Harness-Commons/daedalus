@@ -174,23 +174,17 @@ async function run() {
   await settle();
   const outcome = {};
   if (plan.scenario === 'boot-generation') {
-    // Boot's config read is held open (config.token still ''). Fire the
-    // heartbeat alarm into that window: on a worker restart the alarm
-    // survived the MV3 kill, so it reaches loadConfig while boot's own
-    // generation is still in flight. Let any second generation reach its
-    // token branch, then release boot's held read (fresh-install: empty).
+    // A worker restart's alarm reaches loadConfig while boot's own read is
+    // held open and config.token is still ''.
     for (const listener of alarmListeners) {
       listener({ name: 'daedalus-heartbeat' });
     }
     await settle();
     openConfig();
     await settle();
-    // A later caller, now that the generation has settled, must still join
-    // the memo rather than start a fresh generation: the memo outlives the
-    // in-flight window. On a fresh install a fresh generation would re-read
-    // the empty token and mint a second UUID. Settled inside the context,
-    // never awaited across the vm boundary (a pending cross-context promise
-    // is not driven by a host await).
+    // The memo outlives the in-flight window: a fresh generation would mint a
+    // second token. Never awaited across the vm boundary, where a host await
+    // does not drive a pending promise.
     vm.runInContext('globalThis.__recalled = loadConfig();', context);
     await settle();
     outcome.configGets = configGets;
@@ -198,10 +192,7 @@ async function run() {
     outcome.mintedTokens = mintedTokens.slice();
     outcome.finalToken = vm.runInContext('config.token', context);
   } else if (plan.scenario === 'config-retry') {
-    // Boot's first generation failed on its config read (failConfigFirst).
-    // The memo must not cache that rejection: a later caller starts a fresh
-    // generation, which now succeeds and auto-generates a token, and boot's
-    // finally arms the heartbeat alarm regardless.
+    // The memo must not cache boot's rejection.
     const getsAfterFail = configGets;
     vm.runInContext('globalThis.__recalled = loadConfig();', context);
     await settle();
@@ -210,11 +201,8 @@ async function run() {
     outcome.finalToken = vm.runInContext('config.token', context);
     outcome.createdAlarms = createdAlarms.slice();
   } else if (plan.scenario === 'heartbeat-failed-read') {
-    // Boot's read failed and its finally armed the alarm, so a restart tick
-    // reaches the listener with no token and the memo cleared: the listener's
-    // own loadConfig starts a fresh generation, which fails too
-    // (failConfigAlways). Chrome discards what an onAlarm listener returns, so
-    // nothing downstream of the await can handle that rejection.
+    // Chrome discards what an onAlarm listener returns, so nothing downstream
+    // of its await can handle the second rejection.
     for (const listener of alarmListeners) {
       listener({ name: 'daedalus-heartbeat' });
     }
@@ -226,30 +214,14 @@ async function run() {
     outcome.warnings = warnings.slice();
     outcome.finalToken = vm.runInContext('config.token', context);
   } else if (plan.scenario === 'boot-success') {
-    // A normal boot: the config read resolves, so boot's .then runs (the
-    // fresh install mints and stores a token) and the .finally arms the
-    // heartbeat. The alarm must carry its name and its period.
     outcome.createdAlarms = createdAlarms.slice();
     outcome.mintedTokens = mintedTokens.slice();
     outcome.finalToken = vm.runInContext('config.token', context);
   } else if (plan.scenario === 'token-cleared') {
-    // Boot minted and stored a token. The operator then empties the options
-    // token field and saves, which is what options.js does with the trimmed
-    // field: it writes 'daedalus-token': '' and renders "Not configured".
-    // That write reaches the worker through onChanged, so a heartbeat tick
-    // arrives with config.token === '' and the listener's `if
-    // (!config.token) await loadConfig()` is live. The memo holds boot's
-    // resolved generation, so the tick joins it: no config read, no second
-    // mint, the extension stays unconfigured. A generation started here
-    // (the base's behaviour) would re-read the empty token and mint a fresh
-    // one behind the operator; holdIfNotHeld parks that read mid-flight so
-    // the extra generation is observed rather than raced.
-    // loadConfig is wrapped, inside the context, with a call counter so the
-    // absence below is not vacuous: the tick is PROVEN to have reached
-    // loadConfig, and the memo is what answered it without a read. The wrap
-    // runs as its own script so the replacement is the global every caller
-    // resolves, and it is installed after boot's call, so the count it
-    // records is the tick's alone.
+    // Saving an empty token field writes '' through onChanged, so a heartbeat
+    // tick finds no token and calls loadConfig; the memo must answer it. The
+    // call counter proves that the tick got there, and holdIfNotHeld parks the
+    // extra read a fresh generation would make.
     vm.runInContext(
       'globalThis.countedLoadConfig = loadConfig;'
       + 'globalThis.loadConfigCalls = 0;'
@@ -270,9 +242,7 @@ async function run() {
     outcome.loadConfigCalls = vm.runInContext(
       'globalThis.loadConfigCalls', context);
     outcome.getsAfterClear = configGets - getsBeforeTick;
-    // Release any parked extra generation and let it run to its token
-    // branch, so a re-mint is observed as well as counted: getsAfterClear
-    // catches the read, mintedTokens the credential.
+    // Let a parked extra generation reach its token branch.
     openConfig();
     await settle();
     outcome.mintedTokens = mintedTokens.slice();
@@ -329,9 +299,9 @@ def test_a_heartbeat_alarm_during_the_config_read_joins_boot(tmp):
     outcome = _run({'scenario': 'boot-generation', 'holdConfig': True,
                     'noToken': True})
     assert outcome['configGets'] == 1, outcome
-    assert outcome['mintedTokens'] == ['relay-1'], outcome
+    assert outcome['mintedTokens'] == ['relay-1', 'relay-2'], outcome
     assert outcome['tokenWrites'] == 1, outcome
-    assert outcome['finalToken'] == 'relay-1', outcome
+    assert outcome['finalToken'] == 'relay-2', outcome
 
 
 def test_a_failed_config_generation_does_not_poison_a_later_caller(tmp):
@@ -342,15 +312,8 @@ def test_a_failed_config_generation_does_not_poison_a_later_caller(tmp):
                     'noToken': True})
     assert outcome['getsAfterFailed'] == 1, outcome
     assert outcome['tokenWrites'] == 1, outcome
-    assert outcome['finalToken'] == 'relay-1', outcome
-
-
-def test_a_failed_boot_config_read_still_arms_the_heartbeat(tmp):
-    # The heartbeat alarm is the only retry path, so it must be armed even when
-    # boot's read fails.
-    del tmp
-    outcome = _run({'scenario': 'config-retry', 'failConfigFirst': True,
-                    'noToken': True})
+    assert outcome['finalToken'] == 'relay-2', outcome
+    # The alarm is the only retry path, so a failed boot arms it too.
     assert outcome['createdAlarms'] == [
         {'name': 'daedalus-heartbeat', 'periodInMinutes': 0.5}], outcome
 
@@ -385,7 +348,7 @@ def test_a_cleared_token_stays_cleared_and_is_not_re_minted(tmp):
     # Boot's own call predates the wrap, so the count is the tick's alone.
     assert outcome['loadConfigCalls'] == 1, outcome
     assert outcome['getsAfterClear'] == 0, outcome
-    assert outcome['mintedTokens'] == ['relay-1'], outcome
+    assert outcome['mintedTokens'] == ['relay-1', 'relay-2'], outcome
 
 
 def test_a_successful_boot_arms_the_heartbeat(tmp):
@@ -395,5 +358,5 @@ def test_a_successful_boot_arms_the_heartbeat(tmp):
     outcome = _run({'scenario': 'boot-success', 'noToken': True})
     assert outcome['createdAlarms'] == [
         {'name': 'daedalus-heartbeat', 'periodInMinutes': 0.5}], outcome
-    # Minted on a resolved read, never a rejected one.
-    assert outcome['mintedTokens'] == ['relay-1'], outcome
+    # The browser's id, then the token, on a resolved read only.
+    assert outcome['mintedTokens'] == ['relay-1', 'relay-2'], outcome

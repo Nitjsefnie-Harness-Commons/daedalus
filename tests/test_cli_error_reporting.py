@@ -221,6 +221,7 @@ def test_a_command_says_when_no_browser_is_connected(tmp):
             ('absent', 1, transport.STILL_QUEUED + '\n'),
             ('reconnecting', 0, transport.NO_BROWSER
              + ' right now; it may be reconnecting.\n'),
+            ('contested', 0, transport.CONTESTED + '.\n'),
             ('connected', 0, '')):
         body = json.dumps({'did': 'd1', 'browser': browser}).encode()
         with html_front_end(200, body) as base:

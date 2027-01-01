@@ -7,7 +7,7 @@ async function registryPost(path, payload) {
   try {
     const resp = await fetch(config.serverUrl + path, {
       method: 'POST',
-      headers: bridgeHeaders(config.token),
+      headers: bridgeHeaders(config.token, config.browserId),
       body: JSON.stringify(payload),
     });
     if (!resp.ok) {

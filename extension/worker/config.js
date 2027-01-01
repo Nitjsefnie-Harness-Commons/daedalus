@@ -2,7 +2,7 @@
 /* global DEFAULT_SERVER, _loadSeenDids, stopStream, startStream */
 /* global bridgeHeaders, _timingFor, _stamp */
 
-let config = { token: '', serverUrl: DEFAULT_SERVER };
+let config = { token: '', serverUrl: DEFAULT_SERVER, browserId: '' };
 
 // Memoized so boot and the heartbeat alarm cannot race to auto-generate two tokens. The
 // memo is never cleared on success: onChanged updates config in place, and a token
@@ -21,13 +21,19 @@ function loadConfig() {
 
 async function _loadConfigOnce() {
   const stored = await chrome.storage.local.get([
-    'daedalus-token', 'daedalus-server',
+    'daedalus-token', 'daedalus-server', 'daedalus-browser',
   ]);
   config.token = stored['daedalus-token'] || '';
   config.serverUrl = stored['daedalus-server'] || DEFAULT_SERVER;
   if (!config.serverUrl) {
     console.warn('[Daedalus] No server URL configured — open the extension '
       + 'options and set the bridge URL. Nothing will connect until then.');
+  }
+  // The bridge serves one browser per token and tells two apart by this.
+  config.browserId = stored['daedalus-browser'];
+  if (!config.browserId) {
+    config.browserId = crypto.randomUUID();
+    await chrome.storage.local.set({ 'daedalus-browser': config.browserId });
   }
   // Before any stream delivers a command, so a restarted worker knows what was already spent.
   await _loadSeenDids();

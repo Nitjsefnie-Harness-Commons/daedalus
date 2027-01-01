@@ -27,6 +27,10 @@ RECONNECT_SECONDS = 60
 _monotonic = time.monotonic
 _started = _monotonic()
 _last_browser = {}  # {token: when its last command stream ended}
+# {token: [browser id, when its extension stream ended or None]}: a token
+# serves one browser at a time, whose tab ids and registry it holds.
+_owners = {}
+_refused_browser = {}  # {token: when another browser was last refused}
 
 # {(token, did): [frame, stale at, the `killed` event of its stream]}: a dead
 # peer accepts a write, so a frame is kept until its result is stored.
@@ -68,17 +72,49 @@ def _forget_vacated(name):
 command_queue.on_name_vacated(_forget_vacated)
 
 
-def register(token, tab):
+def _admits(token, browser):
+    # Call with _stream_lock held. An older extension has no id and gives way.
+    owner, ended = _owners.get(token, ('', None))
+    now = _monotonic()
+    if owner in ('', browser) or (
+            ended is not None and now - ended >= RECONNECT_SECONDS):
+        return True
+    _refused_browser[token] = now
+    return False
+
+
+def admits(token, browser):
+    """False while another browser is connected or may still come back."""
+    with _stream_lock:
+        return _admits(token, browser)
+
+
+def _take_over(token, browser):
+    # Call with _stream_lock held. The last browser may have run its commands.
+    if _owners.get(token, (browser,))[0] != browser:
+        with _unanswered_lock:
+            for key in [key for key in _unanswered if key[0] == token]:
+                del _unanswered[key]
+    _refused_browser.pop(token, None)
+    _owners[token] = [browser, None]
+
+
+def register(token, tab, browser=''):
     """An *addressed* stream is one connection on one `(token, tab)`: a
     reconnect with an equal key evicts its predecessor. A *subscription* (the
     dashboard, exact target name only) fans out and neither replaces nor is
     replaced; a tabless stream is never replaced. The kind is recorded so the
     dashboard drain can find a token's subscribers and cursors. The caller
-    passes both returned values to `unregister`. """
+    passes both returned values to `unregister`; None
+    when another browser holds the token. """
     key = (token, tab) if tab else None
     subscription = tab == command_queue.DASHBOARD_TAB
     killed_event = threading.Event()
     with _stream_lock:
+        if tab == EXTENSION_TAB:
+            if not _admits(token, browser):
+                return None
+            _take_over(token, browser)
         # Any number of tabless connections may coexist.
         if key is not None and not subscription:
             for old_id, old in list(_active_streams.items()):
@@ -100,15 +136,21 @@ def unregister(stream_id, killed_event):
             del _active_streams[stream_id]
             if not entry['subscription']:
                 _last_browser[entry['token']] = _monotonic()
+            if entry['tab'] == EXTENSION_TAB:
+                _owners[entry['token']][1] = _monotonic()
 
 
 def browser_state(token):
-    """`connected` while a stream that takes the token's commands is open,
-    `reconnecting` while one may still come back, else `absent`."""
+    """`connected` while a stream that takes the token's commands is open, or
+    `contested` when another browser was refused meanwhile; `reconnecting`
+    while one may still come back, else `absent`."""
     with _stream_lock:
         if any(entry['token'] == token and not entry['subscription']
                for entry in _active_streams.values()):
-            return 'connected'
+            refused = _refused_browser.get(token)
+            return ('contested' if refused is not None
+                    and _monotonic() - refused < RECONNECT_SECONDS
+                    else 'connected')
         ended = _last_browser.get(token, _started)
     return ('reconnecting' if _monotonic() - ended < RECONNECT_SECONDS
             else 'absent')

@@ -24,8 +24,6 @@ NEW_BRIDGE = 'https://other.example.com'
 SYNC = 'POST /sync-tabs'
 RESULT = 'POST /result'
 TWO = [SYNC, SYNC]
-# The resumed-bridge scenario posts the same route to two origins.
-BOTH = [BRIDGE, NEW_BRIDGE]
 
 
 _STREAM_HARNESS = event_target_stub() + r"""
@@ -64,97 +62,28 @@ function openLedger() {
 }
 
 """ + COPY_STUB + RESPONSE_STUB + r"""
+function streaming(read) {
+  return { ok: true, status: 200, body: { getReader: () => ({ read }) } };
+}
+
+function chunked(chunks) {
+  return streaming(async () => (chunks.length
+    ? { done: false, value: new TextEncoder().encode(chunks.shift()) }
+    : { done: true, value: undefined }));
+}
+
 function streamResponse(answer) {
-  if (answer === 'silent') {
-    return {
-      ok: true,
-      status: 200,
-      body: {
-        getReader() {
-          return { read: () => new Promise(() => {}) };
-        },
-      },
-    };
-  }
-  if (answer === 'ok-data') {
-    let reads = 0;
-    return {
-      ok: true,
-      status: 200,
-      body: {
-        getReader() {
-          return {
-            async read() {
-              reads += 1;
-              if (reads === 1) {
-                return {
-                  done: false,
-                  value: new TextEncoder().encode(': ping'),
-                };
-              }
-              return { done: true, value: undefined };
-            },
-          };
-        },
-      },
-    };
-  }
+  if (answer === 'silent') return streaming(() => new Promise(() => {}));
+  if (answer === 'ok-data') return chunked([': ping']);
   if (answer === 'kill') {
-    return {
-      ok: true,
-      status: 200,
-      body: {
-        getReader() {
-          return {
-            read: () => Promise.reject(new TypeError('killed')),
-          };
-        },
-      },
-    };
+    return streaming(() => Promise.reject(new TypeError('killed')));
   }
   if (answer === 'ledger-commands') {
-    const commands = [
-      ['cmd-old', 'did-old'],
-      ['cmd-new', 'did-new'],
-    ];
-    const chunks = commands.map(([id, did]) => 'event: command\ndata: '
-      + JSON.stringify({ id, type: 'no-such-type', _did: did }) + '\n\n');
-    let reads = 0;
-    return {
-      ok: true,
-      status: 200,
-      body: {
-        getReader() {
-          return {
-            async read() {
-              if (reads < chunks.length) {
-                const value = chunks[reads];
-                reads += 1;
-                return {
-                  done: false,
-                  value: new TextEncoder().encode(value),
-                };
-              }
-              return { done: true, value: undefined };
-            },
-          };
-        },
-      },
-    };
+    return chunked([['cmd-old', 'did-old'], ['cmd-new', 'did-new']].map(
+      ([id, did]) => 'event: command\ndata: '
+        + JSON.stringify({ id, type: 'no-such-type', _did: did }) + '\n\n'));
   }
-  if (answer === 'ok') {
-    return {
-      ok: true,
-      status: 200,
-      body: {
-        getReader() {
-          return {
-            async read() { return { done: true, value: undefined }; },
-          };
-        },
-      },
-    };
-  }
+  if (answer === 'ok') return chunked([]);
   return { ok: false, status: answer, body: null };
 }
 
@@ -257,13 +186,14 @@ async function waitFor(predicate, label) {
   throw new Error('timed out waiting for ' + label);
 }
 
-async function settle() {
-  for (let i = 0; i < 25; i++) await delay();
+function store(key, newValue) {
+  for (const listener of changeListeners) {
+    listener({ [key]: { oldValue: null, newValue } }, 'local');
+  }
 }
 
-async function nextRetryDelay(fetchCount) {
-  await waitFor(() => streamFetches.length >= fetchCount, 'stream fetch');
-  return nextRetryTimer();
+async function settle() {
+  for (let i = 0; i < 25; i++) await delay();
 }
 
 async function nextRetryTimer() {
@@ -279,13 +209,11 @@ async function run() {
     { filename: backgroundPath });
   await settle();
   const outcome = {};
-  if (plan.scenario === 'backoff' || plan.scenario === 'reset') {
-    const rounds = plan.scenario === 'backoff' ? 7 : 3;
-    const delays = [];
-    for (let round = 1; round <= rounds; round++) {
-      delays.push(await nextRetryDelay(round));
+  if (plan.scenario === 'delays') {
+    outcome.delays = [];
+    while (outcome.delays.length < plan.rounds) {
+      outcome.delays.push(await nextRetryTimer());
     }
-    outcome.delays = delays;
   } else if (plan.scenario === 'stop') {
     await settle();
     outcome.fetches = streamFetches.length;
@@ -302,9 +230,7 @@ async function run() {
   } else if (plan.scenario === 'resume') {
     await settle();
     outcome.bootFetches = streamFetches.length;
-    const change = {};
-    change[plan.field] = { oldValue: null, newValue: plan.value };
-    for (const listener of changeListeners) listener(change, 'local');
+    store(plan.field, plan.value);
     await waitFor(
       () => streamFetches.length > outcome.bootFetches, 'resumed fetch');
     outcome.resumedAuth = streamFetches[outcome.bootFetches].auth;
@@ -315,15 +241,12 @@ async function run() {
     outcome.bootFetches = streamFetches.length;
     let seen = streamFetches.length;
     for (const value of plan.changes) {
-      const change = {};
-      change['daedalus-token'] = { oldValue: null, newValue: value };
-      for (const listener of changeListeners) listener(change, 'local');
+      store('daedalus-token', value);
       seen += 1;
       await waitFor(() => streamFetches.length >= seen, 'changed fetch');
       await settle();
     }
     outcome.returnedAuth = streamFetches[seen - 1].auth;
-    await settle();
   } else if (plan.scenario === 'watchdog') {
     const before = streamFetches.length;
     clockNow = 31000;
@@ -332,27 +255,6 @@ async function run() {
     outcome.fetchesAfterWatchdog = streamFetches.length - before;
     await settle();
     outcome.scheduled = timeoutTimers.map((item) => item.delay);
-  } else if (plan.scenario === 'killed') {
-    const delays = [];
-    delays.push(await nextRetryTimer());
-    await waitFor(() => streamFetches.length >= 2, 'killed fetch');
-    delays.push(await nextRetryTimer());
-    await waitFor(() => streamFetches.length >= 3, 'killed fetch two');
-    delays.push(await nextRetryTimer());
-    outcome.delays = delays;
-  } else if (plan.scenario === 'eof-data') {
-    const delays = [];
-    delays.push(await nextRetryTimer());
-    await waitFor(() => streamFetches.length >= 2, 'next fetch');
-    await waitFor(() => timeoutTimers.length > 0, 'next retry');
-    delays.push(timeoutTimers[0].delay);
-    outcome.delays = delays;
-  } else if (plan.scenario === 'unreachable') {
-    const delays = [];
-    for (let round = 0; round < 6; round++) {
-      delays.push(await nextRetryTimer());
-    }
-    outcome.delays = delays;
   } else if (plan.scenario === 'ledger-window') {
     if (plan.trigger === 'connect') {
       for (const listener of connectListeners) {
@@ -381,9 +283,7 @@ async function run() {
     }
     if (plan.trigger === 'token-change') {
       const before = streamFetches.length;
-      const change = {};
-      change[plan.field] = { oldValue: null, newValue: plan.value };
-      for (const listener of changeListeners) listener(change, 'local');
+      store(plan.field, plan.value);
       await waitFor(() => streamFetches.length > before, 'resumed fetch');
       outcome.resumedAuth = streamFetches[before].auth;
     }
@@ -435,21 +335,23 @@ def _run(plan):
     return outcome
 
 
-def test_consecutive_refusals_back_off_exponentially(tmp):
+def test_each_way_a_stream_ends_has_its_retry_delays(tmp):
     del tmp
-    outcome = _run({'scenario': 'backoff', 'planned': [SYNC]})
-    assert outcome['delays'] == [
-        1000, 2000, 4000, 8000, 16000, 32000, 60000], outcome
+    capped = [1000, 2000, 4000, 8000, 16000, 32000, 60000]
+    for statuses, syncs, delays in (
+            ([503] * 7, 1, capped),
+            # A connected stream resets the backoff; another browser on the
+            # token (409) is asked about again like any other failure.
+            ([409, 'ok', 503], 2, [1000, 1000, 1000]),
+            (['ok', 'kill', 'kill'], 4, [1000, 2000, 2000]),
+            (['ok-data', 503], 2, [1000, 1000]),
+            (['down'] * 6, 1, capped[1:])):
+        outcome = _run({'scenario': 'delays', 'statuses': statuses,
+                        'rounds': len(delays), 'planned': [SYNC] * syncs})
+        assert outcome['delays'] == delays, (statuses, outcome)
 
 
-def test_a_connected_stream_resets_the_backoff(tmp):
-    del tmp
-    outcome = _run({'scenario': 'reset', 'statuses': [503, 'ok', 503],
-                    'planned': TWO})
-    assert outcome['delays'] == [1000, 1000, 1000], outcome
-
-
-def test_an_auth_refusal_stops_the_reconnect(tmp):
+def test_an_auth_refusal_stops_the_reconnect_and_its_watchdog(tmp):
     del tmp
     for status in (401, 400):
         outcome = _run({'scenario': 'stop', 'statuses': [status],
@@ -458,13 +360,6 @@ def test_an_auth_refusal_stops_the_reconnect(tmp):
         assert outcome['fetches'] == 1, (status, outcome)
         assert outcome['pendingTimers'] == 0, (status, outcome)
         assert outcome['fetchesAfterHeartbeat'] == 0, (status, outcome)
-
-
-def test_the_auth_stop_tears_down_the_watchdog_interval(tmp):
-    del tmp
-    for status in (401, 400):
-        outcome = _run({'scenario': 'stop', 'statuses': [status],
-                        'planned': TWO})
         assert outcome['intervals'] == [
             {'delay': 20000, 'cleared': False},
             {'delay': 5000, 'cleared': True}], (status, outcome)
@@ -478,49 +373,18 @@ def test_a_silent_stream_reconnects_through_the_backoff(tmp):
     assert outcome['scheduled'] == [1000], outcome
 
 
-def test_a_killed_connection_counts_toward_the_backoff(tmp):
+def test_a_new_token_or_bridge_url_resumes_connecting(tmp):
     del tmp
-    outcome = _run(
-        {'scenario': 'killed', 'statuses': ['ok', 'kill', 'kill'],
-         'planned': [SYNC] * 4})
-    assert outcome['delays'] == [1000, 2000, 2000], outcome
-
-
-def test_a_clean_data_carrying_eof_still_retries_at_1000(tmp):
-    del tmp
-    outcome = _run({'scenario': 'eof-data', 'statuses': ['ok-data', 503],
-                    'planned': TWO})
-    assert outcome['delays'] == [1000, 1000], outcome
-
-
-def test_rejected_connects_grow_to_the_cap(tmp):
-    del tmp
-    outcome = _run({'scenario': 'unreachable',
-                    'statuses': ['down'] * 6, 'planned': [SYNC]})
-    assert outcome['delays'] == [
-        2000, 4000, 8000, 16000, 32000, 60000], outcome
-
-
-def test_a_new_token_resumes_connecting(tmp):
-    del tmp
-    outcome = _run({'scenario': 'resume', 'statuses': [401, 'ok'],
-                    'field': 'daedalus-token', 'value': NEW_TOKEN,
-                    'planned': TWO})
-    assert outcome['bootFetches'] == 1, outcome
-    assert outcome['answered'] == [401, 'ok'], outcome
-    assert outcome['resumedAuth'] == 'Bearer ' + NEW_TOKEN, outcome
-    assert outcome['pending'] == [1000], outcome
-
-
-def test_a_new_bridge_url_resumes_connecting(tmp):
-    del tmp
-    outcome = _run({'scenario': 'resume', 'statuses': [401, 'ok'],
-                    'field': 'daedalus-server', 'value': NEW_BRIDGE,
-                    'planned': TWO, 'hosts': BOTH})
-    assert outcome['bootFetches'] == 1, outcome
-    assert outcome['answered'] == [401, 'ok'], outcome
-    assert outcome['resumedAuth'] == 'Bearer ' + TOKEN, outcome
-    assert outcome['pending'] == [1000], outcome
+    for field, value, token, hosts in (
+            ('daedalus-token', NEW_TOKEN, NEW_TOKEN, [BRIDGE]),
+            ('daedalus-server', NEW_BRIDGE, TOKEN, [BRIDGE, NEW_BRIDGE])):
+        outcome = _run({'scenario': 'resume', 'statuses': [401, 'ok'],
+                        'field': field, 'value': value,
+                        'planned': TWO, 'hosts': hosts})
+        assert outcome['bootFetches'] == 1, outcome
+        assert outcome['answered'] == [401, 'ok'], outcome
+        assert outcome['resumedAuth'] == 'Bearer ' + token, outcome
+        assert outcome['pending'] == [1000], outcome
 
 
 def test_a_connected_stream_reopens_the_stopped_pair(tmp):
@@ -534,24 +398,16 @@ def test_a_connected_stream_reopens_the_stopped_pair(tmp):
     assert outcome['returnedAuth'] == 'Bearer ' + TOKEN, outcome
 
 
-def test_a_keepalive_connect_during_the_ledger_read_starts_no_stream(tmp):
+def test_nothing_during_the_ledger_read_starts_a_stream(tmp):
     # A stream opened in the window would dispatch against an empty dedup
     # ledger, and boot would then open a second one over it.
     del tmp
-    outcome = _run({'scenario': 'ledger-window', 'trigger': 'connect',
-                    'holdLedger': True, 'statuses': ['silent'],
-                    'planned': TWO})
-    assert outcome['windowFetches'] == 0, outcome
-    assert outcome['totalFetches'] == 1, outcome
-
-
-def test_a_heartbeat_alarm_during_the_ledger_read_starts_no_stream(tmp):
-    del tmp
-    outcome = _run({'scenario': 'ledger-window', 'trigger': 'alarm',
-                    'holdLedger': True, 'statuses': ['silent'],
-                    'planned': [SYNC, SYNC, SYNC]})
-    assert outcome['windowFetches'] == 0, outcome
-    assert outcome['totalFetches'] == 1, outcome
+    for trigger, syncs in (('connect', 2), ('alarm', 3)):
+        outcome = _run({'scenario': 'ledger-window', 'trigger': trigger,
+                        'holdLedger': True, 'statuses': ['silent'],
+                        'planned': [SYNC] * syncs})
+        assert outcome['windowFetches'] == 0, (trigger, outcome)
+        assert outcome['totalFetches'] == 1, (trigger, outcome)
 
 
 def test_boot_opens_the_stream_once_with_the_ledger_loaded(tmp):
@@ -565,21 +421,14 @@ def test_boot_opens_the_stream_once_with_the_ledger_loaded(tmp):
     assert outcome['dispatchedDids'] == ['did-new'], outcome
 
 
-def test_a_failed_ledger_read_still_opens_the_stream(tmp):
-    # The gate closes on an unread ledger, not a failed one: the in-memory
-    # ledger still dedups.
+def test_a_failed_or_absent_ledger_still_opens_the_stream(tmp):
+    # The gate closes on an unread ledger only: the in-memory one still
+    # dedups, and a fresh install has no row at all.
     del tmp
-    outcome = _run({'scenario': 'boot-ledger', 'failLedger': True,
-                    'statuses': ['silent'], 'planned': TWO})
-    assert outcome['fetches'] == 1, outcome
-
-
-def test_a_worker_without_a_stored_ledger_still_opens_the_stream(tmp):
-    # A fresh install has no ledger row at all.
-    del tmp
-    outcome = _run({'scenario': 'boot-ledger', 'noLedger': True,
-                    'statuses': ['silent'], 'planned': TWO})
-    assert outcome['fetches'] == 1, outcome
+    for why in ('failLedger', 'noLedger'):
+        outcome = _run({'scenario': 'boot-ledger', why: True,
+                        'statuses': ['silent'], 'planned': TWO})
+        assert outcome['fetches'] == 1, (why, outcome)
 
 
 def test_a_post_boot_token_change_still_reconnects_after_the_gate(tmp):

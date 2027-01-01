@@ -128,6 +128,8 @@ def test_a_command_no_browser_can_take_says_so(tmp):
             ('reconnecting', UNANSWERED.format(
                 '0.01s (no browser was connected to the bridge when the '
                 'command was sent)')),
+            ('contested', UNANSWERED.format(
+                f'0.01s ({transport.CONTESTED})')),
             ('connected', UNANSWERED.format('0.01s'))):
         state['browser'] = browser
         session = _session(transport)

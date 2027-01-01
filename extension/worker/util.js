@@ -63,12 +63,17 @@ async function readBoundedBody(resp, limit) {
 
 // The bridge settles credentials before reading a body, so the token must ride
 // in a header too: a body-only token is refused unread.
-function bridgeAuth(token) {
-  return { 'Authorization': 'Bearer ' + token };
+function bridgeAuth(token, browserId) {
+  return {
+    'Authorization': 'Bearer ' + token,
+    ...(browserId && { 'X-Daedalus-Browser': browserId }),
+  };
 }
 
-function bridgeHeaders(token) {
-  return { 'Content-Type': 'application/json', ...bridgeAuth(token) };
+function bridgeHeaders(token, browserId) {
+  return {
+    'Content-Type': 'application/json', ...bridgeAuth(token, browserId),
+  };
 }
 
 const _fetchTimings = [];

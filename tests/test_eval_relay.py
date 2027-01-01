@@ -163,14 +163,14 @@ def test_eval_relay_same_id_overlap_uses_bounded_invocation_ids(tmp):
     }
     assert actual == {
         'a-first': {
-            'relayIds': ['relay-1', 'relay-2'],
+            'relayIds': ['relay-2', 'relay-3'],
             'results': [
                 {'result': 'owner-a', 'deliveryId': 'did-a'},
                 {'result': 'owner-b', 'deliveryId': 'did-b'},
             ],
         },
         'b-first': {
-            'relayIds': ['relay-1', 'relay-2'],
+            'relayIds': ['relay-2', 'relay-3'],
             'results': [
                 {'result': 'owner-b', 'deliveryId': 'did-b'},
                 {'result': 'owner-a', 'deliveryId': 'did-a'},

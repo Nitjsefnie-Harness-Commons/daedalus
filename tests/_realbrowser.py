@@ -368,7 +368,7 @@ def _configured_fixture(node, bridge_url, token, worker_target,
                         page_ready_timeout=15.0):
     storage = json.dumps({
         'daedalus-token': token,
-        'daedalus-server': bridge_url,
+        'daedalus-server': bridge_url, 'daedalus-browser': 'fixture',
     })
     # loadConfig() is memoized, so a storage write reaches `config` only via
     # onChanged. Awaiting loadConfig() first settles any in-flight boot, so the
@@ -376,7 +376,7 @@ def _configured_fixture(node, bridge_url, token, worker_target,
     # `config` for good (storage already holds the target, so onChanged never
     # re-fires).
     configure = (
-        '(async () => { await loadConfig(); '
+        '(async () => { await loadConfig(); config.browserId = "fixture"; '
         + 'await chrome.storage.local.set(' + storage
         + '); ensureKeepAlive(); stopStream(); '
         + 'startStream(); '

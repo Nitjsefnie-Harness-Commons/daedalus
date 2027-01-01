@@ -43,7 +43,7 @@ const attachmentLog = [];
 const messageListeners = [];
 const storageStore = {
   'daedalus-token': '__TOKEN__',
-  'daedalus-server': '__SERVER__',
+  'daedalus-server': '__SERVER__', 'daedalus-browser': 'b1',
 };
 
 """ + COPY_STUB + RESPONSE_STUB + r"""

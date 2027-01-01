@@ -109,10 +109,22 @@ class ThreadingHTTPServer(ThreadingMixIn, HTTPServer):
         self.server_port = port
 
 
+# The id an extension makes once per installation.
+BROWSER_HEADER = 'X-Daedalus-Browser'
+OTHER_BROWSER = ('the token is in use by another browser; this one connects '
+                 'within two minutes after that one is closed')
+
+
 class Handler(RequestMixin):
     # Per socket operation, covering request line, headers and body: a transfer
     # that keeps progressing is never cut short.
     timeout = REQUEST_TIMEOUT
+
+    def _serves_this_browser(self, token):
+        if stream_service.admits(token, self.headers.get(BROWSER_HEADER, '')):
+            return True
+        self._json(409, {'error': OTHER_BROWSER})
+        return False
 
     def do_GET(self):
         parsed = self._request_target()
@@ -154,6 +166,9 @@ class Handler(RequestMixin):
         if parsed.path == '/tabs':
             token = self._bridge_token(params)
             if token is None:
+                return None
+            if (BROWSER_HEADER in self.headers
+                    and not self._serves_this_browser(token)):
                 return None
             status, tabs = tab_registry.list_tabs(token)
             if params.get('browser', [''])[0] == '1':
@@ -199,7 +214,11 @@ class Handler(RequestMixin):
             return self._json(400, {'error': 'invalid path component'})
         # Registers this stream and kills the old one for the same tab. Tabless
         # streams register too, or /health cannot see them.
-        stream_id, killed_event = stream_service.register(token, tab)
+        registered = stream_service.register(
+            token, tab, self.headers.get(BROWSER_HEADER, ''))
+        if registered is None:
+            return self._json(409, {'error': OTHER_BROWSER})
+        stream_id, killed_event = registered
         # A header flush to a departed peer raises before the stream loop, so
         # every exit must unregister.
         try:
@@ -275,6 +294,9 @@ class Handler(RequestMixin):
         if token is None:
             return None
 
+        if (self.path in ('/register', '/sync-tabs', '/unregister')
+                and not self._serves_this_browser(token)):
+            return None
         if self.path == '/register':
             return self.answer(tab_registry.refresh(CMD_DIR, token, body))
 

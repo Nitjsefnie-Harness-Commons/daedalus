@@ -40,7 +40,7 @@ let storageBroken = false;
 let releaseWrite = null;
 const storageStore = Object.assign({
   'daedalus-token': '__TOKEN__',
-  'daedalus-server': '__SERVER__',
+  'daedalus-server': '__SERVER__', 'daedalus-browser': 'b1',
 }, plan.store || {});
 """ + COPY_STUB + r"""
 function response(status, data) {
