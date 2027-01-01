@@ -10,7 +10,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import _util  # noqa: E402
 from _mcp_poll_outcome import _poll_outcome  # noqa: E402
 from _mcp_transport_probes import (  # noqa: E402
-    ClientProbe, clock_script)
+    UNANSWERED, ClientProbe, clock_script)
 
 DEPS = importlib.util.find_spec('httpx') is not None
 
@@ -58,5 +58,5 @@ def test_poll_leaves_every_unmatched_delivery_in_place(tmp):
 
         peeks = [call for call in client.calls if call[1] == '/result']
         assert len(peeks) == 1, (label, client.calls)
-        expected = 'raised TimeoutError: no result within 0.001s'
+        expected = UNANSWERED.format('0.001s')
         assert result == expected, (label, result)

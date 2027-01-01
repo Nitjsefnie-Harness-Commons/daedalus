@@ -95,11 +95,12 @@ PEEK = '/result?tab=extension&delivery=d1'
 CONSUME = PEEK + '&consume=1&expected=g1'
 
 
-def _unknown(timeout, failure):
+def _unknown(timeout, failure=None):
+    failed = f': a result request failed ({failure})' if failure else ''
     return {'exit': (
-        f'Timeout ({timeout}s), outcome unknown: a result request failed '
-        f'({failure}). The command was sent and may have run; check its '
-        'effect before retrying.')}
+        f'Timeout ({timeout}s), outcome unknown{failed}. The command was sent '
+        'and may have run, or may still run; check its effect before '
+        'retrying.')}
 
 
 _OVERSHOOT_HARNESS = (
@@ -131,8 +132,11 @@ _OVERSHOOT_HARNESS = (
     '    calls.append(path)\n'
     '    return {"pending": True}\n'
     'transport._request = fake_api\n'
-    'result = transport.wait_for_result(\n'
-    '    "c1", "extension", "d1", 0.5, interval=0.01)\n'
+    'try:\n'
+    '    result = transport.wait_for_result(\n'
+    '        "c1", "extension", "d1", 0.5, interval=0.01)\n'
+    'except SystemExit as stop:\n'
+    '    result = {"exit": stop.code}\n'
     'print(json.dumps({"result": result, "calls": calls,\n'
     '                  "sleeps": transport.time.sleeps,\n'
     '                  "now": transport.time.now,\n'
@@ -160,7 +164,7 @@ def test_result_wait_requires_nonempty_exact_delivery_ids(tmp):
                  'resultGeneration': 'g1', **delivery_field}
         outcome = _scripted_wait([stale], 0.5, 0.01, sent_id)
         peeks = [p for p in outcome['calls'] if 'consume=1' not in p]
-        assert outcome['result'] is None, (name, outcome['result'])
+        assert outcome['result'] == _unknown(0.5), (name, outcome['result'])
         assert len(peeks) == len(outcome['calls']), (name, outcome['calls'])
         sleeps = outcome['sleeps']
         # Bounded failure message: a pathological record can be long.
@@ -197,7 +201,7 @@ def test_the_result_wait_backs_off_while_the_result_stays_pending(tmp):
         # Bounded failure message: a pathological record can be long.
         brief = {'polls': len(outcome['calls']), 'result': outcome['result'],
                  'sleep_n': len(sleeps), 'sleep_head': sleeps[:6]}
-        assert outcome['result'] is None, brief
+        assert outcome['result'] == _unknown(timeout), brief
         assert sleeps[:len(ramp)] == ramp, brief
         assert set(sleeps[len(ramp):-1]) == {interval}, brief
         # The last lap is cut to the remaining budget.
@@ -240,19 +244,19 @@ def test_a_received_result_survives_whatever_its_consume_brings(tmp):
 def test_only_a_peeks_own_timeout_is_exempt_from_the_deadline(tmp):
     del tmp
     for reply, expected in (
-            ('slow', None), ('connect', None),
+            ('slow', _unknown(1.0)), ('connect', _unknown(1.0)),
             ('late', _unknown(1.0, 'HTTP 502: x')),
             ('early', _unknown(1.0, 'Connection failed: timed out')),
             ('reset', _unknown(1.0, 'Connection failed: [Errno 104] '
                                'Connection reset by peer'))):
         outcome = _scripted_wait([reply])
         assert outcome['result'] == expected, (reply, outcome)
-        if expected is None:
+        if expected == _unknown(1.0):
             assert outcome['calls'] == [PEEK], (reply, outcome)
 
 
-def test_the_result_wait_reports_none_when_the_sleep_spends_the_budget(tmp):
-    # The macOS failure record was an empty one: no request, result None. A
+def test_the_result_wait_expires_unasked_when_the_sleep_spends_the_budget(tmp):
+    # The macOS failure record was an empty one: no request, no result. A
     # virtual clock lands the opening sleep exactly on the deadline, so the
     # empty record is produced deterministically.
     del tmp
@@ -270,7 +274,7 @@ def test_the_result_wait_reports_none_when_the_sleep_spends_the_budget(tmp):
     # hold for a loop that returned before any sleep.
     assert outcome['sleeps'] == [0.02], brief
     assert outcome['now'] == outcome['deadline'], brief
-    assert outcome['result'] is None, brief
+    assert outcome['result'] == _unknown(0.5), brief
     assert peeks == [], brief
     assert consumes == [], brief
 

@@ -10,6 +10,7 @@ import _util  # noqa: E402
 sys.path.insert(0, str(_util.ROOT))
 
 run_cli = _cli_dispatch.run_cli
+run_cli_exit = _cli_dispatch.run_cli_exit
 
 # Output is pinned as whole strings: rows differ only in spacing, which a
 # substring check would accept. `--chrome-tab 0` separates `is not None` from a
@@ -143,26 +144,13 @@ def test_do_net_capture_stop_reads_a_tab_the_extension_left_out(tmp):
 
 
 def test_do_net_capture_stop_says_so_when_the_tab_was_not_capturing(tmp):
-    # The whole-string comparison pins the early return: a handler that went on
-    # to summarise an absent buffer would differ in the second line.
     del tmp
-    recorded, out = run_cli(
-        ['net-capture-stop'],
-        [{'stopped': False, 'reason': 'no capture on this tab'}],
-        plan=[_ext('_net_stop', 'net-capture-stop', {}, 30)], token=TOK)
-
-    assert recorded.calls == [('_net_stop', 'net-capture-stop', {})], \
-        recorded.calls
-    assert out == 'Not capturing: no capture on this tab\n', repr(out)
-
-
-def test_do_net_capture_stop_prints_a_placeholder_for_a_missing_reason(tmp):
-    del tmp
-    _recorded, out = run_cli(
-        ['net-capture-stop'], [{}],
-        plan=[_ext('_net_stop', 'net-capture-stop', {}, 30)], token=TOK)
-
-    assert out == 'Not capturing: ?\n', repr(out)
+    for answer, reason in (({'stopped': False, 'reason': 'no capture'},
+                            'no capture'), ({}, '?')):
+        ended = run_cli_exit(
+            ['net-capture-stop'], [answer],
+            plan=[_ext('_net_stop', 'net-capture-stop', {}, 30)], token=TOK)
+        assert ended == (f'Not capturing: {reason}', ''), ended
 
 
 def test_do_net_capture_stop_carries_the_tab_and_bodies_when_it_was_given(

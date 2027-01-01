@@ -10,7 +10,7 @@ import weakref
 
 import httpx
 
-from daedalus_cli.transport import STILL_QUEUED
+from daedalus_cli.transport import CHECK_FIRST, STILL_QUEUED
 
 
 def raise_refusal(response: httpx.Response) -> None:
@@ -253,12 +253,12 @@ class BridgeSession:
                      f'{str(failure) or type(failure).__name__}')
             raise TimeoutError(
                 f'no result within {timeout}s, outcome unknown: a result '
-                f'request failed ({named}). The command was sent and may '
-                'have run; check its effect before retrying.'
+                f'request failed ({named}). {CHECK_FIRST}'
             ) from failure
         unseen = (' (no browser was connected to the bridge when the command '
                   'was sent)' if browser == 'reconnecting' else '')
-        raise TimeoutError(f'no result within {timeout}s{unseen}')
+        raise TimeoutError(f'no result within {timeout}s{unseen}, outcome '
+                           f'unknown. {CHECK_FIRST}')
 
     @staticmethod
     def checked_timeout(timeout: float) -> float:

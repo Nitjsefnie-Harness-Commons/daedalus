@@ -1,5 +1,9 @@
 """Scripted stand-ins for the MCP transport suite's bridge client."""
 
+UNANSWERED = ('raised TimeoutError: no result within {}, outcome unknown. The '
+              'command was sent and may have run, or may still run; check its '
+              'effect before retrying.')
+
 
 class ResponseProbe:
     def __init__(self, body):

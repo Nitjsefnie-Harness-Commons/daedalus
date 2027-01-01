@@ -3,7 +3,7 @@ import json
 import sys
 
 from .invoke import ext_cmd
-from .output import MARK, print_result
+from .output import MARK, print_navigated, print_reloaded, print_result
 from .transport import api, tab_field, token, wait_for_result
 
 
@@ -17,8 +17,6 @@ def do_cookies(args):
     sent = api('PUT', '/command', cmd)
     timeout = args.timeout or 10
     res = wait_for_result('_cookies', 'extension', sent.get('did'), timeout)
-    if res is None:
-        sys.exit(f'Timeout ({timeout}s)')
     if res.get('error'):
         sys.exit(f'Cookie error: {res["error"]}')
     cookies = res.get('result', [])
@@ -44,8 +42,6 @@ def do_set_cookie(args):
     sent = api('PUT', '/command', cmd)
     res = wait_for_result(
         '_set_cookie', 'extension', sent.get('did'), 10)
-    if res is None:
-        sys.exit('Timeout (10s)')
     if res.get('error'):
         sys.exit(f'Error: {res["error"]}')
     if (res.get('result') or {}).get('deleted'):
@@ -61,8 +57,6 @@ def do_remove_cookie(args):
     sent = api('PUT', '/command', cmd)
     res = wait_for_result(
         '_rm_cookie', 'extension', sent.get('did'), 10)
-    if res is None:
-        sys.exit('Timeout (10s)')
     if res.get('error'):
         sys.exit(f'Error: {res["error"]}')
     print(f'Removed: {args.name} from {args.url}')
@@ -81,8 +75,6 @@ def do_clear_cookies(args):
     timeout = args.timeout or 10
     res = wait_for_result(
         '_clear_cookies', 'extension', sent.get('did'), timeout)
-    if res is None:
-        sys.exit(f'Timeout ({timeout}s)')
     if res.get('error'):
         sys.exit(f'Error: {res["error"]}')
     result = res.get('result', {})
@@ -91,6 +83,7 @@ def do_clear_cookies(args):
     if failed:
         # Not folded into the count: a refused cookie is still there.
         print(f'Could not remove {len(failed)}: {", ".join(failed)}')
+        sys.exit(1)
 
 
 def do_cdp(args):
@@ -103,8 +96,6 @@ def do_cdp(args):
         cmd['release_session'] = True
     sent = api('PUT', '/command', cmd)
     res = wait_for_result('_cdp', 'extension', sent.get('did'), 30)
-    if res is None:
-        sys.exit('Timeout (30s)')
     print_result(res, raw=args.raw)
 
 
@@ -119,8 +110,6 @@ def do_close_tab(args):
     sent = api('PUT', '/command', cmd)
     res = wait_for_result(
         '_close_tab', 'extension', sent.get('did'), 10)
-    if res is None:
-        sys.exit('Timeout (10s)')
     if res.get('error'):
         sys.exit(f'Error: {res["error"]}')
     result = res.get('result', {})
@@ -132,6 +121,8 @@ def do_close_tab(args):
         print(f'Failed tab {e.get("id", "?")}: {e.get("error", "")}')
     if not closed and not errs:
         print('No tabs affected')
+    if errs or not closed:
+        sys.exit(1)
 
 
 def do_fetch_timings(args):
@@ -182,28 +173,13 @@ def do_ext_self_reload(args):
           '— will reconnect SSE automatically')
 
 
-def _open_unconfirmed(cmd, timeout, opened):
-    """Like `ext_cmd`, but no result in time is an unknown outcome: the
-    extension may have opened `opened` already."""
-    sent = api('PUT', '/command', cmd)
-    res = wait_for_result(cmd['id'], 'extension', sent.get('did'), timeout)
-    if res is None:
-        sys.exit(f'Timeout ({timeout}s), outcome unknown: the {opened} may '
-                 'have opened. Run `tabs` to check before retrying.')
-    if res.get('error'):
-        sys.exit(f'Error: {res["error"]}')
-    return res.get('result', {})
-
-
 def do_open_tab(args):
     fields = {'url': args.url}
     if args.background:
         fields['active'] = False
     if args.pinned:
         fields['pinned'] = True
-    result = _open_unconfirmed(
-        {'id': '_open_tab', 'type': 'open-tab', 'token': token(),
-         'tab': 'extension', **fields}, args.timeout or 10, 'tab')
+    result = ext_cmd('_open_tab', 'open-tab', args.timeout or 10, **fields)
     print(f'Opened tab {result.get("tabId", "?")} {MARK["out"]} {args.url}')
 
 
@@ -213,9 +189,7 @@ def do_open_tabs(args):
         fields['active'] = False
     if args.pinned:
         fields['pinned'] = True
-    result = _open_unconfirmed(
-        {'id': '_open_tabs', 'type': 'open-tabs', 'token': token(),
-         'tab': 'extension', **fields}, 30, 'tabs')
+    result = ext_cmd('_open_tabs', 'open-tabs', 30, **fields)
     opened = result.get('opened', [])
     errors = result.get('errors', [])
     for o in opened:
@@ -224,6 +198,8 @@ def do_open_tabs(args):
     for e in errors:
         print(f'FAILED {e.get("url", "?")}: {e.get("error", "")}')
     print(f'{len(opened)} opened, {len(errors)} failed')
+    if errors:
+        sys.exit(1)
 
 
 def do_focus_tab(args):
@@ -232,26 +208,17 @@ def do_focus_tab(args):
           f'window={result.get("windowId", "?")}')
 
 
-def _still_there(result):
-    return ' (the old page is still there)' if result.get('pending') else ''
-
-
 def do_ext_navigate(args):
     # Works on any page including chrome://.
     fields = {'url': args.url, **tab_field(args.chrome_tab)}
     if 'tabId' not in fields:
         sys.exit('No tab named: pass --chrome-tab or set DAEDALUS_ID to one '
                  'of the ids `tabs` lists')
-    result = ext_cmd('_nav', 'navigate', **fields)
-    print(f'Navigated tab {result.get("tabId", "?")} {MARK["out"]} '
-          + result.get('url', args.url) + _still_there(result))
+    print_navigated(ext_cmd('_nav', 'navigate', **fields), args.url)
 
 
 def do_ext_reload(args):
     fields: dict = tab_field(args.chrome_tab)
     if args.bypass_cache:
         fields['bypassCache'] = True
-    result = ext_cmd('_reload', 'reload', **fields)
-    print(f'Reloaded tab {result.get("tabId", "?")}'
-          + (' (bypass cache)' if args.bypass_cache else '')
-          + _still_there(result))
+    print_reloaded(ext_cmd('_reload', 'reload', **fields), args.bypass_cache)

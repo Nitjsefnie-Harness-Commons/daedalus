@@ -4,11 +4,12 @@ import os
 import sys
 import time
 
-from .invoke import send_and_wait
-from .output import _format_eval_world, print_result
+from .invoke import ext_cmd, send_and_wait
+from .output import (
+    _format_eval_world, print_navigated, print_reloaded, print_result)
 from .transport import (
-    NO_BROWSER, _query_path, api, connected_tabs, scheme_error, tab, token,
-    wait_for_result)
+    NO_BROWSER, _query_path, api, connected_tabs, scheme_error, tab, tab_field,
+    token, wait_for_result)
 
 
 def _named_tab(broadcast):
@@ -84,8 +85,6 @@ def do_ping(args):
 
     res = wait_for_result(
         '_ping', target_tab, sent.get('did'), 10, interval=0.3)
-    if res is None:
-        sys.exit('Ping timeout (10s)')
     err = res.get('error')
     if err:
         sys.exit(f'Ping error: {err}')
@@ -97,18 +96,17 @@ def do_ping(args):
 
 
 def do_navigate(args):
-    target_tab = _named_tab(args.broadcast)
+    fields = tab_field(None) if _named_tab(args.broadcast) else {}
     problem = scheme_error(args.url)
     if problem:
         sys.exit(f'Error: {problem}')
-    code = f'location.href = {json.dumps(args.url)}'
-    send_and_wait('_nav', code, target_tab, wait=False, timeout=0)
+    print_navigated(
+        ext_cmd('_nav', 'navigate', url=args.url, **fields), args.url)
 
 
 def do_reload(args):
-    target_tab = _named_tab(args.broadcast)
-    send_and_wait('_reload', 'location.reload()', target_tab,
-                  wait=False, timeout=0)
+    fields = tab_field(None) if _named_tab(args.broadcast) else {}
+    print_reloaded(ext_cmd('_reload', 'reload', **fields))
 
 
 def do_title(args):

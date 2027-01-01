@@ -210,7 +210,7 @@ def test_a_lost_answer_to_a_command_is_an_unknown_outcome(tmp):
                 'Outcome unknown: the answer to the command was lost '
                 f'({unknown}'), (status, r)
             assert r.stderr.endswith(
-                'may have run; check its effect before retrying.\n'), r
+                transport.CHECK_FIRST + '\n'), r
         else:
             assert r.stderr == 'HTTP 500: \n', r
 
@@ -224,7 +224,7 @@ def test_a_command_says_when_no_browser_is_connected(tmp):
             ('connected', 0, '')):
         body = json.dumps({'did': 'd1', 'browser': browser}).encode()
         with html_front_end(200, body) as base:
-            r = run_cli(['navigate', '-b', 'https://example.com/'],
+            r = run_cli(['exec', '-b', 'a', '1', '--no-result'],
                         cli_env(DAEDALUS_URL=base, DAEDALUS_TOKEN=TOK))
         assert (r.returncode, r.stderr) == (code, said), (browser, r)
 

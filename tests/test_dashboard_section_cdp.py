@@ -260,6 +260,7 @@ def test_a_call_that_never_answers_gives_up_at_twenty_seconds(_tmp):
                   plan=NEVER_ANSWERED + shared.COMMAND, by_type=False)
     assert report['pane'][1].startswith(
         'Timeout (20000ms) waiting for _cdp_1_'), report
+    assert 'may still run' in report['pane'][1], report
     assert report['polls'] <= 20000 // shared.POLL_CADENCE_MS, report
     assert report['pane'][0] == 'pane err', report
     assert report['toasts'] == [], report

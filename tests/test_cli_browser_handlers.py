@@ -200,12 +200,12 @@ def test_do_clear_cookies_reports_the_cookies_it_could_not_remove(tmp):
     plan = [_api_put(body), _wait_result('_clear_cookies', 'd4', 10)]
     answer = {'removed': 1,
               'failed': ['a.example.com', 'b.example.com']}
-    _recorded, out = run_cli(
+    code, out = run_cli_exit(
         ['clear-cookies', '-d', 'example.com'],
         [{'did': 'd4'}, _envelope(id='_clear_cookies', result=answer)],
         module=commands_browser, plan=plan, token=TOK)
 
-    assert out == (
+    assert code == 1 and out == (
         'Cleared 1 cookies\n'
         'Could not remove 2: a.example.com, b.example.com\n'), repr(out)
 
@@ -239,7 +239,7 @@ def test_do_set_cookie_says_when_a_past_expiry_deleted_the_cookie(tmp):
                    ' past)\n'), repr(out)
 
 
-def test_each_cookie_command_exits_on_a_timeout_and_on_a_reported_error(tmp):
+def test_each_cookie_command_waits_as_told_and_exits_on_a_reported_error(tmp):
     del tmp
     url = {'url': 'https://example.com/', 'name': 'sid'}
     site = ['https://example.com/', 'sid']
@@ -254,12 +254,9 @@ def test_each_cookie_command_exits_on_a_timeout_and_on_a_reported_error(tmp):
                 'tab': 'extension', **fields}
         for wait in waits:
             flags = [] if wait == 10 else ['-t', str(wait)]
-            for answer, expected in (
-                    (None, f'Timeout ({wait}s)'),
-                    ({'id': cmd_id, 'error': 'asleep', 'ts': 1},
-                     f'{prefix}: asleep')):
-                code, out = run_cli_exit(
-                    [*argv, *flags], [{'did': 'd'}, answer],
-                    module=commands_browser, token=TOK,
-                    plan=[_api_put(body), _wait_result(cmd_id, 'd', wait)])
-                assert (code, out) == (expected, ''), (argv, code, out)
+            code, out = run_cli_exit(
+                [*argv, *flags],
+                [{'did': 'd'}, {'id': cmd_id, 'error': 'asleep', 'ts': 1}],
+                module=commands_browser, token=TOK,
+                plan=[_api_put(body), _wait_result(cmd_id, 'd', wait)])
+            assert (code, out) == (f'{prefix}: asleep', ''), (argv, code, out)
