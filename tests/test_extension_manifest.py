@@ -19,7 +19,7 @@ MANIFEST_PATH = EXTENSION_ROOT / 'manifest.json'
 PERMISSIONS = frozenset({
     'tabs', 'activeTab', 'cookies', 'scripting', 'storage', 'debugger',
     'notifications', 'clipboardWrite', 'downloads', 'alarms',
-    'declarativeNetRequest',
+    'declarativeNetRequest', 'webNavigation',
 })
 
 # `<all_urls>` is matched first; `urn` is spelled `urn:<value>`, not `urn://`.
