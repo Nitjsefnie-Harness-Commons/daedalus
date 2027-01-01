@@ -26,10 +26,11 @@ vm.runInNewContext(require('fs').readFileSync(source, 'utf8'), {
   document: { getElementById: element }, chrome: { storage: { local } },
   fetch: async (url, { headers }) => {
     asked.push([url, headers]);
+    if (status === '0') throw new Error('refused');
     return { ok: status === '200', status: Number(status),
       json: async () => [] };
   },
-});
+}, { filename: source });
 const shown = () => new Promise((done) => setImmediate(
   () => done(elements.status.textContent)));
 (async () => {
@@ -45,7 +46,8 @@ def test_the_page_says_when_another_browser_has_the_token(_tmp):
     for status, opened, saved in (
             (200, 'Token: tok...', 'Connected — token saved'),
             (409, in_use, in_use),
-            (503, 'Token: tok...', 'Server unreachable: 503')):
+            (503, 'Token: tok...', 'Server unreachable: 503'),
+            (0, 'Token: tok...', 'Server unreachable: Error: refused')):
         ran = run_node_program(
             require_node(), PAGE,
             [str(EXTENSION_ROOT / 'options.js'), str(status)], ROOT)
