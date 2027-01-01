@@ -495,6 +495,14 @@ def test_a_lost_draw_no_longer_kills_the_bridge_fixture(tmp):
         squatter.close()
 
 
+def test_a_dead_address_cannot_be_taken_by_another_server(_tmp):
+    try:
+        socket.create_server(('127.0.0.1', _util.free_port())).close()
+    except OSError:
+        return
+    raise AssertionError('another server took the dead port')
+
+
 def _refusal_child(docroot, port):
     child_env = {name: value for name, value in os.environ.items()
                  if not name.startswith('DAEDALUS_')}
