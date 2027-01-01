@@ -13,6 +13,20 @@ import httpx
 from daedalus_cli.transport import STILL_QUEUED
 
 
+def raise_refusal(response: httpx.Response) -> None:
+    """Raise an error status as the reason the bridge gave, without the
+    address httpx names."""
+    try:
+        response.raise_for_status()
+    except httpx.HTTPStatusError as status:
+        try:
+            reason = response.json()['error']
+        except (ValueError, TypeError, KeyError):
+            reason = response.reason_phrase
+        raise RuntimeError(
+            f'HTTP {response.status_code}: {reason}') from status
+
+
 class BridgeTransport:
     """Own one caller's bridge URL while sharing loop-keyed client caches."""
 
@@ -110,14 +124,14 @@ class BridgeSession:
     async def get(self, path: str, **params) -> Any:
         r = await self.http_client().get(
             path, params=params, headers=self.auth())
-        r.raise_for_status()
+        raise_refusal(r)
         return r.json()
 
     async def put(self, path: str, body: dict) -> dict:
         body = {**body, 'token': self.token()}
         r = await self.http_client().put(
             path, json=body, headers=self.auth())
-        r.raise_for_status()
+        raise_refusal(r)
         answer = r.json()
         if answer.get('browser') == 'absent':
             raise RuntimeError(STILL_QUEUED)
@@ -127,14 +141,14 @@ class BridgeSession:
         body = {**body, 'token': self.token()}
         r = await self.http_client().post(
             path, json=body, headers=self.auth())
-        r.raise_for_status()
+        raise_refusal(r)
         return r.json()
 
     async def delete(self, path: str, body: dict) -> dict:
         body = {**body, 'token': self.token()}
         r = await self.http_client().request(
             'DELETE', path, json=body, headers=self.auth())
-        r.raise_for_status()
+        raise_refusal(r)
         return r.json()
 
     async def get_raw(self, route: str, **params) -> bytes:
@@ -143,7 +157,7 @@ class BridgeSession:
         does)."""
         r = await self.http_client().get(
             route, params=params, headers=self.auth())
-        r.raise_for_status()
+        raise_refusal(r)
         return r.content
 
     def monotonic(self) -> float:

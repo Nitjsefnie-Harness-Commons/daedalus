@@ -478,19 +478,19 @@ def test_a_stream_admitted_before_the_name_reads_nothing_outside(tmp):
                       env=BRIDGE_ENV) as (base, docroot):
         outside = Path(docroot).parent / 'outside-payload.json'
         _write_command(outside, 'outside-payload')
-        conn, response = stream_response(base, TOK, tab='dup')
+        conn, response = stream_response(base, TOK, tab='7')
         try:
             assert response.status == 200, response.status
-            link = Path(docroot) / 'commands' / f'{TOK}_dup.json'
+            link = Path(docroot) / 'commands' / f'{TOK}_7.json'
             _symlink(link, outside)
             frame = frame_reader(response, served)
-            prove_scan(base, frame, 'first', TOK, tab='dup')
-            prove_scan(base, frame, 'second', TOK, tab='dup')
+            prove_scan(base, frame, 'first', TOK, tab='7')
+            prove_scan(base, frame, 'second', TOK, tab='7')
             assert link.is_symlink(), 'the refused alias was unlinked'
             assert json.loads(outside.read_text(encoding='utf-8')) == {
                 'id': 'outside-payload', 'code': '1'}
             status, _ = put_command(
-                base, {'token': TOK, 'tab': 'dup', 'id': 'after', 'code': '1'})
+                base, {'token': TOK, 'tab': '7', 'id': 'after', 'code': '1'})
             assert status == 200, status
             after = frame('the first frame')
             assert after.get('id') == 'after', after

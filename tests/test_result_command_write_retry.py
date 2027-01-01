@@ -13,7 +13,7 @@ from _bridge import BRIDGE_ENV, TOK, put_command  # noqa: E402
 # What Windows reports when another process holds the handle.
 _REFUSAL = 'PermissionError(32, "The process cannot access the file")'
 
-_QUEUE = f'{TOK}_tab1'
+_QUEUE = f'{TOK}_1'
 
 _HEADER = (
     'import os\n'
@@ -107,7 +107,7 @@ def test_command_temp_write_retries_transient_refusal(tmp):
             'pathlib.Path.write_text = _refuse_one_command_write\n')) as (
             base, docroot):
         status, raw = put_command(
-            base, {'token': TOK, 'tab': 'tab1', 'id': 'c1', 'code': '1'})
+            base, {'token': TOK, 'tab': '1', 'id': 'c1', 'code': '1'})
         body = json.loads(raw)
         assert status == 200 and body.get('ok') is True, (status, body)
         recorded = _recorded_refusals(docroot)
@@ -133,7 +133,7 @@ def test_an_exhausted_command_write_still_answers_500(tmp):
             'pathlib.Path.write_text = _refuse_every_command_write\n')) as (
             base, docroot):
         status, raw = put_command(
-            base, {'token': TOK, 'tab': 'tab1', 'id': 'c1', 'code': '1'})
+            base, {'token': TOK, 'tab': '1', 'id': 'c1', 'code': '1'})
         assert status == 500, (status, raw)
         assert json.loads(raw) == {'error': 'command storage failure'}, raw
         recorded = _recorded_refusals(docroot)

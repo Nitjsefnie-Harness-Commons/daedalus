@@ -363,7 +363,7 @@ def test_two_streams_covering_one_queue_deliver_a_command_once(tmp):
                           output=served) as (base, docroot):
             ext_conn, ext_response = stream_response(
                 base, TOK, tab='extension')
-            tab_conn, tab_response = stream_response(base, TOK, tab='dup')
+            tab_conn, tab_response = stream_response(base, TOK, tab='7')
             try:
                 assert ext_response.status == 200, (
                     ext_response.status, ''.join(served))
@@ -372,18 +372,18 @@ def test_two_streams_covering_one_queue_deliver_a_command_once(tmp):
                 if route in ('queue', 'broadcast'):
                     body = {'token': TOK, 'id': command_id, 'code': '1'}
                     if route == 'queue':
-                        body['tab'] = 'dup'
+                        body['tab'] = '7'
                     status, body = put_command(base, body)
                     assert status == 200, (status, body, ''.join(served))
                 else:
-                    name = f'{TOK}_dup.json' if route == 'tab-legacy' else (
+                    name = f'{TOK}_7.json' if route == 'tab-legacy' else (
                         f'{TOK}.json')
                     legacy = Path(docroot) / 'commands' / name
                     _publish_legacy(legacy, json.dumps(
                         {'id': command_id, 'code': '1'},
                         separators=(',', ':')))
                 delivered = _read_streams_once(
-                    (('extension', ext_response), ('dup', tab_response)))
+                    (('extension', ext_response), ('7', tab_response)))
                 _assert_one_delivery(delivered, command_id, served, read_count)
             finally:
                 ext_response.close()
@@ -398,7 +398,7 @@ def test_symlinked_queue_directory_reaches_extension_stream(tmp):
                       env=BRIDGE_ENV) as (base, docroot):
         commands = Path(docroot) / 'commands'
         target = commands / 'alias-target'
-        alias = commands / f'{TOK}_dup'
+        alias = commands / f'{TOK}_7'
         target.mkdir()
         try:
             alias.symlink_to(target, target_is_directory=True)
@@ -408,7 +408,7 @@ def test_symlinked_queue_directory_reaches_extension_stream(tmp):
         try:
             assert response.status == 200, (response.status, ''.join(served))
             status, body = put_command(
-                base, {'token': TOK, 'tab': 'dup', 'id': 'alias-queue',
+                base, {'token': TOK, 'tab': '7', 'id': 'alias-queue',
                        'code': '1'})
             assert status == 200, (status, body, ''.join(served))
             frame = next_stream_data(response, timeout=8)

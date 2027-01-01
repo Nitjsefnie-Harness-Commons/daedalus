@@ -190,14 +190,14 @@ def test_a_waited_eval_round_trip_reaches_the_extension(tmp):
     with _util.bridge(tmp, env=BRIDGE_ENV) as (base, docroot):
         mod = _load_mcp(base)
         mod._token.set(TOK)
-        qdir = Path(docroot) / 'commands' / f'{TOK}_waited'
+        qdir = Path(docroot) / 'commands' / f'{TOK}_7'
         failure = []
 
         def extension():
             try:
                 command = queued_command(qdir, 'the waited command')
                 status, body = _util.post_json(base + '/result', {
-                    'token': TOK, 'tabId': 'waited', 'id': command['id'],
+                    'token': TOK, 'tabId': '7', 'id': command['id'],
                     'result': 'waited value', 'error': None, 'ts': 1,
                     'world': 'page-main', '_did': command['_did']})
                 if status != 200:
@@ -209,11 +209,11 @@ def test_a_waited_eval_round_trip_reaches_the_extension(tmp):
         responder.start()
         with _surface_responder_errors(responder, failure, 30):
             evaluated = asyncio.run(mod.exec(
-                tab_id='waited', cmd_id='_waited', code='1 + 1'))
+                tab_id='7', cmd_id='_waited', code='1 + 1'))
 
     # The two per-run fields in the envelope are the bridge's own, not pinned.
     assert evaluated['id'] == '_waited', evaluated
-    assert evaluated['tabId'] == 'waited', evaluated
+    assert evaluated['tabId'] == '7', evaluated
     assert evaluated['world'] == 'page-main', evaluated
     assert evaluated['value'] == 'waited value', evaluated
     assert evaluated['error'] is None, evaluated
@@ -273,7 +273,8 @@ def test_a_nonpositive_timeout_admits_no_command_on_either_send_path(tmp):
         mod = _load_mcp(base)
         mod._token.set(TOK)
         for name, send in (('exec', lambda timeout: mod.exec(
-                cmd_id='_timeout', code='1', timeout=timeout)),
+                cmd_id='_timeout', code='1', broadcast=True,
+                timeout=timeout)),
                 ('screenshot', lambda timeout: mod.screenshot(
                     timeout=timeout))):
             for timeout in (0, -1.0, float('nan'), float('inf')):
@@ -509,8 +510,12 @@ def test_a_client_reads_why_a_tool_failed_and_never_a_crash(tmp):
 
         answers = asyncio.run(read(
             ('exec', {'cmd_id': 't1', 'code': 'Date.now()',
-                      'tab_id': 'nobody', 'timeout': 0.5}),
-            ('exec', {'cmd_id': 't2', 'code': '1', 'timeout': 0}),
+                      'tab_id': '7', 'timeout': 0.5}),
+            ('exec', {'cmd_id': 't2', 'code': '1', 'tab_id': '7',
+                      'timeout': 0}),
+            ('exec', {'cmd_id': 't3', 'code': '1', 'tab_id': '7x'}),
+            ('delete_upload', {'upload_id': 'nosuch'}),
+            ('segment_job', {'job': '../x'}),
             ('segment_status', {'job': 'absent'}),
             ('segment_status', {'job': '..'})))
         closed = httpx.AsyncClient()
@@ -548,7 +553,11 @@ def test_a_client_reads_why_a_tool_failed_and_never_a_crash(tmp):
         ('exec', 'timed out: no result within 0.5s' + unseen),
         ('exec',
          'timeout must be a finite positive number of seconds; got 0.0'),
-        ('segment_status', "no job named 'absent'"), ('segment_status', None),
+        ('exec', "HTTP 400: tab is not a Chrome tab id, a number: '7x'"),
+        ('delete_upload', 'HTTP 404: id not found'),
+        ('segment_job', 'HTTP 400: bad job'),
+        ('segment_status', "no job named 'absent'"),
+        ('segment_status', 'HTTP 400: bad job'),
         ('result', None), ('result', None),
         ('open_tab', unknown(10.0, 'tab')), ('open_tabs', unknown(30, 'tabs')),
         ('open_tab', 'ext open-tab: gone'), ('open_tab', failed)]

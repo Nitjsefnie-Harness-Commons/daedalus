@@ -12,7 +12,8 @@ from _cli_helpers import (  # noqa: E402
 
 def test_every_typed_subcommand_sends_its_documented_command(tmp):
     # The failure mode is a wrong `type`, or a browser tab id sent as `tab`,
-    # which the bridge would queue where nobody reads.
+    # which the bridge would queue where nobody reads. Only commands
+    # that work in a tab take DAEDALUS_ID.
     hotfix = Path(tmp) / 'fix.js'
     hotfix.write_text('console.log(1)\n', encoding='utf-8')
     cases = (
@@ -24,7 +25,7 @@ def test_every_typed_subcommand_sends_its_documented_command(tmp):
         (['clear-cookies', '-d', 'example.com'], 'clear-cookies',
          {'domain': 'example.com'}, {}),
         (['cdp', 'Page.enable'], 'cdp',
-         {'method': 'Page.enable', 'params': {}}, {}),
+         {'method': 'Page.enable', 'params': {}, 'tabId': 7}, {}),
         (['close-tab', '5'], 'close-tab', {'tabId': 5}, {}),
         (['close-tab', '5', '6'], 'close-tab', {'tabIds': [5, 6]}, {}),
         (['open-tab', 'https://example.com'], 'open-tab',
@@ -32,22 +33,22 @@ def test_every_typed_subcommand_sends_its_documented_command(tmp):
         (['open-tabs', 'https://example.com/a', 'https://example.com/b'],
          'open-tabs',
          {'urls': ['https://example.com/a', 'https://example.com/b']}, {}),
-        (['focus-tab', '7'], 'focus-tab', {'tabId': 7}, {}),
+        (['focus-tab', '8'], 'focus-tab', {'tabId': 8}, {}),
         (['ext-navigate', 'https://example.com'], 'navigate',
-         {'url': 'https://example.com'}, {}),
-        (['ext-reload'], 'reload', {}, {}),
+         {'url': 'https://example.com', 'tabId': 7}, {}),
+        (['ext-reload'], 'reload', {'tabId': 7}, {}),
         (['ext-self-reload'], 'ext-reload', {}, {}),
         (['inject-css', '--css', 'a{color:red}'], 'inject-css',
-         {'css': 'a{color:red}'}, {}),
+         {'css': 'a{color:red}', 'tabId': 7}, {}),
         (['remove-css', '--css', 'a{color:red}'], 'remove-css',
-         {'css': 'a{color:red}'}, {}),
+         {'css': 'a{color:red}', 'tabId': 7}, {}),
         (['block-requests', '*.example/*'], 'block-requests',
-         {'pattern': '*.example/*'}, {}),
+         {'pattern': '*.example/*', 'tabId': 7}, {}),
         (['unblock-requests'], 'unblock-requests', {}, {}),
         (['list-block-rules'], 'list-block-rules', {}, {}),
-        (['net-capture'], 'net-capture', {}, {}),
-        (['net-capture-stop'], 'net-capture-stop', {}, {}),
-        (['net-capture-get'], 'net-capture-get', {}, {}),
+        (['net-capture'], 'net-capture', {'tabId': 7}, {}),
+        (['net-capture-stop'], 'net-capture-stop', {'tabId': 7}, {}),
+        (['net-capture-get'], 'net-capture-get', {'tabId': 7}, {}),
         (['store-hotfix', 'fix1', '--file', str(hotfix)], 'store-hotfix',
          {'fixId': 'fix1', 'code': 'console.log(1)\n'}, {}),
         (['store-hotfix', 'fix2', '--code', 'console.log(2)'], 'store-hotfix',
@@ -62,7 +63,8 @@ def test_every_typed_subcommand_sends_its_documented_command(tmp):
         (['fetch-timings'], 'fetch-timings', {}, {}),
     )
     with _util.bridge(tmp, env=BRIDGE_ENV) as (base, docroot):
-        env = cli_env(DAEDALUS_URL=base, DAEDALUS_TOKEN=TOK)
+        env = cli_env(
+            DAEDALUS_URL=base, DAEDALUS_TOKEN=TOK, DAEDALUS_ID='7')
         for argv, cmd_type, fields, result in cases:
             code, out, err, queued = _answer_one_ext_command(
                 base, docroot, argv, result, env)
@@ -71,5 +73,5 @@ def test_every_typed_subcommand_sends_its_documented_command(tmp):
             # The bridge consumes `tab` and `token` when it enqueues; routing
             # is proved by the queue directory _answer_one_ext_command read.
             assert 'tab' not in queued, (argv, queued)
-            for key, value in fields.items():
+            for key, value in ({'tabId': None} | fields).items():
                 assert queued.get(key) == value, (argv, key, queued)

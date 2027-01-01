@@ -108,14 +108,14 @@ def test_a_zero_timeout_on_exec_and_put_reads_as_the_default(tmp):
     source.write_text('document.title', encoding='utf-8')
     with _util.bridge(tmp, env=BRIDGE_ENV) as (base, docroot):
         env = cli_env(DAEDALUS_URL=base, DAEDALUS_TOKEN=TOK,
-                      DAEDALUS_ID='tab0')
+                      DAEDALUS_ID='5')
         cases = (
             ['exec', 'job0', 'document.title', '-t', '0'],
             ['put', 'job1', str(source), '--timeout', '0'],
         )
         for argv in cases:
             code, out, err = _answer_eval(
-                base, docroot, argv, env, 'tab0', 'Zero Title')
+                base, docroot, argv, env, '5', 'Zero Title')
             assert code == 0, (argv, code, out, err)
             assert 'Timeout' not in err, (argv, err)
             assert any(f'{m} {argv[1]}' in out for m in IN_MARKS), (argv, out)

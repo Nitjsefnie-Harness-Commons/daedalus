@@ -30,7 +30,7 @@ def test_put_command_broadcast_writes_queue_file(tmp):
         assert status == 200, (status, body)
         body = json.loads(body)
         assert body['ok'] is True
-        assert body['target'] == 'broadcast', body
+        assert body['target'] == 'active tab', body
         files = queue_files(docroot, TOK)
         assert len(files) == 1, files
         data = json.loads(files[0].read_text(encoding='utf-8'))
@@ -52,8 +52,12 @@ def test_put_command_per_tab_goes_to_tab_queue(tmp):
         data = json.loads(files[0].read_text(encoding='utf-8'))
         assert data['id'] == 'c2'
         assert 'tab' not in data and 'token' not in data  # routing-only fields
-        # Nothing landed in the broadcast queue.
-        assert queue_files(docroot, TOK) == []
+        for tab in ('extension', '12x', ' 12', '1.5', 'abc', '0', None):
+            status, body = put_command(
+                base, {'token': TOK, 'id': 'c3', 'code': '3', 'tab': tab})
+            assert status == 400 and 'Chrome tab id' in str(body), (tab, body)
+        queues = sorted((Path(docroot) / 'commands').rglob('*.json'))
+        assert queues == files, queues
 
 
 def test_put_command_derived_queue_name_byte_boundary(tmp):
@@ -62,7 +66,7 @@ def test_put_command_derived_queue_name_byte_boundary(tmp):
         tmp, env={'DAEDALUS_TOKEN_OVERRIDE': '',
                   'DAEDALUS_TOKEN': token}) as (
             base, docroot):
-        boundary_tab = 't' * 198
+        boundary_tab = '1' * 198
         status, body = put_command(
             base, {'token': token, 'tab': boundary_tab,
                    'id': 'boundary', 'code': '1'})
@@ -71,7 +75,7 @@ def test_put_command_derived_queue_name_byte_boundary(tmp):
 
         # The derived legacy file adds '.json': the longest accepted combined
         # name is 235, 236 is refused.
-        for tab in ('t' * 199, 't' * 240):
+        for tab in ('1' * 199, '1' * 240):
             status, body = put_command(
                 base, {'token': token, 'tab': tab,
                        'id': 'overflow', 'code': '2'})
@@ -215,7 +219,7 @@ def test_expired_command_namespaces_are_collected_without_a_consumer(tmp):
            'PYTHONPATH': _on_demand_command_gc(
                Path(tmp) / 'on-demand-command-gc')}
     with _util.bridge(tmp, env=env, output=served) as (base, docroot):
-        tabs = [f'abandoned{index}' for index in range(4)]
+        tabs = [f'{index}' for index in range(1, 5)]
         for index, tab in enumerate(tabs):
             status, body = put_command(
                 base, {'token': TOK, 'tab': tab,
@@ -287,7 +291,7 @@ def test_stream_derived_queue_name_matches_command_enqueue(tmp):
         tmp, env={'DAEDALUS_TOKEN_OVERRIDE': '',
                   'DAEDALUS_TOKEN': token}) as (
             base, _docroot):
-        boundary_tab = 't' * 198
+        boundary_tab = '1' * 198
         status, body = put_command(
             base, {'token': token, 'tab': boundary_tab,
                    'id': 'boundary-stream', 'code': '1'})
@@ -306,10 +310,10 @@ def test_stream_modes_deliver_end_to_end(tmp):
              'DAEDALUS_TOKEN': tab_token}) as (
             base, _docroot):
         status, body = put_command(
-            base, {'token': tab_token, 'tab': 'tab1',
+            base, {'token': tab_token, 'tab': '5',
                    'id': 'tab', 'code': '1'})
         assert status == 200, (status, body)
-        assert read_stream_data(base, tab_token, 'tab1')['id'] == 'tab'
+        assert read_stream_data(base, tab_token, '5')['id'] == 'tab'
 
     dashboard_token = 'stream-dashboard'
     env = {'DAEDALUS_TOKEN_OVERRIDE': '', 'DAEDALUS_TOKEN': dashboard_token}
@@ -589,7 +593,7 @@ def _delivery_clock(tmp, legacy):
                     '{"id":"legacy-clock","code":"1"}', encoding='utf-8')
             else:
                 status, body = put_command(
-                    base, {'token': TOK, 'tab': 'extension',
+                    base, {'token': TOK, 'tab': '5',
                            'id': 'queue-clock', 'code': '1'})
                 assert status == 200, (status, body)
             delivered = next_stream_data(response)

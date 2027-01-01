@@ -8,13 +8,21 @@ from .transport import (NET_CAPTURE_MAX, capture_limit, chrome_tab_id,
                         expiration_timestamp, json_params, positive_count,
                         positive_timeout, quality_limit)
 
+_TAB_HELP = 'Chrome tab ID (default: DAEDALUS_ID, else the active tab)'
+
+
+def _add_broadcast(parser):
+    parser.add_argument('-b', '--broadcast', action='store_true',
+                        help='Send with no tab (ignore DAEDALUS_ID): runs in '
+                             "the browser's active tab")
+
 
 def build_parser():
     p = argparse.ArgumentParser(
         prog='daedalus',
         description='Daedalus bridge CLI',
         epilog='Env: DAEDALUS_TOKEN (bridge token), '
-               'DAEDALUS_ID (tab id, optional), '
+               'DAEDALUS_ID (the tab to act on), '
                'DAEDALUS_URL (default http://127.0.0.1:8081)',
     )
     p.add_argument('--version', action='version',
@@ -30,9 +38,7 @@ def build_parser():
     s.add_argument('file', help='JS file path (or - for stdin)')
     s.add_argument('--no-result', action='store_true',
                    help="Don't wait for result")
-    s.add_argument('-b', '--broadcast', action='store_true',
-                   help='Send with no tab (ignore DAEDALUS_ID): runs in the '
-                        "browser's active tab")
+    _add_broadcast(s)
     s.add_argument('-t', '--timeout', type=positive_timeout, default=15,
                    help='Result timeout seconds (default 15)')
 
@@ -41,9 +47,7 @@ def build_parser():
     s.add_argument('code', help='JS code string')
     s.add_argument('--no-result', action='store_true',
                    help="Don't wait for result")
-    s.add_argument('-b', '--broadcast', action='store_true',
-                   help='Send with no tab (ignore DAEDALUS_ID): runs in the '
-                        "browser's active tab")
+    _add_broadcast(s)
     s.add_argument('-t', '--timeout', type=positive_timeout, default=15,
                    help='Result timeout seconds (default 15)')
 
@@ -56,11 +60,10 @@ def build_parser():
 
     s = sub.add_parser('navigate', help='Navigate tab to URL')
     s.add_argument('url', help='Target URL')
+    _add_broadcast(s)
 
     s = sub.add_parser('reload', help='Reload tab page')
-    s.add_argument('-b', '--broadcast', action='store_true',
-                   help='Send with no tab (ignore DAEDALUS_ID): runs in the '
-                        "browser's active tab")
+    _add_broadcast(s)
 
     sub.add_parser('title', help='Get tab document.title')
 
@@ -82,7 +85,7 @@ def build_parser():
     s.add_argument('-q', '--quality', type=quality_limit,
                    help='JPEG quality (1-100)')
     s.add_argument('--chrome-tab', type=chrome_tab_id,
-                   help='Chrome tab ID (default: active tab)')
+                   help=_TAB_HELP)
     s.add_argument('-t', '--timeout', type=positive_timeout, default=15,
                    help='Timeout seconds')
 
@@ -126,7 +129,7 @@ def build_parser():
     s.add_argument('method', help='CDP method (e.g. Page.captureScreenshot)')
     s.add_argument('-p', '--params', type=json_params,
                    help='JSON params string')
-    s.add_argument('--chrome-tab', type=chrome_tab_id, help='Chrome tab ID')
+    s.add_argument('--chrome-tab', type=chrome_tab_id, help=_TAB_HELP)
     session = s.add_mutually_exclusive_group()
     session.add_argument('--keep-session', action='store_true',
                          help='Hold the chrome.debugger session after this '
@@ -170,12 +173,12 @@ def build_parser():
                             '(works on chrome:// pages)')
     s.add_argument('url', help='Target URL')
     s.add_argument('--chrome-tab', type=chrome_tab_id,
-                   help='Chrome tab ID (default: active tab)')
+                   help='Chrome tab ID (default: DAEDALUS_ID)')
 
     s = sub.add_parser('ext-reload',
                        help='Reload tab via extension (supports cache bypass)')
     s.add_argument('--chrome-tab', type=chrome_tab_id,
-                   help='Chrome tab ID (default: active tab)')
+                   help=_TAB_HELP)
     s.add_argument('--bypass-cache', action='store_true',
                    help='Bypass cache on reload')
 
@@ -188,7 +191,7 @@ def build_parser():
     g.add_argument('--css', help='CSS string to inject')
     g.add_argument('--file', help='CSS file to inject')
     s.add_argument('--chrome-tab', type=chrome_tab_id,
-                   help='Chrome tab ID (default: active tab)')
+                   help=_TAB_HELP)
     s.add_argument('--all-frames', action='store_true',
                    help='Inject into all frames')
 
@@ -197,7 +200,7 @@ def build_parser():
     g.add_argument('--css', help='CSS string to remove (must match injected)')
     g.add_argument('--file', help='CSS file to remove')
     s.add_argument('--chrome-tab', type=chrome_tab_id,
-                   help='Chrome tab ID (default: active tab)')
+                   help=_TAB_HELP)
     s.add_argument('--all-frames', action='store_true',
                    help='Remove from all frames')
 
@@ -207,7 +210,8 @@ def build_parser():
                    help='URL filter pattern '
                         '(e.g. "*.cdn.example.com/vod/*/seg-*")')
     s.add_argument('--chrome-tab', type=chrome_tab_id,
-                   help='Restrict to specific Chrome tab ID')
+                   help='Restrict to this Chrome tab ID (default: '
+                        'DAEDALUS_ID, else every open tab)')
 
     s = sub.add_parser('unblock-requests', help='Remove block rules')
     s.add_argument('--rule-id', type=_positive_rule_id,
@@ -218,7 +222,7 @@ def build_parser():
     s = sub.add_parser('net-capture',
                        help='Start CDP network capture on a tab')
     s.add_argument('--chrome-tab', type=chrome_tab_id,
-                   help='Chrome tab ID (default: active)')
+                   help=_TAB_HELP)
     s.add_argument('--max', type=capture_limit, default=1000,
                    help=f'Max requests to buffer, 1-{NET_CAPTURE_MAX} '
                    '(default: 1000)')
@@ -226,7 +230,7 @@ def build_parser():
     s = sub.add_parser('net-capture-stop',
                        help='Stop network capture and dump results')
     s.add_argument('--chrome-tab', type=chrome_tab_id,
-                   help='Chrome tab ID (default: active)')
+                   help=_TAB_HELP)
     s.add_argument('--bodies', action='store_true',
                    help='Fetch response bodies before stopping')
     s.add_argument('--raw', action='store_true', help='Print raw JSON')
@@ -234,7 +238,7 @@ def build_parser():
     s = sub.add_parser('net-capture-get',
                        help='Get current network capture buffer')
     s.add_argument('--chrome-tab', type=chrome_tab_id,
-                   help='Chrome tab ID (default: active)')
+                   help=_TAB_HELP)
     s.add_argument('--filter', help='Regex filter on URL or type')
     s.add_argument('--bodies', action='store_true',
                    help='Fetch response bodies')

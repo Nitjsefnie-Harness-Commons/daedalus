@@ -185,7 +185,7 @@ def test_a_non_json_error_body_reaches_the_operator(tmp):
 def test_a_command_that_never_left_is_a_plain_failure(tmp):
     del tmp
     for port in (_util.free_port(), 'x'):  # nothing listens; no port at all
-        for command in (['tabs'], ['navigate', 'https://example.com/']):
+        for command in (['tabs'], ['navigate', '-b', 'https://example.com/']):
             r = run_cli(command, cli_env(
                 DAEDALUS_URL=f'http://127.0.0.1:{port}', DAEDALUS_TOKEN=TOK))
             assert r.returncode == 1, (command, r)
@@ -202,7 +202,7 @@ def test_a_lost_answer_to_a_command_is_an_unknown_outcome(tmp):
             (502, b'', None, 'HTTP 502: '), (504, b'', None, 'HTTP 504: '),
             (500, b'', None, '')):
         with html_front_end(status, body, declared) as base:
-            r = run_cli(['navigate', 'https://example.com/'],
+            r = run_cli(['navigate', '-b', 'https://example.com/'],
                         cli_env(DAEDALUS_URL=base, DAEDALUS_TOKEN=TOK))
         assert (r.returncode, r.stdout) == (1, ''), (status, r)
         if unknown:
@@ -224,7 +224,7 @@ def test_a_command_says_when_no_browser_is_connected(tmp):
             ('connected', 0, '')):
         body = json.dumps({'did': 'd1', 'browser': browser}).encode()
         with html_front_end(200, body) as base:
-            r = run_cli(['navigate', 'https://example.com/'],
+            r = run_cli(['navigate', '-b', 'https://example.com/'],
                         cli_env(DAEDALUS_URL=base, DAEDALUS_TOKEN=TOK))
         assert (r.returncode, r.stderr) == (code, said), (browser, r)
 

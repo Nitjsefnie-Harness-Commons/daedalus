@@ -6,7 +6,7 @@ import sys
 import time
 
 from .invoke import ext_cmd
-from .transport import api, token, wait_for_result
+from .transport import api, tab_field, token, wait_for_result
 
 
 def do_inject_css(args):
@@ -15,9 +15,7 @@ def do_inject_css(args):
             css = f.read()
     else:
         css = args.css
-    fields: dict = {'css': css}
-    if args.chrome_tab is not None:
-        fields['tabId'] = args.chrome_tab
+    fields: dict = {'css': css, **tab_field(args.chrome_tab)}
     if args.all_frames:
         fields['allFrames'] = True
     result = ext_cmd('_inject_css', 'inject-css', **fields)
@@ -31,9 +29,7 @@ def do_remove_css(args):
             css = f.read()
     else:
         css = args.css
-    fields: dict = {'css': css}
-    if args.chrome_tab is not None:
-        fields['tabId'] = args.chrome_tab
+    fields: dict = {'css': css, **tab_field(args.chrome_tab)}
     if args.all_frames:
         fields['allFrames'] = True
     result = ext_cmd('_remove_css', 'remove-css', **fields)
@@ -44,9 +40,7 @@ def do_remove_css(args):
 def do_block_requests(args):
     cmd = {'id': '_block', 'type': 'block-requests', 'token': token(),
            'tab': 'extension',
-           'pattern': args.pattern}
-    if args.chrome_tab is not None:
-        cmd['tabId'] = args.chrome_tab
+           'pattern': args.pattern, **tab_field(args.chrome_tab)}
     sent = api('PUT', '/command', cmd)
     res = wait_for_result('_block', 'extension', sent.get('did'), 10)
     if res is None:
@@ -110,9 +104,7 @@ def do_list_block_rules(args):
 
 
 def do_net_capture(args):
-    fields = {}
-    if args.chrome_tab is not None:
-        fields['tabId'] = args.chrome_tab
+    fields: dict = tab_field(args.chrome_tab)
     if args.max:
         fields['maxRequests'] = args.max
     result = ext_cmd('_net_cap', 'net-capture', timeout=15, **fields)
@@ -124,9 +116,7 @@ def do_net_capture(args):
 
 
 def do_net_capture_stop(args):
-    fields = {}
-    if args.chrome_tab is not None:
-        fields['tabId'] = args.chrome_tab
+    fields: dict = tab_field(args.chrome_tab)
     if args.bodies:
         fields['bodies'] = True
     result = ext_cmd('_net_stop', 'net-capture-stop', timeout=30, **fields)
@@ -148,9 +138,7 @@ def do_net_capture_stop(args):
 
 
 def do_net_capture_get(args):
-    fields = {}
-    if args.chrome_tab is not None:
-        fields['tabId'] = args.chrome_tab
+    fields: dict = tab_field(args.chrome_tab)
     if args.filter:
         fields['filter'] = args.filter
     if args.bodies:

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Daedalus debug server: SSE command bridge and tab registry."""
-import socket, sys
+import re, socket, sys
 import threading, time
 from http.server import HTTPServer
 from socketserver import TCPServer, ThreadingMixIn
@@ -353,6 +353,9 @@ class Handler(RequestMixin):
             return self._json(400, {'error': 'invalid path component'})
         if not cmd_id or (not code and not cmd_type):
             return self._json(400, {'error': 'missing id or code/type'})
+        if tab and not cmd_type and not re.fullmatch('[1-9][0-9]*', tab):
+            return self._json(400, {
+                'error': f'tab is not a Chrome tab id, a number: {tab!r}'})
         # token and tab are routing and never reach the client, so a browser
         # target must travel as `tabId`; as `tab` it is stripped and the active
         # tab is hit.
@@ -368,7 +371,8 @@ class Handler(RequestMixin):
             return self._json(400, {'error': 'invalid path component'})
         except OSError:
             return self._json(500, {'error': 'command storage failure'})
-        target = f'tab={tab}' if tab else 'broadcast'
+        target = (f'tab={tab}' if tab
+                  else 'broadcast' if cmd_type else 'active tab')
         print(
             f'[PUT-CMD] {target} id={log_safe(cmd_id)} did={did}',
             flush=True)

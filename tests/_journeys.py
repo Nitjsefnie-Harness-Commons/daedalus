@@ -59,7 +59,7 @@ COMMAND_CODE = '1 + 1'
 COMMAND_RESULT = {'answer': 42, 'label': 'journey'}
 COMMAND_WORLD = 'page-main'
 
-MCP_TAB = 'journeymcp'
+MCP_TAB = '1083024111'
 MCP_COMMAND_ID = 'journey-mcp-1'
 MCP_CODE = '2 + 2'
 MCP_RESULT = {'answer': 4, 'label': 'journey-mcp'}

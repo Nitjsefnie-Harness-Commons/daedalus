@@ -39,7 +39,8 @@ REQUIRED_ARGUMENTS = {
 }
 BRANCH_ARGUMENTS = {
     'screenshot': {'include_image': True},
-    'navigate': {'tab_id': 'tab'},
+    **dict.fromkeys(('exec', 'put', 'navigate', 'reload', 'title', 'url'),
+                    {'tab_id': 'tab'}),
     'clear_cookies': {'domain': 'example.com'},
 }
 
@@ -434,7 +435,7 @@ def test_a_send_that_does_not_wait_reports_its_command(_tmp):
     marker = _mcp_tool_commands.MARKER
 
     answer = asyncio.run(composition.mcp.registered['exec'](
-        cmd_id='cmd', code='1 + 1', wait=False))
+        cmd_id='cmd', code='1 + 1', broadcast=True, wait=False))
 
     assert answer == {
         'command': {'id': 'cmd', 'code': '1 + 1', '_did': marker}}, answer
@@ -484,7 +485,7 @@ def test_a_waited_send_still_answers_its_result(_tmp):
     marker = _mcp_tool_commands.MARKER
 
     evaluated = asyncio.run(composition.mcp.registered['exec'](
-        cmd_id='cmd', code='1 + 1'))
+        cmd_id='cmd', code='1 + 1', broadcast=True))
 
     assert evaluated == {'error': None, 'world': marker,
                          'value': marker}, evaluated

@@ -11,7 +11,8 @@ from . import SEGMENT_SIG_HEADER
 from .output import MARK
 from .result_view import relative_upload_path
 from .transport import (URL, _http_error_detail, _open, _query_path, api,
-                        api_delete, api_raw, token, wait_for_result)
+                        api_delete, api_raw, tab_field, token,
+                        wait_for_result)
 
 
 def do_segment_job(args):
@@ -66,13 +67,12 @@ def do_segment_status(args):
 def do_screenshot(args):
     cmd = {'token': token(), 'id': args.id or '_ss', 'code': '',
            'tab': 'extension'}
-    cmd_payload = {'id': cmd['id'], 'type': 'screenshot'}
+    cmd_payload = {'id': cmd['id'], 'type': 'screenshot',
+                   **tab_field(args.chrome_tab)}
     if args.format:
         cmd_payload['format'] = args.format
     if args.quality:
         cmd_payload['quality'] = args.quality
-    if args.chrome_tab is not None:
-        cmd_payload['tabId'] = args.chrome_tab
 
     resp = api('PUT', '/command',
                {**cmd_payload, 'token': token(), 'tab': 'extension'})
@@ -89,7 +89,8 @@ def do_screenshot(args):
     path = result.get('path', '')
     size = result.get('size', 0)
     shown_path = relative_upload_path(path)
-    print(f'{MARK["in"]} uploaded: {shown_path} ({size} bytes)')
+    print(f'{MARK["in"]} uploaded: {shown_path} ({size} bytes) '
+          f'of {result.get("tabUrl", "?")}')
     if args.output:
         # Reused ids select whichever capture finished last; the path selects
         # this invocation's file.

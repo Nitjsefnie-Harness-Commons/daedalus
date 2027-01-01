@@ -21,7 +21,7 @@ BRIDGE_ENV = {'DAEDALUS_TOKEN': TOK, 'DAEDALUS_TOKEN_OVERRIDE': ''}
 def test_a_retried_exec_announces_and_reuses_the_live_delivery(tmp):
     with _util.bridge(tmp, env=BRIDGE_ENV) as (base, docroot):
         env = cli_env(DAEDALUS_URL=base, DAEDALUS_TOKEN=TOK)
-        argv = ['exec', 'same-id', 'document.title', '-t', '1']
+        argv = ['exec', '-b', 'same-id', 'document.title', '-t', '1']
         first = run_cli(argv, env)
         assert first.returncode == 1, (
             first.returncode, first.stdout, first.stderr)
@@ -44,7 +44,7 @@ def test_a_retried_exec_announces_and_reuses_the_live_delivery(tmp):
             published[0].read_text(encoding='utf-8'))['_did'] == first_did
 
         waiter = subprocess.Popen(
-            CLI + ['exec', 'same-id', 'document.title', '-t', '20'],
+            CLI + ['exec', '-b', 'same-id', 'document.title', '-t', '20'],
             cwd=str(_util.ROOT), env=env,
             stdout=subprocess.PIPE, stderr=subprocess.PIPE,
             text=True, encoding='utf-8')
@@ -65,7 +65,7 @@ def test_a_retried_exec_announces_and_reuses_the_live_delivery(tmp):
 def test_a_no_wait_retry_names_what_it_did_not_wait_on(tmp):
     with _util.bridge(tmp, env=BRIDGE_ENV) as (base, docroot):
         env = cli_env(DAEDALUS_URL=base, DAEDALUS_TOKEN=TOK)
-        argv = ['exec', 'same-id', 'document.title', '--no-result']
+        argv = ['exec', '-b', 'same-id', 'document.title', '--no-result']
         first = run_cli(argv, env)
         assert first.returncode == 0, (
             first.returncode, first.stdout, first.stderr)
