@@ -48,6 +48,16 @@ entry.click();
 return [before, find('#s02 [data-role=result]').textContent, reached,
   find('#s02 [data-role=code]').value];
 """
+NARROW = """
+find('.stage').style.width = '390px';
+const wide = [...document.querySelectorAll('.panel')].filter(
+  (panel) => panel.scrollWidth > panel.clientWidth).map((panel) => panel.id);
+const code = find('#s02 [data-role=history] > [title] button');
+const table = find('#s01 .panel-b');
+const shown = [table.scrollWidth > table.clientWidth, code.clientWidth > 99];
+find('.stage').style.width = '';
+return [wide, shown];
+"""
 AFTER = SETUP + """
 const target = find('#s02 [data-role=tab-select]');
 const gone = await until(
@@ -80,6 +90,8 @@ def test_a_first_token_fills_every_panel_and_no_eval_tab_is_assumed(tmp):
         assert stale == [], stale
         chosen = ran(CHOOSE % (target, target))
         assert chosen == ['', '2', True, '1 + 1'], chosen
+        narrow = ran(SETUP + NARROW)
+        assert narrow == [[], [True, True]], narrow
         real_ext_command(bridge, token, 'close', {
             'type': 'close-tab', 'tabId': int(target)})
         after = ran(AFTER % target)
