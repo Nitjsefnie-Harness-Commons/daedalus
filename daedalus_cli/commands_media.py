@@ -95,8 +95,11 @@ def do_screenshot(args):
         selector = {'path': path} if path else {'id': cmd['id']}
         ss_url = _query_path('/screenshot', selector)
         img = api_raw('GET', ss_url)
-        with open(args.output, 'wb') as f:
-            f.write(img)
+        try:
+            with open(args.output, 'wb') as f:
+                f.write(img)
+        except OSError as exc:
+            sys.exit(f'Cannot write {args.output}: {exc.strerror}')
         print(f'Saved to {args.output}')
 
 

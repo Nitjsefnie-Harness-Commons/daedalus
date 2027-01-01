@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """The CLI's failure paths: one line, on one stream, never a traceback."""
+import base64
 import contextlib
 import io
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -10,7 +12,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import _drain  # noqa: E402
 import _util  # noqa: E402
-from _cli_helpers import CLI, cli_env, run_cli  # noqa: E402
+from _cli_helpers import (BRIDGE_ENV, CLI, cli_env, run_cli,  # noqa: E402
+                          _answer_one_ext_command)
 from _frontend import html_front_end  # noqa: E402
 from _queueread import queued_command  # noqa: E402
 
@@ -84,6 +87,46 @@ ONE_OPENER = [sys.executable, '-c', (
     'c._create_https_context = lambda *a: made.append(1) or real(*a)\n'
     'api("GET", "/x"); api("GET", "/x")\n'
     'print(len(made) == 1)')]
+
+
+def test_missing_css_file_names_the_path_without_a_traceback(tmp):
+    missing = str(Path(tmp) / 'missing.css')
+    for command in ('inject-css', 'remove-css'):
+        r = run_cli([command, '--file', missing], cli_env(DAEDALUS_TOKEN=TOK))
+        assert r.returncode == 1 and not r.stdout, (command, r)
+        assert len(r.stderr.splitlines()) == 1, (command, r.stderr)
+        assert missing in r.stderr, (command, r.stderr)
+
+
+def test_screenshot_cannot_write_to_a_missing_directory(tmp):
+    path = str(Path(tmp) / 'missing' / 'shot.png')
+    with _util.bridge(tmp, env=BRIDGE_ENV) as (base, root):
+        status, upload = _util.post_json(base + '/upload', {
+            'token': TOK, 'id': 'shot', 'filename': 'shot.png',
+            'data': base64.b64encode(b'capture').decode()})
+        assert status == 200, upload
+        code, out, err, _ = _answer_one_ext_command(
+            base, root, ['screenshot', '--output', path], upload,
+            cli_env(DAEDALUS_URL=base, DAEDALUS_TOKEN=TOK))
+    assert code == 1 and 'uploaded:' in out and 'Saved to' not in out, out
+    errors = [line for line in err.splitlines()
+              if not line.startswith(transport.NO_BROWSER)]
+    assert len(errors) == 1 and path in errors[0], err
+
+
+def test_closed_stdout_is_quiet_at_write_and_at_flush(tmp):
+    del tmp
+    # Closing the only reader before spawning avoids racing the first write.
+    for unbuffered in ('', '1'):
+        read_fd, write_fd = os.pipe()
+        os.close(read_fd)
+        with os.fdopen(write_fd, 'wb') as sink, \
+                html_front_end(body=TABS) as url:
+            env = cli_env(DAEDALUS_URL=url, DAEDALUS_TOKEN=TOK,
+                          PYTHONUNBUFFERED=unbuffered)
+            r = subprocess.run(CLI + ['tabs'], cwd=str(_util.ROOT), env=env,
+                               stdout=sink, stderr=subprocess.PIPE, timeout=60)
+        assert (r.returncode, r.stderr) == (1, b''), (unbuffered, r)
 
 
 def test_interim_responses_before_the_final_one_are_skipped(tmp):
