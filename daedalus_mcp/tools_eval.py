@@ -74,8 +74,8 @@ def register(mcp, bridge):
                    timeout: float = 15.0) -> dict:
         """Evaluate JS in a tab, for 10 seconds at most whatever `timeout` is.
     `broadcast=True` instead of a `tab_id` runs it once, in the browser's
-    active tab. Waited results retain the server's exact `world` marker,
-    including `page:<hostname>`."""
+    active tab. A result keeps the server's `world`; no `value` means
+    undefined, or what `note` says."""
         return await _send_eval(
             cmd_id, code.strip(), tab_id, wait, timeout, broadcast)
 

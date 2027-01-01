@@ -1,5 +1,5 @@
 /* exported registerTab, registerAllTabs, _watchTab, _tabUntil, _wakeTab */
-/* global config, configured, bridgeHeaders, _raceMainWorldEval */
+/* global config, configured, bridgeHeaders, _browserPages, _raceMainWorldEval */
 
 // fetch resolves normally for 401, 413 and 500, so error handling is centralised
 // here. Returns the parsed answer, or null when refused or never arrived.
@@ -103,8 +103,11 @@ const _WAKE_TIMEOUT_MS = 5000;
 
 // A tab Chrome discarded to save memory has no page until it is loaded again. One still
 // loading at the bound is left to the command, which reports what it meets.
-async function _wakeTab(tabId) {
-  const { discarded } = await chrome.tabs.get(tabId);
+async function _wakeTab(tabId, execution) {
+  const { discarded, url, pendingUrl } = await chrome.tabs.get(tabId);
+  if (/^(chrome|chrome-untrusted|devtools|edge|brave|opera|vivaldi):/.test(url || pendingUrl)) {
+    _browserPages.set(execution, url || pendingUrl);
+  }
   if (!discarded) return;
   await chrome.tabs.reload(tabId);
   await _tabUntil(tabId, (tab) => tab.status === 'complete', _WAKE_TIMEOUT_MS);

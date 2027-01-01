@@ -100,6 +100,7 @@ function openContentFrame(doc) {
   doc.frame = { get lastError() { return frameLastError; } };
   const context = vm.createContext({
     window: { addEventListener() {}, postMessage() {} },
+    MutationObserver: class { observe() {} },
     document: {
       documentElement: spec.documentElementDeferred ? null
                                             : doc.documentElement,

@@ -1,4 +1,4 @@
-/* exported config, loadConfig, configured, _executionContext, postResult */
+/* exported config, loadConfig, configured, _executionContext, postResult, _browserPages */
 /* global DEFAULT_SERVER, _loadSeenDids, stopStream, startStream */
 /* global bridgeHeaders, _timingFor, _stamp */
 
@@ -80,7 +80,14 @@ function _executionContext(cmd) {
   return Object.freeze(execution);
 }
 
+// By execution, the address of a tab closed to extensions.
+const _browserPages = new WeakMap();
+
 async function postResult(execution, result, error, tabId, extra = {}) {
+  if (error && _browserPages.has(execution)) {
+    error = `The tab shows ${_browserPages.get(execution)}, a page of the browser itself,`
+      + ` which Chrome closes to extensions: ${error}`;
+  }
   const payload = {
     token: execution.resultRoute.token,
     tabId: tabId || 'extension',
@@ -108,7 +115,6 @@ async function postResult(execution, result, error, tabId, extra = {}) {
         body,
       });
     } catch (e) {
-      // Only the last network error is logged.
       lastStatus = 0;
       if (attempt === 2) console.error('[Daedalus] Result POST failed:', e);
     }

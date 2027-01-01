@@ -56,11 +56,12 @@ async function _evalViaCdp(cmd, chromeTabId, pageSilent, documentId) {
     return false;
   }
   _stamp(timing, 'sw_cdp_ready');
-  const finish = async (val, err) => {
+  const finish = async (val, err, note) => {
     _stamp(timing, 'sw_cdp_eval_done');
     try {
       await postResult(
-        cmd._execution, val, err, String(chromeTabId), { world: 'cdp' });
+        cmd._execution, val, err, String(chromeTabId),
+        { world: 'cdp', ...(note ? { note } : {}) });
     } catch (_) {}
     return true;
   };
@@ -83,26 +84,20 @@ async function _evalViaCdp(cmd, chromeTabId, pageSilent, documentId) {
     let expression = cmd.code;
     try {
       if (/\breturn\b/.test(cmd.code)) {
-        // `return` needs a function wrapper only when the source is a body, not an
-        // expression containing the word. Not a security boundary: submitted text can escape
-        // the probe wrapper. Without a successful probe, assume a body.
-        const stripped = cmd.code.replace(/[\s;]+$/, '');
-        let isExpr = false;
+        // Nothing runs past the throw: a SyntaxError is a bare `return`. Without a
+        // successful probe, assume one.
+        let bare = true;
         let probe;
         try {
           probe = await _raceMainWorldEval(evaluate({
-            expression: 'typeof (function(){return (async()=>{return ('
-              + stripped + '\n)})()})',
-            returnByValue: true }), 'shape probe');
-          isExpr = !probe.exceptionDetails;
+            expression: 'throw 0;' + cmd.code, replMode: true }), 'shape probe');
+          bare = /^SyntaxError/.test(_cdpError(probe));
         } catch (error) {
           if (error.unanswered) return await notRun(_PAGE_SILENT);
         } finally {
           _releaseCdpObjects(chromeTabId, probe);
         }
-        if (!isExpr) {
-          expression = _asFunctionBody(cmd.code);
-        }
+        if (bare) expression = _asFunctionBody(cmd.code);
       }
     } catch (_) {
       // A non-string code value can fail the checks above; nothing is dispatched yet.
@@ -112,6 +107,7 @@ async function _evalViaCdp(cmd, chromeTabId, pageSilent, documentId) {
     // could run its side effects twice.
     let val;
     let err;
+    let note;
     let dispatched;
     let evaluated;
     try {
@@ -121,8 +117,7 @@ async function _evalViaCdp(cmd, chromeTabId, pageSilent, documentId) {
       err = _cdpError(evaluated);
       if (!err) {
         const settled = await _cdpSettle(chromeTabId, evaluated.result);
-        val = settled.value;
-        err = settled.error;
+        ({ value: val, error: err, note } = settled);
       } else {
         _releaseCdpObjects(chromeTabId, evaluated);
       }
@@ -140,7 +135,7 @@ async function _evalViaCdp(cmd, chromeTabId, pageSilent, documentId) {
           (late) => _releaseCdpObjects(chromeTabId, late), () => {});
       }
     }
-    return await finish(val, err);
+    return await finish(val, err, note);
   } finally {
     await claim.release();
   }
@@ -228,7 +223,33 @@ function _asFunctionBody(code) {
     + code + '\n})()';
 }
 
-function _executeMainWorldEval(code, timed, detached) {
+// Injected alone, so it holds all it uses. With `code` null it only carries `value`, which
+// is how CDP reads one.
+function _executeMainWorldEval(code, timed, detached, value) {
+  // Chrome carries only what has a JSON form and drops or empties the rest, so such a value
+  // is named in a `note` in place of a result.
+  function carry(value) {
+    const none = (what) => ({ note: what + ', which has no JSON form' });
+    const isNode = (v) => typeof v?.nodeType === 'number' && typeof v.nodeName === 'string';
+    const type = typeof value;
+    if (type === 'bigint' || (type === 'number' && !Number.isFinite(value))) {
+      return none(`the ${type} ${value}`);
+    }
+    if (type === 'function' || type === 'symbol') return none('a ' + type);
+    if (type !== 'object' || value === null) return { r: value };
+    if (value.nodeType === 1) return none(`a <${value.nodeName.toLowerCase()}> element`);
+    if (typeof value.toJSON === 'function') return { r: value.toJSON() };
+    if (ArrayBuffer.isView(value)) return { r: { ...value } };
+    const tag = Object.prototype.toString.call(value).slice(8, -1);
+    const keys = Object.keys(value);
+    const plain = tag === 'Object' || (tag === 'Array' && !keys.length);
+    if (!isNode(value) && (plain || !keys.every((key) => isNode(value[key])))) {
+      return { r: value };
+    }
+    return none(/(Error|Exception)$/.test(tag)
+      ? `the error "${value}"` : 'a value of type ' + tag);
+  }
+  if (code === null) return carry(value);
   const now = () => {
     try { return performance.timeOrigin + performance.now(); } catch (_) {}
   };
@@ -249,28 +270,34 @@ function _executeMainWorldEval(code, timed, detached) {
       ...value,
       ms: +(performance.now() - started).toFixed(1),
     });
-    const settled = (value) => Promise.resolve(value).then(
-      (result) => complete({ r: result }),
-      (error) => complete({ e: failure(error) }));
+    const settled = (value, note) => Promise.resolve(value).then(
+      (result) => complete(
+        note && result === undefined ? { note } : carry(result)),
+    ).catch((error) => complete({ e: failure(error) }));
     const answer = (value) => (!detached && typeof value?.then === 'function'
-      ? settled(value) : complete({ r: value }));
+      ? settled(value) : complete(detached ? {} : carry(value)));
+    const parses = (source) => {
+      try { new Function(source); return true; } catch (_) { return false; }
+    };
     const stripped = code.replace(/[\s;]+$/, '');
-    let isExpr = false;
-    try {
-      new Function('return (async()=>{return (' + stripped + '\n)})()');
-      isExpr = true;
-    } catch (_) {}
     const hasAwait = code.includes('await');
     const hasReturn = /\breturn\b/.test(code);
-    if (hasAwait) {
-      const body = isExpr
-        ? 'return (async()=>{return (' + stripped + '\n)})()'
-        : 'return (async()=>{' + code + '\n})()';
-      return settled((new Function(body))());
-    }
-    if (hasReturn) {
-      const body = isExpr ? 'return (' + stripped + '\n)' : code;
-      return answer((new Function(body))());
+    if (hasAwait || hasReturn) {
+      const asExpression = 'return (async()=>{return (' + stripped + '\n)})()';
+      if (parses(asExpression)) {
+        return hasAwait ? settled((new Function(asExpression))())
+          : answer((new Function('return (' + stripped + '\n)'))());
+      }
+      // A static block takes neither word outside a function of its own, so one that
+      // parses holds them only in strings, comments or functions.
+      if (!parses('class A{static{' + code + '\n}}')) {
+        return hasAwait
+          ? settled((new Function('return (async()=>{' + code + '\n})()'))(),
+            'undefined; a script with `await` outside a function answers only what it'
+              + ' returns on this page')
+          : answer((new Function(code))());
+      }
+      if (hasAwait) return settled(eval(code));
     }
     return answer(eval(code));
   } catch (error) {
@@ -290,7 +317,7 @@ async function handleEval(cmd) {
   chromeTabId = typeof chromeTabId === 'number'
     ? chromeTabId : parseInt(chromeTabId);
   try {
-    await _wakeTab(chromeTabId);
+    await _wakeTab(chromeTabId, cmd._execution);
   } catch (error) {
     return postResult(
       cmd._execution, null, error.message, String(chromeTabId));
@@ -380,6 +407,7 @@ async function handleEval(cmd) {
     _copyStamps(timing, res, ['pg_eval_start', 'pg_eval_end']);
     const extra = { world: 'page-main' };
     if (isEnvelope && typeof res.ms === 'number') extra.exec_ms = res.ms;
+    if (isEnvelope && typeof res.note === 'string') extra.note = res.note;
     await postResult(
       cmd._execution, val, err, String(chromeTabId), extra);
     return;

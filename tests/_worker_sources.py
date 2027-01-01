@@ -278,6 +278,7 @@ function contentScriptPage() {
   const attributes = new Map();
   return {
     crypto: { randomUUID: () => 'content-doc-token' },
+    MutationObserver: class { observe() {} },
     document: {
       documentElement: {
         setAttribute(name, value) { attributes.set(name, String(value)); },

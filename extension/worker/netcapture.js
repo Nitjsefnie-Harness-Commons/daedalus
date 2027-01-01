@@ -151,7 +151,7 @@ async function handleNetCapture(cmd) {
       return postResult(cmd._execution, { already: true, tabId: chromeTabId, buffered: _netCaptures[chromeTabId].requests.length }, null, 'extension');
     }
 
-    await _wakeTab(chromeTabId);
+    await _wakeTab(chromeTabId, cmd._execution);
 
     // Published only after attach and Network.enable succeed: earlier, the next
     // call would answer `already: true` over an unattached tab, and a failed

@@ -6,7 +6,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import _util  # noqa: E402
-from _deliveries import real_eval  # noqa: E402
+from _deliveries import real_eval, real_ext_command  # noqa: E402
 from _noderun import run_node_program  # noqa: E402
 from _realbrowser import (BrowserEnvironmentSkipped,  # noqa: E402
                           eval_page_server, real_extension_page)
@@ -29,6 +29,39 @@ CASES = (
     ('(() => { throw undefined; })()', None, NO_REASON),
 )
 
+# These run on the two channels of a real page alone: `page.js` names no value.
+NO_FORM = ', which has no JSON form'
+ANSWERS: tuple = (
+    ('document.title; // return, await', {'result': 'TITLE'}),
+    ('let t = "await"; (() => { return t; })()', {'result': 'await'}),
+    ('let u = 1; (async () => { await 0; return u; })()', {'result': 1}),
+    ('if (true) return 7', {'result': 7}),
+    ('null', {'result': None}),
+    ('undefined', {}),
+    ('new Date(0)', {'result': '1970-01-01T00:00:00.000Z'}),
+    ('new Uint8Array(1)', {'result': {'0': 0}}),
+    ('[{}]', {'result': [{}]}),
+    ('document.body', {'note': 'a <body> element' + NO_FORM}),
+    ('document', {'note': 'a value of type HTMLDocument' + NO_FORM}),
+    ('document.querySelectorAll("body")',
+     {'note': 'a value of type NodeList' + NO_FORM}),
+    ('Promise.resolve(new Map([[1, 2]]))',
+     {'note': 'a value of type Map' + NO_FORM}),
+    ('new TypeError("x")', {'note': 'the error "TypeError: x"' + NO_FORM}),
+    ('NaN', {'note': 'the number NaN' + NO_FORM}),
+    ('10n', {'note': 'the bigint 10' + NO_FORM}),
+    ('() => 1', {'note': 'a function' + NO_FORM}),
+    # The page's own channel cannot answer the value, and says so.
+    ('const five = await 5; five', {'cdp': {'result': 5}, 'page-main': {
+        'note': 'undefined; a script with `await` outside a function answers '
+                'only what it returns on this page'}}),
+    # A page that replaced its document keeps the relay of its GM calls.
+    ('await GM.setValue("k", 5)', {'cdp': {}, 'page-main': {}}),
+    ('document.open(); document.write("<p>n</p>"); document.close(); 1',
+     {'result': 1}),
+    ('await GM.getValue("k")', {'result': 5}),
+)
+
 # `main` calls the injected function; `relay` and `blob` post to page.js, the
 # latter on a page whose policy leaves only its script element.
 _PROGRAM = r"""
@@ -36,7 +69,8 @@ const fs = require('fs');
 const vm = require('vm');
 const [root, codesText] = process.argv.slice(1);
 function load(file, globals) {
-  const context = vm.createContext({ performance, setTimeout, ...globals });
+  const context = vm.createContext({ performance, setTimeout,
+    MutationObserver: class { observe() {} }, ...globals });
   context.window = context;
   vm.runInContext(fs.readFileSync(root + file, 'utf8'), context,
     { filename: root + file });
@@ -124,3 +158,32 @@ def test_a_script_answers_alike_on_a_page_with_a_strict_policy(tmp):
                     assert error == answer['error'], (code, answer)
                 else:
                     assert answer['error'].startswith('Uncaught'), answer
+            title = real_eval(
+                bridge, token, tab, 'outcome', 'document.title')['result']
+            for code, expected in ANSWERS:
+                answer = real_eval(bridge, token, tab, 'outcome', code)
+                told = {key: answer[key] for key in ('result', 'note')
+                        if key in answer}
+                expected = expected.get(world, expected)
+                if expected.get('result') == 'TITLE':
+                    expected = {'result': title}
+                assert answer['error'] is None, (code, answer)
+                assert told == expected, (code, world, answer)
+
+
+def test_an_error_on_a_page_of_the_browser_names_it(tmp):
+    token = 'browserpagetok'
+    with _util.bridge(tmp, env={
+            'DAEDALUS_TOKEN_OVERRIDE': '', 'DAEDALUS_TOKEN': token,
+            'DAEDALUS_MCP_PORT': '0'}) as (bridge, _docroot), \
+            eval_page_server() as pages, \
+            real_extension_page(tmp, bridge, token, pages + '/plain.html'):
+        def run(kind, **fields):
+            return real_ext_command(
+                bridge, token, 'page', {'type': kind, **fields})
+        tab = run('open-tab', url='chrome://version')['result']['tabId']
+        for answer in (real_eval(bridge, token, tab, 'page', '1'),
+                       run('screenshot', tabId=tab)):
+            assert answer['error'].startswith(
+                'The tab shows chrome://version/, a page of the browser'
+                ' itself, which Chrome closes to extensions: '), answer

@@ -9,8 +9,8 @@ const GM_STORAGE_HANDLERS = new Set([
 // In-flight GM.xmlhttpRequest: page request id -> the worker's AbortController id.
 // Deleted on settle or cancel, so a late abort is a no-op.
 const _fetchIds = {};
-// Unique only among this frame's in-flight fetches, and not a capability: an abort can
-// only name an id this frame's own map holds.
+// Unique among this frame's fetches, and no capability: an abort can only name an id
+// this frame's map holds.
 const _fetchIdPrefix = Math.random().toString(36).slice(2);
 let _fetchSeq = 0;
 // Relay body slices by fetch id; a request no longer held refuses them.
@@ -31,7 +31,14 @@ function _takeSlice(msg) {
   return true;
 }
 
-window.addEventListener('message', (e) => {
+// `document.open` removes the window's listeners and every node.
+function _onMessage(listener) {
+  const listen = () => window.addEventListener('message', listener);
+  listen();
+  new MutationObserver(listen).observe(document, { childList: true });
+}
+
+_onMessage((e) => {
   if (e.source !== window || !e.data || e.data.direction !== 'daedalus-page-to-bg') return;
   try {
     _relay(e.data);
@@ -73,7 +80,7 @@ function _relay(msg) {
   }
 
   if (msg.handler === 'abortRequest') {
-    // The background knows the fetch by the id minted here, not the page's id.
+    // The background knows the id minted here, not the page's.
     const fetchId = _fetchIds[msg.target];
     if (fetchId) {
       delete _fetchIds[msg.target];
@@ -119,7 +126,7 @@ function _relay(msg) {
         window.postMessage({ direction: 'daedalus-bg-to-page', reqId, handler: 'xmlhttpRequest',
           event: resp.timedOut ? 'timeout' : 'error', error: resp.error }, '*');
       } else {
-        // finalUrl is the post-redirect URL; msg.url is only a fallback.
+        // finalUrl is the post-redirect URL.
         window.postMessage({ direction: 'daedalus-bg-to-page', reqId, handler: 'xmlhttpRequest', event: 'load',
           status: resp.status, statusText: resp.statusText || '',
           data: resp.data, headers: resp.headers,
@@ -175,7 +182,7 @@ function _stamped(timing, name) {
   return { ...timing, [name]: performance.timeOrigin + performance.now() };
 }
 
-window.addEventListener('message', (e) => {
+_onMessage((e) => {
   if (e.source !== window || !e.data || e.data.direction !== 'daedalus-eval-result') return;
   const msg = e.data;
   let result = msg.r;

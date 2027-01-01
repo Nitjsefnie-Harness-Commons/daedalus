@@ -43,7 +43,7 @@ async function handleScreenshot(cmd) {
       chromeTabId = active.id;
     }
     chromeTabId = typeof chromeTabId === 'number' ? chromeTabId : parseInt(chromeTabId);
-    await _wakeTab(chromeTabId);
+    await _wakeTab(chromeTabId, cmd._execution);
     let tab;
     const fmt = cmd.format || 'png';
     // captureVisibleTab captures the window's ACTIVE tab, so the target is brought
