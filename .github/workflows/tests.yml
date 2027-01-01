@@ -59,6 +59,7 @@ jobs:
       pull-requests: read
     outputs:
       matrix: ${{ steps.classify.outputs.matrix }}
+      serial: ${{ steps.classify.outputs.serial }}
       docs_only: ${{ steps.classify.outputs.docs_only }}
       workflows: ${{ steps.classify.outputs.workflows }}
 
@@ -607,9 +608,8 @@ jobs:
           javascript-any-character: 'true'
           javascript-all-files: 'true'
 
-      # The gate answers the cache-poisoning findings: an untrusted event
-      # never writes cross-run state, and a push of main is the one trigger
-      # whose checkout this repository produced.
+      # Only a push of main saves it: an untrusted event never writes
+      # cross-run state, which is what the cache-poisoning findings ask.
       - name: Save the pip cache
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         if: ${{ !cancelled() && github.event_name == 'push'
@@ -621,8 +621,7 @@ jobs:
             ~\AppData\Local\pip\Cache
           key: pip-${{ runner.os }}-${{ matrix.python }}-${{ hashFiles('requirements-*.txt') }}
 
-  # Every suite once more in one process per cell, which test-ratchet's
-  # `-n auto` run never does.
+  # Every suite once more without `-n auto`, one process per leg.
   serial:
     needs:
       - changes
@@ -634,7 +633,7 @@ jobs:
     if: ${{ !cancelled() && !failure() }}
     strategy:
       fail-fast: false
-      matrix: ${{ fromJSON(needs.changes.outputs.matrix) }}
+      matrix: ${{ fromJSON(needs.changes.outputs.serial) }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 40
 
@@ -683,6 +682,7 @@ jobs:
       - name: Run every suite serially
         env:
           PYTHONDONTWRITEBYTECODE: "1"
+          DAEDALUS_SERIAL_INITIALS: ${{ matrix.initials }}
         run: python -m pytest tests/
 
       - name: Save the pip cache

@@ -19,6 +19,9 @@ FULL_MATRIX = {
 
 DOCUMENTATION_MATRIX = {'os': ['ubuntu-latest'], 'python': ['3.15']}
 
+# Test file initials, each about half of Windows' time.
+SERIAL_INITIALS = {'windows-latest': ('a-e', 'f-z')}
+
 _HEX40 = frozenset('0123456789abcdef')
 
 # The compare endpoint caps `files` at 300 entries; a truncated list can read
@@ -130,12 +133,20 @@ def event_from_environment(environ):
     }
 
 
+def serial_legs(matrix):
+    return {'include': [
+        {'os': system, 'python': python, 'initials': initials}
+        for system in matrix['os'] for python in matrix['python']
+        for initials in SERIAL_INITIALS.get(system, ('a-z',))]}
+
+
 def write_outputs(path, documentation, matrix, workflows):
     if not path:
         return
     with open(path, 'a', encoding='utf-8') as handle:
         handle.write(f"docs_only={'true' if documentation else 'false'}\n")
         handle.write(f'matrix={json.dumps(matrix)}\n')
+        handle.write(f'serial={json.dumps(serial_legs(matrix))}\n')
         handle.write(f"workflows={'true' if workflows else 'false'}\n")
 
 

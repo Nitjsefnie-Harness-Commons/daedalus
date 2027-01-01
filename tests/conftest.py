@@ -23,6 +23,9 @@ SKIP_ALLOWED = pytest.StashKey[bool]()
 CONFINED = collections.defaultdict(dict)
 INSTALLED = tuple(Path(sysconfig.get_path(key)).resolve() for key in (
     'stdlib', 'platstdlib', 'purelib', 'platlib'))
+# A leg of CI's serial pass; popped so that no child pytest inherits it.
+INITIALS = os.environ.pop('DAEDALUS_SERIAL_INITIALS', '')
+collect_ignore_glob = [f'test_[!{INITIALS}]*'] if INITIALS else []
 
 
 def pytest_configure(config):

@@ -30,7 +30,8 @@ look broken when it is not.
 
 **Run one suite file at a time** - `python3 -m pytest tests/<file>.py`;
 in CI, test-ratchet shards run every suite with `-n auto`, and a `serial` job
-runs `python3 -m pytest tests/` in each OS and Python cell.
+runs `python3 -m pytest tests/` in each OS and Python cell, in two legs on
+Windows.
 
 **Run `pylint` as a single invocation over all files.** Split it and the
 cross-file duplicate check is silently skipped.
