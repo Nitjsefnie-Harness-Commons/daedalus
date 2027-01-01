@@ -1122,15 +1122,12 @@ jobs:
       - size-baseline
       - thresholds
     runs-on: ubuntu-latest
-    # The poll
-    # bound (DAEDALUS_SECRETS_POLL_BOUND_S below) IS the gitleaks job's own
-    # 10-minute backstop, so a scan unreported by then is refused, not waited
-    # on. A superseded cancellation makes two reads before the
-    # scan wait; the deadline-straddling poll and the scan's jobs read add
-    # two after it. Ten minutes plus four two-minute read ceilings reserves
-    # 18 of these 20; poll-sleep overshoot, reporting and the freshness step
-    # use the rest. A non-superseded cancellation makes three reads and
-    # returns red without the scan poll.
+    # The poll bound (DAEDALUS_SECRETS_POLL_BOUND_S below) IS the gitleaks
+    # job's own 10-minute backstop: a scan unreported by then is refused. A
+    # superseded cancellation makes two reads before the scan wait; the
+    # deadline-straddling poll and the scan's jobs read add two after it. Ten
+    # minutes plus four two-minute read ceilings reserves 18 of these 20;
+    # poll-sleep overshoot, reporting and the freshness step use the rest.
     timeout-minutes: 20
     # A job-level block replaces the workflow-level one rather than adding.
     # actions read lets GITHUB_TOKEN list workflow runs for the supersession
@@ -1204,3 +1201,6 @@ jobs:
             .github/comment-share.json
             .github/size-baseline.json
             .github/test-times.json
+          bot-paths: |
+            41898282+github-actions[bot]@users.noreply.github.com .github/ci-thresholds.json
+            41898282+github-actions[bot]@users.noreply.github.com .github/journey-budget.json

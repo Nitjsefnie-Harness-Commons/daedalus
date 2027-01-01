@@ -54,3 +54,6 @@ jobs:
             requirements-pip-audit.txt
             requirements-zizmor.txt
           external-id: daedalus-gate-freshness/v1
+          bot-paths: |
+            41898282+github-actions[bot]@users.noreply.github.com .github/ci-thresholds.json
+            41898282+github-actions[bot]@users.noreply.github.com .github/journey-budget.json
