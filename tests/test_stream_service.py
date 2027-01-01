@@ -127,6 +127,36 @@ def test_browser_state_follows_the_streams_that_take_commands(_tmp):
         assert service.browser_state('tok') == 'absent', tab
 
 
+def test_a_token_serves_one_browser_at_a_time(_tmp):
+    service: Any = _load_service('stream_service_one_browser')
+    clock = [0]
+    service._monotonic = lambda: clock[0]
+    service.register('tok', 'extension')  # an extension without an id
+    first = service.register('tok', 'extension', 'a')
+    assert service.browser_state('tok') == 'connected'
+    service.write_remembered(
+        _RecordingByteSink(), 'tok', first[1], 90, {'id': 'x', '_did': 'd'})
+    for other in ('b', ''):
+        assert service.register('tok', 'extension', other) is None, other
+        assert not first[1].is_set(), other
+    assert service.browser_state('tok') == 'contested'
+    clock[0] += 60
+    assert service.browser_state('tok') == 'connected'
+
+    again = service.register('tok', 'extension', 'a')
+    assert first[1].is_set()
+    service.unregister(*again)
+    clock[0] += 59
+    assert (service.admits('tok', 'a'), service.admits('tok', 'b')) == (
+        True, False)
+    clock[0] += 1
+    _stream, killed = service.register('tok', 'extension', 'b')
+    assert service.browser_state('tok') == 'connected'
+    sink = _RecordingByteSink()
+    service.resend_unanswered(sink, 'tok', killed)
+    assert sink.data == b'', 'a command of one browser reached the other'
+
+
 def test_queue_drain_honors_explicit_ttl_and_frame_writer(tmp):
     service = _load_service('stream_service_queue_drain')
     qdir = Path(tmp) / 'commands' / 'tok'

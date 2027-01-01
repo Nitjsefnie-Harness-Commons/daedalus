@@ -45,6 +45,10 @@ The extension generates a token on first install and stores it in
 `chrome.storage.local`. Copy that token from the options page; the bridge and
 its clients use the same value.
 
+A token serves one browser at a time. A second browser or Chrome profile with
+the same token is refused, its options page says so, and it connects within
+two minutes after the first one is closed.
+
 The extension has no default bridge URL. Leave its options page open for the
 first-run setup below.
 

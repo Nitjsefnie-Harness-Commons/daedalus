@@ -166,13 +166,17 @@ STILL_QUEUED = (f'{NO_BROWSER}. The command stays queued and runs if one '
                 'connects before it expires (90 s by default).')
 
 
+CONTESTED = ('Another browser with this token was refused; commands reach '
+             'only the one that was connected first')
+
+
 def connected_tabs(answer):
     """The tab list of a `/tabs?browser=1` answer, or None with no browser to
     have tabs. An older bridge answers the bare list."""
     if not isinstance(answer, dict):
         return answer or []
     state, tabs = answer['browser'], answer['tabs']
-    return tabs if state == 'connected' or (
+    return tabs if state in ('connected', 'contested') or (
         tabs and state == 'reconnecting') else None
 
 
@@ -346,6 +350,8 @@ def api(method, path, body=None, timeout=30, headers=None):
         if browser == 'reconnecting':
             print(f'{NO_BROWSER} right now; it may be reconnecting.',
                   file=sys.stderr)
+    if isinstance(answer, dict) and answer.get('browser') == 'contested':
+        print(f'{CONTESTED}.', file=sys.stderr)
     return answer
 
 

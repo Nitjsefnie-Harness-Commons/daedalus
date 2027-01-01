@@ -788,6 +788,13 @@ and never reaches this gate.
   response's `Connection: close` is load-bearing: with `keep-alive`,
   `BaseHTTPRequestHandler` holds the socket open after the loop ends, the
   client sees silence instead of EOF, and its reconnect waits out a watchdog.
+  One browser per token: the extension sends the id it makes once per
+  installation (`daedalus-browser` in `chrome.storage.local`) as
+  `X-Daedalus-Browser` on `/stream`, `/sync-tabs`, `/register` and
+  `/unregister`, and `stream_service.admits` answers another id 409 while the
+  token's browser is connected and for `RECONNECT_SECONDS` after its stream
+  ended. A missing id (an older extension) gives way to any other. What one
+  browser was given and has not answered is never written to the next.
 - `POST /poll` (body `{token}`): consume the token's legacy broadcast command
   file `commands/<token>.json`, for a client holding no SSE stream. Takes the
   same logical claim the SSE drain takes, so one command reaches one consumer:
@@ -836,11 +843,13 @@ and never reaches this gate.
   routing `token` and `tab`, plus `_did` set to that id), so a caller that must
   answer the command need not read the queue directory, and `browser`,
   `stream_service.browser_state`'s word for the token: `connected` while a
-  stream that takes its commands (any but a dashboard's) is live,
+  stream that takes its commands (any but a dashboard's) is live, or
+  `contested` for 60 s after another browser was refused meanwhile,
   `reconnecting` for 60 s, the ceiling of the extension's backoff, after the
   last one ended or the bridge started, else `absent`. The command is queued in
   every state; the CLI and the MCP tools fail at once on `absent` and only
-  mention `reconnecting`. The SSE frame carries
+  mention `reconnecting` and `contested` (the CLI on stderr, MCP in a timeout
+  or a result's error text). The SSE frame carries
   the same id as `_did` so the extension can dedup a redelivery. Commands
   unclaimed for `DAEDALUS_CMD_TTL` seconds (default 90) are dropped, not
   delivered stale. An eval's `tab` is a

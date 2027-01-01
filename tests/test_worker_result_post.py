@@ -41,6 +41,7 @@ const chrome = {
         const found = {};
         for (const key of keys) {
           if (key === 'daedalus-token') found[key] = 'result-token';
+          if (key === 'daedalus-browser') found[key] = 'b1';
           if (key === 'daedalus-server') {
             found[key] = SERVER;
           }

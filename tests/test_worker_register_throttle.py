@@ -48,7 +48,7 @@ const chrome = {
   storage: {
     local: {
       get: async () => ({
-        'daedalus-token': 'register-token',
+        'daedalus-token': 'register-token', 'daedalus-browser': 'b1',
         'daedalus-server': 'https://bridge.example.com',
       }),
     },

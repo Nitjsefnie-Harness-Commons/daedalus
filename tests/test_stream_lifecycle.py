@@ -64,6 +64,35 @@ def test_a_command_lost_in_a_dead_stream_reaches_its_replacement(tmp):
     assert (frames[0]['_did'], frames[0]['chromeTab']) == (lost, '7'), frames
 
 
+def test_a_second_browser_is_refused_on_every_route_of_an_extension(tmp):
+    plain = {'Authorization': 'Bearer lifecycle-test'}
+    first, second = (
+        {**plain, 'X-Daedalus-Browser': name} for name in 'ab')
+    stream, tabs = '/stream?tab=extension', '/tabs?browser=1'
+    routes = ('/register', '/unregister', '/sync-tabs')
+    body = {'tabId': '1', 'tabs': [{'tabId': '1'}]}
+    with _util.bridge(tmp, env={'DAEDALUS_TOKEN': 'lifecycle-test'}) as (
+            base, _):
+        held, _ = _util.header_stream(base, stream, first.items())
+        for route in routes:
+            assert _util.post_json(
+                base + route, body, headers=first)[0] == 200, route
+        seen = _util.get_json(base + tabs, headers=first)
+        assert (seen[0], seen[1]['browser']) == (200, 'connected'), seen
+        conn, refused = _util.header_stream(base, stream, second.items())
+        assert refused.status == 409
+        assert b'in use by another browser' in refused.read()
+        conn.close()
+        for route in routes:
+            assert _util.post_json(
+                base + route, body, headers=second)[0] == 409, route
+        assert _util.get_json(base + tabs, headers=second)[0] == 409
+        seen = _util.get_json(base + tabs, headers=plain)[1]
+        held.close()
+    assert seen['browser'] == 'contested', seen
+    assert [tab['tabId'] for tab in seen['tabs']] == ['1'], seen
+
+
 def _wait_for_stream_count(base, expected):
     deadline = time.time() + 5
     while True:

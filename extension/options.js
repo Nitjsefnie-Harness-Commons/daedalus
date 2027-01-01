@@ -3,11 +3,27 @@ const serverEl = document.getElementById('server');
 const statusEl = document.getElementById('status');
 const saveBtn = document.getElementById('save');
 
+const IN_USE = 'Another browser is connected with this token. Close it, and '
+  + 'this one connects within two minutes';
+
+function askBridge(server, token) {
+  return chrome.storage.local.get(['daedalus-browser']).then(d => fetch(
+    server + '/tabs', { headers: {
+      'Authorization': 'Bearer ' + token,
+      'X-Daedalus-Browser': d['daedalus-browser'] || '',
+    } }));
+}
+
 // background.js generates the token on first run.
 chrome.storage.local.get(['daedalus-token', 'daedalus-server'], (data) => {
   tokenEl.value = data['daedalus-token'] || '(generating...)';
   serverEl.value = data['daedalus-server'] || '';
   updateStatus(data['daedalus-token'] || '');
+  if (data['daedalus-token'] && data['daedalus-server']) {
+    askBridge(data['daedalus-server'], data['daedalus-token'])
+      .then(r => { if (r.status === 409) setStatus('err', IN_USE); })
+      .catch(() => {});  // Save says what is wrong with an address
+  }
   if (!data['daedalus-token']) {
     const poll = setInterval(() => {
       chrome.storage.local.get(['daedalus-token'], (d) => {
@@ -35,10 +51,10 @@ saveBtn.addEventListener('click', () => {
       return;
     }
     if (token) {
-      fetch(server + '/tabs', { headers: { 'Authorization': 'Bearer ' + token } })
+      askBridge(server, token)
         .then(r => r.ok ? r.json() : Promise.reject(r.status))
         .then(() => setStatus('ok', 'Connected — token saved'))
-        .catch(e => setStatus('err', 'Server unreachable: ' + e));
+        .catch(e => setStatus('err', e === 409 ? IN_USE : 'Server unreachable: ' + e));
     }
   });
 });

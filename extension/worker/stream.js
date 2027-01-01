@@ -140,7 +140,8 @@ async function startStream() {
 
   try {
     const resp = await fetch(url, {
-      signal: controller.signal, headers: bridgeAuth(config.token),
+      signal: controller.signal,
+      headers: bridgeAuth(config.token, config.browserId),
     });
     if (!resp.ok || !resp.body) {
       console.error('[Daedalus] Stream failed:', resp.status);
