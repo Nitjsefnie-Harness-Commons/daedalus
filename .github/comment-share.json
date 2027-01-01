@@ -563,10 +563,6 @@
     3236,
     14880
   ],
-  "tests/_mcp_import_fixtures.py": [
-    161,
-    1065
-  ],
   "tests/_mcp_poll_outcome.py": [
     236,
     383
