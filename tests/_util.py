@@ -191,24 +191,16 @@ def require_undecodable_names(directory):
         os.rmdir(probe)
 
 
-_drawn_ports = set()
+_held_ports = []
 
 
 def free_port():
-    # For a test that wants a dead address and never binds it. Fixtures bind
-    # port 0 instead; two tests swap this helper for a squatted port to guard
-    # that. A handed-out number is never repeated; the bounded redraw raises
-    # rather than looping forever.
-    for _attempt in range(100):
-        with socket.socket() as s:
-            s.bind(('127.0.0.1', 0))
-            port = s.getsockname()[1]
-        if port not in _drawn_ports:
-            _drawn_ports.add(port)
-            return port
-    raise RuntimeError(
-        'free_port: 100 draws without a fresh port — the no-repeat set has '
-        'consumed too much of the ephemeral range')
+    # A dead address, held bound and never listening so nobody else gets it.
+    # Fixtures bind port 0 instead; two tests swap this helper to guard that.
+    held = socket.socket()
+    held.bind(('127.0.0.1', 0))
+    _held_ports.append(held)
+    return held.getsockname()[1]
 
 
 def drain_lines(proc, collected=None):
