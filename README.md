@@ -150,8 +150,12 @@ request-blocking, network-capture, CDP, CSS, timing, and upload capabilities.
 A broadcast evaluation (`-b`, `broadcast=True`) is sent with no tab and runs in
 the browser's active tab — with the dashboard focused, that is the dashboard
 itself. Select a tab in the dashboard, or set `DAEDALUS_ID` and omit `-b`, to
-run it
-elsewhere.
+run it elsewhere.
+
+`DAEDALUS_ID` names the tab for every command that works in one; `--chrome-tab`,
+where a command has it, wins. With neither, `exec`, `put`, `navigate`, `reload`
+and `ext-navigate` refuse, and the other commands take the active tab
+(`block-requests`: every open tab).
 
 ## GM Bridge
 

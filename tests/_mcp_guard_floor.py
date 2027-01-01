@@ -460,6 +460,8 @@ UNWITNESSED_GUARDS = {
          'found.status_code == 404'),
         ('daedalus_mcp.tools_media', 'segment_status',
          'found.status_code == 409'),
+        ('daedalus_mcp.transport', 'raise_refusal', 'raise RuntimeError('
+         "f'HTTP {response.status_code}: {reason}') from status"),
     },
     **dict.fromkeys(('open_tab', 'open_tabs'), {
         ('daedalus_mcp.tools_tabs', '_unconfirmed', 'raise TimeoutError('

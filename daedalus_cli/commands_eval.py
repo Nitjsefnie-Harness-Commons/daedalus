@@ -7,7 +7,17 @@ import time
 from .invoke import send_and_wait
 from .output import _format_eval_world, print_result
 from .transport import (
-    NO_BROWSER, _query_path, api, connected_tabs, tab, token, wait_for_result)
+    NO_BROWSER, _query_path, api, connected_tabs, scheme_error, tab, token,
+    wait_for_result)
+
+
+def _named_tab(broadcast):
+    """The tab to act in, or '' for the active one, which takes -b."""
+    if broadcast:
+        return ''
+    return tab() or sys.exit(
+        'No tab named: set DAEDALUS_ID to one of the ids `tabs` lists, or '
+        "pass -b for the browser's active tab")
 
 
 def do_tabs(args):
@@ -39,13 +49,13 @@ def do_put(args):
             sys.exit(f'File not found: {args.file}')
         with open(args.file, encoding='utf-8') as f:
             code = f.read()
-    target_tab = '' if args.broadcast else tab()
+    target_tab = _named_tab(args.broadcast)
     send_and_wait(args.id, code.strip(), target_tab,
                   wait=not args.no_result, timeout=args.timeout or 15)
 
 
 def do_exec(args):
-    target_tab = '' if args.broadcast else tab()
+    target_tab = _named_tab(args.broadcast)
     send_and_wait(args.id, args.code.strip(), target_tab,
                   wait=not args.no_result, timeout=args.timeout or 15)
 
@@ -87,13 +97,16 @@ def do_ping(args):
 
 
 def do_navigate(args):
-    target_tab = tab()
+    target_tab = _named_tab(args.broadcast)
+    problem = scheme_error(args.url)
+    if problem:
+        sys.exit(f'Error: {problem}')
     code = f'location.href = {json.dumps(args.url)}'
     send_and_wait('_nav', code, target_tab, wait=False, timeout=0)
 
 
 def do_reload(args):
-    target_tab = '' if args.broadcast else tab()
+    target_tab = _named_tab(args.broadcast)
     send_and_wait('_reload', 'location.reload()', target_tab,
                   wait=False, timeout=0)
 

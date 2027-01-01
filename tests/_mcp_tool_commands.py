@@ -108,16 +108,15 @@ TOOL_COMMANDS = {
 
     # tools_eval
     'exec': [
-        ({}, _waited('cmd', '1 + 1', '', 15.0)),
         ({'tab_id': 'tab'}, _waited('cmd', '1 + 1', 'tab', 15.0)),
         ({'broadcast': True, 'tab_id': 'tab'},
          _waited('cmd', '1 + 1', '', 15.0)),
-        ({'wait': False}, [_put('/command', {'id': 'cmd', 'code': '1 + 1'})]),
+        ({'broadcast': True, 'wait': False},
+         [_put('/command', {'id': 'cmd', 'code': '1 + 1'})]),
     ],
     'put': [
-        ({}, _waited('cmd', '1 + 1', '', 15.0)),
         ({'tab_id': 'tab'}, _waited('cmd', '1 + 1', 'tab', 15.0)),
-        ({'wait': False},
+        ({'broadcast': True, 'wait': False},
          [_put('/command', {'id': 'cmd', 'code': '1 + 1'})]),
     ],
     'result': [
@@ -142,24 +141,24 @@ TOOL_COMMANDS = {
                 'code': 'location.href = "https://example.com"'})]),
     ],
     'reload': [
-        ({}, [_put('/command',
-                   {'id': '_reload', 'code': 'location.reload()'})]),
+        ({'broadcast': True},
+         [_put('/command', {'id': '_reload', 'code': 'location.reload()'})]),
         ({'tab_id': 'tab'},
          [_put('/command', {'id': '_reload', 'code': 'location.reload()',
                             'tab': 'tab'})]),
     ],
     'title': [
-        ({}, _waited('_title', 'document.title', '', 10)),
         ({'tab_id': 'tab'},
          _waited('_title', 'document.title', 'tab', 10)),
-        ({'wait': False},
-         [_put('/command', {'id': '_title', 'code': 'document.title'})]),
+        ({'tab_id': 'tab', 'wait': False},
+         [_put('/command', {'id': '_title', 'code': 'document.title',
+                            'tab': 'tab'})]),
     ],
     'url': [
-        ({}, _waited('_url', 'location.href', '', 10)),
         ({'tab_id': 'tab'}, _waited('_url', 'location.href', 'tab', 10)),
-        ({'wait': False},
-         [_put('/command', {'id': '_url', 'code': 'location.href'})]),
+        ({'tab_id': 'tab', 'wait': False},
+         [_put('/command', {'id': '_url', 'code': 'location.href',
+                            'tab': 'tab'})]),
     ],
     'ext_self_reload': [
         ({}, [_ext('_ext_reload', 'ext-reload', wait=True)]),
@@ -422,11 +421,7 @@ UNPINNED_PARAMETERS = {
         'timeout',
     },
     'put': {
-        'broadcast',
         'timeout',
-    },
-    'reload': {
-        'broadcast',
     },
     'screenshot': {
         # the default id is the ext_cmd args[0] in every case's expectation
@@ -452,12 +447,21 @@ def unpinned_parameter_gaps(tool_name, optional, covered):
 
 
 TOOL_REFUSALS = {
-    'navigate': [({}, ValueError, 'navigate needs a tab_id')],
+    'navigate': [
+        ({}, ValueError, 'a tab_id is needed'),
+        ({'tab_id': '7', 'url': 'example.com'}, ValueError,
+         'The address "example.com" has no scheme such as https:'),
+    ],
+    'reload': [({}, ValueError, 'a tab_id is needed')],
+    'title': [({}, ValueError, 'a tab_id is needed')],
+    'url': [({}, ValueError, 'a tab_id is needed')],
     'exec': [
+        ({}, ValueError, 'a tab_id is needed'),
         ({'cmd_id': ''}, ValueError, 'cmd_id is required'),
         ({'code': ''}, ValueError, 'code is empty'),
     ],
     'put': [
+        ({}, ValueError, 'a tab_id is needed'),
         ({'cmd_id': ''}, ValueError, 'cmd_id is required'),
         ({'code': ''}, ValueError, 'code is empty'),
     ],

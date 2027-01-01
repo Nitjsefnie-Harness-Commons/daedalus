@@ -304,7 +304,7 @@ def _wait_for_delivery_health(base):
 
 def assert_oversize_stream_matches_enqueue(base):
     token = '123e4567-e89b-12d3-a456-426614174000'
-    tab = 't' * 240
+    tab = '1' * 240
     conn, response = stream_response(base, token, tab)
     try:
         stream_status = response.status

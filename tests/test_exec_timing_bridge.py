@@ -210,11 +210,11 @@ def test_d_put_answer_and_queue_file_follow_the_flag(tmp):
         command = '{"id": "e", "code": "1", "_did": "%s"}' % did
         assert stored == command.encode(), (flag, stored)
         assert raw == (
-            '{"ok": true, "target": "broadcast", "did": "%s", '
+            '{"ok": true, "target": "active tab", "did": "%s", '
             '"browser": "reconnecting", "command": %s}' % (
                 did, command)).encode(), (flag, raw)
         assert again == (
-            '{"ok": true, "target": "broadcast", "did": "%s", '
+            '{"ok": true, "target": "active tab", "did": "%s", '
             '"browser": "reconnecting", "command": %s, "duplicate": true}' % (
                 did, command)).encode(), (flag, again)
         # A client's `_timing` is dropped from the file and both answers,
@@ -222,7 +222,7 @@ def test_d_put_answer_and_queue_file_follow_the_flag(tmp):
         keyed_command = '{"id": "k", "code": "1", "_did": "%s"}' % keyed_did
         assert keyed_stored == keyed_command.encode(), (flag, keyed_stored)
         assert reordered == (
-            '{"ok": true, "target": "broadcast", "did": "%s", '
+            '{"ok": true, "target": "active tab", "did": "%s", '
             '"browser": "reconnecting", "command": %s, "duplicate": true}' % (
                 keyed_did, keyed_command)).encode(), (flag, reordered)
 

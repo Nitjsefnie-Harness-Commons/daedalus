@@ -3,8 +3,10 @@
 test_cli_result_handlers.py)."""
 import contextlib
 import io
+import os
 import sys
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import _cli_dispatch  # noqa: E402
@@ -14,7 +16,7 @@ import _util  # noqa: E402
 
 sys.path.insert(0, str(_util.ROOT))
 
-from daedalus_cli import commands_eval  # noqa: E402
+from daedalus_cli import commands_browser, commands_eval  # noqa: E402
 
 run_cli = _cli_dispatch.run_cli
 run_cli_exit = _cli_dispatch.run_cli_exit
@@ -337,123 +339,70 @@ def test_do_ping_exits_with_the_error_the_page_raised(tmp):
     assert out == '', repr(out)
 
 
-def test_do_navigate_sends_a_location_assignment_and_never_waits(tmp):
-    # A navigation's result arrives too late to be worth waiting for, so the
-    # plan has no wait.
+def test_navigate_and_reload_send_an_assignment_and_never_wait(tmp):
+    # Their result arrives too late to be worth waiting for, so the plan has
+    # no wait.
     del tmp
-    body = {'token': TOK, 'id': '_nav',
-            'code': 'location.href = "https://example.com/"', 'tab': 'tab0'}
-    recorded, out = run_cli(
-        ['navigate', 'https://example.com/'], [{'target': 'tab0'}],
-        module=commands_eval, plan=[_api_put(body)], target_tab='tab0',
-        token=TOK)
-
-    assert recorded.api_calls == [('PUT', '/command', body)], \
-        recorded.api_calls
-    assert recorded.waits == [], recorded.waits
-    assert _rendered(out) == f'{OUT} _nav {OUT} tab0  (38 bytes)\n', repr(out)
-
-    body = {'token': TOK, 'id': '_nav',
-            'code': 'location.href = "https://example.com/a\\"b?x=1&y=2"',
-            'tab': 'tab0'}
-    recorded, out = run_cli(
-        ['navigate', 'https://example.com/a"b?x=1&y=2'], [{'target': 'tab0'}],
-        module=commands_eval, plan=[_api_put(body)], target_tab='tab0',
-        token=TOK)
-
-    assert recorded.api_calls == [('PUT', '/command', body)], \
-        recorded.api_calls
-    assert _rendered(out) == f'{OUT} _nav {OUT} tab0  (50 bytes)\n', repr(out)
+    quoted = 'https://example.com/a"b?x=1&y=2'
+    for argv, cmd_id, code, tab in (
+            (['navigate', 'https://example.com/'], '_nav',
+             'location.href = "https://example.com/"', 'tab0'),
+            (['navigate', quoted], '_nav',
+             'location.href = "https://example.com/a\\"b?x=1&y=2"', 'tab0'),
+            (['navigate', '-b', quoted], '_nav',
+             'location.href = "https://example.com/a\\"b?x=1&y=2"', ''),
+            (['reload'], '_reload', 'location.reload()', 'tab0'),
+            (['reload', '-b'], '_reload', 'location.reload()', '')):
+        body = {'token': TOK, 'id': cmd_id, 'code': code}
+        if tab:
+            body['tab'] = tab
+        _recorded, out = run_cli(
+            argv, [{'target': tab or 'front'}], module=commands_eval,
+            plan=[_api_put(body)], target_tab='tab0', token=TOK)
+        assert _rendered(out) == (
+            f'{OUT} {cmd_id} {OUT} {tab or "front"}  ({len(code)} bytes)\n'
+        ), repr(out)
 
 
-def test_do_reload_sends_the_reload_expression_to_the_tab(tmp):
-    del tmp
-    body = {'token': TOK, 'id': '_reload', 'code': 'location.reload()',
-            'tab': 'tab0'}
-    recorded, out = run_cli(
-        ['reload'], [{'target': 'tab0'}], module=commands_eval,
-        plan=[_api_put(body)], target_tab='tab0', token=TOK)
+def test_a_page_command_without_a_usable_tab_or_address_sends_nothing(tmp):
+    for argv in (['exec', 'a', '1'], ['put', 'a', _source(tmp)], ['reload'],
+                 ['navigate', 'https://example.com/'],
+                 ['ext-navigate', 'https://example.com/']):
+        module = (commands_browser if argv[0].startswith('ext')
+                  else commands_eval)
+        code, out = run_cli_exit(argv, [], module=module, plan=[])
+        assert 'No tab named' in str(code) and not out, (argv, code, out)
 
-    assert recorded.api_calls == [('PUT', '/command', body)], \
-        recorded.api_calls
-    assert _rendered(out) == (
-        f'{OUT} _reload {OUT} tab0  (17 bytes)\n'), repr(out)
+    for address in ('example.com', 'localhost:8080/a', '/a', '#a', ''):
+        code, out = run_cli_exit(['navigate', address], [], plan=[],
+                                 module=commands_eval, target_tab='7')
+        assert code == (f'Error: The address "{address}" has no scheme such '
+                        'as https:') and not out, (code, out)
 
-    body = {'token': TOK, 'id': '_reload', 'code': 'location.reload()'}
-    recorded, out = run_cli(
-        ['reload', '-b'], [{'target': 'bcast'}], module=commands_eval,
-        plan=[_api_put(body)], target_tab='tab0', token=TOK)
-
-    assert recorded.api_calls == [('PUT', '/command', body)], \
-        recorded.api_calls
-    assert _rendered(out) == (
-        f'{OUT} _reload {OUT} bcast  (17 bytes)\n'), repr(out)
+    with mock.patch.dict(os.environ, DAEDALUS_ID='extension'):
+        code, out = run_cli_exit(['ext-reload'], [], plan=[],
+                                 module=commands_browser)
+    assert code == "DAEDALUS_ID: 'extension' is not an integer", code
 
 
-def test_do_title_asks_the_page_for_its_title_in_the_tab(tmp):
+def test_title_and_url_wait_for_the_value_in_the_tab_or_the_active_one(tmp):
     # Unlike navigate and reload these wait: the 10 s bound and the default
     # poll interval are pinned.
     del tmp
-    body = {'token': TOK, 'id': '_title', 'code': 'document.title',
-            'tab': 'tab0'}
-    plan = [_api_put(body), _wait('_title', 'tab0', 'd3', 10)]
-    recorded, out = run_cli(
-        ['title'], [{'target': 'tab0', 'did': 'd3'},
-                    {'id': '_title', 'result': 'A page', 'error': None,
-                     'ts': 1, 'tabId': 'tab0'}],
-        module=commands_eval, plan=plan, target_tab='tab0', token=TOK)
-
-    assert recorded.api_calls == [('PUT', '/command', body)], \
-        recorded.api_calls
-    assert recorded.timeouts == [10], recorded.timeouts
-    assert _rendered(out) == (
-        f'{OUT} _title {OUT} tab0  (14 bytes)\n'
-        f'{IN} _title  tab=tab0\n'
-        'A page\n'), repr(out)
-
-    body = {'token': TOK, 'id': '_title', 'code': 'document.title'}
-    plan = [_api_put(body), _wait('_title', '', 'd3', 10)]
-    recorded, out = run_cli(
-        ['title'], [{'target': 'bcast', 'did': 'd3'},
-                    {'id': '_title', 'result': 'A page', 'error': None,
-                     'ts': 1}],
-        module=commands_eval, plan=plan, target_tab='', token=TOK)
-
-    assert recorded.api_calls == [('PUT', '/command', body)], \
-        recorded.api_calls
-    assert _rendered(out) == (
-        f'{OUT} _title {OUT} bcast  (14 bytes)\n'
-        f'{IN} _title\nA page\n'), repr(out)
-
-
-def test_do_url_asks_the_page_for_its_location_in_the_tab(tmp):
-    del tmp
-    body = {'token': TOK, 'id': '_url', 'code': 'location.href',
-            'tab': 'tab0'}
-    plan = [_api_put(body), _wait('_url', 'tab0', 'd4', 10)]
-    recorded, out = run_cli(
-        ['url'], [{'target': 'tab0', 'did': 'd4'},
-                  {'id': '_url', 'result': 'https://example.com/a',
-                   'error': None, 'ts': 1, 'tabId': 'tab0'}],
-        module=commands_eval, plan=plan, target_tab='tab0', token=TOK)
-
-    assert recorded.api_calls == [('PUT', '/command', body)], \
-        recorded.api_calls
-    assert _rendered(out) == (
-        f'{OUT} _url {OUT} tab0  (13 bytes)\n'
-        f'{IN} _url  tab=tab0\n'
-        'https://example.com/a\n'), repr(out)
-
-    body = {'token': TOK, 'id': '_url', 'code': 'location.href'}
-    plan = [_api_put(body), _wait('_url', '', 'd4', 10)]
-    recorded, out = run_cli(
-        ['url'], [{'target': 'bcast', 'did': 'd4'},
-                  {'id': '_url', 'result': 'https://example.com/a',
-                   'error': None, 'ts': 1}],
-        module=commands_eval, plan=plan, target_tab='', token=TOK)
-
-    assert recorded.api_calls == [('PUT', '/command', body)], \
-        recorded.api_calls
-    assert _rendered(out) == (
-        f'{OUT} _url {OUT} bcast  (13 bytes)\n'
-        f'{IN} _url\nhttps://example.com/a\n'), repr(out)
+    for name, code, value in (
+            ('title', 'document.title', 'A page'),
+            ('url', 'location.href', 'https://example.com/a')):
+        for tab in ('tab0', ''):
+            body = {'token': TOK, 'id': f'_{name}', 'code': code}
+            answer = {'id': f'_{name}', 'result': value, 'error': None,
+                      'ts': 1}
+            if tab:
+                body['tab'] = answer['tabId'] = tab
+            _recorded, out = run_cli(
+                [name], [{'target': tab or 'front', 'did': 'd3'}, answer],
+                module=commands_eval, target_tab=tab, token=TOK,
+                plan=[_api_put(body), _wait(f'_{name}', tab, 'd3', 10)])
+            assert _rendered(out) == (
+                f'{OUT} _{name} {OUT} {tab or "front"}  ({len(code)} bytes)\n'
+                f'{IN} _{name}{"  tab=tab0" if tab else ""}\n{value}\n'
+            ), repr(out)

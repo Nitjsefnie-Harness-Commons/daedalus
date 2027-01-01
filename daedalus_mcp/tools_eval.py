@@ -5,7 +5,12 @@ import time
 from typing import overload
 
 from daedalus_cli.result_view import public_result
+from daedalus_cli.transport import scheme_error
 from daedalus_mcp import timing_view
+
+NO_TAB = ('a tab_id is needed: `list_tabs` names the open tabs, `open_tab` '
+          'opens a new one; exec, put and reload take `broadcast=True` for '
+          'the active tab')
 
 
 def register(mcp, bridge):
@@ -39,13 +44,17 @@ def register(mcp, bridge):
         return body
 
     async def _send_eval(cmd_id: str, code: str, tab_id: str, wait: bool,
-                         timeout: float) -> dict:
+                         timeout: float, broadcast: bool = False) -> dict:
         """Send an eval; answer its result, or with wait=False the command the
         bridge enqueued (no timeout check, polling or flattening)."""
         if not cmd_id:
             raise ValueError('cmd_id is required')
         if not code:
             raise ValueError('code is empty')
+        if broadcast:
+            tab_id = ''
+        elif not tab_id:
+            raise ValueError(NO_TAB)
         if wait:
             bridge.checked_timeout(timeout)
         payload: dict = {'id': cmd_id, 'code': code}
@@ -67,11 +76,11 @@ def register(mcp, bridge):
                    broadcast: bool = False, wait: bool = True,
                    timeout: float = 15.0) -> dict:
         """Evaluate JS in a tab, for 10 seconds at most whatever `timeout` is.
-    `tab_id=''` + `broadcast=True` runs it once, in the browser's
+    `broadcast=True` instead of a `tab_id` runs it once, in the browser's
     active tab. Waited results retain the server's exact `world` marker,
     including `page:<hostname>`."""
-        target = '' if broadcast else tab_id
-        return await _send_eval(cmd_id, code.strip(), target, wait, timeout)
+        return await _send_eval(
+            cmd_id, code.strip(), tab_id, wait, timeout, broadcast)
 
     @mcp.tool()
     async def put(cmd_id: str, code: str, tab_id: str = '',
@@ -79,8 +88,8 @@ def register(mcp, bridge):
                   timeout: float = 15.0) -> dict:
         """Evaluate inline JS source in the tab, as `exec` does. MCP callers
     read their own files; the bridge server opens no caller-named path."""
-        target = '' if broadcast else tab_id
-        return await _send_eval(cmd_id, code.strip(), target, wait, timeout)
+        return await _send_eval(
+            cmd_id, code.strip(), tab_id, wait, timeout, broadcast)
 
     @mcp.tool()
     async def result(tab_id: str = '', consume: bool = False) -> dict:
@@ -129,21 +138,20 @@ def register(mcp, bridge):
         """Set `location.href = url` in the required `tab_id`, via eval,
         not waiting for the page as `ext_navigate` does. Returns the command
         the bridge enqueued."""
-        if not tab_id:
-            raise ValueError(
-                'navigate needs a tab_id: `list_tabs` names the open tabs, '
-                '`open_tab` opens a new one')
+        problem = scheme_error(url)
+        if problem:
+            raise ValueError(problem)
         code = f'location.href = {json.dumps(url)}'
         return await _send_eval(
             '_nav', code, tab_id, wait=False, timeout=0)
 
     @mcp.tool()
     async def reload(tab_id: str = '', broadcast: bool = False) -> dict:
-        """Call `location.reload()` in `tab_id`, or with no tab in the
-    browser's active tab. Returns the command the bridge enqueued."""
-        target = '' if broadcast else tab_id
+        """Call `location.reload()` in `tab_id`, or with `broadcast=True` in
+    the browser's active tab. Returns the command the bridge enqueued."""
         return await _send_eval(
-            '_reload', 'location.reload()', target, wait=False, timeout=0)
+            '_reload', 'location.reload()', tab_id, wait=False, timeout=0,
+            broadcast=broadcast)
 
     @mcp.tool()
     async def title(tab_id: str = '', wait: bool = True) -> dict:

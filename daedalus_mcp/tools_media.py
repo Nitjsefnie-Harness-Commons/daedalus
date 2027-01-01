@@ -3,6 +3,7 @@
 from mcp.server.mcpserver import Image
 from daedalus_cli import SEGMENT_SIG_HEADER
 from daedalus_cli.result_view import relative_upload_path
+from daedalus_mcp.transport import raise_refusal
 
 
 def register(mcp, bridge):
@@ -85,11 +86,11 @@ def register(mcp, bridge):
         if found.status_code == 409:
             raise RuntimeError(
                 f'segment_status: job {job!r} is owned by a different token')
-        found.raise_for_status()
+        raise_refusal(found)
         sig = found.json()['sig']
         r = await client.get('/segment-status', params={'job': job},
                              headers={SEGMENT_SIG_HEADER: sig})
-        r.raise_for_status()
+        raise_refusal(r)
         data = r.json()
         done = data.get('done', [])
         full = set(range(min(done), max(done) + 1)) if done else set()

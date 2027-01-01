@@ -26,20 +26,20 @@ def _eval(tmp, name):
     mcp._need_deps()
     with _util.bridge(tmp, env=mcp.BRIDGE_ENV) as (base, root):
         mod = mcp._load_mcp(base)
-        arguments = {'tab_id': 'page', 'wait': False}
+        arguments = {'tab_id': '7', 'wait': False}
         if name in ('exec', 'put'):
             arguments.update(cmd_id='example', code='42')
         sent, _queued = mcp._answer_mcp_command(
             base, root, mod, lambda: getattr(mod, name)(**arguments),
-            {'token': 'application-value', 'answer': 42}, tab='page')
+            {'token': 'application-value', 'answer': 42}, tab='7')
         _no_token(sent, mcp.TOK)
         assert 'token' not in sent['command'], sent
         # An unwaited send leaves the envelope to the result tool.
-        value = asyncio.run(mod.result(tab_id='page'))
+        value = asyncio.run(mod.result(tab_id='7'))
         _no_token(value, mcp.TOK)
         assert 'token' not in value, value
         assert value['value'] == {'token': 'application-value', 'answer': 42}
-        assert value['tabId'] == 'page', value
+        assert value['tabId'] == '7', value
         assert value['deliveryId'] and value['resultGeneration'], value
 
 
@@ -134,12 +134,14 @@ def test_cli_screenshot_metadata_omits_token_and_download_works(tmp):
     with _util.bridge(tmp, env=cli.BRIDGE_ENV) as (base, root):
         uploaded, data = _upload(base, cli.TOK)
         code, out, err, _ = cli._answer_one_ext_command(
-            base, root, ['screenshot', '--output', str(output)], uploaded,
+            base, root, ['screenshot', '--output', str(output)],
+            {**uploaded, 'tabUrl': 'https://example.com/'},
             cli.cli_env(DAEDALUS_URL=base, DAEDALUS_TOKEN=cli.TOK))
         assert code == 0, err
         assert output.read_bytes() == data
         _no_token(out, cli.TOK)
-        assert 'uploaded: shot&café/image.png' in out, out
+        assert 'uploaded: shot&café/image.png (13 bytes) of ' \
+            'https://example.com/\n' in out, out
 
 
 def _screenshot(tmp, include_image):
@@ -231,8 +233,9 @@ def test_cli_formatted_preserves_application_paths(tmp):
 
 def _mcp_preserves_application_paths(name):
     mod = mcp_tools._load_composition('application-paths-' + name)
-    arguments = {'cmd_id': 'application', 'code': 'value'} \
-        if name in ('exec', 'put') else {}
+    arguments = {} if name == 'result' else {'tab_id': '7'}
+    if name in ('exec', 'put'):
+        arguments.update(cmd_id='application', code='value')
     for body in _application_envelopes():
         expected = json.dumps(body['result'])
         mod.bridge.poll_body = body

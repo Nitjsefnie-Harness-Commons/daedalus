@@ -842,7 +842,8 @@ and never reaches this gate.
   mention `reconnecting`. The SSE frame carries
   the same id as `_did` so the extension can dedup a redelivery. Commands
   unclaimed for `DAEDALUS_CMD_TTL` seconds (default 90) are dropped, not
-  delivered stale. An eval command with no `tab` (CLI `-b`, MCP
+  delivered stale. An eval's `tab` is a
+  Chrome tab id in digits, else 400. An eval command with no `tab` (CLI `-b`, MCP
   `broadcast=True`) is queued in the token's broadcast directory but not fanned
   out: `handleEval` runs it once, in the browser's active tab, and files the
   result under that tab. A typed command with no `tab` is dispatched by its

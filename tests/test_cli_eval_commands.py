@@ -24,7 +24,7 @@ def test_exec_no_result_enqueues_broadcast(tmp):
                     cli_env(DAEDALUS_URL=base, DAEDALUS_TOKEN=TOK))
         assert r.returncode == 0, (r.returncode, r.stderr)
         assert any(f'{m} job1' in r.stdout for m in OUT_MARKS), r.stdout
-        assert 'broadcast' in r.stdout, r.stdout
+        assert 'active tab' in r.stdout, r.stdout
         qdir = Path(docroot) / 'commands' / TOK
         files = sorted(qdir.glob('*.json'))
         assert len(files) == 1, files
@@ -36,19 +36,19 @@ def test_exec_full_round_trip(tmp):
     # The test plays the extension over HTTP.
     with _util.bridge(tmp, env=BRIDGE_ENV) as (base, docroot):
         env = cli_env(DAEDALUS_URL=base, DAEDALUS_TOKEN=TOK,
-                      DAEDALUS_ID='tab9')
+                      DAEDALUS_ID='9')
         proc = subprocess.Popen(
             CLI + ['exec', 'job7', 'document.title', '-t', '20'],
             cwd=str(_util.ROOT), env=env,
             stdout=subprocess.PIPE, stderr=subprocess.PIPE,
             text=True, encoding='utf-8')
         try:
-            qdir = Path(docroot) / 'commands' / f'{TOK}_tab9'
+            qdir = Path(docroot) / 'commands' / f'{TOK}_9'
             queued = queued_command(qdir, 'the enqueued command file')
             assert queued['id'] == 'job7' and (
                 queued['code'] == 'document.title')
             status, _ = _util.post_json(base + '/result', {
-                'token': TOK, 'tabId': 'tab9', 'id': 'job7',
+                'token': TOK, 'tabId': '9', 'id': 'job7',
                 'result': 'Hello Title', 'error': None, 'ts': 1,
                 'world': 'page:cdp', '_did': queued['_did']})
             assert status == 200, status
@@ -59,7 +59,7 @@ def test_exec_full_round_trip(tmp):
         assert any(f'{m} job7' in out for m in IN_MARKS), out
         assert '@channel=page:cdp' in out, out
         assert 'Hello Title' in out, out
-        assert not (Path(docroot) / 'results' / f'{TOK}_tab9.json').exists()
+        assert not (Path(docroot) / 'results' / f'{TOK}_9.json').exists()
 
 
 def test_put_reads_code_from_file(tmp):
@@ -77,7 +77,7 @@ def test_put_reads_code_from_file(tmp):
 
 def test_navigate_constructs_location_href(tmp):
     with _util.bridge(tmp, env=BRIDGE_ENV) as (base, docroot):
-        r = run_cli(['navigate', 'https://example.com/x?a="b"'],
+        r = run_cli(['navigate', '-b', 'https://example.com/x?a="b"'],
                     cli_env(DAEDALUS_URL=base, DAEDALUS_TOKEN=TOK))
         assert r.returncode == 0, (r.returncode, r.stderr)
         files = sorted((Path(docroot) / 'commands' / TOK).glob('*.json'))
@@ -93,12 +93,12 @@ def test_reload_dispatches_to_the_tab_and_to_every_tab(tmp):
     # command raises AttributeError.
     with _util.bridge(tmp, env=BRIDGE_ENV) as (base, docroot):
         env = cli_env(DAEDALUS_URL=base, DAEDALUS_TOKEN=TOK,
-                      DAEDALUS_ID='tab-7')
+                      DAEDALUS_ID='7')
         r = run_cli(['reload'], env)
         assert r.returncode == 0, (r.returncode, r.stdout, r.stderr)
         assert 'AttributeError' not in r.stderr, r.stderr
         targeted = sorted(
-            (Path(docroot) / 'commands' / f'{TOK}_tab-7').glob('*.json'))
+            (Path(docroot) / 'commands' / f'{TOK}_7').glob('*.json'))
         assert len(targeted) == 1, targeted
         data = json.loads(targeted[0].read_text(encoding='utf-8'))
         assert data['id'] == '_reload', data
@@ -114,7 +114,7 @@ def test_reload_dispatches_to_the_tab_and_to_every_tab(tmp):
         assert data['code'] == 'location.reload()', data
         # -b replaces the per-tab target rather than adding to it.
         targeted = sorted(
-            (Path(docroot) / 'commands' / f'{TOK}_tab-7').glob('*.json'))
+            (Path(docroot) / 'commands' / f'{TOK}_7').glob('*.json'))
         assert len(targeted) == 1, targeted
 
 
