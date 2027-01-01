@@ -103,39 +103,6 @@ def test_do_cookies_prints_the_whole_cookie_list_as_json_when_raw(tmp):
         '1 cookies\n'), repr(out)
 
 
-def test_do_cookies_exits_when_no_result_arrives(tmp):
-    del tmp
-    body = {'id': '_cookies', 'type': 'cookies', 'token': TOK,
-            'tab': 'extension'}
-    plan = [_api_put(body), _wait_result('_cookies', 'd1', 10)]
-    code, out = run_cli_exit(['cookies'], [{'did': 'd1'}, None],
-                             module=commands_browser, plan=plan, token=TOK)
-
-    assert code == 'Timeout (10s)', code
-    assert out == '', repr(out)
-
-    plan = [_api_put(body), _wait_result('_cookies', 'd1', 7)]
-    code, out = run_cli_exit(['cookies', '-t', '7'], [{'did': 'd1'}, None],
-                             module=commands_browser, plan=plan, token=TOK)
-
-    assert code == 'Timeout (7s)', code
-    assert out == '', repr(out)
-
-
-def test_do_cookies_exits_with_the_error_the_extension_reported(tmp):
-    del tmp
-    body = {'id': '_cookies', 'type': 'cookies', 'token': TOK,
-            'tab': 'extension'}
-    plan = [_api_put(body), _wait_result('_cookies', 'd1', 10)]
-    code, out = run_cli_exit(
-        ['cookies'], [{'did': 'd1'},
-                      {'id': '_cookies', 'error': 'no such tab', 'ts': 1}],
-        module=commands_browser, plan=plan, token=TOK)
-
-    assert code == 'Cookie error: no such tab', code
-    assert out == '', repr(out)
-
-
 def test_do_set_cookie_sends_the_three_required_fields_and_nothing_else(tmp):
     del tmp
     cases = (
@@ -178,38 +145,6 @@ def test_do_set_cookie_sends_the_three_required_fields_and_nothing_else(tmp):
         'Set: sid=' + 'x' * 60 + ' on https://example.com/\n'), repr(out)
 
 
-def test_do_set_cookie_exits_when_no_result_arrives(tmp):
-    # This handler takes no `-t`; the wait is a fixed ten.
-    del tmp
-    body = {'id': '_set_cookie', 'type': 'set-cookie', 'token': TOK,
-            'tab': 'extension', 'url': 'https://example.com/', 'name': 'sid',
-            'value': 'abc123'}
-    plan = [_api_put(body), _wait_result('_set_cookie', 'd2', 10)]
-    code, out = run_cli_exit(
-        ['set-cookie', 'https://example.com/', 'sid', 'abc123'],
-        [{'did': 'd2'}, None],
-        module=commands_browser, plan=plan, token=TOK)
-
-    assert code == 'Timeout (10s)', code
-    assert out == '', repr(out)
-
-
-def test_do_set_cookie_exits_with_the_error_the_extension_reported(tmp):
-    del tmp
-    body = {'id': '_set_cookie', 'type': 'set-cookie', 'token': TOK,
-            'tab': 'extension', 'url': 'https://example.com/', 'name': 'sid',
-            'value': 'abc123'}
-    plan = [_api_put(body), _wait_result('_set_cookie', 'd2', 10)]
-    code, out = run_cli_exit(
-        ['set-cookie', 'https://example.com/', 'sid', 'abc123'],
-        [{'did': 'd2'},
-         {'id': '_set_cookie', 'error': 'Invalid cookie', 'ts': 1}],
-        module=commands_browser, plan=plan, token=TOK)
-
-    assert code == 'Error: Invalid cookie', code
-    assert out == '', repr(out)
-
-
 def test_do_remove_cookie_names_the_url_and_the_cookie_it_removes(tmp):
     del tmp
     body = {'id': '_rm_cookie', 'type': 'remove-cookie', 'token': TOK,
@@ -226,42 +161,13 @@ def test_do_remove_cookie_names_the_url_and_the_cookie_it_removes(tmp):
     assert out == 'Removed: sid from https://example.com/\n', repr(out)
 
 
-def test_do_remove_cookie_exits_when_no_result_arrives(tmp):
-    del tmp
-    body = {'id': '_rm_cookie', 'type': 'remove-cookie', 'token': TOK,
-            'tab': 'extension', 'url': 'https://example.com/', 'name': 'sid'}
-    plan = [_api_put(body), _wait_result('_rm_cookie', 'd3', 10)]
-    code, out = run_cli_exit(
-        ['remove-cookie', 'https://example.com/', 'sid'],
-        [{'did': 'd3'}, None],
-        module=commands_browser, plan=plan, token=TOK)
-
-    assert code == 'Timeout (10s)', code
-    assert out == '', repr(out)
-
-
-def test_do_remove_cookie_exits_with_the_error_the_extension_reported(tmp):
-    del tmp
-    body = {'id': '_rm_cookie', 'type': 'remove-cookie', 'token': TOK,
-            'tab': 'extension', 'url': 'https://example.com/', 'name': 'sid'}
-    plan = [_api_put(body), _wait_result('_rm_cookie', 'd3', 10)]
-    code, out = run_cli_exit(
-        ['remove-cookie', 'https://example.com/', 'sid'],
-        [{'did': 'd3'},
-         {'id': '_rm_cookie', 'error': 'No such cookie', 'ts': 1}],
-        module=commands_browser, plan=plan, token=TOK)
-
-    assert code == 'Error: No such cookie', code
-    assert out == '', repr(out)
-
-
-def test_do_clear_cookies_sends_neither_filter_when_none_was_given(tmp):
+def test_do_clear_cookies_sends_the_filters_or_the_flag_for_all(tmp):
     del tmp
     body = {'id': '_clear_cookies', 'type': 'clear-cookies', 'token': TOK,
-            'tab': 'extension'}
+            'tab': 'extension', 'all': True}
     plan = [_api_put(body), _wait_result('_clear_cookies', 'd4', 10)]
     recorded, out = run_cli(
-        ['clear-cookies'],
+        ['clear-cookies', '--all'],
         [{'did': 'd4'}, _envelope(id='_clear_cookies', result={})],
         module=commands_browser, plan=plan, token=TOK)
 
@@ -312,36 +218,48 @@ def test_do_clear_cookies_reports_the_cookies_it_could_not_remove(tmp):
     assert out == 'Cleared 3 cookies\n', repr(out)
 
 
-def test_do_clear_cookies_exits_when_no_result_arrives(tmp):
+def test_do_clear_cookies_without_a_filter_sends_nothing(tmp):
     del tmp
-    body = {'id': '_clear_cookies', 'type': 'clear-cookies', 'token': TOK,
-            'tab': 'extension'}
-    plan = [_api_put(body), _wait_result('_clear_cookies', 'd4', 10)]
-    code, out = run_cli_exit(['clear-cookies'], [{'did': 'd4'}, None],
-                             module=commands_browser, plan=plan, token=TOK)
-
-    assert code == 'Timeout (10s)', code
-    assert out == '', repr(out)
-
-    plan = [_api_put(body), _wait_result('_clear_cookies', 'd4', 4)]
-    code, out = run_cli_exit(['clear-cookies', '-t', '4'],
-                             [{'did': 'd4'}, None],
-                             module=commands_browser, plan=plan, token=TOK)
-
-    assert code == 'Timeout (4s)', code
-    assert out == '', repr(out)
+    code, out = run_cli_exit(['clear-cookies'], [], module=commands_browser,
+                             plan=[], token=TOK)
+    assert '--all' in str(code) and out == '', (code, out)
 
 
-def test_do_clear_cookies_exits_with_the_error_the_extension_reported(tmp):
+def test_do_set_cookie_says_when_a_past_expiry_deleted_the_cookie(tmp):
     del tmp
-    body = {'id': '_clear_cookies', 'type': 'clear-cookies', 'token': TOK,
-            'tab': 'extension'}
-    plan = [_api_put(body), _wait_result('_clear_cookies', 'd4', 10)]
-    code, out = run_cli_exit(
-        ['clear-cookies'], [{'did': 'd4'},
-                            {'id': '_clear_cookies',
-                             'error': 'Extension asleep', 'ts': 1}],
-        module=commands_browser, plan=plan, token=TOK)
+    body = {'id': '_set_cookie', 'type': 'set-cookie', 'token': TOK,
+            'tab': 'extension', 'url': 'https://example.com/', 'name': 'sid',
+            'value': 'v', 'expirationDate': 1.0}
+    _recorded, out = run_cli(
+        ['set-cookie', body['url'], 'sid', 'v', '--expires', '1'],
+        [{'did': 'd2'}, _envelope(result={'deleted': True})],
+        module=commands_browser, token=TOK,
+        plan=[_api_put(body), _wait_result('_set_cookie', 'd2', 10)])
+    assert out == ('Deleted: sid on https://example.com/ (the expiry is'
+                   ' past)\n'), repr(out)
 
-    assert code == 'Error: Extension asleep', code
-    assert out == '', repr(out)
+
+def test_each_cookie_command_exits_on_a_timeout_and_on_a_reported_error(tmp):
+    del tmp
+    url = {'url': 'https://example.com/', 'name': 'sid'}
+    site = ['https://example.com/', 'sid']
+    for argv, cmd_id, fields, waits, prefix in (
+            (['cookies'], '_cookies', {}, (10, 7), 'Cookie error'),
+            (['set-cookie', *site, 'v'], '_set_cookie',
+             {**url, 'value': 'v'}, (10,), 'Error'),
+            (['remove-cookie', *site], '_rm_cookie', url, (10,), 'Error'),
+            (['clear-cookies', '--all'], '_clear_cookies', {'all': True},
+             (10, 4), 'Error')):
+        body = {'id': cmd_id, 'type': argv[0], 'token': TOK,
+                'tab': 'extension', **fields}
+        for wait in waits:
+            flags = [] if wait == 10 else ['-t', str(wait)]
+            for answer, expected in (
+                    (None, f'Timeout ({wait}s)'),
+                    ({'id': cmd_id, 'error': 'asleep', 'ts': 1},
+                     f'{prefix}: asleep')):
+                code, out = run_cli_exit(
+                    [*argv, *flags], [{'did': 'd'}, answer],
+                    module=commands_browser, token=TOK,
+                    plan=[_api_put(body), _wait_result(cmd_id, 'd', wait)])
+                assert (code, out) == (expected, ''), (argv, code, out)

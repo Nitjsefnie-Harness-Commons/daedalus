@@ -561,21 +561,26 @@ async function runDedupAcrossRestart() {
 async function runClearPartitioned() {
   cookieJar.push(
     { name: 'ordinary', domain: 'example.test', path: '/', secure: false },
+    { name: 'kept', domain: 'example.test', path: '/', held: true },
     { name: 'chips', domain: 'example.test', path: '/', secure: false,
       partitionKey: { topLevelSite: 'http://example.test' } });
-  for (const type of ['cookies', 'clear-cookies']) {
-    context.cookieCommand = {
-      id: type, type, url: 'http://example.test/', _did: 'did-' + type };
-    await vm.runInContext('dispatchCommand(cookieCommand)', context);
+  const url = 'http://example.test/';
+  for (const fields of [
+    { type: 'cookies', url }, { type: 'clear-cookies' },
+    { type: 'set-cookie', url, name: 'x', value: '1', expirationDate: 0 },
+    ...['nosuch', 'chips', 'kept'].map(
+      (name) => ({ type: 'remove-cookie', url, name })),
+    { type: 'clear-cookies', all: true },
+  ]) {
+    context.sent = { id: 'c', _did: 'd' + (++relaySequence), ...fields };
+    await vm.runInContext('dispatchCommand(sent)', context);
   }
-  const [listing, clearing] = resultPayloads.map((item) => item.result);
+  const [listing, ...rest] = resultPayloads;
   return {
-    listed: listing.map((cookie) => cookie.name),
+    listed: listing.result.map((cookie) => cookie.name),
     remaining: cookieJar.map((cookie) => cookie.name),
-    clearing,
-    removeCalls: removeCalls.map((details) => ({
-      name: details.name, partitionKey: details.partitionKey || null,
-    })),
+    answers: rest.map((item) => item.error || item.result),
+    partitions: removeCalls.map((details) => details.partitionKey || null),
   };
 }
 
