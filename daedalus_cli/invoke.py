@@ -31,8 +31,6 @@ def send_and_wait(cmd_id, code, target_tab, wait, timeout):
         return
 
     res = wait_for_result(cmd_id, target_tab, resp.get('did'), timeout)
-    if res is None:
-        sys.exit(f'Timeout ({timeout}s) — no result received')
     print_result(res)
 
 
@@ -41,8 +39,6 @@ def ext_cmd(cmd_id, cmd_type, timeout=10, **fields):
            'tab': 'extension', **fields}
     sent = api('PUT', '/command', cmd)
     res = wait_for_result(cmd_id, 'extension', sent.get('did'), timeout)
-    if res is None:
-        sys.exit(f'Timeout ({timeout}s)')
     if res.get('error'):
         sys.exit(f'Error: {res["error"]}')
     return res.get('result', {})

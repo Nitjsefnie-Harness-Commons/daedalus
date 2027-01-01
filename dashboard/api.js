@@ -126,7 +126,8 @@ export async function runCommand({ tab = 'extension', type, code, id, timeout = 
     }
     return { result: res.result, envelope: res };
   }
-  throw new Error(`Timeout (${timeout}ms) waiting for ${cmdId}`);
+  throw new Error(`Timeout (${timeout}ms) waiting for ${cmdId}, outcome unknown. The command was sent `
+    + 'and may have run, or may still run; check its effect before retrying.');
 }
 
 export async function extCmd(type, fields = {}, opts = {}) {

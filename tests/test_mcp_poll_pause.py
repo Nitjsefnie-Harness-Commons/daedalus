@@ -9,7 +9,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import _util  # noqa: E402
 from _mcp_poll_outcome import _poll_outcome  # noqa: E402
-from _mcp_transport_probes import ClientProbe, clock_script  # noqa: E402
+from _mcp_transport_probes import (  # noqa: E402
+    UNANSWERED, ClientProbe, clock_script)
 
 DEPS = importlib.util.find_spec('httpx') is not None
 
@@ -50,7 +51,7 @@ def test_poll_caps_the_ramp_pause_at_the_remaining_window(tmp):
     result = _poll_outcome(session.poll_result(
         '', 0.05, expect_id='command', expect_delivery='wanted'))
 
-    expected = 'raised TimeoutError: no result within 0.05s'
+    expected = UNANSWERED.format('0.05s')
     assert result == expected, (result, expected)
     peeks = [call for call in client.calls if call[1] == '/result']
     assert len(peeks) == 2, client.calls

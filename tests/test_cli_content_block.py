@@ -114,18 +114,6 @@ def test_do_block_requests_renders_a_result_echoing_nothing(tmp):
     assert out == 'Blocked:   ruleId=  tabs=[]\n', repr(out)
 
 
-def test_do_block_requests_exits_when_no_result_arrives(tmp):
-    del tmp
-    body = {'id': '_block', 'type': 'block-requests', 'token': TOK,
-            'tab': 'extension', 'pattern': PATTERN}
-    code, out = run_cli_exit(
-        ['block-requests', PATTERN], [{'did': 'd1'}, None],
-        plan=[_api_put(body), _wait('_block', 'd1')], token=TOK)
-
-    assert code == 'Timeout (10s)', code
-    assert out == '', repr(out)
-
-
 def test_do_block_requests_exits_with_the_error_the_extension_reported(tmp):
     del tmp
     body = {'id': '_block', 'type': 'block-requests', 'token': TOK,
@@ -165,18 +153,6 @@ def test_do_unblock_requests_renders_an_empty_removal_as_zero(tmp):
         plan=[_api_put(body), _wait('_unblock', 'd2')], token=TOK)
 
     assert out == 'Removed 0 rule(s): []\n', repr(out)
-
-
-def test_do_unblock_requests_exits_when_no_result_arrives(tmp):
-    del tmp
-    body = {'id': '_unblock', 'type': 'unblock-requests', 'token': TOK,
-            'tab': 'extension'}
-    code, out = run_cli_exit(
-        ['unblock-requests'], [{'did': 'd2'}, None],
-        plan=[_api_put(body), _wait('_unblock', 'd2')], token=TOK)
-
-    assert code == 'Timeout (10s)', code
-    assert out == '', repr(out)
 
 
 def test_do_unblock_requests_exits_with_the_error_the_extension_reported(tmp):
@@ -253,18 +229,6 @@ def test_do_list_block_rules_says_so_when_no_rule_is_active(tmp):
         plan=[_api_put(body), _wait('_list_rules', 'd3')], token=TOK)
 
     assert out == 'No active block rules\n', repr(out)
-
-
-def test_do_list_block_rules_exits_when_no_result_arrives(tmp):
-    del tmp
-    body = {'id': '_list_rules', 'type': 'list-block-rules', 'token': TOK,
-            'tab': 'extension'}
-    code, out = run_cli_exit(
-        ['list-block-rules'], [{'did': 'd3'}, None],
-        plan=[_api_put(body), _wait('_list_rules', 'd3')], token=TOK)
-
-    assert code == 'Timeout (10s)', code
-    assert out == '', repr(out)
 
 
 def test_do_list_block_rules_exits_with_the_error_the_extension_reported(tmp):

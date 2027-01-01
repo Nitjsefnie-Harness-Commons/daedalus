@@ -85,8 +85,6 @@ def test_store_hotfix_reads_its_source_out_of_the_file_it_was_given(tmp):
 
 
 def test_do_clear_hotfix_reports_the_fix_it_cleared_and_what_remains(tmp):
-    # `found` comes from the extension: the line is the only way an operator
-    # learns the id was not there.
     del tmp
     recorded, out = run_cli(
         ['clear-hotfix', 'fix'], [{'cleared': 'fix', 'found': True,
@@ -96,16 +94,14 @@ def test_do_clear_hotfix_reports_the_fix_it_cleared_and_what_remains(tmp):
 
     assert recorded.calls == [('_clear_hf', 'clear-hotfix',
                                {'fixId': 'fix'})], recorded.calls
-    assert out == 'Cleared hotfix "fix" (found=True, remaining=2)\n', \
+    assert out == 'Cleared hotfix "fix" (remaining=2)\n', \
         repr(out)
 
-    _recorded, out = run_cli(
-        ['clear-hotfix', 'ghost'], [{}],
+    ended = run_cli_exit(
+        ['clear-hotfix', 'ghost'], [{'cleared': 'ghost', 'found': False}],
         plan=[_ext_cmd('_clear_hf', 'clear-hotfix', {'fixId': 'ghost'})],
         token=TOK)
-
-    assert out == 'Cleared hotfix "?" (found=False, remaining=0)\n', \
-        repr(out)
+    assert ended == ('No hotfix with id "ghost"', ''), ended
 
 
 def test_do_clear_hotfixes_sends_include_permanent_false_when_not_asked(tmp):

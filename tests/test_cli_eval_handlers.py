@@ -11,7 +11,7 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import _cli_dispatch  # noqa: E402
 from _cli_handler_wire import (  # noqa: E402
-    _answered_result, _api_get, _api_put)
+    _answered_result, _api_get, _api_put, _ext_cmd)
 import _util  # noqa: E402
 
 sys.path.insert(0, str(_util.ROOT))
@@ -309,21 +309,6 @@ def test_do_ping_reports_the_round_trip_in_the_tab_it_named(tmp):
     assert out == 'Pong : "Hello"  (0ms)\n', repr(out)
 
 
-def test_do_ping_exits_when_no_result_arrives(tmp):
-    # The empty-output assertion catches a handler that printed the `Pong` row
-    # and then exited.
-    del tmp
-    body = {'token': TOK, 'id': '_ping', 'code': 'document.title',
-            'tab': 'tab0'}
-    plan = [_api_put(body), _wait('_ping', 'tab0', 'd9', 10, interval=0.3)]
-    code, out = run_cli_exit(['ping'], [{'did': 'd9'}, None],
-                             module=commands_eval, plan=plan,
-                             target_tab='tab0', token=TOK)
-
-    assert code == 'Ping timeout (10s)', code
-    assert out == '', repr(out)
-
-
 def test_do_ping_exits_with_the_error_the_page_raised(tmp):
     del tmp
     body = {'token': TOK, 'id': '_ping', 'code': 'document.title',
@@ -339,29 +324,21 @@ def test_do_ping_exits_with_the_error_the_page_raised(tmp):
     assert out == '', repr(out)
 
 
-def test_navigate_and_reload_send_an_assignment_and_never_wait(tmp):
-    # Their result arrives too late to be worth waiting for, so the plan has
-    # no wait.
+def test_navigate_and_reload_report_what_became_of_the_tab(tmp):
     del tmp
-    quoted = 'https://example.com/a"b?x=1&y=2'
-    for argv, cmd_id, code, tab in (
-            (['navigate', 'https://example.com/'], '_nav',
-             'location.href = "https://example.com/"', 'tab0'),
-            (['navigate', quoted], '_nav',
-             'location.href = "https://example.com/a\\"b?x=1&y=2"', 'tab0'),
-            (['navigate', '-b', quoted], '_nav',
-             'location.href = "https://example.com/a\\"b?x=1&y=2"', ''),
-            (['reload'], '_reload', 'location.reload()', 'tab0'),
-            (['reload', '-b'], '_reload', 'location.reload()', '')):
-        body = {'token': TOK, 'id': cmd_id, 'code': code}
-        if tab:
-            body['tab'] = tab
-        _recorded, out = run_cli(
-            argv, [{'target': tab or 'front'}], module=commands_eval,
-            plan=[_api_put(body)], target_tab='tab0', token=TOK)
-        assert _rendered(out) == (
-            f'{OUT} {cmd_id} {OUT} {tab or "front"}  ({len(code)} bytes)\n'
-        ), repr(out)
+    page = 'https://example.com/a"b?x=1&y=2'
+    for argv, kind, fields, said in (
+            (['navigate', page], 'navigate', {'url': page},
+             f'Navigated tab 7 {OUT} {page}\n'),
+            (['reload'], 'reload', {}, 'Reloaded tab 7\n')):
+        for flag, tab in (([], {'tabId': 7}), (['-b'], {})):
+            with mock.patch.dict(os.environ, DAEDALUS_ID='7'):
+                _recorded, out = run_cli(
+                    [*argv, *flag], [{'tabId': 7}], module=commands_eval,
+                    plan=[_ext_cmd('_nav' if fields else '_reload', kind,
+                                   {**fields, **tab})],
+                    target_tab='7', token=TOK)
+            assert _rendered(out) == said, repr(out)
 
 
 def test_a_page_command_without_a_usable_tab_or_address_sends_nothing(tmp):

@@ -113,18 +113,6 @@ def test_do_cdp_prints_the_whole_envelope_as_json_when_raw(tmp):
         '}\n'), repr(out)
 
 
-def test_do_cdp_exits_when_no_result_arrives(tmp):
-    del tmp
-    body = {'id': '_cdp', 'type': 'cdp', 'method': 'Page.enable', 'params': {},
-            'token': TOK, 'tab': 'extension'}
-    plan = [_api_put(body), _wait_result('_cdp', 'd1', 30)]
-    code, out = run_cli_exit(['cdp', 'Page.enable'], [{'did': 'd1'}, None],
-                             module=commands_browser, plan=plan, token=TOK)
-
-    assert code == 'Timeout (30s)', code
-    assert out == '', repr(out)
-
-
 def test_do_close_tab_sends_several_ids_as_a_list(tmp):
     del tmp
     body = {'id': '_close_tab', 'type': 'close-tab', 'token': TOK,
@@ -141,8 +129,6 @@ def test_do_close_tab_sends_several_ids_as_a_list(tmp):
     assert out == 'Closed 3 tab(s): [101, 102, 103]\n', repr(out)
 
     cases = (
-        ([101], {'tabId': 101}, {'closed': [101]},
-         'Closed 1 tab(s): [101]\n'),
         ([101, 102], {'tabIds': [101, 102]},
          {'errors': [{'id': 102, 'error': 'no such tab'},
                      {'id': 101, 'error': 'busy'}]},
@@ -151,46 +137,18 @@ def test_do_close_tab_sends_several_ids_as_a_list(tmp):
          {'closed': [101], 'errors': [{'id': 102, 'error': 'busy'}]},
          'Closed 1 tab(s): [101]\nFailed tab 102: busy\n'),
         ([101], {'tabId': 101}, {'errors': [{}]}, 'Failed tab ?: \n'),
+        ([101], {'tabId': 101}, {}, 'No tabs affected\n'),
     )
     for ids, fields, answer, expected in cases:
         body = {'id': '_close_tab', 'type': 'close-tab', 'token': TOK,
                 'tab': 'extension', **fields}
         plan = [_api_put(body), _wait_result('_close_tab', 'd2', 10)]
-        recorded, out = run_cli(
+        code, out = run_cli_exit(
             ['close-tab', *map(str, ids)],
             [{'did': 'd2'}, _envelope(id='_close_tab', result=answer)],
             module=commands_browser, plan=plan, token=TOK)
 
-        assert recorded.api_calls == [('PUT', '/command', body)], \
-            recorded.api_calls
-        assert out == expected, repr(out)
-
-
-def test_do_close_tab_says_so_when_no_tab_was_affected(tmp):
-    # Reachable whenever the extension matched nothing; silence would look like
-    # a crash.
-    del tmp
-    body = {'id': '_close_tab', 'type': 'close-tab', 'token': TOK,
-            'tab': 'extension', 'tabId': 101}
-    plan = [_api_put(body), _wait_result('_close_tab', 'd2', 10)]
-    _recorded, out = run_cli(
-        ['close-tab', '101'],
-        [{'did': 'd2'}, _envelope(id='_close_tab', result={})],
-        module=commands_browser, plan=plan, token=TOK)
-
-    assert out == 'No tabs affected\n', repr(out)
-
-
-def test_do_close_tab_exits_when_no_result_arrives(tmp):
-    del tmp
-    body = {'id': '_close_tab', 'type': 'close-tab', 'token': TOK,
-            'tab': 'extension', 'tabId': 101}
-    plan = [_api_put(body), _wait_result('_close_tab', 'd2', 10)]
-    code, out = run_cli_exit(['close-tab', '101'], [{'did': 'd2'}, None],
-                             module=commands_browser, plan=plan, token=TOK)
-
-    assert code == 'Timeout (10s)', code
-    assert out == '', repr(out)
+        assert (code, out) == (1, expected), (code, out)
 
 
 def test_do_close_tab_exits_with_the_error_the_extension_reported(tmp):

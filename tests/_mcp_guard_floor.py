@@ -463,11 +463,6 @@ UNWITNESSED_GUARDS = {
         ('daedalus_mcp.transport', 'raise_refusal', 'raise RuntimeError('
          "f'HTTP {response.status_code}: {reason}') from status"),
     },
-    **dict.fromkeys(('open_tab', 'open_tabs'), {
-        ('daedalus_mcp.tools_tabs', '_unconfirmed', 'raise TimeoutError('
-         'UNCONFIRMED.format(unanswered, opened)) from unanswered'),
-        ('daedalus_mcp.tools_tabs', '_unconfirmed',
-         'unanswered.__cause__ is not None')}),
 }
 
 # Site keys whose table row cites None, each to the issue that tracks the gap.
@@ -499,7 +494,8 @@ GUARDS_OFF_THE_TOOL_SURFACE = {
     ('daedalus_mcp.transport', 'token', 'not t', 'tests/test_mcp_transport_'
      'guards.py::test_empty_token_context_is_rejected'),
     ('daedalus_mcp.transport', 'poll_result',
-     "raise TimeoutError(f'no result within {timeout}s{unseen}')",
+     "raise TimeoutError(f'no result within {timeout}s{unseen}, outcome "
+     "unknown. {CHECK_FIRST}')",
      POLL + 'test_poll_reports_timeout_when_no_attempt_is_admitted'),
     ('daedalus_mcp.transport', 'poll_result', 'failure is not None',
      POLL + 'test_poll_reports_an_unknown_outcome_after_a_failed_request'),

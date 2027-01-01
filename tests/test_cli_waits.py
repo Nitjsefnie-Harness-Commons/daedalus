@@ -14,6 +14,10 @@ from _frontend import (  # noqa: E402
     TruncatingFrontEndHandler, truncating_front_end)
 from _queueread import queued_command  # noqa: E402
 
+sys.path.insert(0, str(_util.ROOT))
+
+from daedalus_cli.transport import CHECK_FIRST  # noqa: E402
+
 CLI = [sys.executable, '-c', 'from daedalus_cli.cli import main; main()']
 
 # The marker is whichever glyph the console can encode.
@@ -254,8 +258,7 @@ def test_the_result_wait_reports_an_unknown_outcome_after_failed_peeks(tmp):
             seen = list(TruncatingFrontEndHandler.seen)
         assert (r.returncode, r.stderr) == (1, (
             'Timeout (1s), outcome unknown: a result request failed '
-            f'({failure}). The command was sent and may have run; check its '
-            'effect before retrying.\n')), r
+            f'({failure}). {CHECK_FIRST}\n')), r
         puts = [path for verb, path in seen if verb == 'PUT']
         assert puts == ['/command'], seen
 
@@ -437,15 +440,13 @@ def test_a_stalled_poll_cannot_outlast_the_requested_timeout(tmp):
         '    time.sleep(0.3)\n'
         '    return {"pending": True}\n'
         'transport._request = fake_api\n'
-        'res = transport.wait_for_result("c1", "extension", "d1", 0.5)\n'
-        'print("RESULT", res)\n'
-        'print("TIMEOUTS", json.dumps(seen))\n')
+        'try:\n'
+        '    transport.wait_for_result("c1", "extension", "d1", 0.5)\n'
+        'finally:\n'
+        '    print(json.dumps(seen))\n')
     r = run_python(code, cli_env(DAEDALUS_TOKEN=TOK))
-    assert r.returncode == 0, (r.returncode, r.stdout, r.stderr)
-    fields = dict(
-        line.split(' ', 1) for line in r.stdout.splitlines() if ' ' in line)
-    assert fields['RESULT'] == 'None', r.stdout
+    assert r.returncode == 1 and 'Timeout (0.5s)' in r.stderr, r
     # Each poll gets at most the budget left; two 0.3 s polls fill the 0.5 s.
-    timeouts = json.loads(fields['TIMEOUTS'])
+    timeouts = json.loads(r.stdout)
     assert all(0 < timeout <= 0.5 for timeout in timeouts), r.stdout
     assert len(timeouts) <= 2, r.stdout

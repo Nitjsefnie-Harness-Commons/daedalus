@@ -75,49 +75,6 @@ def test_put_reads_code_from_file(tmp):
         assert data['id'] == 'pid1' and data['code'] == '1 + 2;', data
 
 
-def test_navigate_constructs_location_href(tmp):
-    with _util.bridge(tmp, env=BRIDGE_ENV) as (base, docroot):
-        r = run_cli(['navigate', '-b', 'https://example.com/x?a="b"'],
-                    cli_env(DAEDALUS_URL=base, DAEDALUS_TOKEN=TOK))
-        assert r.returncode == 0, (r.returncode, r.stderr)
-        files = sorted((Path(docroot) / 'commands' / TOK).glob('*.json'))
-        assert len(files) == 1, files
-        data = json.loads(files[0].read_text(encoding='utf-8'))
-        assert data['id'] == '_nav'
-        assert data['code'] == (
-            'location.href = "https://example.com/x?a=\\"b\\""'), data
-
-
-def test_reload_dispatches_to_the_tab_and_to_every_tab(tmp):
-    # The handler reads `args.broadcast`; the subparser must declare it, or the
-    # command raises AttributeError.
-    with _util.bridge(tmp, env=BRIDGE_ENV) as (base, docroot):
-        env = cli_env(DAEDALUS_URL=base, DAEDALUS_TOKEN=TOK,
-                      DAEDALUS_ID='7')
-        r = run_cli(['reload'], env)
-        assert r.returncode == 0, (r.returncode, r.stdout, r.stderr)
-        assert 'AttributeError' not in r.stderr, r.stderr
-        targeted = sorted(
-            (Path(docroot) / 'commands' / f'{TOK}_7').glob('*.json'))
-        assert len(targeted) == 1, targeted
-        data = json.loads(targeted[0].read_text(encoding='utf-8'))
-        assert data['id'] == '_reload', data
-        assert data['code'] == 'location.reload()', data
-
-        # -b sends to the token's broadcast queue instead of the per-tab one.
-        r = run_cli(['reload', '-b'], env)
-        assert r.returncode == 0, (r.returncode, r.stdout, r.stderr)
-        broadcast = sorted((Path(docroot) / 'commands' / TOK).glob('*.json'))
-        assert len(broadcast) == 1, broadcast
-        data = json.loads(broadcast[0].read_text(encoding='utf-8'))
-        assert data['id'] == '_reload', data
-        assert data['code'] == 'location.reload()', data
-        # -b replaces the per-tab target rather than adding to it.
-        targeted = sorted(
-            (Path(docroot) / 'commands' / f'{TOK}_7').glob('*.json'))
-        assert len(targeted) == 1, targeted
-
-
 def test_result_subcommand_fetch_and_consume(tmp):
     with _util.bridge(tmp, env=BRIDGE_ENV) as (base, docroot):
         _util.post_json(base + '/result', {

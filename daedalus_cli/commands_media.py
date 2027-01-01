@@ -81,8 +81,6 @@ def do_screenshot(args):
     timeout = args.timeout or 15
     res = wait_for_result(
         cmd['id'], 'extension', resp.get('did'), timeout)
-    if res is None:
-        sys.exit(f'Timeout ({timeout}s)')
     if res.get('error'):
         sys.exit(f'Screenshot error: {res["error"]}')
     result = res.get('result', {})

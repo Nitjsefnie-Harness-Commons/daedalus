@@ -43,8 +43,6 @@ def do_block_requests(args):
            'pattern': args.pattern, **tab_field(args.chrome_tab)}
     sent = api('PUT', '/command', cmd)
     res = wait_for_result('_block', 'extension', sent.get('did'), 10)
-    if res is None:
-        sys.exit('Timeout (10s)')
     if res.get('error'):
         sys.exit(f'Error: {res["error"]}')
     result = res.get('result', {})
@@ -74,8 +72,6 @@ def do_unblock_requests(args):
         cmd['ruleId'] = args.rule_id
     sent = api('PUT', '/command', cmd)
     res = wait_for_result('_unblock', 'extension', sent.get('did'), 10)
-    if res is None:
-        sys.exit('Timeout (10s)')
     if res.get('error'):
         sys.exit(f'Error: {res["error"]}')
     removed = res.get('result', {}).get('removed', [])
@@ -88,8 +84,6 @@ def do_list_block_rules(args):
     sent = api('PUT', '/command', cmd)
     res = wait_for_result(
         '_list_rules', 'extension', sent.get('did'), 10)
-    if res is None:
-        sys.exit('Timeout (10s)')
     if res.get('error'):
         sys.exit(f'Error: {res["error"]}')
     rules = res.get('result', [])
@@ -121,8 +115,7 @@ def do_net_capture_stop(args):
         fields['bodies'] = True
     result = ext_cmd('_net_stop', 'net-capture-stop', timeout=30, **fields)
     if not result.get('stopped'):
-        print(f'Not capturing: {result.get("reason", "?")}')
-        return
+        sys.exit(f'Not capturing: {result.get("reason", "?")}')
     requests = result.get('requests', [])
     if args.raw:
         print(json.dumps(result, indent=2, ensure_ascii=False))
@@ -189,9 +182,10 @@ def do_store_hotfix(args):
 
 def do_clear_hotfix(args):
     result = ext_cmd('_clear_hf', 'clear-hotfix', fixId=args.fix_id)
-    found = result.get('found', False)
+    if not result.get('found', False):
+        sys.exit(f'No hotfix with id "{args.fix_id}"')
     print(f'Cleared hotfix "{result.get("cleared", "?")}" '
-          f'(found={found}, remaining={result.get("remaining", 0)})')
+          f'(remaining={result.get("remaining", 0)})')
 
 
 def do_clear_hotfixes(args):

@@ -90,3 +90,18 @@ def print_result(res, raw=False):
         print(r)
     else:
         print('(undefined)')
+
+
+def _still_there(result):
+    return ' (the old page is still there)' if result.get('pending') else ''
+
+
+def print_navigated(result, asked):
+    print(f'Navigated tab {result.get("tabId", "?")} {MARK["out"]} '
+          + result.get('url', asked) + _still_there(result))
+
+
+def print_reloaded(result, bypass_cache=False):
+    print(f'Reloaded tab {result.get("tabId", "?")}'
+          + (' (bypass cache)' if bypass_cache else '')
+          + _still_there(result))

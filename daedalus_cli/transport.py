@@ -157,8 +157,8 @@ def json_params(value):
             f'{value!r} is not valid JSON: {error}') from None
 
 
-_CHECK_FIRST = ('The command was sent and may have run; check its effect '
-                'before retrying.')
+CHECK_FIRST = ('The command was sent and may have run, or may still run; '
+               'check its effect before retrying.')
 
 
 NO_BROWSER = 'No browser is connected to the bridge under this token'
@@ -337,7 +337,7 @@ def api(method, path, body=None, timeout=30, headers=None):
     except (ConnectionFailed, ErrorStatus) as e:
         if method == 'PUT' and _may_have_arrived(e):
             sys.exit('Outcome unknown: the answer to the command was lost '
-                     f'({_failure_report(e)}). {_CHECK_FIRST}')
+                     f'({_failure_report(e)}). {CHECK_FIRST}')
         sys.exit(_failure_report(e))
     if method == 'PUT':
         browser = answer.get('browser')
@@ -374,10 +374,10 @@ def _result_answer(path, **timeout):
 
 
 def wait_for_result(cmd_id, target_tab, delivery_id, timeout, interval=0.5):
-    """Return the result for one command delivery, or None on timeout.
+    """Return the result for one command delivery.
 
-    A timeout after any failed peek (one timing out at the deadline excepted)
-    exits, naming the outcome unknown.
+    A timeout exits, naming the outcome unknown, and the last failed peek (one
+    timing out at the deadline excepted).
 
     The PUT response's delivery id tells this invocation from a stale result
     with the same command id, so the first match is the answer whatever its
@@ -435,7 +435,6 @@ def wait_for_result(cmd_id, target_tab, delivery_id, timeout, interval=0.5):
         except (ConnectionFailed, ErrorStatus):
             pass  # the bridge evicts an unconsumed result
         return res
-    if failure is not None:
-        sys.exit(f'Timeout ({timeout}s), outcome unknown: a result request '
-                 f'failed ({_failure_report(failure)}). {_CHECK_FIRST}')
-    return None
+    failed = (f': a result request failed ({_failure_report(failure)})'
+              if failure else '')
+    sys.exit(f'Timeout ({timeout}s), outcome unknown{failed}. {CHECK_FIRST}')

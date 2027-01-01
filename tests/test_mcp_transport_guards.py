@@ -12,7 +12,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import _util  # noqa: E402
 from _frontend import (  # noqa: E402
     TruncatingFrontEndHandler, truncating_front_end)
-from _mcp_transport_probes import ClientProbe, clock_script  # noqa: E402
+from _mcp_transport_probes import (  # noqa: E402
+    UNANSWERED, ClientProbe, clock_script)
+
+sys.path.insert(0, str(_util.ROOT))
+
+from daedalus_cli.transport import CHECK_FIRST  # noqa: E402
 
 
 DEPS = importlib.util.find_spec('httpx') is not None
@@ -120,10 +125,10 @@ def test_a_command_no_browser_can_take_says_so(tmp):
 
     for browser, expected in (
             ('absent', f'raised RuntimeError: {transport.STILL_QUEUED}'),
-            ('reconnecting', 'raised TimeoutError: no result within 0.01s '
-             '(no browser was connected to the bridge when the command was '
-             'sent)'),
-            ('connected', 'raised TimeoutError: no result within 0.01s')):
+            ('reconnecting', UNANSWERED.format(
+                '0.01s (no browser was connected to the bridge when the '
+                'command was sent)')),
+            ('connected', UNANSWERED.format('0.01s'))):
         state['browser'] = browser
         session = _session(transport)
         client = transport.httpx.AsyncClient(
@@ -197,8 +202,7 @@ def test_poll_survives_the_transport_error_family_on_the_peek(tmp):
 
 
 UNKNOWN = ('raised TimeoutError: no result within {}s, outcome unknown: '
-           'a result request failed ({}). The command was sent and may '
-           'have run; check its effect before retrying.').format
+           'a result request failed ({}). ' + CHECK_FIRST).format
 
 
 def test_poll_reports_an_unknown_outcome_after_a_failed_request(tmp):
@@ -225,7 +229,7 @@ def test_poll_reports_an_unknown_outcome_after_a_failed_request(tmp):
              UNKNOWN(0.001, 'Connection failed: reset')),
             # A peek's timeout landing on the deadline is that deadline.
             *(([{'pending': True}] * 2 + [late('')],
-               'raised TimeoutError: no result within 0.001s')
+               UNANSWERED.format('0.001s'))
               for late in (transport.httpx.ReadTimeout,
                            transport.httpx.ConnectTimeout,
                            transport.httpx.PoolTimeout,
@@ -270,7 +274,7 @@ def test_poll_deadline_is_not_the_wall_clock(tmp):
 
     peeks = [call for call in client.calls if call[1] == '/result']
     assert len(peeks) == 1, client.calls
-    expected = 'raised TimeoutError: no result within 0.001s'
+    expected = UNANSWERED.format('0.001s')
     assert result == expected, (result, expected)
 
 
@@ -281,7 +285,7 @@ def test_poll_reports_timeout_when_no_attempt_is_admitted(tmp):
 
     result = _capture(session.poll_result('', 0))
 
-    expected = 'raised TimeoutError: no result within 0s'
+    expected = UNANSWERED.format('0s')
     assert result == expected, (result, expected)
 
 
@@ -303,8 +307,7 @@ def test_poll_sends_no_peek_at_or_past_the_deadline(tmp):
             expect_delivery='wanted'))
 
         assert client.calls == [], (reads, client.calls)
-        assert result == (
-            f'raised TimeoutError: no result within {timeout}s'), result
+        assert result == UNANSWERED.format(f'{timeout}s'), result
 
 
 def test_poll_bounds_an_admitted_peek_by_the_time_remaining(tmp):
