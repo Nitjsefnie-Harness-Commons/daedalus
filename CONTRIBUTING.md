@@ -113,7 +113,8 @@ CI runs the suites through
 [test-ratchet](https://github.com/Nitjsefnie-Actions/test-ratchet): its `plan`
 step splits the test files into shards, and each shard runs with `-n auto`
 and coverage measured. The `serial` job also runs a serial
-`python -m pytest tests/` pass in each OS and Python cell, with no coverage.
+`python -m pytest tests/` pass in each OS and Python cell, with no coverage;
+on Windows two legs share it, split by the test file's initial.
 
 The suites start the real bridge as a child process and talk to it over
 loopback — there are no mocks of the HTTP layer, because every bug worth

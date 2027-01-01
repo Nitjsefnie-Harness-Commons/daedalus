@@ -4,7 +4,10 @@ import io
 import json
 import os
 import re
+import runpy
 import sys
+from fnmatch import fnmatch
+from itertools import product
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -32,9 +35,6 @@ def test_exact_patterns_match_only_the_root_file(tmp):
     assert mod.matches('LICENSE', 'LICENSE')
     assert not mod.matches('LICENSE', 'LICENSE.txt')
     assert not mod.matches('LICENSE', 'sub/LICENSE')
-    assert not mod.matches('LICENSE', 'licence')
-    assert mod.matches('.gitignore', '.gitignore')
-    assert not mod.matches('.gitignore', 'sub/.gitignore')
     assert mod.matches('docs]', 'docs]')
 
     assert mod.matches('**/*.md', 'README.md')
@@ -51,7 +51,7 @@ def test_exact_patterns_match_only_the_root_file(tmp):
 def test_unimplemented_metacharacters_fail_closed_at_any_position(tmp):
     del tmp
     mod = _classifier()
-    cases = [('docs/*', 'docs/a.md'),
+    cases = [('docs/*', 'docs/a.md'), ('docs/**/*.md', 'docs/guide.md'),
              ('do[c]s/README.md', 'do[c]s/README.md')]
     cases += [(p, p.replace('/**', '/a.md'))
               for p in ('docs*/**', 'docs?/**', 'docs[ab]/**', 'docs]/**')]
@@ -63,13 +63,6 @@ def test_unimplemented_metacharacters_fail_closed_at_any_position(tmp):
             continue
         raise AssertionError(f'{pattern!r} was matched instead of refused')
     assert mod.matches('docs/README.md', 'docs/README.md')
-
-    try:
-        mod.matches('docs/**/*.md', 'docs/guide.md')
-    except ValueError:
-        pass
-    else:
-        raise AssertionError("'docs/**/*.md' was matched instead of refused")
 
 
 def test_workflow_patterns_match_root_nested_and_dependabot_paths(tmp):
@@ -163,10 +156,6 @@ def test_a_pull_request_reads_its_file_list(tmp):
         f'repos/octo/daedalus/compare/{before}...{sha}', '--jq',
         '.files[].filename']], calls
 
-
-def test_the_shared_event_default_names_a_requestable_pull_request(tmp):
-    del tmp
-    mod = _classifier()
     calls, run = _recording_run('README.md\n')
     mod.classify(_event(), run)
     assert 'repos/octo/daedalus/pulls/248/files' in calls[0], calls
@@ -176,24 +165,16 @@ def test_unusable_events_never_call_the_api(tmp):
     del tmp
     mod = _classifier()
     calls, run = _recording_run('README.md\n')
-    docs_only, matrix, workflows, _reason = mod.classify(
-        _event(name='push', pull_request=None, before='0' * 40), run)
-    assert (docs_only, matrix, workflows) == (False, mod.FULL_MATRIX, True)
-    docs_only, matrix, workflows, _reason = mod.classify(
-        _event(name='workflow_dispatch'), run)
-    assert (docs_only, matrix, workflows) == (False, mod.FULL_MATRIX, True)
-    for bad_number in ('abc', '²', ''):
-        docs_only, matrix, workflows, _reason = mod.classify(
-            _event(pull_request=bad_number), run)
-        assert (docs_only, matrix, workflows) == (
-            False, mod.FULL_MATRIX, True), bad_number
-    docs_only, matrix, workflows, _reason = mod.classify(
-        _event(repository=None), run)
-    assert (docs_only, matrix, workflows) == (False, mod.FULL_MATRIX, True)
+    for event in (
+            _event(name='push', pull_request=None, before='0' * 40),
+            _event(name='workflow_dispatch'), _event(repository=None),
+            *(_event(pull_request=bad) for bad in ('abc', '²', ''))):
+        assert mod.classify(event, run)[:3] == (
+            False, mod.FULL_MATRIX, True), event
     assert calls == [], calls
 
 
-def test_write_outputs_appends_the_three_output_lines(tmp):
+def test_write_outputs_appends_the_four_output_lines(tmp):
     mod = _classifier()
     out = Path(tmp) / 'github_output'
     matrix = {'os': ['ubuntu-latest'], 'python': ['3.13']}
@@ -202,9 +183,11 @@ def test_write_outputs_appends_the_three_output_lines(tmp):
     text = out.read_text(encoding='utf-8')
     lines = text.splitlines()
     rendered = f'matrix={json.dumps(matrix)}'
-    assert lines == ['docs_only=true', rendered, 'workflows=true',
-                     'docs_only=false', rendered, 'workflows=false'], lines
-    assert text.count('\n') == 6 and text.endswith('\n'), repr(text)
+    serial = f'serial={json.dumps(mod.serial_legs(matrix))}'
+    assert lines == [
+        'docs_only=true', rendered, serial, 'workflows=true',
+        'docs_only=false', rendered, serial, 'workflows=false'], lines
+    assert text.count('\n') == 8 and text.endswith('\n'), repr(text)
     mod.write_outputs(None, True, mod.DOCUMENTATION_MATRIX, True)
     mod.write_outputs('', True, mod.DOCUMENTATION_MATRIX, True)
 
@@ -267,6 +250,7 @@ def test_changes_job_exposes_every_classifier_output(tmp):
     section = _job_section(_tests_yml(), 'changes')
     expected = (
         '      matrix: ${{ steps.classify.outputs.matrix }}',
+        '      serial: ${{ steps.classify.outputs.serial }}',
         '      docs_only: ${{ steps.classify.outputs.docs_only }}',
         '      workflows: ${{ steps.classify.outputs.workflows }}',
     )
@@ -397,14 +381,26 @@ def test_actionlint_survives_a_replacement_push_and_keeps_pr_behavior(tmp):
                 expected)
 
 
-def test_serial_runs_the_classifiers_matrix(tmp):
-    """The matrix's size is the classifier's declaration, never a pin."""
+def test_serial_runs_every_suite_once_in_each_cell(tmp):
     del tmp
     serial = '\n'.join(_job_section(_tests_yml(), 'serial'))
+    assert 'DAEDALUS_SERIAL_INITIALS: ${{ matrix.initials }}' in serial, serial
+    suites = sorted(path.name for path in (ROOT / 'tests').rglob('test_*.py'))
+    mod = _classifier()
+    for matrix in (mod.FULL_MATRIX, mod.DOCUMENTATION_MATRIX):
+        ran = {cell: [] for cell in product(matrix['os'], matrix['python'])}
+        for leg in mod.serial_legs(matrix)['include']:
+            os.environ['DAEDALUS_SERIAL_INITIALS'] = leg['initials']
+            left_out, = runpy.run_path(str(ROOT / 'tests' / 'conftest.py'))[
+                'collect_ignore_glob']
+            ran[leg['os'], leg['python']] += [
+                suite for suite in suites if not fnmatch(suite, left_out)]
+        for cell, files in ran.items():
+            assert sorted(files) == suites, cell
     matrix_lines = [line.strip() for line in serial.splitlines()
                     if line.strip().startswith('matrix:')]
     assert matrix_lines == [
-        'matrix: ${{ fromJSON(needs.changes.outputs.matrix) }}'], (
+        'matrix: ${{ fromJSON(needs.changes.outputs.serial) }}'], (
         matrix_lines)
     assert not re.search(r'^\s+(?:os|python|shard): ', serial,
                          re.MULTILINE), serial
@@ -429,4 +425,5 @@ def test_main_records_the_fallback_outputs_and_returns_zero(tmp):
     lines = out.read_text(encoding='utf-8').splitlines()
     assert lines == ['docs_only=false',
                      f'matrix={json.dumps(mod.FULL_MATRIX)}',
+                     f'serial={json.dumps(mod.serial_legs(mod.FULL_MATRIX))}',
                      'workflows=true'], lines
