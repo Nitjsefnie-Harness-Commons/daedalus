@@ -22,8 +22,8 @@ def register(mcp, bridge):
                          same_site: str = '',
                          expires: float | None = None,
                          wait: bool = True) -> dict:
-        """Set a cookie on `target_url`. `wait=False` returns the command
-        the bridge enqueued."""
+        """Set a cookie on `target_url`; a past `expires` deletes it.
+        `wait=False` returns the enqueued command."""
         fields: dict = {'url': target_url, 'name': name, 'value': value}
         if domain:
             fields['domain'] = domain
@@ -43,22 +43,29 @@ def register(mcp, bridge):
     @mcp.tool()
     async def remove_cookie(target_url: str, name: str,
                             wait: bool = True) -> dict:
-        """Remove a specific cookie by name at `target_url`. `wait=False`
-        returns the command the bridge enqueued."""
+        """Remove a cookie by name at `target_url`; fails if none matches.
+        `wait=False` returns the enqueued command."""
         return await bridge.ext_cmd(
             '_rm_cookie', 'remove-cookie', wait=wait, url=target_url,
             name=name)
 
     @mcp.tool()
     async def clear_cookies(domain: str = '', target_url: str = '',
+                            all_cookies: bool = False,
                             wait: bool = True) -> dict:
-        """Clear all cookies matching domain/url. Returns {removed: N}.
-        `wait=False` returns the command the bridge enqueued."""
+        """Clear all cookies matching domain/url, or the whole browser's
+        with `all_cookies`. Returns {removed: N}. `wait=False` returns the
+        enqueued command."""
         fields: dict = {}
         if domain:
             fields['domain'] = domain
         if target_url:
             fields['url'] = target_url
+        if all_cookies:
+            fields['all'] = True
+        if not fields:
+            raise ValueError('clear_cookies needs a domain or target_url, or '
+                             'all_cookies=True for every cookie')
         return await bridge.ext_cmd(
             '_clear_cookies', 'clear-cookies', wait=wait, **fields)
 

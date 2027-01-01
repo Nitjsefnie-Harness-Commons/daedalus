@@ -105,15 +105,20 @@ def build_parser():
     s.add_argument('--same-site', choices=['no_restriction', 'lax', 'strict'],
                    help='SameSite policy')
     s.add_argument('--expires', type=expiration_timestamp,
-                   help='Expiration as Unix timestamp')
+                   help='Expiration as Unix timestamp; one in the past '
+                        'deletes the cookie')
 
     s = sub.add_parser('remove-cookie', help='Remove a specific cookie')
     s.add_argument('url', help='URL for the cookie')
     s.add_argument('name', help='Cookie name')
 
-    s = sub.add_parser('clear-cookies', help='Clear all cookies for a domain')
+    s = sub.add_parser('clear-cookies',
+                       help='Clear all cookies for a domain or URL')
     s.add_argument('-d', '--domain', help='Domain to clear')
     s.add_argument('-u', '--url', help='URL to clear')
+    s.add_argument('--all', action='store_true',
+                   help='Without -d and -u: clear every cookie of the '
+                        'browser, logging it out of every site')
     s.add_argument('-t', '--timeout', type=positive_timeout, default=0,
                    help='Result timeout seconds (default 10)')
 

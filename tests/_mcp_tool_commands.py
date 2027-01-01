@@ -256,12 +256,13 @@ TOOL_COMMANDS = {
                name='name', wait=False)]),
     ],
     'clear_cookies': [
-        ({}, [_ext('_clear_cookies', 'clear-cookies', wait=True)]),
+        ({'all_cookies': True},
+         [_ext('_clear_cookies', 'clear-cookies', all=True, wait=True)]),
         ({'domain': 'example.com', 'target_url': 'https://example.com'},
          [_ext('_clear_cookies', 'clear-cookies', domain='example.com',
                url='https://example.com', wait=True)]),
-        ({'wait': False},
-         [_ext('_clear_cookies', 'clear-cookies', wait=False)]),
+        ({'all_cookies': True, 'wait': False},
+         [_ext('_clear_cookies', 'clear-cookies', all=True, wait=False)]),
     ],
 
     # tools_css
@@ -460,6 +461,7 @@ TOOL_REFUSALS = {
         ({'cmd_id': ''}, ValueError, 'cmd_id is required'),
         ({'code': ''}, ValueError, 'code is empty'),
     ],
+    'clear_cookies': [({}, ValueError, 'all_cookies=True')],
     'inject_css': [({'css': ''}, ValueError, 'css required')],
     'remove_css': [({'css': ''}, ValueError, 'css required')],
     'store_hotfix': [

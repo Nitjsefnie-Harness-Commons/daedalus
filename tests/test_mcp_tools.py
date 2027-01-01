@@ -40,6 +40,7 @@ REQUIRED_ARGUMENTS = {
 BRANCH_ARGUMENTS = {
     'screenshot': {'include_image': True},
     'navigate': {'tab_id': 'tab'},
+    'clear_cookies': {'domain': 'example.com'},
 }
 
 

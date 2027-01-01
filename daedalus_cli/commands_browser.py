@@ -48,6 +48,9 @@ def do_set_cookie(args):
         sys.exit('Timeout (10s)')
     if res.get('error'):
         sys.exit(f'Error: {res["error"]}')
+    if (res.get('result') or {}).get('deleted'):
+        print(f'Deleted: {args.name} on {args.url} (the expiry is past)')
+        return
     print(f'Set: {args.name}={args.value[:60]} on {args.url}')
 
 
@@ -66,10 +69,14 @@ def do_remove_cookie(args):
 
 
 def do_clear_cookies(args):
-    cmd = {'id': '_clear_cookies', 'type': 'clear-cookies', 'token': token(),
-           'tab': 'extension'}
+    if not (args.domain or args.url or args.all):
+        sys.exit('clear-cookies needs -d DOMAIN or -u URL, or --all to clear '
+                 'every cookie of the browser')
+    cmd: dict = {'id': '_clear_cookies', 'type': 'clear-cookies',
+                 'token': token(), 'tab': 'extension'}
     if args.domain: cmd['domain'] = args.domain
     if args.url: cmd['url'] = args.url
+    if args.all: cmd['all'] = True
     sent = api('PUT', '/command', cmd)
     timeout = args.timeout or 10
     res = wait_for_result(

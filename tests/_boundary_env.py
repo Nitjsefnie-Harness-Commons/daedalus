@@ -52,7 +52,7 @@ SCENARIO_PLANS = {
         'planned_stream': [503, 503, 503, 'hang'],
         'statuses': [503, 503, 503, 'hang'],
     },
-    'clear-partitioned': {'planned': [SYNC, RESULT, RESULT],
+    'clear-partitioned': {'planned': [SYNC] + [RESULT] * 7,
                           'planned_stream': [503]},
     'unblock-zero': {'planned': [SYNC, RESULT], 'planned_stream': [503]},
     'hotfix-race': {'planned': [SYNC, RESULT, RESULT],
@@ -293,18 +293,21 @@ const chrome = {
   cookies: {
     // As Chrome does: partitioned cookies only when a partition is asked for.
     getAll: async (details) => cookieJar.filter(
-      (cookie) => details.partitionKey || !cookie.partitionKey).map(
+      (cookie) => (details.partitionKey || !cookie.partitionKey)
+        && (!details.name || cookie.name === details.name)).map(
       (cookie) => ({ ...cookie })),
+    // And no cookie for one whose expiry deleted it; 0 is an expiry too.
+    set: async (details) => (
+      details.expirationDate <= Date.now() / 1000 ? null : details),
     remove: async (details) => {
       removeCalls.push(details);
       // Chrome matches a partitioned cookie only when the partition is named,
-      // and answers null when nothing matched -- which is the whole bug: the
-      // caller counted a removal that never happened.
+      // and answers null when it removed none.
       const partition = JSON.stringify(details.partitionKey || null);
       const at = cookieJar.findIndex((cookie) =>
         cookie.name === details.name
         && JSON.stringify(cookie.partitionKey || null) === partition);
-      if (at === -1) return null;
+      if (at === -1 || cookieJar[at].held) return null;
       const [gone] = cookieJar.splice(at, 1);
       return { name: gone.name };
     },
