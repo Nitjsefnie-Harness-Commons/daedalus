@@ -141,6 +141,19 @@ def test_a_command_no_browser_can_take_says_so(tmp):
         assert result == expected, (browser, result)
 
 
+def test_an_error_names_the_browser_refused_beside_it(tmp):
+    del tmp
+    transport = _transport()
+    session = _session(transport)
+    client = ClientProbe(({**FIRST, 'error': 'gone'}, {'consumed': True}))
+    session.http_client = lambda: client
+    result = _capture(session.poll_result(
+        '', 1, interval=0, expect_id='command', expect_delivery='wanted',
+        browser='contested'))
+    assert result == {
+        **FIRST, 'error': f'gone ({transport.CONTESTED})'}, result
+
+
 def test_poll_skips_a_foreign_delivery_and_a_missing_generation(tmp):
     del tmp
     transport = _transport()
