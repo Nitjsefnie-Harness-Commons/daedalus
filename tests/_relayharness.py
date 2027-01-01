@@ -265,6 +265,7 @@ const relayContext = vm.createContext(countedPerformance({
   window: windowObject,
   chrome: relayChrome,
   document: documentObject,
+  MutationObserver: class { observe() {} },
   // A content script on an http page has no [SecureContext] crypto, so the
   // shipped mint falls back; the double carries both spellings. Its own
   // counter, because the page's ids and the background's are separate

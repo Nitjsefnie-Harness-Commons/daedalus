@@ -88,8 +88,10 @@ def print_result(res, raw=False):
         print(json.dumps(r, indent=2, ensure_ascii=False))
     elif r is not None:
         print(r)
+    elif 'result' in res:
+        print('null')
     else:
-        print('(undefined)')
+        print(f'({res.get("note") or "undefined"})')
 
 
 def _still_there(result):

@@ -69,11 +69,11 @@ def test_do_result_prints_raw_json_when_asked(tmp):
         '  "ts": 1\n}\n'), repr(out)
 
 
-def test_do_result_renders_an_undefined_result_as_a_word(tmp):
+def test_do_result_prints_null_apart_from_an_undefined_result(tmp):
     del tmp
     _recorded, out = run_cli(
         ['result'], [_answered_result(result=None, tabId='tab0')],
         module=commands_eval,
         plan=[_api_get('/result?tab=tab0')], target_tab='tab0', token=TOK)
 
-    assert _rendered(out) == f'{IN} job1  tab=tab0\n(undefined)\n', repr(out)
+    assert _rendered(out) == f'{IN} job1  tab=tab0\nnull\n', repr(out)

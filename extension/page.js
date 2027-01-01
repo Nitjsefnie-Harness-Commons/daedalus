@@ -17,7 +17,14 @@
     delete _backstops[reqId];
   }
 
-  window.addEventListener('message', (e) => {
+  // `document.open` removes the window's listeners and every node.
+  function _onMessage(listener) {
+    const listen = () => window.addEventListener('message', listener);
+    listen();
+    new MutationObserver(listen).observe(document, { childList: true });
+  }
+
+  _onMessage((e) => {
     if (e.source !== window || !e.data || e.data.direction !== 'daedalus-bg-to-page') return;
     const msg = e.data;
     const cb = _pending[msg.reqId];
@@ -113,7 +120,7 @@
     return run('(' + (hasReturn ? codeExpr : code) + '\n)');
   }
 
-  window.addEventListener('message', (e) => {
+  _onMessage((e) => {
     if (e.source !== window || !e.data || e.data.direction !== 'daedalus-eval') return;
     const { id, relayId, code } = e.data;
     const key = '__daedalus_' + relayId;

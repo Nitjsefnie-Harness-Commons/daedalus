@@ -52,18 +52,18 @@ async function sendCommand(_target, method, params) {
     // identically and an argument that shifted into the wrong slot would be
     // silent. The compile probe below is the one expression that is meant
     // to contain the word, and it is checked first.
-    if (!params.expression.startsWith('typeof (function')
+    if (!params.expression.startsWith('throw 0;')
         && params.expression.includes('undefined')) {
       throw new Error('the submitted fix body is undefined');
     }
-    if (params.expression.startsWith('typeof (function')) {
+    if (params.expression.startsWith('throw 0;')) {
       return {
         result: { objectId: 'compile-result' },
         exceptionDetails: {
           text: 'compile failed',
           exception: {
             objectId: 'compile-exception',
-            description: 'compile failed',
+            description: 'SyntaxError: compile failed',
           },
         },
       };

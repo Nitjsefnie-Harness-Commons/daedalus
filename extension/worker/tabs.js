@@ -206,7 +206,7 @@ async function handleInjectCss(cmd) {
       tabId = active.id;
     }
     tabId = typeof tabId === 'number' ? tabId : parseInt(tabId);
-    await _wakeTab(tabId);
+    await _wakeTab(tabId, cmd._execution);
     await chrome.scripting.insertCSS({
       target: { tabId, allFrames: !!cmd.allFrames },
       css: cmd.css,

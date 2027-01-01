@@ -1,6 +1,6 @@
 /* exported handleCdp, _cdpError */
 /* exported _releaseCdpObjects, _cdpSettle */
-/* global cdpClaimAttachment, postResult, _wakeTab */
+/* global cdpClaimAttachment, postResult, _executeMainWorldEval, _wakeTab */
 
 async function handleCdp(cmd) {
   if (!cmd.method) return postResult(
@@ -17,7 +17,7 @@ async function handleCdp(cmd) {
     chromeTabId = typeof chromeTabId === 'number'
       ? chromeTabId : parseInt(chromeTabId);
 
-    await _wakeTab(chromeTabId);
+    await _wakeTab(chromeTabId, cmd._execution);
 
     // An existing attachment is joined, not attached over, and only this call's share is
     // released. A kept session is the caller's to keep, until `release_session` ends it.
@@ -110,22 +110,34 @@ function _raceCdpSettlement(work, what, onLateResponse) {
 // Reads the value and releases every returned handle. This covers the CDP transport only:
 // submitted source may already have routed its value through page-controlled machinery.
 async function _cdpSettle(chromeTabId, remote) {
-  if (!remote?.objectId) return { value: remote?.value, error: null };
-  const settle = remote.subtype === 'promise'
+  if (!remote?.objectId) {
+    const { r, note } = remote?.unserializableValue
+      ? _executeMainWorldEval(null, false, false, remote.type === 'bigint'
+        ? BigInt(remote.unserializableValue.slice(0, -1))
+        : Number(remote.unserializableValue))
+      : { r: remote?.value };
+    return { value: r, error: null, note };
+  }
+  const isPromise = remote.subtype === 'promise';
+  const settle = isPromise
     ? ['Runtime.awaitPromise', { promiseObjectId: remote.objectId }]
     : ['Runtime.callFunctionOn',
-      { objectId: remote.objectId,
-        functionDeclaration: 'function () { return this; }' }];
+      { objectId: remote.objectId, returnByValue: true,
+        functionDeclaration:
+          'function () { "use strict"; return (' + _executeMainWorldEval
+            + ')(null, false, false, this); }' }];
   let response;
   const responsePromise = chrome.debugger.sendCommand(
-    { tabId: chromeTabId }, settle[0],
-    { ...settle[1], returnByValue: true });
+    { tabId: chromeTabId }, ...settle);
   try {
     response = await _raceCdpSettlement(
       responsePromise,
-      remote.subtype === 'promise' ? 'promise settlement' : 'value read',
+      isPromise ? 'promise settlement' : 'value read',
       (lateResponse) => { _releaseCdpObjects(chromeTabId, lateResponse); });
-    return { value: response.result?.value, error: _cdpError(response) };
+    const error = _cdpError(response);
+    if (isPromise && !error) return await _cdpSettle(chromeTabId, response.result);
+    const { r, note } = response.result?.value || {};
+    return { value: r, error, note };
   } finally {
     _releaseCdpObjects(chromeTabId, remote, response);
   }

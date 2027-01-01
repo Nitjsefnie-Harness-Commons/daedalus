@@ -265,12 +265,11 @@ def test_an_eval_on_a_blocked_page_ends_with_an_error_that_says_so(tmp):
     # only later has the source already, and its unanswered release holds
     # nothing up.
     del tmp
-    shape = ('typeof (function(){return (async()=>{return (return 1+1\n)})()'
-             '})')
     not_run = f'CDP eval failed: {_SILENT}; the code was not run'
     for mode, page, at, sent, error in (
             ('blocked', '', _PROBE_MS + _PAGE_CHECK_MS, ['1'], not_run),
-            ('blocked-later', 'shape', _SETTLE_MS, [shape], not_run),
+            ('blocked-later', 'shape', _SETTLE_MS, ['throw 0;return 1+1'],
+             not_run),
             ('blocked-later', '', _SETTLE_MS, ['1+1'],
              f'CDP eval failed: CDP eval timed out after {_SETTLE_MS} ms: '
              + _SILENT),
@@ -510,6 +509,7 @@ const win = {
 };
 const context = vm.createContext({
   window: win, document: {}, URL, setTimeout,
+  MutationObserver: class { observe() {} },
   performance: {
     timeOrigin: 1600000000000.25,
     now() {

@@ -29,11 +29,13 @@ def test_result_printer_labels_eval_world_as_a_channel(tmp):
         # As JSON carries an undefined value: no `result` at all.
         'del base["result"]\n'
         'print_result(base)\n'
+        'print_result({**base, "note":"the number NaN"})\n'
         'print_result({**base, "error":"boom"})\n')
     result = run_python(code, cli_env())
     assert result.returncode == 1, (
         result.returncode, result.stdout, result.stderr)
     assert '(undefined)' in result.stdout, result.stdout
+    assert '(the number NaN)' in result.stdout, result.stdout
     assert 'ERROR: boom' in result.stderr, result.stderr
     assert 'Missing fields' not in result.stderr, result.stderr
     assert '@channel=cdp' in result.stdout, result.stdout
