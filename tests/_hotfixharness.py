@@ -359,7 +359,10 @@ const chrome = {
       get: async (keys) => JSON.parse(JSON.stringify(Object.fromEntries(
         [].concat(keys).filter((key) => key in sessionStore)
           .map((key) => [key, sessionStore[key]])))),
-      set: async (entries) => { Object.assign(sessionStore, entries); },
+      set: async (entries) => {
+        if (spec.sessionWriteFails) throw new Error(spec.sessionWriteFails);
+        Object.assign(sessionStore, entries);
+      },
     },
     local: {
       get: async (keys) => {
