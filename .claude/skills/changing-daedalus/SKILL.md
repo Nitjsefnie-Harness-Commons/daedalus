@@ -733,7 +733,8 @@ the code you change; field names are exact.
     on the posted result, a client's own dropped from a `PUT /command` body
     or legacy file; with the flag off it drops any `_timing` a frame or
     result still carries and reads no clock); `log_safe` (renders untrusted
-    values);
+    values); `token_names` (the name a token's files go by, and the startup
+    rename of what an older bridge named after the token itself);
     `parent_watch` (exit with the launcher); `mcp_bootstrap` (the optional MCP
     front end); `dashboard_drain` (the dashboard stream's non-destructive
     fan-out drain; its cursor and unlink rule are under "Endpoints" in this section).
@@ -981,7 +982,7 @@ Log lines carry at most the credential's 8-character prefix, as
 it relative to the token directory (`[DELETE] token=<token[:8]>/` for a whole
 namespace); `path_safety`'s `[PATH-REFUSAL]` evidence (parts and resolved
 attempts) and the stream drains' `[STREAM] DELIVERED` / `TTL-DROP` / `REFUSED`
-lines (token-led queue and legacy-file names) replace any occurrence of the
+lines (legacy-file names) replace any occurrence of the
 credential with its prefix plus an ellipsis. Redaction covers bridge-derived
 values (paths, queue and slot names, rendered OSErrors); a caller-echoed field
 such as a result's `id` or a command's `tab` prints the caller's own string. A
@@ -1003,7 +1004,7 @@ evicts a peer (every other named tab stays addressed: a reconnect of the same
 `(token, tab)` replaces its predecessor). `stream_service.register` records
 each stream's kind, keyed on the exact tab name; that exemption is why
 dashboard windows do not churn. Events (not commands) are enqueued into
-`commands/{token}_dashboard/<ms>_<counter>.json` by
+`commands/<name>_dashboard/<ms>_<counter>.json` by
 `daedalus_bridge/command_queue.py`'s `notify_dashboard`, which writes the
 bridge's own `id` and `kind` after the payload so a publisher cannot forge
 either. `daedalus_bridge/dashboard_drain.py`'s `drain_dashboard` is the
@@ -1022,10 +1023,19 @@ them.
 
 ### Storage
 
+`<name>` is the token's: `_` plus the first 32 hex digits of its SHA-256
+(`token_names.token_name`), so no listing of the data root shows a credential.
+No token holds an underscore, so such a name is never read as a token. The
+legacy command files keep the token: another program writes them and knows
+nothing else. At startup, under the data-root lock,
+`token_names.rename_led_by_token` renames what an older bridge named after a
+token; where the new name is taken it keeps both and prints
+`[TOKEN-NAMES] kept an old name in <folder>: <reason>`, without the name.
+
 - Commands: `$DAEDALUS_DIR/commands/`, directory queues drained FIFO by the SSE
-  loop: `<token>_<tabId>/<seq>.json` (per-tab), `<token>/<seq>.json`
-  (broadcast), `<token>_extension/<seq>.json` (typed extension commands),
-  `<token>_dashboard/<ms>_<counter>.json` (dashboard events). `<seq>` is
+  loop: `<name>_<tabId>/<seq>.json` (per-tab), `<name>/<seq>.json`
+  (broadcast), `<name>_extension/<seq>.json` (typed extension commands),
+  `<name>_dashboard/<ms>_<counter>.json` (dashboard events). `<seq>` is
   `<ms>_<counter>`, publish-ordered, not merely lexically sortable:
   `daedalus_bridge/queue_order.py`'s `next_seq` clamps the millisecond to a
   mark seeded once from the highest millisecond of every parseable survivor on
@@ -1061,15 +1071,15 @@ them.
     recycled. `command_queue.on_name_vacated` also leaves the restart case, for
     the same reason it retires a name rather than guessing at it.
   - Complete files older than `DAEDALUS_CMD_TTL` (default 90s) are TTL-dropped.
-- Results: `$DAEDALUS_DIR/results/`: `<token>_<tabId>.json` + `<token>.json`
+- Results: `$DAEDALUS_DIR/results/`: `<name>_<tabId>.json` + `<name>.json`
   (last-writer-wins compat), plus
-  `deliveries/<token>_<tabId>/<deliveryId>.json`
-  (`deliveries/<token>/<deliveryId>.json` for a broadcast result) for
+  `deliveries/<name>_<tabId>/<deliveryId>.json`
+  (`deliveries/<name>/<deliveryId>.json` for a broadcast result) for
   independently consumable deliveries, capped and evicted per
   `DAEDALUS_MAX_DELIVERY_RESULTS`. The fixed `deliveries/` namespace keeps
   delivery directories structurally apart from slot files, so an accepted
   dotted tab name cannot make one path both a slot and a directory.
-- Uploads: `$DAEDALUS_DIR/uploads/<token>/<id>/`: screenshots and generic
+- Uploads: `$DAEDALUS_DIR/uploads/<name>/<id>/`: screenshots and generic
   files.
 - Segments: `$DAEDALUS_DIR/segments/<job>/`: HLS segment relay; `<job>.json`
   beside the directory records the owning token, minted capability, fixed

@@ -9,7 +9,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import _daedalus_env  # noqa: E402
 import _util  # noqa: E402
-from _bridge import (BRIDGE_ENV, TOK, next_stream_data,  # noqa: E402
+from _bridge import (BRIDGE_ENV, NAME, TOK, next_stream_data,  # noqa: E402
                      put_command, read_stream_data, stream_response)
 from _command_candidates import _load_queue  # noqa: E402
 
@@ -320,7 +320,7 @@ def _raise_broken_pipe(_data):
 def test_stream_queue_drain_forwards_ttl_for_an_expired_command(tmp):
     env = {**BRIDGE_ENV, 'DAEDALUS_CMD_TTL': '3600'}
     with _util.bridge(tmp, env=env) as (base, docroot):
-        qdir = Path(docroot) / 'commands' / TOK
+        qdir = Path(docroot) / 'commands' / NAME
         qdir.mkdir()
         expired = qdir / '0000000000001_000001.json'
         fresh = qdir / '0000000000002_000002.json'
@@ -398,7 +398,7 @@ def test_symlinked_queue_directory_reaches_extension_stream(tmp):
                       env=BRIDGE_ENV) as (base, docroot):
         commands = Path(docroot) / 'commands'
         target = commands / 'alias-target'
-        alias = commands / f'{TOK}_7'
+        alias = commands / f'{NAME}_7'
         target.mkdir()
         try:
             alias.symlink_to(target, target_is_directory=True)

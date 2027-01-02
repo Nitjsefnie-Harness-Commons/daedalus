@@ -198,13 +198,24 @@ def _run(harness):
     return json.loads(result.stdout)
 
 
-_SURVIVES_EVENT_ABOUT_ANOTHER_ROW = r"""
+_ROW_11_BUSY = r"""
 openEditor('11');
 armClose('11');
 const before = rowSnapshot('11');
 const bBefore = rowSnapshot('22');
 if (!before.editing) throw new Error('editor did not open');
 if (before.closeLabel !== 'sure?') throw new Error('close did not arm');
+"""
+
+_ROWS_AFTER = r"""
+await until(() => tabsFetches >= 2);
+await pause(25);
+const after = rowSnapshot('11');
+const bAfter = rowSnapshot('22');
+phase('dashboard call settled');
+"""
+
+_SURVIVES_EVENT_ABOUT_ANOTHER_ROW = _ROW_11_BUSY + r"""
 listing = [tab('11', 'first', 'https://a.example.com/x', 5),
            tab('22', 'RETITLED', 'https://b.example.com/z', 3)];
 emit('tab-updated');
@@ -239,21 +250,11 @@ process.stdout.write(JSON.stringify({
 phase('dashboard harness finished');
 """
 
-_OWN_URL_CHANGE_REPLACES_THE_ROW = r"""
-openEditor('11');
-armClose('11');
-const before = rowSnapshot('11');
-const bBefore = rowSnapshot('22');
-if (!before.editing) throw new Error('editor did not open');
-if (before.closeLabel !== 'sure?') throw new Error('close did not arm');
+_OWN_URL_CHANGE_REPLACES_THE_ROW = _ROW_11_BUSY + r"""
 listing = [tab('11', 'first', 'https://a.example.com/moved', 5),
            tab('22', 'second', 'https://b.example.com/y', 3)];
 emit('tab-updated');
-await until(() => tabsFetches >= 2);
-await pause(25);
-const after = rowSnapshot('11');
-const bAfter = rowSnapshot('22');
-phase('dashboard call settled');
+""" + _ROWS_AFTER + r"""
 process.stdout.write(JSON.stringify({
   editorGone: !after.editing,
   urlText: after.url,
@@ -300,21 +301,11 @@ process.stdout.write(JSON.stringify({
 phase('dashboard harness finished');
 """
 
-_BOTH_ROWS_PINNED_IN_ONE_EVENT = r"""
-openEditor('11');
-armClose('11');
-const before = rowSnapshot('11');
-const bBefore = rowSnapshot('22');
-if (!before.editing) throw new Error('editor did not open');
-if (before.closeLabel !== 'sure?') throw new Error('close did not arm');
+_BOTH_ROWS_PINNED_IN_ONE_EVENT = _ROW_11_BUSY + r"""
 listing = [tab('11', 'first', 'https://a.example.com/x', 5),
            tab('22', 'RETITLED', 'https://b.example.com/z', 3)];
 emit('tab-updated');
-await until(() => tabsFetches >= 2);
-await pause(25);
-const after = rowSnapshot('11');
-const bAfter = rowSnapshot('22');
-phase('dashboard call settled');
+""" + _ROWS_AFTER + r"""
 process.stdout.write(JSON.stringify({
   aSameTr: after.tr === before.tr,
   editorStill: after.editing,
@@ -327,21 +318,11 @@ process.stdout.write(JSON.stringify({
 phase('dashboard harness finished');
 """
 
-_AGE_ONLY_PATCHES_IN_PLACE = r"""
-openEditor('11');
-armClose('11');
-const before = rowSnapshot('11');
-const bBefore = rowSnapshot('22');
-if (!before.editing) throw new Error('editor did not open');
-if (before.closeLabel !== 'sure?') throw new Error('close did not arm');
+_AGE_ONLY_PATCHES_IN_PLACE = _ROW_11_BUSY + r"""
 listing = [tab('11', 'first', 'https://a.example.com/x', 40),
            tab('22', 'second', 'https://b.example.com/y', 51)];
 emit('tab-updated');
-await until(() => tabsFetches >= 2);
-await pause(25);
-const after = rowSnapshot('11');
-const bAfter = rowSnapshot('22');
-phase('dashboard call settled');
+""" + _ROWS_AFTER + r"""
 process.stdout.write(JSON.stringify({
   aSameTr: after.tr === before.tr,
   editorStill: after.editing,
@@ -520,21 +501,11 @@ def test_a_reverted_url_change_shows_the_restored_value(_tmp):
     assert seen['totalFetches'] == 2, seen
 
 
-_INTERVAL_RECONCILES = r"""
-openEditor('11');
-armClose('11');
-const before = rowSnapshot('11');
-const bBefore = rowSnapshot('22');
-if (!before.editing) throw new Error('editor did not open');
-if (before.closeLabel !== 'sure?') throw new Error('close did not arm');
+_INTERVAL_RECONCILES = _ROW_11_BUSY + r"""
 listing = [tab('11', 'first', 'https://a.example.com/x', 1),
            tab(22, 'second', 'https://b.example.com/y', 9)];
 intervals[0]();
-await until(() => tabsFetches >= 2);
-await pause(25);
-const after = rowSnapshot('11');
-const bAfter = rowSnapshot('22');
-phase('dashboard call settled');
+""" + _ROWS_AFTER + r"""
 process.stdout.write(JSON.stringify({
   aSameTr: after.tr === before.tr,
   editorStill: after.editing,

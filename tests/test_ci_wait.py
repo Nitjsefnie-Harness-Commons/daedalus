@@ -394,20 +394,26 @@ def test_a_timeout_before_any_run_says_so(tmp):
                          'run ever appeared\n'), text
 
 
+def _refuse_first(mod, clock, pause, state):
+    polls = []
+
+    def ci_on(repo, sha):
+        del repo, sha
+        polls.append(clock.now)
+        if len(polls) == 1:
+            raise mod.gh_client.RateLimited(
+                'slow down', resume_at=clock.now + pause)
+        return state
+
+    setattr(mod, 'ci_on', ci_on)
+    return polls
+
+
 def test_a_pause_that_ends_the_wait_still_reports_the_limit(tmp):
     del tmp
     mod = _ci_wait()
     clock = _Clock()
-    polls = []
-
-    def _refuse_first(repo, sha):
-        polls.append(clock.now)
-        if len(polls) == 1:
-            raise mod.gh_client.RateLimited(
-                'slow down', resume_at=clock.now + 3600)
-        return _state([])
-
-    setattr(mod, 'ci_on', _refuse_first)
+    polls = _refuse_first(mod, clock, 3600, _state([]))
     out, err = io.StringIO(), io.StringIO()
     with _frozen_wait_clock(mod, clock), contextlib.redirect_stderr(err):
         code = _filter_wait(mod, 'o/r', 'e' * 40, 30, 30, out)
@@ -425,17 +431,8 @@ def test_a_refusal_that_ended_early_still_answers_the_wait(tmp):
     del tmp
     mod = _ci_wait()
     clock = _Clock()
-    polls = []
-
-    def _refuse_first(repo, sha):
-        polls.append(clock.now)
-        if len(polls) == 1:
-            raise mod.gh_client.RateLimited(
-                'slow down', resume_at=clock.now + 5)
-        return _state(
-            [_run(1, 'success', '2026-09-07T10:00:00Z', name='tests')])
-
-    setattr(mod, 'ci_on', _refuse_first)
+    polls = _refuse_first(mod, clock, 5, _state(
+        [_run(1, 'success', '2026-09-07T10:00:00Z', name='tests')]))
     out, err = io.StringIO(), io.StringIO()
     with _frozen_wait_clock(mod, clock), contextlib.redirect_stderr(err):
         code = _filter_wait(mod, 'o/r', 'f' * 40, 30, 60, out)
@@ -453,17 +450,8 @@ def test_a_pause_that_ended_early_does_not_label_the_next_timeout(tmp):
     del tmp
     mod = _ci_wait()
     clock = _Clock()
-    polls = []
-
-    def _refuse_first(repo, sha):
-        polls.append(clock.now)
-        if len(polls) == 1:
-            raise mod.gh_client.RateLimited(
-                'slow down', resume_at=clock.now + 5)
-        return _state(
-            [_run(1, None, '2026-09-07T10:00:00Z', status='in_progress')])
-
-    setattr(mod, 'ci_on', _refuse_first)
+    polls = _refuse_first(mod, clock, 5, _state(
+        [_run(1, None, '2026-09-07T10:00:00Z', status='in_progress')]))
     out = io.StringIO()
     err = io.StringIO()
     with _frozen_wait_clock(mod, clock), contextlib.redirect_stderr(err):

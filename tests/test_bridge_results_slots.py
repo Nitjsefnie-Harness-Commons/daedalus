@@ -6,7 +6,7 @@ import urllib.parse
 import sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _bridge import BRIDGE_ENV, TOK, _patch_env, _util  # noqa: E402
+from _bridge import BRIDGE_ENV, NAME, TOK, _patch_env, _util  # noqa: E402
 
 
 def test_result_roundtrip_and_consume(tmp):
@@ -18,7 +18,7 @@ def test_result_roundtrip_and_consume(tmp):
                'error': None, 'ts': 1}
         status, body = _util.post_json(base + '/result', res)
         assert status == 200 and body == {'ok': True}, (status, body)
-        assert (Path(docroot) / 'results' / f'{TOK}.json').is_file()
+        assert (Path(docroot) / 'results' / f'{NAME}.json').is_file()
 
         status, body = _util.get_json(base + f'/result?token={TOK}')
         assert (status == 200 and body['id'] == 'r1'
@@ -28,7 +28,7 @@ def test_result_roundtrip_and_consume(tmp):
 
         status, body = _util.get_json(base + f'/result?token={TOK}&consume=1')
         assert body['id'] == 'r1'
-        assert not (Path(docroot) / 'results' / f'{TOK}.json').exists()
+        assert not (Path(docroot) / 'results' / f'{NAME}.json').exists()
         status, body = _util.get_json(base + f'/result?token={TOK}')
         assert body == {'pending': True}, body
 
@@ -48,9 +48,9 @@ def _result_slots(tmp, tab, result_id, value):
         assert posted == {'ok': True}, posted
         res_dir = Path(docroot) / 'results'
         # The token-only back-compat file is written alongside the per-tab one.
-        assert (res_dir / f'{TOK}_{tab}.json').is_file()
-        assert (res_dir / f'{TOK}.json').is_file()
-        assert not (res_dir / f'{TOK}_{tab}').exists()
+        assert (res_dir / f'{NAME}_{tab}.json').is_file()
+        assert (res_dir / f'{NAME}.json').is_file()
+        assert not (res_dir / f'{NAME}_{tab}').exists()
 
         status, body = _util.get_json(base + f'/result?token={TOK}&tab={tab}')
         assert body['id'] == result_id, body
@@ -63,7 +63,7 @@ def _result_slots(tmp, tab, result_id, value):
             base + f'/result?token={TOK}&tab={tab}&consume=1')
         assert body['id'] == result_id
         assert status == 200, status
-        assert not (res_dir / f'{TOK}_{tab}.json').exists()
+        assert not (res_dir / f'{NAME}_{tab}.json').exists()
         status, body = _util.get_json(base + f'/result?token={TOK}&tab={tab}')
         assert body == {'pending': True}, body
         status, body = _util.get_json(base + f'/result?token={TOK}')
@@ -79,7 +79,7 @@ def test_result_did_becomes_roundtrip_ms(tmp):
         status, _ = _util.post_json(base + '/result', res)
         assert status == 200, status
         stored = json.loads(
-            (Path(docroot) / 'results' / f'{TOK}.json').read_text(
+            (Path(docroot) / 'results' / f'{NAME}.json').read_text(
                 encoding='utf-8'))
         assert '_did' not in stored, stored
         assert stored['deliveryId'] == did, stored
@@ -139,28 +139,29 @@ def test_result_path_component_byte_boundaries(tmp):
         tmp, env={'DAEDALUS_TOKEN_OVERRIDE': '',
                   'DAEDALUS_TOKEN': token}) as (
             base, docroot):
-        # 239-byte tab -> 256-byte derived filename, one past the 255-byte
+        # 217-byte tab -> 256-byte derived filename, one past the 255-byte
         # component limit of common filesystems.
         status, body = _util.post_json(
             base + '/result',
-            {'token': token, 'tabId': 'x' * 239, 'id': 'long', 'result': 'x'})
+            {'token': token, 'tabId': 'x' * 217, 'id': 'long', 'result': 'x'})
         assert status == 400, (status, body)
 
-        # token + underscore + tab + ".json" is 240 UTF-8 bytes.
-        boundary_tab = 't' * 223
+        # token name + underscore + tab + ".json" is 240 UTF-8 bytes.
+        boundary_tab = 't' * 201
         status, body = _util.post_json(
             base + '/result',
             {'token': token, 'tabId': boundary_tab, 'id': 'edge',
              'result': 'kept'})
         assert status == 200 and body == {'ok': True}, (status, body)
-        stored = docroot / 'results' / f'{token}_{boundary_tab}.json'
+        stored = (docroot / 'results'
+                  / f'{_util.token_name(token)}_{boundary_tab}.json')
         assert json.loads(stored.read_text(encoding='utf-8'))['result'] == (
             'kept')
         status, body = _util.get_json(
             base + f'/result?token={token}&tab={boundary_tab}')
         assert status == 200 and body['result'] == 'kept', (status, body)
 
-        over_boundary = 't' * 224
+        over_boundary = 't' * 202
         status, body = _util.post_json(
             base + '/result',
             {'token': token, 'tabId': over_boundary, 'id': 'over',
@@ -173,7 +174,7 @@ def test_result_path_component_byte_boundaries(tmp):
 
 def test_malformed_result_slot_returns_a_storage_error(tmp):
     with _util.bridge(tmp, env=BRIDGE_ENV) as (base, docroot):
-        result_file = Path(docroot) / 'results' / f'{TOK}.json'
+        result_file = Path(docroot) / 'results' / f'{NAME}.json'
         for stored in ('[]', '{not json'):
             result_file.write_text(stored, encoding='utf-8')
             try:
@@ -196,7 +197,7 @@ def test_unencodable_result_is_refused_without_poisoning_the_existing_slot(
             'token': TOK, 'id': 'kept', 'result': 'safe',
         })
         assert status == 200 and body == {'ok': True}, (status, body)
-        result_file = Path(docroot) / 'results' / f'{TOK}.json'
+        result_file = Path(docroot) / 'results' / f'{NAME}.json'
         original = result_file.read_bytes()
 
         raw_result = (
@@ -278,7 +279,7 @@ def test_result_partial_temp_write_preserves_the_existing_slot(tmp):
     env = _patch_env(fault_dir)
     with _util.bridge(tmp, env=env) as (base, docroot):
         result_dir = Path(docroot) / 'results'
-        result_file = result_dir / f'{TOK}.json'
+        result_file = result_dir / f'{NAME}.json'
         original = json.dumps({
             'token': TOK,
             'id': 'kept',
@@ -313,7 +314,7 @@ def _replace_fault(tmp, name, failures):
         '_real_replace = os.replace\n'
         '_left = [' + str(failures) + ']\n'
         'def _sharing_violation(src, dst, **kw):\n'
-        '    if os.path.basename(str(dst)).startswith("' + TOK + '"):\n'
+        '    if os.path.basename(str(dst)).startswith("' + NAME + '"):\n'
         '        if _left[0]:\n'
         '            _left[0] -= 1\n'
         '            raise PermissionError(32, "injected sharing violation")\n'
@@ -329,7 +330,7 @@ def test_a_result_write_survives_a_transient_replace_failure(tmp):
         status, payload = _util.post_json(base + '/result', {
             'token': TOK, 'tabId': 'retried', 'id': 'kept', 'result': 'value'})
         assert status == 200 and payload == {'ok': True}, (status, payload)
-        slot = Path(docroot) / 'results' / f'{TOK}_retried.json'
+        slot = Path(docroot) / 'results' / f'{NAME}_retried.json'
         assert slot.is_file(), sorted((Path(docroot) / 'results').iterdir())
         stored = json.loads(slot.read_text(encoding='utf-8'))
         assert stored['result'] == 'value', stored

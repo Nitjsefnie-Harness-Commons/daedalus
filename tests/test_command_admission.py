@@ -6,7 +6,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import _util  # noqa: E402
-from _bridge import BRIDGE_ENV, TOK, put_command  # noqa: E402
+from _bridge import BRIDGE_ENV, NAME, TOK, put_command  # noqa: E402
 
 
 def test_a_retried_put_answers_the_original_delivery_as_duplicate(tmp):
@@ -23,7 +23,7 @@ def test_a_retried_put_answers_the_original_delivery_as_duplicate(tmp):
         assert second.get('duplicate') is True, second
         assert second['did'] == first['did'], (first, second)
         published = sorted(
-            (Path(docroot) / 'commands' / TOK).glob('*.json'))
+            (Path(docroot) / 'commands' / NAME).glob('*.json'))
         assert len(published) == 1, published
         stored = json.loads(published[0].read_text(encoding='utf-8'))
         assert stored == {'id': 'same-id', 'code': '1', '_did': first['did']}
@@ -45,7 +45,7 @@ def test_a_put_with_the_same_id_but_a_new_payload_enqueues_fresh(tmp):
         assert 'duplicate' not in second, second
         assert second['did'] != first['did'], (first, second)
         published = sorted(
-            (Path(docroot) / 'commands' / TOK).glob('*.json'))
+            (Path(docroot) / 'commands' / NAME).glob('*.json'))
         assert len(published) == 2, published
         payloads = [json.loads(path.read_text(encoding='utf-8'))
                     for path in published]

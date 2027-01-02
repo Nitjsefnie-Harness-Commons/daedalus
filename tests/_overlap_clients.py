@@ -83,7 +83,8 @@ def run_same_id_client_overlap(tmp, completion_order, client_argv, env,
             for owner in owners
         }
         try:
-            queue = Path(docroot) / 'commands' / f'{token}_extension'
+            queue = (Path(docroot) / 'commands'
+                     / f'{_util.token_name(token)}_extension')
             queued = _wait_for_client_commands(queue, len(owners))
             by_owner = {command['domain']: command for command in queued}
             assert set(by_owner) == set(owners), by_owner

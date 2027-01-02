@@ -10,13 +10,14 @@ from daedalus_bridge import command_queue, parent_watch
 from daedalus_bridge import data_root_lock
 from daedalus_bridge.log_safe import log_safe
 from daedalus_bridge import mcp_bootstrap
-from daedalus_bridge import result_routes
+from daedalus_bridge import result_routes, result_store
 from daedalus_bridge import segment_jobs, segment_retention
 from daedalus_bridge import segment_routes
 from daedalus_bridge import static_routes
 from daedalus_bridge import stream_route
 from daedalus_bridge import stream_service
 from daedalus_bridge import tab_registry
+from daedalus_bridge import token_names
 from daedalus_bridge import upload_routes
 from daedalus_bridge.config import (
     BASE, CMD_DIR, CMD_TTL, DASHBOARD_DIR, MAX_DELIVERY_RESULTS,
@@ -450,6 +451,10 @@ if __name__ == '__main__':
         print(f'[Daedalus] data root already in use: {log_safe(BASE)}',
               flush=True)
         sys.exit(1)
+    for directory, folders in (
+            (CMD_DIR, True), (RES_DIR, False), (UPLOAD_DIR, True),
+            (result_store.delivery_root(RES_DIR), True)):
+        token_names.rename_led_by_token(directory, folders)
     threading.Thread(
         target=command_queue.gc_loop, args=(CMD_DIR, CMD_TTL),
         name='command-gc', daemon=True).start()

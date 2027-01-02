@@ -11,6 +11,7 @@ from daedalus_bridge import exec_timing
 from daedalus_bridge.log_safe import log_safe
 from daedalus_bridge.queue_order import next_seq  # re-exported
 from daedalus_bridge import path_safety
+from daedalus_bridge.token_names import token_name
 
 
 _lock = threading.Lock()
@@ -30,9 +31,9 @@ _name_vacated = None
 
 
 def command_target_names(token, tab=''):
-    queue_name = path_safety.derived_component(
-        f'{token}_{tab}' if tab else token)
-    legacy_name = path_safety.derived_component(f'{queue_name}.json')
+    rest = f'_{tab}' if tab else ''
+    queue_name = path_safety.derived_component(token_name(token) + rest)
+    legacy_name = path_safety.derived_component(f'{token}{rest}.json')
     return queue_name, legacy_name
 
 

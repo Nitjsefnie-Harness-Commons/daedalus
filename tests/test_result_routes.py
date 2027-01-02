@@ -13,6 +13,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _daedalus_env  # noqa: E402
 import _teardown  # noqa: E402
 import _util  # noqa: E402
+from _util import token_name  # noqa: E402
 from _dashqueue import _events  # noqa: E402
 
 _OWNED = _teardown.OwnedTemporaryDirectory('resultroutes_base_',
@@ -38,12 +39,12 @@ def _load(name):
 
 
 def _slot(token, tab=''):
-    return RES_DIR / (f'{token}_{tab}.json' if tab else f'{token}.json')
+    return RES_DIR / (token_name(token) + (f'_{tab}' if tab else '') + '.json')
 
 
-def _delivery(token, tab, did):
-    key = f'{token}_{tab}' if tab else token
-    return RES_DIR / 'deliveries' / key / f'{did}.json'
+def _delivery(token, tab, did, root=RES_DIR):
+    key = token_name(token) + (f'_{tab}' if tab else '')
+    return root / 'deliveries' / key / f'{did}.json'
 
 
 def _read(path):
@@ -56,9 +57,8 @@ def _configured_tree():
                   for path in RES_DIR.rglob('*'))
 
 
-def test_a_slot_refusal_redacts_the_credential(tmp):
-    # Drives the real print machinery with whatever secret the route threads to
-    # its slot resolution; dropping the secret shows the credential again.
+def test_a_slot_refusal_shows_no_credential(tmp):
+    # Drives the real print machinery on the slot the route resolves.
     routes = _load('fixture_result_routes_fetch_redact')
     safety = routes.path_safety
     real_under = safety.under
@@ -79,7 +79,7 @@ def test_a_slot_refusal_redacts_the_credential(tmp):
     assert (status, payload) == (400, {'error': 'invalid path component'})
     line = output.getvalue()
     assert 'tok-verify' not in line, line
-    assert 'tok-veri…' in line, line
+    assert token_name('tok-verify') in line, line
 
 
 def test_accept_writes_both_slots_and_the_delivery_file(tmp):
@@ -161,7 +161,7 @@ def test_accept_treats_a_non_string_delivery_id_as_absent(tmp):
     assert (status, payload) == (200, {'ok': True})
     stored = _read(_slot(token, '2'))
     assert 'deliveryId' not in stored
-    assert not (RES_DIR / 'deliveries' / f'{token}_2').exists()
+    assert not (RES_DIR / 'deliveries' / f'{token_name(token)}_2').exists()
 
 
 def test_accept_refuses_a_result_it_cannot_serialize(tmp):
@@ -273,10 +273,10 @@ def test_the_results_root_governs_where_a_delivery_lands(tmp):
         {'tabId': '8', 'id': 'cmd-8', 'value': 'redirected', '_did': did},
         DELIVERY_CAP)
     assert (status, payload) == (200, {'ok': True})
-    moved = root / 'deliveries' / f'{token}_8' / f'{did}.json'
+    moved = root / 'deliveries' / f'{token_name(token)}_8' / f'{did}.json'
     assert _read(moved)['value'] == 'redirected'
-    assert _read(root / f'{token}_8.json')['value'] == 'redirected'
-    assert _read(root / f'{token}.json')['value'] == 'redirected'
+    assert _read(root / f'{token_name(token)}_8.json')['value'] == 'redirected'
+    assert _read(root / f'{token_name(token)}.json')['value'] == 'redirected'
     after = _configured_tree()
     assert after == before, (after, before)
 
@@ -300,7 +300,7 @@ def test_the_results_root_governs_a_slot_read_and_its_cleanup(tmp):
     status, payload = routes.fetch_result(
         root, token, {'delivery': ['slotroot-alt'], 'consume': ['1']})
     assert status == 200, (status, payload)
-    assert not (root / f'{token}.json').exists()
+    assert not (root / f'{token_name(token)}.json').exists()
     assert _read(_slot(token))['value'] == 'configured'
 
 
@@ -329,8 +329,8 @@ def test_the_passed_delivery_cap_is_the_one_enforced(tmp):
     for did in ('cap-1', 'cap-2'):
         routes.accept_result(
             root, tmp, token, {'tabId': '1', 'value': did, '_did': did}, 1)
-    kept = sorted(path.name for path
-                  in (root / 'deliveries' / f'{token}_1').iterdir())
+    kept = sorted(path.name for path in _delivery(
+        token, '1', '', root).parent.iterdir())
     assert kept == ['cap-2.json'], kept
 
     routes = _load('fixture_result_routes_nocap')
@@ -340,8 +340,8 @@ def test_the_passed_delivery_cap_is_the_one_enforced(tmp):
     for did in ('nocap-1', 'nocap-2'):
         routes.accept_result(
             root, tmp, token, {'tabId': '1', 'value': did, '_did': did}, 0)
-    kept = sorted(path.name for path
-                  in (root / 'deliveries' / f'{token}_1').iterdir())
+    kept = sorted(path.name for path in _delivery(
+        token, '1', '', root).parent.iterdir())
     assert kept == ['nocap-1.json', 'nocap-2.json'], kept
 
 
@@ -355,10 +355,10 @@ def test_a_compat_consume_removes_the_delivery_copy_in_the_passed_root(tmp):
         root, tmp, token,
         {'tabId': '2', 'value': 'paired', '_did': did}, DELIVERY_CAP)
     assert (status, payload) == (200, {'ok': True})
-    delivery = root / 'deliveries' / f'{token}_2' / f'{did}.json'
+    delivery = root / 'deliveries' / f'{token_name(token)}_2' / f'{did}.json'
     assert _read(delivery)['value'] == 'paired', delivery
     status, consumed = routes.fetch_result(
         root, token, {'tab': ['2'], 'consume': ['1']})
     assert status == 200 and consumed.get('value') == 'paired', consumed
-    assert not (root / f'{token}_2.json').exists()
+    assert not (root / f'{token_name(token)}_2.json').exists()
     assert not delivery.exists(), 'the delivery copy under this root stayed'

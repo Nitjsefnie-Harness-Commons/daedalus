@@ -8,7 +8,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import _util  # noqa: E402
-from _bridge import BRIDGE_ENV, TOK, put_command  # noqa: E402
+from _bridge import BRIDGE_ENV, NAME, TOK, put_command  # noqa: E402
 
 # Runs in a child: the flag is read once at import. `exec_timing._clock` calls
 # are counted.
@@ -21,10 +21,11 @@ import types
 from pathlib import Path
 
 from daedalus_bridge import command_queue, exec_timing, result_routes
-from daedalus_bridge import stream_service
+from daedalus_bridge import stream_service, token_names
 
 root = Path(os.environ['DAEDALUS_DIR'])
 cmd_dir, res_dir = root / 'commands', root / 'results'
+name = token_names.token_name('tok')
 calls = []
 clock_is_time_ns = exec_timing._clock is time.time_ns
 exec_timing._clock = lambda: calls.append(1) or len(calls) * 1_000_000_999
@@ -38,7 +39,7 @@ result_routes.time = types.SimpleNamespace(time=lambda: 1.0)
 def run(cmd, tab, posted_timing=None):
     did, _ = command_queue.enqueue(
         cmd_dir, 'tok', tab, cmd, command_ttl=90)
-    queued = next(Path(cmd_dir / ('tok_' + tab)).glob('*.json'))
+    queued = next(Path(cmd_dir / (name + '_' + tab)).glob('*.json'))
     on_disk = queued.read_text(encoding='utf-8')
     frames = io.BytesIO()
     stream_service.drain_queue(
@@ -49,7 +50,7 @@ def run(cmd, tab, posted_timing=None):
     if '_timing' in framed or posted_timing is not None:
         posted['_timing'] = framed.get('_timing', posted_timing)
     result_routes.accept_result(res_dir, cmd_dir, 'tok', posted, 8)
-    slot = (res_dir / ('tok_' + tab + '.json')).read_text(encoding='utf-8')
+    slot = (res_dir / (name + '_' + tab + '.json')).read_text(encoding='utf-8')
     return {'did': did, 'file': on_disk, 'frame': frames.getvalue().decode(),
             'slot': slot, 'cmd': json.dumps(cmd)}
 
@@ -64,8 +65,8 @@ out['client'] = run({'id': 'c', 'code': '1', '_timing': {}}, 'c')
 out['populated'] = run({'id': 'p', 'code': '1', '_timing': {
     'srv_enqueue_us': 5, 'x': 1}}, 'p', posted_timing={'sw_post': 1.5})
 legacy = json.dumps({'id': 'l', 'code': '1', '_timing': {'x': 1}})
-for name in ('tok_z.json', 'tok.json'):
-    (cmd_dir / name).write_text(legacy, encoding='utf-8')
+for legacy_name in ('tok_z.json', 'tok.json'):
+    (cmd_dir / legacy_name).write_text(legacy, encoding='utf-8')
 frames = io.BytesIO()
 stream_service.drain_legacy_file(
     cmd_dir / 'tok_z.json', 'z', command_ttl=90,
@@ -85,7 +86,7 @@ stream_service.drain_queue(
 out['leftover'] = frames.getvalue().decode()
 result_routes.accept_result(res_dir, cmd_dir, 'tok', {
     'id': 'n', 'tabId': 'n', 'ok': True, '_timing': []}, 8)
-out['listed'] = json.loads((res_dir / 'tok_n.json').read_text('utf-8'))
+out['listed'] = json.loads((res_dir / (name + '_n.json')).read_text('utf-8'))
 out['clock_calls'] = len(calls)
 out['clock_is_time_ns'] = clock_is_time_ns
 print(json.dumps(out))
@@ -185,13 +186,13 @@ def test_d_put_answer_and_queue_file_follow_the_flag(tmp):
             status, raw = put_command(base, body)
             assert status == 200, (flag, status, raw)
             did = json.loads(raw)['did']
-            queued = Path(docroot) / 'commands' / TOK / f'{did}.json'
+            queued = Path(docroot) / 'commands' / NAME / f'{did}.json'
             stored = queued.read_bytes()
             again = put_command(base, body)[1]
             keyed = {**body, 'id': 'k', '_timing': {'a': 1, 'b': 2}}
             keyed_raw = put_command(base, keyed)[1]
             keyed_did = json.loads(keyed_raw)['did']
-            keyed_stored = (Path(docroot) / 'commands' / TOK
+            keyed_stored = (Path(docroot) / 'commands' / NAME
                             / f'{keyed_did}.json').read_bytes()
             reordered = put_command(
                 base, {**keyed, '_timing': {'b': 2, 'a': 1}})[1]

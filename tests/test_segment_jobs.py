@@ -374,7 +374,7 @@ def _legacy_upgrade_failure(tmp, failure):
             sorted(path.name for path in seg_root.glob('*.tmp'))
 
 
-_MINT_ROOT_PROBE = r'''
+_ALT_ROOT = r'''
 import json
 import os
 from pathlib import Path
@@ -385,6 +385,9 @@ from daedalus_bridge import segment_jobs
 root = Path(os.environ['ALT_SEG_ROOT'])
 root.mkdir(parents=True)
 config.SEG_DIR.mkdir(parents=True, exist_ok=True)
+'''
+
+_MINT_ROOT_PROBE = _ALT_ROOT + r'''
 job = 'mint-root-job'
 status, payload = segment_jobs.mint_job(
     root, 'minttok', {'job': job}, segment_jobs.JobQuotas(11, 2, 512))
@@ -444,17 +447,7 @@ def _alt_probe(tmp, script, marker):
     return json.loads(marked[0][len(marker):])
 
 
-_RESUME_ROOT_PROBE = r'''
-import json
-import os
-from pathlib import Path
-
-from daedalus_bridge import config
-from daedalus_bridge import segment_jobs
-
-root = Path(os.environ['ALT_SEG_ROOT'])
-root.mkdir(parents=True)
-config.SEG_DIR.mkdir(parents=True, exist_ok=True)
+_RESUME_ROOT_PROBE = _ALT_ROOT + r'''
 quotas = segment_jobs.JobQuotas(11, 2, 512)
 job = 'resume-root-job'
 first_status, first = segment_jobs.mint_job(
@@ -493,17 +486,7 @@ def test_the_segments_root_governs_where_a_mint_resumes(tmp):
     assert answer['configured_entries'] == [], answer
 
 
-_RECONCILE_ROOT_PROBE = r'''
-import json
-import os
-from pathlib import Path
-
-from daedalus_bridge import config
-from daedalus_bridge import segment_jobs
-
-root = Path(os.environ['ALT_SEG_ROOT'])
-root.mkdir(parents=True)
-config.SEG_DIR.mkdir(parents=True, exist_ok=True)
+_RECONCILE_ROOT_PROBE = _ALT_ROOT + r'''
 quotas = segment_jobs.JobQuotas(11, 2, 512)
 job = 'reconcile-root-job'
 first_status, first = segment_jobs.mint_job(

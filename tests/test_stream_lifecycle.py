@@ -590,7 +590,8 @@ def test_the_stream_expires_a_command_by_the_ttl_not_the_max_age(tmp):
         'DAEDALUS_STREAM_MAX_AGE': '3600',
     }
     with _util.bridge(tmp, env=env) as (base, docroot):
-        qdir = Path(docroot) / 'commands' / 'lifecycle-test_extension'
+        name = _util.token_name('lifecycle-test')
+        qdir = Path(docroot) / 'commands' / f'{name}_extension'
         qdir.mkdir(parents=True)
         stale = qdir / '0000000000001_000001.json'
         fresh = qdir / '0000000000002_000002.json'

@@ -13,7 +13,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import _util  # noqa: E402
-from _bridge import BRIDGE_ENV, PNG, TOK  # noqa: E402
+from _bridge import BRIDGE_ENV, NAME, PNG, TOK  # noqa: E402
 
 
 def test_upload_list_screenshot_delete(tmp):
@@ -25,7 +25,7 @@ def test_upload_list_screenshot_delete(tmp):
         assert body['ok'] is True and body['size'] == len(PNG)
         assert (body['path'].startswith('up1/')
                 and body['path'].endswith('.png'))
-        stored = Path(docroot) / 'uploads' / TOK / body['path']
+        stored = Path(docroot) / 'uploads' / NAME / body['path']
         assert stored.is_file() and stored.read_bytes() == PNG
 
         text = b'hello upload'
@@ -33,7 +33,7 @@ def test_upload_list_screenshot_delete(tmp):
                    'data': base64.b64encode(text).decode()}
         status, body = _util.post_json(base + '/upload', payload)
         assert status == 200, (status, body)
-        assert (Path(docroot) / 'uploads' / TOK / 'up1' / 'note.txt'
+        assert (Path(docroot) / 'uploads' / NAME / 'up1' / 'note.txt'
                 ).read_bytes() == text
 
         status, body = _util.get_json(base + f'/upload?token={TOK}')
@@ -68,18 +68,18 @@ def test_upload_list_screenshot_delete(tmp):
                                      body={'token': TOK, 'id': 'up1',
                                            'filename': 'note.txt'})
         assert status == 200, (status, body)
-        assert not (Path(docroot) / 'uploads' / TOK / 'up1' / 'note.txt'
+        assert not (Path(docroot) / 'uploads' / NAME / 'up1' / 'note.txt'
                     ).exists()
         status, body = _util.request(base + '/upload', 'DELETE',
                                      body={'token': TOK, 'id': 'up1'})
         assert status == 200, (status, body)
-        assert not (Path(docroot) / 'uploads' / TOK / 'up1').exists()
+        assert not (Path(docroot) / 'uploads' / NAME / 'up1').exists()
         status, body = _util.get_json(base + f'/screenshot?token={TOK}')
         assert status == 404, (status, body)
         status, body = _util.request(
             base + '/upload', 'DELETE', body={'token': TOK})
         assert status == 200, (status, body)
-        assert not (Path(docroot) / 'uploads' / TOK).exists()
+        assert not (Path(docroot) / 'uploads' / NAME).exists()
         status, body = _util.request(
             base + '/upload', 'DELETE', body={'token': TOK})
         assert status == 404, (status, body)
@@ -143,14 +143,15 @@ def test_upload_path_component_byte_boundaries(tmp):
             base + '/upload', {'token': TOK, 'id': boundary_id,
                                'filename': 'edge.bin', 'data': data})
         assert status == 200, (status, body)
-        assert (docroot / 'uploads' / TOK / boundary_id / 'edge.bin').is_file()
+        assert (docroot / 'uploads' / NAME / boundary_id
+                / 'edge.bin').is_file()
 
         boundary_filename = 'é' * 120
         status, body = _util.post_json(
             base + '/upload', {'token': TOK, 'id': 'encoded-boundary',
                                'filename': boundary_filename, 'data': data})
         assert status == 200, (status, body)
-        assert (docroot / 'uploads' / TOK / 'encoded-boundary'
+        assert (docroot / 'uploads' / NAME / 'encoded-boundary'
                 / boundary_filename).is_file()
 
         for fields in (
@@ -230,7 +231,7 @@ def test_a_filename_without_an_id_deletes_nothing(tmp):
             body={'token': TOK, 'filename': 'one.txt'})
         assert status == 400, (status, body)
 
-        root = Path(docroot) / 'uploads' / TOK
+        root = Path(docroot) / 'uploads' / NAME
         assert (root / 'alpha' / 'one.txt').is_file(), sorted(root.rglob('*'))
         assert (root / 'beta' / 'two.txt').is_file(), sorted(root.rglob('*'))
 
@@ -264,7 +265,7 @@ def test_an_upload_path_that_escapes_through_a_symlink_is_refused(tmp):
         outside.mkdir()
         secret = outside / 'secret.txt'
         secret.write_text('do not delete me', encoding='utf-8')
-        token_dir = Path(docroot) / 'uploads' / TOK
+        token_dir = Path(docroot) / 'uploads' / NAME
         try:
             (token_dir / 'escape').symlink_to(
                 outside, target_is_directory=True)
@@ -374,7 +375,7 @@ def test_a_screenshot_path_serves_the_file_that_result_named(tmp):
             assert body['path'] == f'_ss/{name}', body
         # Explicit mtimes: a same-millisecond tie would be decided by directory
         # order.
-        shot_dir = docroot / 'uploads' / TOK / '_ss'
+        shot_dir = docroot / 'uploads' / NAME / '_ss'
         os.utime(shot_dir / 'capture-a.png', (1_700_000_000, 1_700_000_000))
         os.utime(shot_dir / 'capture-b.png', (1_700_000_100, 1_700_000_100))
 
@@ -403,7 +404,7 @@ def test_a_screenshot_path_cannot_leave_its_own_token(tmp):
         (docroot / 'uploads' / 'othertok' / 'theirs').mkdir(parents=True)
         (docroot / 'uploads' / 'othertok' / 'theirs' / 'shot.png').write_bytes(
             PNG + b'-THEIRS')
-        (docroot / 'uploads' / TOK / 'mine' / 'notes.txt').write_bytes(b'text')
+        (docroot / 'uploads' / NAME / 'mine' / 'notes.txt').write_bytes(b't')
 
         for path, expected in (
                 ('../othertok/theirs/shot.png', 400),
@@ -461,7 +462,7 @@ def test_result_upload_delete_filesystem_errors_are_answered(tmp):
     with _util.bridge(
             tmp, env={**BRIDGE_ENV,
                       'PYTHONPATH': str(fault_dir)}) as (base, docroot):
-        delete_dir = docroot / 'uploads' / TOK / 'delete-fault'
+        delete_dir = docroot / 'uploads' / NAME / 'delete-fault'
         delete_dir.mkdir(parents=True)
         (delete_dir / 'kept.bin').write_bytes(b'kept')
 
@@ -569,9 +570,9 @@ def test_the_credential_stays_inside_the_bridge(tmp):
 
         res_dir = Path(docroot) / 'results'
         stored = json.loads(
-            (res_dir / f'{TOK}_t1.json').read_text(encoding='utf-8'))
+            (res_dir / f'{NAME}_t1.json').read_text(encoding='utf-8'))
         delivery = json.loads(
-            (res_dir / 'deliveries' / f'{TOK}_t1' / 'cred-e2e-1.json')
+            (res_dir / 'deliveries' / f'{NAME}_t1' / 'cred-e2e-1.json')
             .read_text(encoding='utf-8'))
         assert 'token' not in stored, stored
         assert 'token' not in delivery, delivery

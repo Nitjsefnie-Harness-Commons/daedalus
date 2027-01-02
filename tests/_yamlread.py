@@ -89,7 +89,8 @@ def top_level_mapping(workflow, key):
         lines, *mapping_body, mapping_entry.indent, key)
 
 
-def step_mapping_scalar(workflow, job, step, mapping_name, key):
+def _job_steps(workflow, job):
+    """The lines, and the span and indent of a job's steps, if it has any."""
     lines = _lines(workflow)
     jobs = _decoded_mapping_entry(lines, 0, len(lines), -1, 'jobs')
     if jobs is None:
@@ -113,8 +114,15 @@ def step_mapping_scalar(workflow, job, step, mapping_name, key):
     steps_body = _section(lines, steps.index, steps.indent)
     _require_sequence_body(
         lines, *steps_body, steps.indent, f'job {job!r} steps')
-    step_entry = _sequence_entry(
-        lines, *steps_body, steps.indent, step)
+    return lines, *steps_body, steps.indent
+
+
+def step_mapping_scalar(workflow, job, step, mapping_name, key):
+    found = _job_steps(workflow, job)
+    if found is None:
+        return None
+    lines = found[0]
+    step_entry = _sequence_entry(*found, step)
     if step_entry is None:
         return None
     step_body = _section(lines, step_entry.index, step_entry.indent)
@@ -182,31 +190,10 @@ def step_scalar(workflow, job, step, key):
 
 
 def step_scalars(workflow, job, key):
-    lines = _lines(workflow)
-    jobs = _decoded_mapping_entry(lines, 0, len(lines), -1, 'jobs')
-    if jobs is None:
+    found = _job_steps(workflow, job)
+    if found is None:
         return None
-    if jobs.rest.strip(' '):
-        raise YAMLReadError('jobs is not a mapping')
-    jobs_body = _section(lines, jobs.index, jobs.indent)
-    job_entry = _decoded_mapping_entry(
-        lines, *jobs_body, jobs.indent, job)
-    if job_entry is None:
-        return None
-    if job_entry.rest.strip(' '):
-        raise YAMLReadError(f'job {job!r} is not a mapping')
-    job_body = _section(lines, job_entry.index, job_entry.indent)
-    steps = _decoded_mapping_entry(
-        lines, *job_body, job_entry.indent, 'steps')
-    if steps is None:
-        return None
-    if steps.rest.strip(' '):
-        raise YAMLReadError(f'job {job!r} steps are not a sequence')
-    steps_body = _section(lines, steps.index, steps.indent)
-    _require_sequence_body(
-        lines, *steps_body, steps.indent, f'job {job!r} steps')
-    return _sequence_scalar_values(
-        lines, *steps_body, steps.indent, key)
+    return _sequence_scalar_values(*found, key)
 
 
 def _require_mapping_body(lines, start, end, parent_indent, owner):

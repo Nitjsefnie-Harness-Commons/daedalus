@@ -11,7 +11,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import _util  # noqa: E402
-from _bridge import (BRIDGE_ENV, TOK,  # noqa: E402
+from _bridge import (BRIDGE_ENV, NAME, TOK,  # noqa: E402
                      _wait_for_delivery_health,
                      assert_oversize_stream_matches_enqueue,
                      framer, next_stream_data, put_command, queue_files,
@@ -31,7 +31,7 @@ def test_put_command_broadcast_writes_queue_file(tmp):
         body = json.loads(body)
         assert body['ok'] is True
         assert body['target'] == 'active tab', body
-        files = queue_files(docroot, TOK)
+        files = queue_files(docroot, NAME)
         assert len(files) == 1, files
         data = json.loads(files[0].read_text(encoding='utf-8'))
         assert data['id'] == 'c1' and data['code'] == '1+1'
@@ -47,7 +47,7 @@ def test_put_command_per_tab_goes_to_tab_queue(tmp):
         assert status == 200, (status, body)
         body = json.loads(body)
         assert body['target'] == 'tab=1083024110', body
-        files = queue_files(docroot, f'{TOK}_1083024110')
+        files = queue_files(docroot, f'{NAME}_1083024110')
         assert len(files) == 1, files
         data = json.loads(files[0].read_text(encoding='utf-8'))
         assert data['id'] == 'c2'
@@ -71,7 +71,8 @@ def test_put_command_derived_queue_name_byte_boundary(tmp):
             base, {'token': token, 'tab': boundary_tab,
                    'id': 'boundary', 'code': '1'})
         assert status == 200, (status, body)
-        assert len(queue_files(docroot, f'{token}_{boundary_tab}')) == 1
+        name = f'{_util.token_name(token)}_{boundary_tab}'
+        assert len(queue_files(docroot, name)) == 1
 
         # The derived legacy file adds '.json': the longest accepted combined
         # name is 235, 236 is refused.
@@ -93,7 +94,7 @@ def test_put_command_fifo_order(tmp):
             status, _ = put_command(
                 base, {'token': TOK, 'id': f'c{i}', 'code': str(i)})
             assert status == 200, status
-        files = queue_files(docroot, TOK)
+        files = queue_files(docroot, NAME)
         assert len(files) == 3, files
         # Filename order is enqueue order (ms + counter stem); delivery ids
         # sort alike.
@@ -119,7 +120,7 @@ def test_put_command_validation(tmp):
                 base, {'token': bad, 'id': 'x', 'code': '1'})
             assert status == 400, (bad, status)
         names = [p.name for p in (Path(docroot) / 'commands').iterdir()]
-        assert names == [TOK], names
+        assert names == [NAME], names
 
 
 def test_unencodable_command_body_names_the_body_not_the_path(tmp):
@@ -129,7 +130,7 @@ def test_unencodable_command_body_names_the_body_not_the_path(tmp):
             base, {'token': TOK, 'id': 'enc', 'code': '\ud800'})
         assert status == 400, (status, raw)
         assert json.loads(raw)['error'] == 'command is not encodable', raw
-        qdir = Path(docroot) / 'commands' / TOK
+        qdir = Path(docroot) / 'commands' / NAME
         entries = list(qdir.iterdir()) if qdir.is_dir() else []
         assert entries == [], entries
         status, health = _util.get_json(base + '/health')
@@ -231,7 +232,7 @@ def test_expired_command_namespaces_are_collected_without_a_consumer(tmp):
         assert status == 200, (status, body)
 
         command_root = Path(docroot) / 'commands'
-        queues = [command_root / f'{TOK}_{tab}' for tab in tabs]
+        queues = [command_root / f'{NAME}_{tab}' for tab in tabs]
         assert _root_names(command_root) == sorted(q.name for q in queues), (
             _root_names(command_root), ''.join(served))
 
@@ -261,7 +262,7 @@ def test_collector_sweep_survives_a_transient_sharing_violation(tmp):
     served = []
     with _util.bridge(tmp, env=env, output=served) as (_base, docroot):
         command_root = Path(docroot) / 'commands'
-        queue = command_root / TOK
+        queue = command_root / NAME
         queue.mkdir()
         fresh = queue / 'fresh.json'
         expired = queue / 'expired.json'
@@ -371,7 +372,7 @@ def test_a_lost_command_ends_the_read_instead_of_riding_keepalives(tmp):
 
 def test_stream_drops_a_non_object_queue_entry(tmp):
     with _util.bridge(tmp, env=BRIDGE_ENV) as (base, docroot):
-        qdir = Path(docroot) / 'commands' / TOK
+        qdir = Path(docroot) / 'commands' / NAME
         qdir.mkdir()
         malformed = qdir / '0000000000000_000000.json'
         malformed.write_text('[]', encoding='utf-8')
@@ -401,7 +402,7 @@ def _surrogate_command(tmp, legacy):
             if legacy:
                 path = Path(docroot) / 'commands' / f'{TOK}.json'
             else:
-                qdir = Path(docroot) / 'commands' / TOK
+                qdir = Path(docroot) / 'commands' / NAME
                 qdir.mkdir(parents=True)
                 path = qdir / '0000000000001_000001.json'
             path.write_bytes(b'{"id":"\\ud800","code":"1"}')
@@ -440,7 +441,7 @@ def test_stream_survives_an_undecodable_byte_in_a_dropped_name(tmp):
                 handle.write(b'{"id":"legacybad","code":"1"}')
             first = frame('the legacy dropped file')
             assert first.get('id') == 'legacybad', first
-            bad_dir = commands + b'/' + os.fsencode(TOK) + b'_\xffdir'
+            bad_dir = commands + b'/' + os.fsencode(NAME) + b'_\xffdir'
             os.mkdir(bad_dir)
             with open(bad_dir + b'/0000000000001_000001.json', 'wb') as handle:
                 handle.write(b'{"id":"qbad","code":"1"}')
@@ -465,7 +466,7 @@ def test_stream_survives_an_undecodable_byte_in_an_expired_queue_entry(tmp):
     strict = {**BRIDGE_ENV, 'PYTHONIOENCODING': 'utf-8:strict'}
     served = []
     with _util.bridge(tmp, env=strict, output=served) as (base, docroot):
-        qdir = Path(docroot) / 'commands' / TOK
+        qdir = Path(docroot) / 'commands' / NAME
         qdir.mkdir(parents=True)
         stale = os.fsencode(qdir) + b'/\xffexpired.json'
         with open(stale, 'wb') as handle:
@@ -495,7 +496,7 @@ def test_stream_survives_an_undecodable_byte_in_an_expired_queue_entry(tmp):
 def test_queue_publication_never_deletes_an_in_progress_write(tmp):
     served = []
     with _util.bridge(tmp, output=served, env=BRIDGE_ENV) as (base, docroot):
-        queue = Path(docroot) / 'commands' / TOK
+        queue = Path(docroot) / 'commands' / NAME
         queue.mkdir(parents=True)
         partial = queue / '0000000000001_000001.json'
         ready = queue / '0000000000002_000002.json'

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Delivery stripes stay stable while target names cannot steer them."""
+import contextlib
 import itertools
 import json
 import os
@@ -90,6 +91,28 @@ def test_two_names_for_one_entry_take_one_stripe(tmp):
             is result_store.delivery_lock_for(alias))
 
 
+class _NoInode:
+    def __init__(self, wrapped):
+        self._wrapped = wrapped
+
+    def __getattr__(self, name):
+        return getattr(self._wrapped, name)
+
+    @property
+    def st_ino(self):
+        return 0
+
+
+@contextlib.contextmanager
+def _no_inodes():
+    real_stat = os.stat
+    os.stat = lambda path, *a, **k: _NoInode(real_stat(path, *a, **k))
+    try:
+        yield
+    finally:
+        os.stat = real_stat
+
+
 def test_an_entry_reporting_no_inode_falls_back_to_its_name(tmp):
     # Without the fallback every target would key on `b'0:0'` and all delivery
     # writes would serialise behind one stripe.
@@ -99,25 +122,9 @@ def test_an_entry_reporting_no_inode_falls_back_to_its_name(tmp):
     second = deliveries / 'stripe-token_second'
     first.mkdir(parents=True)
     second.mkdir()
-    real_stat = os.stat
-
-    class _NoInode:
-        def __init__(self, wrapped):
-            self._wrapped = wrapped
-
-        def __getattr__(self, name):
-            return getattr(self._wrapped, name)
-
-        @property
-        def st_ino(self):
-            return 0
-
-    os.stat = lambda path, *a, **k: _NoInode(real_stat(path, *a, **k))
-    try:
+    with _no_inodes():
         keyed = result_store.delivery_stripe_key(first)
         other = result_store.delivery_stripe_key(second)
-    finally:
-        os.stat = real_stat
     assert keyed == b'stripe-token_first', keyed
     assert other == b'stripe-token_second', other
 
@@ -178,27 +185,11 @@ def test_crc_colliding_names_do_not_share_a_stripe_at_the_wiring(tmp):
     names = _crc_collisions(128)
     for name in names:
         (deliveries / name).mkdir()
-    real_stat = os.stat
-
-    class _NoInode:
-        def __init__(self, wrapped):
-            self._wrapped = wrapped
-
-        def __getattr__(self, name):
-            return getattr(self._wrapped, name)
-
-        @property
-        def st_ino(self):
-            return 0
-
-    os.stat = lambda path, *a, **k: _NoInode(real_stat(path, *a, **k))
-    try:
+    with _no_inodes():
         locks = [
             result_store.delivery_lock_for(deliveries / name)
             for name in names
         ]
-    finally:
-        os.stat = real_stat
     assert all(lock is not None for lock in locks), 'a live target had no lock'
     assert any(lock is not locks[0] for lock in locks[1:]), (
         'every CRC-colliding name took one stripe, so the mapping is public')

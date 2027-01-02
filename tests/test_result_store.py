@@ -11,6 +11,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import _case_fold  # noqa: E402
 import _util  # noqa: E402
+from _util import token_name  # noqa: E402
 
 
 _RESULT_STORE_PROBE = r'''
@@ -215,7 +216,7 @@ def test_delivery_paths_use_the_retrying_parent_comparison(tmp):
     assert len(marked) == 1, (proc.stdout, proc.stderr)
     answer = json.loads(marked[0][len('DELIVERY_PATH '):])
     delivery_root = docroot / 'results' / 'deliveries'
-    delivery_dir = delivery_root / 'toktoktok_extension'
+    delivery_dir = delivery_root / f'{token_name("toktoktok")}_extension'
     delivery_file = delivery_dir / '123_1.json'
     wrong_root = docroot / 'wrong' / 'deliveries'
     assert answer['paths'] == [str(delivery_dir), str(delivery_file)], answer
@@ -236,7 +237,7 @@ def test_delivery_paths_use_the_retrying_parent_comparison(tmp):
     assert len(stable_lines) == 1, answer
     assert stable_lines[0].startswith('[PATH-REFUSAL] kind=alias '), answer
     assert f'root={str(delivery_root)!r}' in stable_lines[0], answer
-    assert "parts=('toktokto…_extension',)" in stable_lines[0], answer
+    assert f'parts=({delivery_dir.name!r},)' in stable_lines[0], answer
     stable_attempts = (
         (str(wrong_root), str(delivery_root)),
         (str(wrong_root), str(delivery_root)),
@@ -265,10 +266,10 @@ def test_the_store_needs_no_bridge_configuration(tmp):
     answer = json.loads(marked[0][len('UNCONFIGURED '):])
     assert answer['daedalus_env'] == [], answer
     # Resolved on both sides: `under` returns the path it checked.
-    expected_dir = os.path.realpath(root / 'deliveries' / 'tok_extension')
+    target = root / 'deliveries' / f'{token_name("tok")}_extension'
+    expected_dir = os.path.realpath(target)
     assert answer['dir'] == expected_dir, (answer, expected_dir)
-    expected_file = os.path.realpath(
-        root / 'deliveries' / 'tok_extension' / '123_1.json')
+    expected_file = os.path.realpath(target / '123_1.json')
     assert answer['file'] == expected_file, (answer, expected_file)
 
 
@@ -290,15 +291,16 @@ def test_on_a_case_sensitive_parent_the_two_spellings_are_two_targets(tmp):
         _util.ROOT / 'daedalus_bridge' / 'result_store.py',
         'fixture_case_sensitive_target')
     res_dir = Path(tmp) / 'results'
-    (res_dir / 'deliveries' / 'foldtoken_Foo').mkdir(parents=True)
+    name = token_name('foldtoken')
+    (res_dir / 'deliveries' / f'{name}_Foo').mkdir(parents=True)
     folded, exact = _folded_and_exact(store, res_dir)
-    assert folded.name == 'foldtoken_foo', folded.name
-    assert exact.name == 'foldtoken_Foo', exact.name
+    assert folded.name == f'{name}_foo', folded.name
+    assert exact.name == f'{name}_Foo', exact.name
     assert folded != exact, (folded, exact)
     # The other spelling is not a name this parent resolves.
     assert not os.path.lexists(folded), folded
     assert sorted(p.name for p in (res_dir / 'deliveries').iterdir()) == [
-        'foldtoken_Foo']
+        f'{name}_Foo']
 
 
 def _symlinked_alias(tmp, name):
@@ -330,7 +332,8 @@ def test_a_symlinked_alias_is_refused(tmp):
     store = _util.load(
         _util.ROOT / 'daedalus_bridge' / 'result_store.py',
         'fixture_case_sensitive_alias')
-    res_dir, real, _alias = _symlinked_alias(tmp, 'aliascredential')
+    res_dir, real, _alias = _symlinked_alias(
+        tmp, token_name('aliascredential'))
     refused, output = _refused_alias(
         store, res_dir, 'aliascredential', 'ext')
     assert refused, output

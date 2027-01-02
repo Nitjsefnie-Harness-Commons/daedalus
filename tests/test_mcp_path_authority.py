@@ -15,6 +15,7 @@ from _queueread import queued_command  # noqa: E402
 
 DEPS = _mcp_load.DEPS
 suite_scope = _mcp_load.quiet_token_env
+NAME = _util.token_name(_mcp_load.TOK)
 
 
 def _relative_or_synthetic(target):
@@ -53,7 +54,7 @@ def test_live_mcp_has_no_server_path_authority(tmp):
     with _util.bridge(tmp, env=_mcp_load.BRIDGE_ENV) as (base, docroot):
         _, port = _mcp_load._start_mcp_in_process(base)
         session_id = _mcp_load._open_mcp_session(port)
-        qdir = Path(docroot) / 'commands' / f'{_mcp_load.TOK}_extension'
+        qdir = Path(docroot) / 'commands' / f'{NAME}_extension'
         handled = set()
         stored = []
         simulator_errors = []

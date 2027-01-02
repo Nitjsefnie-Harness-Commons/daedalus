@@ -8,7 +8,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import _drain  # noqa: E402
 import _util  # noqa: E402
-from _cli_helpers import BRIDGE_ENV, CLI, TOK, cli_env, run_cli  # noqa: E402
+from _cli_helpers import (BRIDGE_ENV, CLI, NAME, TOK,  # noqa: E402
+                          cli_env, run_cli)
 from _queueread import queued_command  # noqa: E402
 
 # The CLI picks markers by what the console can encode, so pinning one glyph
@@ -25,7 +26,7 @@ def test_exec_no_result_enqueues_broadcast(tmp):
         assert r.returncode == 0, (r.returncode, r.stderr)
         assert any(f'{m} job1' in r.stdout for m in OUT_MARKS), r.stdout
         assert 'active tab' in r.stdout, r.stdout
-        qdir = Path(docroot) / 'commands' / TOK
+        qdir = Path(docroot) / 'commands' / NAME
         files = sorted(qdir.glob('*.json'))
         assert len(files) == 1, files
         data = json.loads(files[0].read_text(encoding='utf-8'))
@@ -43,7 +44,7 @@ def test_exec_full_round_trip(tmp):
             stdout=subprocess.PIPE, stderr=subprocess.PIPE,
             text=True, encoding='utf-8')
         try:
-            qdir = Path(docroot) / 'commands' / f'{TOK}_9'
+            qdir = Path(docroot) / 'commands' / f'{NAME}_9'
             queued = queued_command(qdir, 'the enqueued command file')
             assert queued['id'] == 'job7' and (
                 queued['code'] == 'document.title')
@@ -59,7 +60,7 @@ def test_exec_full_round_trip(tmp):
         assert any(f'{m} job7' in out for m in IN_MARKS), out
         assert '@channel=page:cdp' in out, out
         assert 'Hello Title' in out, out
-        assert not (Path(docroot) / 'results' / f'{TOK}_9.json').exists()
+        assert not (Path(docroot) / 'results' / f'{NAME}_9.json').exists()
 
 
 def test_put_reads_code_from_file(tmp):
@@ -69,7 +70,7 @@ def test_put_reads_code_from_file(tmp):
         r = run_cli(['put', 'pid1', str(src), '--no-result', '-b'],
                     cli_env(DAEDALUS_URL=base, DAEDALUS_TOKEN=TOK))
         assert r.returncode == 0, (r.returncode, r.stderr)
-        files = sorted((Path(docroot) / 'commands' / TOK).glob('*.json'))
+        files = sorted((Path(docroot) / 'commands' / NAME).glob('*.json'))
         assert len(files) == 1, files
         data = json.loads(files[0].read_text(encoding='utf-8'))
         assert data['id'] == 'pid1' and data['code'] == '1 + 2;', data
@@ -84,11 +85,11 @@ def test_result_subcommand_fetch_and_consume(tmp):
         r = run_cli(['result', '--raw'], env)
         assert r.returncode == 0, (r.returncode, r.stderr)
         assert '"a": 1' in r.stdout, r.stdout
-        assert (Path(docroot) / 'results' / f'{TOK}.json').exists()
+        assert (Path(docroot) / 'results' / f'{NAME}.json').exists()
         r = run_cli(['result', '-c', '--raw'], env)
         assert r.returncode == 0 and '"a": 1' in r.stdout, (
             r.returncode, r.stdout)
-        assert not (Path(docroot) / 'results' / f'{TOK}.json').exists()
+        assert not (Path(docroot) / 'results' / f'{NAME}.json').exists()
         r = run_cli(['result'], env)
         assert r.returncode == 0 and 'No result pending' in r.stdout, r.stdout
 
@@ -110,7 +111,7 @@ def test_result_encodes_delimiter_and_unicode_tab_id(tmp):
             cli_env(DAEDALUS_URL=base, DAEDALUS_TOKEN=TOK, DAEDALUS_ID=tab_id))
         assert result.returncode == 0, (result.returncode, result.stderr)
         assert 'encoded-tab-result' in result.stdout, result.stdout
-        assert (Path(docroot) / 'results' / f'{TOK}_{tab_id}.json').exists()
+        assert (Path(docroot) / 'results' / f'{NAME}_{tab_id}.json').exists()
 
 
 def test_tabs_against_real_bridge(tmp):

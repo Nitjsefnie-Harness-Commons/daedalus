@@ -11,7 +11,7 @@ from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _upload_fixture import _load, _place_upload  # noqa: E402
+from _upload_fixture import NAME, _load, _place_upload  # noqa: E402
 
 
 def test_list_uploads_skips_an_entry_deleted_during_the_walk(tmp):
@@ -49,7 +49,7 @@ def test_list_uploads_answers_empty_when_token_vanishes_before_scan(tmp):
 
     def check_case(params, expected):
         _place_upload(tmp, 'tok', 'id1', 'a.png')
-        token_dir = Path(tmp) / 'tok'
+        token_dir = Path(tmp) / NAME
         real_scan = routes.os.scandir
         removed = []
 
@@ -73,7 +73,7 @@ def test_list_uploads_skips_an_id_deleted_before_sorting(tmp):
     routes = _load('fixture_upload_routes_vanished_id')
     _place_upload(tmp, 'tok', 'gone', 'a.png')
     _place_upload(tmp, 'tok', 'kept', 'b.png')
-    gone = Path(tmp) / 'tok' / 'gone'
+    gone = Path(tmp) / NAME / 'gone'
     real_stat = routes.os.stat
     removed = []
 
@@ -97,7 +97,7 @@ def test_list_uploads_skips_an_id_deleted_before_its_scan(tmp):
         root = Path(tmp) / error.__name__
         _place_upload(root, 'tok', 'gone', 'a.png')
         _place_upload(root, 'tok', 'kept', 'b.png')
-        gone = root / 'tok' / 'gone'
+        gone = root / NAME / 'gone'
         real_scan = routes.os.scandir
         removed = []
 
@@ -125,7 +125,7 @@ def test_upload_reads_answer_absent_when_token_is_not_a_directory(tmp):
 
     def check_case(route, expected, error):
         _place_upload(tmp, 'tok', 'id1', 'a.png')
-        token_dir = Path(tmp) / 'tok'
+        token_dir = Path(tmp) / NAME
         assert token_dir.is_dir()
         real_is_dir = routes.pathlib.Path.is_dir
 
@@ -228,7 +228,7 @@ def test_latest_screenshot_skips_a_file_deleted_during_the_scan(tmp):
 
 def test_latest_screenshot_answers_no_uploads_when_token_vanishes(tmp):
     routes = _load('fixture_upload_routes_screenshot_token')
-    token_dir = Path(tmp) / 'tok'
+    token_dir = Path(tmp) / NAME
     real_is_dir = routes.pathlib.Path.is_dir
     removed = []
 
@@ -255,7 +255,7 @@ def test_latest_screenshot_skips_an_id_deleted_before_scan(tmp):
     def check_case(survivor):
         root = Path(tmp) / str(survivor)
         _place_upload(root, 'tok', 'gone', 'a.png')
-        gone = root / 'tok' / 'gone'
+        gone = root / NAME / 'gone'
         if survivor:
             kept = _place_upload(root, 'tok', 'kept', 'b.png')
         real_is_dir = routes.pathlib.Path.is_dir
@@ -296,8 +296,8 @@ def test_store_upload_names_same_millisecond_captures_distinctly(tmp):
         assert paths[0] != paths[1], paths
         for rel, data in zip(paths, (b'FIRST', b'SECOND')):
             assert re.fullmatch(r'id1/\d{13}_\d{6}\.png', rel), rel
-            assert (Path(tmp) / 'tok' / rel).is_file(), rel
-            assert (Path(tmp) / 'tok' / rel).read_bytes() == data, rel
+            assert (Path(tmp) / NAME / rel).is_file(), rel
+            assert (Path(tmp) / NAME / rel).read_bytes() == data, rel
 
 
 def test_store_upload_publishes_through_a_temp_sibling(tmp):
@@ -316,7 +316,7 @@ def test_store_upload_publishes_through_a_temp_sibling(tmp):
                 routes.atomic_file, 'replace_atomically', recorder):
             status, payload = routes.store_upload(Path(tmp), body)
         assert status == 200, (status, payload)
-        published = Path(tmp) / 'tok' / payload['path']
+        published = Path(tmp) / NAME / payload['path']
         assert len(calls) == 1, (upload_id, calls)
         src, dst, dst_existed = calls[0]
         assert dst == published and not dst_existed, (upload_id, calls)
@@ -352,7 +352,7 @@ def test_store_upload_same_filename_interleaved_writes_publish_whole(tmp):
             deferred.append((src, dst))
             return
         real_replace(src, dst)
-    published = Path(tmp) / 'tok' / 'id1' / 'a.bin'
+    published = Path(tmp) / NAME / 'id1' / 'a.bin'
     with mock.patch.object(routes.atomic_file, 'write_bytes_retrying',
                            write_then_interleave), \
             mock.patch.object(routes.atomic_file, 'replace_atomically',
@@ -381,7 +381,7 @@ def test_store_upload_answers_500_and_leaves_no_temp_when_publish_fails(tmp):
         status, payload = routes.store_upload(Path(tmp), body)
     assert (status, payload) == (
         500, {'error': 'upload storage failure'}), (status, payload)
-    leftovers = list((Path(tmp) / 'tok' / 'id1').iterdir())
+    leftovers = list((Path(tmp) / NAME / 'id1').iterdir())
     assert not leftovers, leftovers
 
 
@@ -410,11 +410,11 @@ def test_store_upload_refuses_a_caller_name_ending_in_tmp(tmp):
                 'data': base64.b64encode(b'x').decode('ascii')}
         answer = routes.store_upload(Path(tmp), body)
         assert answer == (400, {'error': 'invalid path component'}), answer
-        assert not (Path(tmp) / 'tok').exists(), 'something was written'
+        assert not (Path(tmp) / NAME).exists(), 'something was written'
     body['filename'] = 'x.tmpx'
     assert routes.store_upload(Path(tmp), body) == (
         200, {'ok': True, 'path': 'id1/x.tmpx', 'size': 1})
-    assert (Path(tmp) / 'tok' / 'id1' / 'x.tmpx').read_bytes() == b'x'
+    assert (Path(tmp) / NAME / 'id1' / 'x.tmpx').read_bytes() == b'x'
 
 
 def test_listing_skips_an_in_progress_temp_sibling(tmp):

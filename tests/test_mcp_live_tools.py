@@ -24,6 +24,7 @@ sys.path.insert(0, str(_util.ROOT))
 from daedalus_cli.transport import CHECK_FIRST  # noqa: E402
 
 TOK = mcp.TOK
+NAME = _util.token_name(TOK)
 BRIDGE_ENV = mcp.BRIDGE_ENV
 _load_mcp = mcp._load_mcp
 _need_deps = mcp._need_deps
@@ -167,7 +168,7 @@ def test_every_mcp_command_tool_sends_its_documented_command(tmp):
         mod = _load_mcp(base)
         # what daedalus_mcp.auth.BearerAuth does per request
         mod._token.set(TOK)
-        queue = Path(docroot) / 'commands' / f'{TOK}_extension'
+        queue = Path(docroot) / 'commands' / f'{NAME}_extension'
         for name, (cmd_type, fields, build) in LIVE_ROWS.items():
             # A leftover from an earlier iteration would be compared instead of
             # this row's file, so empty the queue before the send.
@@ -196,7 +197,7 @@ def test_a_waited_eval_round_trip_reaches_the_extension(tmp):
     with _util.bridge(tmp, env=BRIDGE_ENV) as (base, docroot):
         mod = _load_mcp(base)
         mod._token.set(TOK)
-        qdir = Path(docroot) / 'commands' / f'{TOK}_7'
+        qdir = Path(docroot) / 'commands' / f'{NAME}_7'
         failure = []
 
         def extension():
@@ -234,7 +235,7 @@ def test_an_image_returning_tool_reaches_the_caller_through_the_manager(tmp):
     with _util.bridge(tmp, env=BRIDGE_ENV) as (base, docroot):
         mod = _load_mcp(base)
         mod._token.set(TOK)
-        qdir = Path(docroot) / 'commands' / f'{TOK}_extension'
+        qdir = Path(docroot) / 'commands' / f'{NAME}_extension'
         failure = []
 
         def extension():
@@ -292,7 +293,7 @@ def test_a_nonpositive_timeout_admits_no_command_on_either_send_path(tmp):
                 else:
                     raise AssertionError(
                         f'{name}: timeout {timeout!r} was accepted')
-        for target in (f'{TOK}_extension', TOK):
+        for target in (f'{NAME}_extension', NAME):
             qdir = Path(docroot) / 'commands' / target
             queued = sorted(qdir.glob('*.json')) if qdir.is_dir() else []
             assert queued == [], (target, queued)
@@ -321,7 +322,7 @@ def test_ping_tool_round_trip(tmp):
         mod = _mcp_load._load_mcp(base)
         mod._token.set(_mcp_load.TOK)
 
-        qdir = Path(docroot) / 'commands' / _mcp_load.TOK
+        qdir = Path(docroot) / 'commands' / NAME
         answered = set()
         failure = []
 
@@ -361,7 +362,7 @@ def test_two_concurrent_mcp_callers_receive_only_their_own_results(tmp):
     owners = ('owner-a', 'owner-b')
     with _util.bridge(tmp, env=_mcp_load.BRIDGE_ENV) as (base, docroot):
         mod = _mcp_load._load_mcp(base)
-        qdir = Path(docroot) / 'commands' / f'{_mcp_load.TOK}_extension'
+        qdir = Path(docroot) / 'commands' / f'{NAME}_extension'
         release_waiters = threading.Event()
         original_poll = mod.bridge.poll_result
         held_ids, box = set(), {}
@@ -412,7 +413,7 @@ def test_two_concurrent_mcp_callers_receive_only_their_own_results(tmp):
                 assert status == 200 and body == {'ok': True}, (status, body)
             delivery_dir = Path(docroot) / 'results' / 'deliveries'
             files = list(
-                (delivery_dir / f'{_mcp_load.TOK}_extension').glob('*.json'))
+                (delivery_dir / f'{NAME}_extension').glob('*.json'))
             assert len(files) == len(owners), files
         finally:
             release_waiters.set()
@@ -461,7 +462,7 @@ def test_screenshot_returns_the_bytes_its_own_result_named(tmp):
     with _util.bridge(tmp, env=_mcp_load.BRIDGE_ENV) as (base, docroot):
         mod = _mcp_load._load_mcp(base)
         mod._token.set(_mcp_load.TOK)
-        qdir = Path(docroot) / 'commands' / f'{_mcp_load.TOK}_extension'
+        qdir = Path(docroot) / 'commands' / f'{NAME}_extension'
         failure = []
 
         def extension():
@@ -474,7 +475,7 @@ def test_screenshot_returns_the_bytes_its_own_result_named(tmp):
                         'data': base64.b64encode(payload).decode()})
                     assert status == 200, (status, body)
                 # Stamp order because two writes can share a timestamp.
-                shot_dir = Path(docroot) / 'uploads' / _mcp_load.TOK / '_ss'
+                shot_dir = Path(docroot) / 'uploads' / NAME / '_ss'
                 os.utime(shot_dir / 'mine.png', (1_700_000_000, 1_700_000_000))
                 os.utime(shot_dir / 'later.png',
                          (1_700_000_100, 1_700_000_100))

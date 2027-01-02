@@ -135,6 +135,7 @@
 !/daedalus_bridge/stream_route.py
 !/daedalus_bridge/stream_service.py
 !/daedalus_bridge/tab_registry.py
+!/daedalus_bridge/token_names.py
 !/daedalus_bridge/upload_routes.py
 
 # ─── daedalus_cli ───
@@ -599,6 +600,7 @@
 !/tests/test_suite_harness.py
 !/tests/test_tab_registry.py
 !/tests/test_tempdir_reclaim.py
+!/tests/test_token_names.py
 !/tests/test_type_errors.py
 !/tests/test_upload_races.py
 !/tests/test_upload_routes.py

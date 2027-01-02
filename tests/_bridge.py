@@ -10,6 +10,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import _util  # noqa: E402
 
 TOK = 'httptok'
+NAME = _util.token_name(TOK)
 PNG = b'\x89PNG\r\n\x1a\n' + b'not-really-a-png-but-the-bridge-does-not-care'
 
 # Clears DAEDALUS_TOKEN_OVERRIDE so an ambient override cannot shadow the

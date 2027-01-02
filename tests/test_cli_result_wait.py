@@ -19,6 +19,7 @@ from daedalus_cli.transport import NO_BROWSER  # noqa: E402
 
 
 TOK = 'clitok'
+NAME = _util.token_name(TOK)
 
 
 _SCRIPTED_HARNESS = (
@@ -290,7 +291,7 @@ def test_waiter_leaves_a_foreign_result_in_place(tmp):
             stdout=subprocess.PIPE, stderr=subprocess.PIPE,
             text=True, encoding='utf-8')
         try:
-            qdir = Path(docroot) / 'commands' / f'{TOK}_extension'
+            qdir = Path(docroot) / 'commands' / f'{NAME}_extension'
             _wait_for(lambda: qdir.is_dir() and any(qdir.glob('*.json')),
                       what='the enqueued command file')
             status, _ = _util.post_json(base + '/result', {
@@ -318,7 +319,7 @@ def test_waiter_skips_a_foreign_result_and_finds_its_own(tmp):
             stdout=subprocess.PIPE, stderr=subprocess.PIPE,
             text=True, encoding='utf-8')
         try:
-            qdir = Path(docroot) / 'commands' / f'{TOK}_extension'
+            qdir = Path(docroot) / 'commands' / f'{NAME}_extension'
             queued = queued_command(qdir, 'the enqueued command file')
             # Results share one slot per tab, so the own result posted next
             # overwrites this one.
@@ -340,7 +341,7 @@ def test_waiter_skips_a_foreign_result_and_finds_its_own(tmp):
         assert '0 cookies' in out, out
         assert 'not yours' not in out, out
         assert not (Path(docroot) / 'results'
-                    / f'{TOK}_extension.json').exists()
+                    / f'{NAME}_extension.json').exists()
 
 
 def test_typed_command_does_not_return_a_stale_fixed_id_result(tmp):
@@ -358,7 +359,7 @@ def test_typed_command_does_not_return_a_stale_fixed_id_result(tmp):
             stdout=subprocess.PIPE, stderr=subprocess.PIPE,
             text=True, encoding='utf-8')
         try:
-            qdir = Path(docroot) / 'commands' / f'{TOK}_extension'
+            qdir = Path(docroot) / 'commands' / f'{NAME}_extension'
             queued = queued_command(qdir, 'the fresh cookies command')
             # Let the first poll observe the stale result first.
             time.sleep(0.7)
@@ -417,7 +418,7 @@ def test_a_negative_timeout_is_refused_before_the_command_is_sent(tmp):
         r = run_cli(['screenshot', '--timeout', '-1'], env)
         assert r.returncode != 0, (r.returncode, r.stdout, r.stderr)
         assert 'timeout must not be negative' in r.stderr, r.stderr
-        qdir = Path(docroot) / 'commands' / f'{TOK}_extension'
+        qdir = Path(docroot) / 'commands' / f'{NAME}_extension'
         queued = sorted(qdir.glob('*.json')) if qdir.is_dir() else []
         assert queued == [], queued
 

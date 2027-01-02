@@ -13,6 +13,7 @@ from _cmdqueue import clear_command_queue, wait_for_command  # noqa: E402
 CLI = [sys.executable, '-c', 'from daedalus_cli.cli import main; main()']
 
 TOK = 'clitok'
+NAME = _util.token_name(TOK)
 BRIDGE_ENV = {'DAEDALUS_TOKEN': TOK, 'DAEDALUS_TOKEN_OVERRIDE': ''}
 
 
@@ -43,7 +44,7 @@ def _answer_one_ext_command(base, docroot, argv, result, env):
     payload pins the `type` and fields the extension reads. """
     # No extension drains this queue, so earlier commands may remain: exclude
     # them so the file waited for is this case's own.
-    qdir = Path(docroot) / 'commands' / f'{TOK}_extension'
+    qdir = Path(docroot) / 'commands' / f'{NAME}_extension'
     ignored_names = clear_command_queue(qdir)
     proc = subprocess.Popen(
         CLI + argv, cwd=str(_util.ROOT), env=env, stdout=subprocess.PIPE,

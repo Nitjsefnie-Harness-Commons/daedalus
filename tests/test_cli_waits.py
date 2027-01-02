@@ -23,6 +23,7 @@ CLI = [sys.executable, '-c', 'from daedalus_cli.cli import main; main()']
 # The marker is whichever glyph the console can encode.
 IN_MARKS = ('←', '<-')
 TOK = 'clitok'
+NAME = _util.token_name(TOK)
 BRIDGE_ENV = {'DAEDALUS_TOKEN': TOK, 'DAEDALUS_TOKEN_OVERRIDE': ''}
 
 
@@ -41,7 +42,7 @@ def run_python(code, env):
 
 
 def _answer_ext(base, docroot, argv, env, result):
-    qdir = Path(docroot) / 'commands' / f'{TOK}_extension'
+    qdir = Path(docroot) / 'commands' / f'{NAME}_extension'
     survivors = clear_command_queue(qdir)
     proc = subprocess.Popen(
         CLI + argv, cwd=str(_util.ROOT), env=env,
@@ -85,7 +86,7 @@ def test_store_hotfix_sends_permanent_only_when_it_was_asked_for(tmp):
 
 def _answer_eval(base, docroot, argv, env, tab, result):
     # Nothing drains this queue, so an earlier case's entry may remain.
-    qdir = Path(docroot) / 'commands' / f'{TOK}_{tab}'
+    qdir = Path(docroot) / 'commands' / f'{NAME}_{tab}'
     survivors = clear_command_queue(qdir)
     proc = subprocess.Popen(
         CLI + argv, cwd=str(_util.ROOT), env=env,

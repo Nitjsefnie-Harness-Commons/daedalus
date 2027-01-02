@@ -1,5 +1,6 @@
 """Shared helpers for the Daedalus suites."""
 import contextlib
+import hashlib
 import importlib.util
 import json
 import os
@@ -23,6 +24,10 @@ COLD_START_TIMEOUT = 60
 WARM_START_TIMEOUT = 20
 DRAIN_JOIN_TIMEOUT = 1
 _bridge_started = False
+
+
+def token_name(token):
+    return '_' + hashlib.sha256(token.encode('utf-8')).hexdigest()[:32]
 
 
 def _is_wsl_launcher(candidate):
