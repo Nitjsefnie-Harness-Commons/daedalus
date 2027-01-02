@@ -334,6 +334,7 @@ def test_an_emptied_list_reads_zero_slash_zero(_tmp):
     assert seen['afterEmpty'] == {
         'meta': '0 / 0', 'list': 'no uploads.', 'prevDisabled': True,
         'nextDisabled': True}, seen
+    assert [event['path'] for event in seen['emitted']] == [''], seen
 
 
 _CAPTURE_HARNESS = _DOM + _dashfetch.DOOR + r"""
