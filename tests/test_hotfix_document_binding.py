@@ -410,3 +410,9 @@ def test_a_replay_that_cannot_read_the_store_runs_nothing_and_answers(tmp):
     ran = run_hotfix_case(case)
     assert _delivered(ran) == {'doc-2': ['fix1']}, ran
     assert not _errors(ran), ran
+    # What cannot be kept is the report of the run, not the run.
+    unkept = run_hotfix_case(dict(case, sessionWriteFails='quota exceeded'))
+    assert _delivered(unkept) == {'doc-2': ['fix1']}, unkept
+    assert unkept['answered'] is True, unkept
+    error, = _errors(unkept)
+    assert 'could not be kept' in error, unkept
