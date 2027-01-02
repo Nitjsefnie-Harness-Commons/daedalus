@@ -1,4 +1,5 @@
 """CSS and request-blocking tools for the Daedalus MCP front end."""
+from daedalus_mcp.transport import named_tab
 
 
 def register(mcp, bridge):
@@ -10,9 +11,7 @@ def register(mcp, bridge):
         the bridge enqueued."""
         if not css:
             raise ValueError('css required')
-        fields: dict = {'css': css}
-        if chrome_tab is not None:
-            fields['tabId'] = int(chrome_tab)
+        fields: dict = {'css': css, **named_tab(chrome_tab)}
         if all_frames:
             fields['allFrames'] = True
         return await bridge.ext_cmd(
@@ -26,9 +25,7 @@ def register(mcp, bridge):
         text). `wait=False` returns the command the bridge enqueued."""
         if not css:
             raise ValueError('css required')
-        fields: dict = {'css': css}
-        if chrome_tab is not None:
-            fields['tabId'] = int(chrome_tab)
+        fields: dict = {'css': css, **named_tab(chrome_tab)}
         if all_frames:
             fields['allFrames'] = True
         return await bridge.ext_cmd(

@@ -4,7 +4,7 @@ import sys
 
 from .invoke import ext_cmd
 from .output import MARK, print_navigated, print_reloaded, print_result
-from .transport import api, tab_field, token, wait_for_result
+from .transport import api, named_tab_field, token, wait_for_result
 
 
 def do_cookies(args):
@@ -89,7 +89,8 @@ def do_clear_cookies(args):
 def do_cdp(args):
     cmd = {'id': '_cdp', 'type': 'cdp', 'method': args.method,
            'params': {} if args.params is None else args.params,
-           'token': token(), 'tab': 'extension', **tab_field(args.chrome_tab)}
+           'token': token(), 'tab': 'extension',
+           **named_tab_field(args.chrome_tab)}
     if args.keep_session:
         cmd['keep_session'] = True
     if args.release_session:
@@ -210,15 +211,12 @@ def do_focus_tab(args):
 
 def do_ext_navigate(args):
     # Works on any page including chrome://.
-    fields = {'url': args.url, **tab_field(args.chrome_tab)}
-    if 'tabId' not in fields:
-        sys.exit('No tab named: pass --chrome-tab or set DAEDALUS_ID to one '
-                 'of the ids `tabs` lists')
+    fields = {'url': args.url, **named_tab_field(args.chrome_tab)}
     print_navigated(ext_cmd('_nav', 'navigate', **fields), args.url)
 
 
 def do_ext_reload(args):
-    fields: dict = tab_field(args.chrome_tab)
+    fields: dict = named_tab_field(args.chrome_tab)
     if args.bypass_cache:
         fields['bypassCache'] = True
     print_reloaded(ext_cmd('_reload', 'reload', **fields), args.bypass_cache)

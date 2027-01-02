@@ -160,7 +160,7 @@ def test_exec_and_put_hand_the_waiter_exactly_fifteen_seconds_for_zero(
 def test_an_extension_command_with_no_result_times_out_exiting_nonzero(tmp):
     with _util.bridge(tmp, env=BRIDGE_ENV) as (base, _docroot):
         env = cli_env(DAEDALUS_URL=base, DAEDALUS_TOKEN=TOK)
-        unanswered = run_cli(['ext-reload'], env)
+        unanswered = run_cli(['ext-reload', '--chrome-tab', '7'], env)
     assert unanswered.returncode != 0, (
         unanswered.returncode, unanswered.stdout, unanswered.stderr)
     assert 'Timeout' in unanswered.stderr, unanswered.stderr

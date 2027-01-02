@@ -124,10 +124,7 @@ def test_do_ext_navigate_carries_the_chrome_tab(tmp):
 def test_do_ext_reload_names_the_cache_bypass_in_its_output_too(tmp):
     del tmp
     cases = (
-        ([], {}, 42, 'Reloaded tab 42\n'),
         (['--chrome-tab', '0'], {'tabId': 0}, 0, 'Reloaded tab 0\n'),
-        (['--bypass-cache'], {'bypassCache': True}, 42,
-         'Reloaded tab 42 (bypass cache)\n'),
         (['--chrome-tab', '7', '--bypass-cache'],
          {'tabId': 7, 'bypassCache': True}, 7,
          'Reloaded tab 7 (bypass cache)\n'),

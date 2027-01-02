@@ -1,5 +1,5 @@
 """Network and CDP tools for the Daedalus MCP front end."""
-
+from daedalus_mcp.transport import named_tab
 
 # Matches NET_CAPTURE_MAX in extension/worker/netcapture.js and the CLI.
 NET_CAPTURE_MAX = 20000
@@ -82,9 +82,8 @@ def register(mcp, bridge):
     It stays until a call with release_session=True has run, or the tab closes.
     `wait=False` returns the command the bridge enqueued.
     """
-        fields: dict = {'method': method, 'params': params or {}}
-        if chrome_tab is not None:
-            fields['tabId'] = int(chrome_tab)
+        fields: dict = {'method': method, 'params': params or {},
+                        **named_tab(chrome_tab)}
         if keep_session:
             fields['keep_session'] = True
         if release_session:

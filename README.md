@@ -157,9 +157,10 @@ itself. Select a tab in the dashboard, or set `DAEDALUS_ID` and omit `-b`, to
 run it elsewhere.
 
 `DAEDALUS_ID` names the tab for every command that works in one; `--chrome-tab`,
-where a command has it, wins. With neither, `exec`, `put`, `navigate`, `reload`
-and `ext-navigate` refuse, and the other commands take the active tab
-(`block-requests`: every open tab).
+where a command has it, wins. With neither, the commands that change a page
+(`exec`, `put`, `navigate`, `reload`, `ext-navigate`, `ext-reload`, `cdp`,
+`inject-css`, `remove-css`) refuse, and so do their MCP tools; the other
+commands take the active tab (`block-requests`: every open tab).
 
 ## GM Bridge
 

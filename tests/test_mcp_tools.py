@@ -41,6 +41,8 @@ BRANCH_ARGUMENTS = {
     'screenshot': {'include_image': True},
     **dict.fromkeys(('exec', 'put', 'navigate', 'reload', 'title', 'url'),
                     {'tab_id': 'tab'}),
+    **dict.fromkeys(('ext_navigate', 'ext_reload', 'inject_css', 'remove_css',
+                     'cdp'), {'chrome_tab': 7}),
     'clear_cookies': {'domain': 'example.com'},
 }
 

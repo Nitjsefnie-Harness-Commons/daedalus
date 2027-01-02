@@ -1,6 +1,7 @@
 """Tabs tools for the Daedalus MCP front end."""
 
 from daedalus_cli.transport import NO_BROWSER, connected_tabs
+from daedalus_mcp.transport import named_tab
 
 
 def register(mcp, bridge):
@@ -72,12 +73,10 @@ def register(mcp, bridge):
     @mcp.tool()
     async def ext_navigate(url: str, chrome_tab: int | None = None,
                            wait: bool = True) -> dict:
-        """Navigate `chrome_tab` (or active tab, chrome://). Answers the
-        `url` reached or, after 8 s, `pending`; fails with Chrome's reason.
+        """Navigate `chrome_tab`, also on chrome://. Answers the `url`
+        reached or, after 8 s, `pending`; fails with Chrome's reason.
         `wait=False` returns the command."""
-        fields: dict = {'url': url}
-        if chrome_tab is not None:
-            fields['tabId'] = int(chrome_tab)
+        fields = {'url': url, **named_tab(chrome_tab)}
         return await bridge.ext_cmd(
             '_nav', 'navigate', wait=wait, **fields)
 
@@ -85,11 +84,9 @@ def register(mcp, bridge):
     async def ext_reload(chrome_tab: int | None = None,
                          bypass_cache: bool = False,
                          wait: bool = True) -> dict:
-        """Reload `chrome_tab` (or active tab); see `ext_navigate`.
+        """Reload `chrome_tab`; see `ext_navigate`.
         `wait=False` returns the command."""
-        fields: dict = {}
-        if chrome_tab is not None:
-            fields['tabId'] = int(chrome_tab)
+        fields = named_tab(chrome_tab)
         if bypass_cache:
             fields['bypassCache'] = True
         return await bridge.ext_cmd(

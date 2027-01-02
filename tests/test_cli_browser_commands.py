@@ -36,10 +36,10 @@ def _envelope(**over):
 def test_do_cdp_sends_empty_params_and_neither_option_when_none_given(tmp):
     del tmp
     body = {'id': '_cdp', 'type': 'cdp', 'method': 'Page.captureScreenshot',
-            'params': {}, 'token': TOK, 'tab': 'extension'}
+            'params': {}, 'token': TOK, 'tab': 'extension', 'tabId': 7}
     plan = [_api_put(body), _wait_result('_cdp', 'd1', 30)]
     recorded, out = run_cli(
-        ['cdp', 'Page.captureScreenshot'],
+        ['cdp', 'Page.captureScreenshot', '--chrome-tab', '7'],
         [{'did': 'd1'},
          _envelope(id='_cdp', result={'format': 'png'})],
         module=commands_browser, plan=plan, token=TOK)
@@ -62,10 +62,11 @@ def test_do_cdp_sends_empty_params_and_neither_option_when_none_given(tmp):
     )
     for method, flags, params, fields, result, expected in cases:
         body = {'id': '_cdp', 'type': 'cdp', 'method': method,
-                'params': params, 'token': TOK, 'tab': 'extension', **fields}
+                'params': params, 'token': TOK, 'tab': 'extension', 'tabId': 7,
+                **fields}
         plan = [_api_put(body), _wait_result('_cdp', 'd1', 30)]
         recorded, out = run_cli(
-            ['cdp', method, *flags],
+            ['cdp', method, '--chrome-tab', '7', *flags],
             [{'did': 'd1'}, _envelope(id='_cdp', result=result)],
             module=commands_browser, plan=plan, token=TOK)
 
@@ -78,10 +79,10 @@ def test_do_cdp_sends_empty_params_and_neither_option_when_none_given(tmp):
 def test_do_cdp_renders_the_header_cells_the_result_carries(tmp):
     del tmp
     body = {'id': '_cdp', 'type': 'cdp', 'method': 'Runtime.evaluate',
-            'params': {}, 'token': TOK, 'tab': 'extension'}
+            'params': {}, 'token': TOK, 'tab': 'extension', 'tabId': 7}
     plan = [_api_put(body), _wait_result('_cdp', 'd1', 30)]
     _recorded, out = run_cli(
-        ['cdp', 'Runtime.evaluate'],
+        ['cdp', 'Runtime.evaluate', '--chrome-tab', '7'],
         [{'did': 'd1'},
          _envelope(id='_cdp', result='captured', tabId='tab9',
                    world='page:main', exec_ms=5)],
@@ -94,10 +95,10 @@ def test_do_cdp_renders_the_header_cells_the_result_carries(tmp):
 def test_do_cdp_prints_the_whole_envelope_as_json_when_raw(tmp):
     del tmp
     body = {'id': '_cdp', 'type': 'cdp', 'method': 'Page.enable', 'params': {},
-            'token': TOK, 'tab': 'extension'}
+            'token': TOK, 'tab': 'extension', 'tabId': 7}
     plan = [_api_put(body), _wait_result('_cdp', 'd1', 30)]
     _recorded, out = run_cli(
-        ['cdp', 'Page.enable', '--raw'],
+        ['cdp', 'Page.enable', '--raw', '--chrome-tab', '7'],
         [{'did': 'd1'},
          _envelope(id='_cdp', result={'format': 'png'})],
         module=commands_browser, plan=plan, token=TOK)

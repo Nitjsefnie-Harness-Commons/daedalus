@@ -55,6 +55,12 @@ def tab_field(chrome_tab):
         sys.exit(f'DAEDALUS_ID: {error}')
 
 
+def named_tab_field(chrome_tab):
+    return tab_field(chrome_tab) or sys.exit(
+        'No tab named: pass --chrome-tab or set DAEDALUS_ID to one of the ids '
+        '`tabs` lists')
+
+
 def scheme_error(url):
     """Why `url` is refused, or None; as tabs.js's `_requireScheme`."""
     if re.match(r'\s*[a-z][a-z0-9+.-]*:(?![0-9])', url, re.IGNORECASE):

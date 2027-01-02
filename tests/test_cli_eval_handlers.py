@@ -16,7 +16,8 @@ import _util  # noqa: E402
 
 sys.path.insert(0, str(_util.ROOT))
 
-from daedalus_cli import commands_browser, commands_eval  # noqa: E402
+from daedalus_cli import (  # noqa: E402
+    commands_browser, commands_content, commands_eval)
 
 run_cli = _cli_dispatch.run_cli
 run_cli_exit = _cli_dispatch.run_cli_exit
@@ -344,8 +345,11 @@ def test_navigate_and_reload_report_what_became_of_the_tab(tmp):
 def test_a_page_command_without_a_usable_tab_or_address_sends_nothing(tmp):
     for argv in (['exec', 'a', '1'], ['put', 'a', _source(tmp)], ['reload'],
                  ['navigate', 'https://example.com/'],
-                 ['ext-navigate', 'https://example.com/']):
-        module = (commands_browser if argv[0].startswith('ext')
+                 ['ext-navigate', 'https://example.com/'], ['ext-reload'],
+                 ['cdp', 'Page.reload'], ['inject-css', '--css', 'a{}'],
+                 ['remove-css', '--css', 'a{}']):
+        module = (commands_content if argv[0].endswith('css')
+                  else commands_browser if argv[0][:3] in ('ext', 'cdp')
                   else commands_eval)
         code, out = run_cli_exit(argv, [], module=module, plan=[])
         assert 'No tab named' in str(code) and not out, (argv, code, out)
