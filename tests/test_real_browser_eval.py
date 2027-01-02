@@ -277,6 +277,7 @@ def test_a_discarded_tab_is_loaded_again_and_a_closed_one_is_named(tmp):
             return tab, cdp_eval(
                 node, worker, f'chrome.tabs.discard({tab}).then((t) => t.id)')
 
+        own = run('open-tab', url='chrome://version/')['result']['tabId']
         before, now = discarded()
         # Past the 250 ms a sync waits, before the 30 s heartbeat repairs it.
         deadline = time.monotonic() + 10
@@ -290,9 +291,13 @@ def test_a_discarded_tab_is_loaded_again_and_a_closed_one_is_named(tmp):
         for kind, fields in (
                 ('cdp', {'method': 'Runtime.evaluate',
                          'params': {'expression': '1'}}),
-                ('inject-css', {'css': 'body{}'}), ('net-capture', {})):
+                ('inject-css', {'css': 'body{}'}), ('net-capture', {}),
+                ('remove-css', {'css': 'body{}'}), ('screenshot', {})):
             actual = run(kind, tabId=discarded()[1], **fields)
             assert actual['error'] is None, (kind, actual)
+            actual = run(kind, tabId=own, **fields)
+            assert actual['error'].startswith(
+                'The tab shows chrome://version/'), (kind, actual)
         run('close-tab', tabId=now)
         actual = real_eval(url, token, str(now), 'e', '1')
         assert f'No tab with id: {now}' in actual['error'], actual
