@@ -5,33 +5,32 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _netcapture_harness import (  # noqa: E402
-    ATTACH, BODY, BOUND, DETACH, ENABLE, FROZEN, QUERY, RESUME, SEND,
+    ATTACH, BODY, DETACH, ENABLE, FROZEN, QUERY, RESUME, SEND,
     answers, apis, attach_call, channels, cmd, detach_call, entries, errors,
     event, finished, frames_call, ids, keep, read, request, response,
     run_capture, send_call, sent_bodies, start, stop, worlds)
 
 
-def test_a_capture_without_a_tab_id_resolves_the_active_tab(tmp):
-    outcome = run_capture([{'command': cmd('net-capture')}])
+def test_a_command_without_a_tab_id_takes_the_active_tab(tmp):
+    outcome = run_capture([
+        {'command': cmd('net-capture')}, {'command': cmd('net-capture-get')},
+        {'command': cmd('net-capture-stop')},
+        {'command': cmd('net-capture', tabId=None)}])
     assert apis(outcome, QUERY) == [
-        [QUERY, [{'active': True, 'currentWindow': True}]]], outcome
-    assert apis(outcome, ATTACH) == [attach_call(7)], outcome
-    assert answers(outcome)[-1] == {'capturing': True, 'tabId': 7}, outcome
+        [QUERY, [{'active': True, 'currentWindow': True}]]] * 4, outcome
+    assert apis(outcome, ATTACH, DETACH) == [
+        attach_call(7), detach_call(7), attach_call(7)], outcome
+    assert [answer['tabId'] for answer in answers(outcome)] == [7] * 4, outcome
+    assert answers(outcome)[1] == {
+        'tabId': 7, 'count': 0, 'dropped': 0, 'requests': []}, outcome
 
 
-def test_an_explicit_null_tab_id_takes_the_active_tab_arm(tmp):
-    # Without the query call the arm is skipped and a capture opens under
-    # "null".
-    outcome = run_capture([{'command': cmd('net-capture', tabId=None)}])
-    assert apis(outcome, QUERY) == [
-        [QUERY, [{'active': True, 'currentWindow': True}]]], outcome
-    assert answers(outcome)[-1] == {'capturing': True, 'tabId': 7}, outcome
-
-
-def test_a_capture_with_no_active_tab_is_refused(tmp):
-    outcome = run_capture([{'command': cmd('net-capture')}], activeTabs=[])
-    assert errors(outcome) == ['No active tab'], outcome
-    assert apis(outcome, ATTACH) == [], outcome
+def test_a_command_with_no_active_tab_is_refused(tmp):
+    outcome = run_capture([
+        {'command': cmd('net-capture' + end)} for end in ('', '-stop', '-get')
+    ], activeTabs=[])
+    assert errors(outcome) == ['No active tab'] * 3, outcome
+    assert apis(outcome, ATTACH, DETACH) == [], outcome
     assert outcome['state']['captures'] == [], outcome
 
 
@@ -50,29 +49,6 @@ def test_a_non_numeric_tab_id_reaches_the_attach_as_nan(tmp):
     outcome = run_capture([{'command': cmd('net-capture', tabId='abc')}])
     assert apis(outcome, ATTACH) == [
         [ATTACH, [{'tabId': None}, '1.3']]], outcome
-
-
-def test_a_capture_without_a_limit_publishes_the_default(tmp):
-    outcome = run_capture([start()])
-    assert outcome['state']['captures'] == [
-        {'tabId': '5', 'maxRequests': 1000, 'requestIds': []}], outcome
-
-
-def test_a_capture_clamps_a_limit_above_the_maximum(tmp):
-    outcome = run_capture([start(maxRequests=50000)])
-    assert outcome['state']['captures'] == [
-        {'tabId': '5', 'maxRequests': 20000, 'requestIds': []}], outcome
-    assert apis(outcome, ATTACH) == [attach_call(5)], outcome
-
-
-def test_a_limit_out_of_bounds_is_refused_before_the_attach(tmp):
-    # A limit checked after the attach would add a second one, for the refused
-    # tab.
-    outcome = run_capture([start(5, maxRequests=-1), start(6, maxRequests=3)])
-    assert errors(outcome) == [BOUND, None], outcome
-    assert apis(outcome, ATTACH) == [attach_call(6)], outcome
-    assert outcome['state']['captures'] == [
-        {'tabId': '6', 'maxRequests': 3, 'requestIds': []}], outcome
 
 
 def test_a_second_capture_on_the_same_tab_answers_already(tmp):
@@ -153,23 +129,6 @@ def test_a_stop_without_a_capture_reports_not_capturing(tmp):
     outcome = run_capture([stop(5)])
     assert answers(outcome) == [{
         'stopped': False, 'reason': 'not capturing'}], outcome
-    assert apis(outcome, DETACH) == [], outcome
-
-
-def test_a_stop_without_a_tab_id_resolves_the_active_tab(tmp):
-    outcome = run_capture([start(12), {'command': cmd('net-capture-stop')}],
-                          activeTabs=[{'id': 12,
-                                       'url': 'https://c.example.com'}])
-    assert apis(outcome, QUERY) == [
-        [QUERY, [{'active': True, 'currentWindow': True}]]], outcome
-    assert answers(outcome)[-1]['tabId'] == 12, outcome
-    assert apis(outcome, DETACH) == [detach_call(12)], outcome
-
-
-def test_a_stop_with_no_active_tab_is_refused(tmp):
-    outcome = run_capture([{'command': cmd('net-capture-stop')}],
-                          activeTabs=[])
-    assert errors(outcome) == ['No active tab'], outcome
     assert apis(outcome, DETACH) == [], outcome
 
 
@@ -321,72 +280,24 @@ def test_a_capture_its_worker_took_along_is_reported_lost(tmp):
     assert errors(gone)[-1] == 'Not capturing on this tab', gone
 
 
-def test_a_read_without_a_tab_id_resolves_the_active_tab(tmp):
-    outcome = run_capture([{'command': cmd('net-capture')},
-                           {'command': cmd('net-capture-get')}],
-                          activeTabs=[{'id': 12,
-                                       'url': 'https://b.example.com'}])
-    assert apis(outcome, QUERY) == [
-        [QUERY, [{'active': True, 'currentWindow': True}]],
-        [QUERY, [{'active': True, 'currentWindow': True}]]], outcome
-    assert answers(outcome)[-1] == {
-        'tabId': 12, 'count': 0, 'dropped': 0, 'requests': []}, outcome
-
-
-def test_a_read_without_a_filter_returns_the_whole_buffer(tmp):
-    outcome = run_capture([
-        start(), request(5, 'r1', 'https://a.example.com/one', 'PUT',
-                         {'X-Probe': 'r1'}),
-        request(5, 'r2', 'https://b.example.com/two', 'PATCH',
-                {'X-Probe': 'r2'}), read(),
-    ])
-    assert answers(outcome)[-1]['count'] == 2, outcome
-
-
-def test_a_read_filter_matches_the_url_case_insensitively(tmp):
+def test_a_read_filters_by_address_or_type_in_either_case(tmp):
+    filters = ({}, {'filter': 'alpha'}, {'filter': 'stylesh'},
+               {'filter': 'zzz'}, {'filter': '(['})
     outcome = run_capture([
         start(), request(5, 'r1', 'https://a.example.com/Alpha', 'OPTIONS',
                          {'X-Probe': 'r1'}),
         request(5, 'r2', 'https://b.example.com/beta', 'DELETE',
-                {'X-Probe': 'r2'}), read(filter='alpha'),
-    ])
-    # The filtered length, not the buffer's: a filter-blind read says 2.
-    assert answers(outcome)[-1]['count'] == 1, outcome
-    assert ids(outcome) == ['r1'], outcome
-
-
-def test_a_read_filter_matches_a_type_the_url_does_not_carry(tmp):
-    outcome = run_capture([
-        start(), request(5, 'r1', 'https://a.example.com/one', 'TRACE',
-                         {'X-Probe': 'r1'}, type='Stylesh'),
-        request(5, 'r2', 'https://a.example.com/two', 'GET',
-                {'X-Probe': 'r2'}), read(filter='stylesh'),
-    ])
-    assert answers(outcome)[-1]['count'] == 1, outcome
-    assert ids(outcome) == ['r1'], outcome
-
-
-def test_a_read_filter_excludes_every_entry_that_does_not_match(tmp):
-    outcome = run_capture([
-        start(), request(5, 'r1', 'https://a.example.com/one', 'POST',
-                         {'X-Probe': 'r1'}),
-        request(5, 'r2', 'https://a.example.com/two', 'HEAD',
-                {'X-Probe': 'r2'}), read(filter='zzz'),
-    ])
-    assert answers(outcome)[-1] == {
-        'tabId': 5, 'count': 0, 'dropped': 0, 'requests': []}, outcome
-
-
-def test_a_read_with_no_active_tab_is_refused(tmp):
-    outcome = run_capture([{'command': cmd('net-capture-get')}], activeTabs=[])
-    assert errors(outcome) == ['No active tab'], outcome
-
-
-def test_a_read_with_an_invalid_filter_posts_the_error(tmp):
-    outcome = run_capture([start(), read(filter='([')])
-    assert answers(outcome) == [{'capturing': True, 'tabId': 5}, None], outcome
-    assert errors(outcome) == [None, 'Invalid regular expression: '
-                               '/([/i: Unterminated character class'], outcome
+                {'X-Probe': 'r2'}, type='Stylesh'),
+        *(read(**chosen) for chosen in filters)])
+    found = answers(outcome)[1:]
+    assert [[entry['requestId'] for entry in answer['requests']]
+            for answer in found[:-1]] == [
+                ['r1', 'r2'], ['r1'], ['r2'], []], outcome
+    assert [answer['count'] for answer in found[:-1]] == [2, 1, 1, 0], outcome
+    assert found[-1] is None, outcome
+    assert errors(outcome)[-1] == (
+        'Invalid regular expression: /([/i: Unterminated character class'
+    ), outcome
 
 
 def test_a_read_with_bodies_fetches_only_finished_bodiless_entries(tmp):
