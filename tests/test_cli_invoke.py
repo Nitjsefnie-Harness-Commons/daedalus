@@ -90,14 +90,19 @@ sys.argv = ['daedalus', 'tabs']
 def fail(*args):
     raise OSError(errno.EINVAL, 'command failure')
 """
-    for method in ('write', 'flush'):
+    # argparse prints the help itself, and keeps an error of its write.
+    for method, arg in (('write', 'tabs'), ('flush', 'tabs'),
+                        ('write', '--help'), ('flush', '--help')):
         code = setup + f"""
+sys.argv = ['daedalus', '{arg}']
 cli.DISPATCH['tabs'] = lambda args: print('data')
 with patch.object(sys.stdout, '{method}', fail):
     cli.main()
 """
         r = run_python(code, cli_env())
         assert (r.returncode, r.stderr) == (1, ''), (method, r)
+        if (method, arg) == ('write', '--help'):
+            continue
         # The same error from a stdout that is a file is reported.
         with open(Path(tmp) / method, 'wb') as sink:
             r = subprocess.run(

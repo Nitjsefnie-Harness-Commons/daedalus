@@ -77,6 +77,10 @@ class _CommandOutput:
     def __init__(self, stream):
         self.stream = stream
 
+    def fileno(self):
+        # argparse looks for a terminal before it colours the help.
+        return self.stream.fileno()
+
     def write(self, text):
         return self._send(text)
 
@@ -104,8 +108,13 @@ class _CommandOutput:
 def main():
     # output.configure_stdio() already runs at that module's import; calling it
     # here would pin UTF-8 and override an explicit PYTHONIOENCODING.
-    args = build_parser().parse_args()
     with redirect_stdout(_CommandOutput(sys.stdout)) as output:
+        try:
+            args = build_parser().parse_args()
+        except SystemExit:
+            # The parser printed the help or the version.
+            output.flush()
+            raise
         DISPATCH[args.cmd](args)
         output.flush()
 
