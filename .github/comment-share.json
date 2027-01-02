@@ -200,8 +200,8 @@
     5053
   ],
   "daedalus_mcp/tools_hotfixes.py": [
-    1256,
-    2604
+    1253,
+    2601
   ],
   "daedalus_mcp/tools_media.py": [
     1888,
@@ -726,10 +726,6 @@
   "tests/test_cli_content_hotfixes.py": [
     957,
     5903
-  ],
-  "tests/test_cli_hotfixes.py": [
-    448,
-    2721
   ],
   "tests/test_cli_result_handlers.py": [
     362,
