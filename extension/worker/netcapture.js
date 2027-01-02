@@ -165,8 +165,7 @@ async function handleNetCapture(cmd) {
     await _wakeTab(chromeTabId, cmd._execution);
 
     // Published only after attach and Network.enable succeed: earlier, the next
-    // call would answer `already: true` over an unattached tab, and a failed
-    // Network.enable would leak it. The claim can only join a kept CDP session's.
+    // call would answer `already: true` over an unattached tab. The claim can only join a kept CDP session's.
     let claim = null;
     try {
       claim = cdpClaimAttachment(chromeTabId);
@@ -204,7 +203,6 @@ async function handleNetCaptureStop(cmd) {
       return postResult(cmd._execution, { stopped: false, reason }, null, 'extension');
     }
 
-    // A bad filter throws here, with the capture still running.
     const requests = _matching(cap.requests, cmd.filter);
     if (cmd.bodies) await _fetchBodies(requests);
     await _forgetCapture(chromeTabId);
