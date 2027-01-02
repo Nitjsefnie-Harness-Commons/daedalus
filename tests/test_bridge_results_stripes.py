@@ -9,7 +9,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import _util  # noqa: E402
-from _bridge import BRIDGE_ENV, TOK, _patch_env  # noqa: E402
+from _bridge import BRIDGE_ENV, NAME, TOK, _patch_env  # noqa: E402
 
 
 _STRIPE_SITE_CUSTOMIZE = r'''
@@ -64,7 +64,7 @@ threading.Thread(target=install, daemon=True).start()
 
 
 def _target_dir(tmp, tab):
-    return Path(tmp) / 'docroot' / 'results' / 'deliveries' / f'{TOK}_{tab}'
+    return Path(tmp) / 'docroot' / 'results' / 'deliveries' / f'{NAME}_{tab}'
 
 
 def _stripe_holder_setup(tmp, held_tab):
@@ -374,7 +374,7 @@ def test_absent_delivery_lookups_use_fixed_lock_stripes(tmp):
             assert not delivery_file.exists()
             # An absent target takes no stripe, so the table must not grow.
             absent_locks.append(result_store.delivery_lock_for(_dir))
-            live = deliveries / f'{TOK}_present-{index}'
+            live = deliveries / f'{NAME}_present-{index}'
             live.mkdir()
             present_locks.append(result_store.delivery_lock_for(live))
         assert all(lock is None for lock in absent_locks)

@@ -15,6 +15,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _util  # noqa: E402
 
 TOKEN = 'toksafety'
+NAME = _util.token_name(TOKEN)
 BRIDGE_ENV = {'DAEDALUS_TOKEN': TOKEN, 'DAEDALUS_TOKEN_OVERRIDE': ''}
 # One component up from the docroot, plus a name no legitimate handler writes.
 ESCAPES = ('../escaped', '..', 'a/b', 'a\\b')
@@ -61,7 +62,7 @@ def test_an_embedded_nul_tab_id_is_answered_not_dropped(tmp):
             base + '/result',
             {'token': TOKEN, 'tabId': 'tab-01', 'id': 'ok', 'result': 'kept'})
         assert status == 200 and body == {'ok': True}, (status, body)
-        stored = docroot / 'results' / f'{TOKEN}_tab-01.json'
+        stored = docroot / 'results' / f'{NAME}_tab-01.json'
         assert json.loads(stored.read_text(
             encoding='utf-8'))['result'] == 'kept'
         status, body = _util.get_json(base + '/health')
@@ -259,7 +260,7 @@ def test_upload_path_components_reject_windows_aliases(tmp):
             {'token': TOKEN, 'id': 'normal-id', 'filename': 'normal.txt',
              'data': good})
         assert status == 200, ('normal upload was rejected', status, body)
-        assert (docroot / 'uploads' / TOKEN
+        assert (docroot / 'uploads' / NAME
                 / 'normal-id' / 'normal.txt').is_file()
 
 
@@ -293,8 +294,8 @@ def test_one_token_cannot_read_another_tokens_results(tmp):
 def test_delivery_alias_is_refused_but_a_missing_target_is_accepted(tmp):
     docroot = Path(tmp) / 'docroot'
     delivery_root = docroot / 'results' / 'deliveries'
-    real_target = delivery_root / f'{TOKEN}_real'
-    alias_target = delivery_root / f'{TOKEN}_alias'
+    real_target = delivery_root / f'{NAME}_real'
+    alias_target = delivery_root / f'{NAME}_alias'
     real_target.mkdir(parents=True)
     try:
         alias_target.symlink_to(real_target, target_is_directory=True)
@@ -320,7 +321,7 @@ def test_delivery_alias_is_refused_but_a_missing_target_is_accepted(tmp):
             'result': 'accepted', 'error': None, 'ts': 2,
             '_did': 'missing-delivery'})
         assert status == 200 and body == {'ok': True}, (status, body)
-        assert (delivery_root / f'{TOKEN}_missing'
+        assert (delivery_root / f'{NAME}_missing'
                 / 'missing-delivery.json').is_file()
 
 

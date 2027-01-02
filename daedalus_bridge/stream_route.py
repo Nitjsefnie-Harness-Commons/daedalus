@@ -8,6 +8,7 @@ from daedalus_bridge import command_queue
 from daedalus_bridge import dashboard_drain
 from daedalus_bridge import path_safety
 from daedalus_bridge import stream_service
+from daedalus_bridge.token_names import token_name
 
 
 # A module attribute so a control can step the clock.
@@ -87,7 +88,7 @@ def serve_stream(wfile, *, cmd_dir, token, tab, targets, killed_event,
                     targets.legacy, None, command_ttl=command_ttl,
                     frame_writer=writer, secret=token)
                 # Per-tab eval queues, tagged chromeTab so bg can route.
-                prefix = f'{token}_'
+                prefix = f'{token_name(token)}_'
                 for entry in sorted(cmd_dir.iterdir()):
                     if (not entry.is_dir()
                             or not entry.name.startswith(prefix)):

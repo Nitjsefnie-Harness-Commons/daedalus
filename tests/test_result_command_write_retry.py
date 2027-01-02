@@ -8,12 +8,12 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import _util  # noqa: E402
 from _write_faults import _write_fault_dir  # noqa: E402
-from _bridge import BRIDGE_ENV, TOK, put_command  # noqa: E402
+from _bridge import BRIDGE_ENV, NAME, TOK, put_command  # noqa: E402
 
 # What Windows reports when another process holds the handle.
 _REFUSAL = 'PermissionError(32, "The process cannot access the file")'
 
-_QUEUE = f'{TOK}_1'
+_QUEUE = f'{NAME}_1'
 
 _HEADER = (
     'import os\n'
@@ -61,7 +61,7 @@ def test_result_temp_write_retries_transient_refusal(tmp):
         assert recorded == 'refused\n', recorded
         results_dir = Path(docroot) / 'results'
         stored = json.loads(
-            (results_dir / f'{TOK}.json').read_text(encoding='utf-8'))
+            (results_dir / f'{NAME}.json').read_text(encoding='utf-8'))
         assert stored['id'] == 'r1' and stored['result'] == {'v': 1}, stored
         assert list(results_dir.glob('.result-*.tmp')) == [], \
             list(results_dir.glob('.result-*.tmp'))
@@ -87,7 +87,7 @@ def test_an_exhausted_result_write_still_answers_500(tmp):
         results_dir = Path(docroot) / 'results'
         assert list(results_dir.glob('.result-*.tmp')) == [], \
             list(results_dir.iterdir())
-        assert not (results_dir / f'{TOK}.json').exists(), \
+        assert not (results_dir / f'{NAME}.json').exists(), \
             'a refused result must not be stored'
 
 

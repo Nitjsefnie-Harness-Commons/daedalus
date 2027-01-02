@@ -8,6 +8,7 @@ import time
 
 from daedalus_bridge.route_answer import FileAnswer
 from daedalus_bridge import atomic_file, path_safety
+from daedalus_bridge.token_names import token_name
 
 
 # One table for what /upload accepts, what /screenshot finds on disk and the
@@ -22,6 +23,11 @@ SCREENSHOT_TYPES = {
 
 # One bridge process owns a data root, so a per-process counter suffices.
 _name_counter = itertools.count(1)
+
+
+def _under(upload_dir, token, *parts):
+    return path_safety.under(
+        upload_dir, token_name(token), *parts, secret=token)
 
 
 def screenshot_mime(fmt):
@@ -103,7 +109,7 @@ def list_uploads(upload_dir, token, params):
         lim = max(1, min(lim, 1000))
         off = max(0, off)
     try:
-        token_dir = path_safety.under(upload_dir, token, secret=token)
+        token_dir = _under(upload_dir, token)
     except ValueError:
         return 400, {'error': 'invalid path component'}
     try:
@@ -177,8 +183,7 @@ def store_upload(upload_dir, body):
     except Exception:
         return 400, {'error': 'invalid base64'}
     try:
-        dest_dir = path_safety.under(
-            upload_dir, token, upload_id, secret=token)
+        dest_dir = _under(upload_dir, token, upload_id)
         if filename:
             dest = path_safety.under(dest_dir, filename, secret=token)
         else:
@@ -230,21 +235,19 @@ def delete_upload(upload_dir, body):
     # matters, not how each component looked.
     try:
         if filename and upload_id:
-            target = path_safety.under(
-                upload_dir, token, upload_id, filename, secret=token)
+            target = _under(upload_dir, token, upload_id, filename)
             if not target.is_file():
                 return 404, {'error': 'file not found'}
             target.unlink()
             print(f'[DELETE] {upload_id}/{filename}', flush=True)
         elif upload_id:
-            target = path_safety.under(
-                upload_dir, token, upload_id, secret=token)
+            target = _under(upload_dir, token, upload_id)
             if not target.is_dir():
                 return 404, {'error': 'id not found'}
             shutil.rmtree(target)
             print(f'[DELETE] {upload_id}/', flush=True)
         else:
-            target = path_safety.under(upload_dir, token, secret=token)
+            target = _under(upload_dir, token)
             if not target.is_dir():
                 return 404, {'error': 'token not found'}
             shutil.rmtree(target)
@@ -266,7 +269,7 @@ def _stored_file(upload_dir, token, parts, missing):
     suffix is served as bytes, not refused: browsers download any upload that
     way. """
     try:
-        target = path_safety.under(upload_dir, token, *parts, secret=token)
+        target = _under(upload_dir, token, *parts)
     except ValueError:
         return 400, {'error': 'invalid path component'}
     if not target.is_file():
@@ -323,7 +326,7 @@ def latest_screenshot(upload_dir, token, params):
     if upload_id and path_safety.unsafe_component(upload_id):
         return 400, {'error': 'invalid path component'}
     try:
-        token_dir = path_safety.under(upload_dir, token, secret=token)
+        token_dir = _under(upload_dir, token)
     except ValueError:
         return 400, {'error': 'invalid path component'}
     try:

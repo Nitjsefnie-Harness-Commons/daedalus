@@ -13,6 +13,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import _case_fold  # noqa: E402
 import _util  # noqa: E402
 
+NAME = _util.token_name('tok')
+
 
 def _folds(root):
     """Whether this parent folds, per `_case_fold`, which the case-sensitive
@@ -144,7 +146,8 @@ def test_the_guard_accepts_a_name_the_parent_folds(tmp):
     name = Path(tmp).name
     with _folding_work(parent, name) as work:
         res_dir = work / 'results'
-        on_disk = res_dir / 'deliveries' / 'foldtoken_Foo'
+        named = f'{_util.token_name("foldtoken")}_Foo'
+        on_disk = res_dir / 'deliveries' / named
         on_disk.mkdir(parents=True)
         folded, _folded_file = store.delivery_result_paths(
             res_dir, 'foldtoken', 'foo', '123_1')
@@ -152,7 +155,7 @@ def test_the_guard_accepts_a_name_the_parent_folds(tmp):
             res_dir, 'foldtoken', 'Foo', '123_1')
         assert os.path.samefile(folded, exact), (folded, exact)
         assert sorted(p.name for p in (res_dir / 'deliveries').iterdir()) == [
-            'foldtoken_Foo']
+            named]
 
 
 def test_the_guard_still_refuses_a_symlink_the_parent_folds(tmp):
@@ -169,9 +172,10 @@ def test_the_guard_still_refuses_a_symlink_the_parent_folds(tmp):
     with _folding_work(parent, name) as work:
         _symlinks(work)
         res_dir = work / 'results'
-        real = res_dir / 'deliveries' / 'foldalias_real'
+        named = _util.token_name('foldalias')
+        real = res_dir / 'deliveries' / f'{named}_real'
         real.mkdir(parents=True)
-        alias = res_dir / 'deliveries' / 'foldalias_Ext'
+        alias = res_dir / 'deliveries' / f'{named}_Ext'
         alias.symlink_to(real, target_is_directory=True)
         refused = False
         try:
@@ -197,18 +201,19 @@ def test_the_guard_accepts_a_canonicalizing_resolver(tmp):
     name = Path(tmp).name
     with _folding_work(parent, name) as work:
         res_dir = work / 'results'
-        on_disk = res_dir / 'deliveries' / 'canontok_Foo'
+        named = _util.token_name('canontok')
+        on_disk = res_dir / 'deliveries' / f'{named}_Foo'
         on_disk.mkdir(parents=True)
         real_realpath = os.path.realpath
         asked = {}
 
         def canonical_realpath(path):
-            if os.path.basename(os.fsdecode(path)) == 'canontok_foo':
+            if os.path.basename(os.fsdecode(path)) == f'{named}_foo':
                 asked['name'] = True
             resolved = real_realpath(path)
             name = os.path.basename(resolved)
-            if name == 'canontok_foo':
-                return resolved[:-len('canontok_foo')] + 'canontok_Foo'
+            if name == f'{named}_foo':
+                return resolved[:-len('foo')] + 'Foo'
             return resolved
 
         os.path.realpath = canonical_realpath
@@ -224,7 +229,7 @@ def test_the_guard_accepts_a_canonicalizing_resolver(tmp):
             os.path.realpath = real_realpath
         assert asked.get('name'), 'the resolver was never asked the case'
         assert accepted, 'the guard refused a name the parent folds'
-        assert paths[0].name == 'canontok_Foo', paths[0].name
+        assert paths[0].name == f'{named}_Foo', paths[0].name
 
 
 def test_a_folded_target_is_one_directory_and_one_stripe(tmp):
@@ -239,6 +244,7 @@ def test_a_folded_target_is_one_directory_and_one_stripe(tmp):
         store = routes.result_store
         res_dir, cmd_dir = _roots(work)
         token = 'realfoldtok'
+        named = _util.token_name(token)
         with _recording_locks(store) as seen:
             first = routes.accept_result(
                 res_dir, cmd_dir, token,
@@ -249,7 +255,7 @@ def test_a_folded_target_is_one_directory_and_one_stripe(tmp):
                 {'tabId': 'foo', 'id': 'two', '_did': '1700000000000_b'},
                 DELIVERY_CAP)
             landed = sorted(path.name for path in (
-                res_dir / 'deliveries' / f'{token}_Foo').iterdir())
+                res_dir / 'deliveries' / f'{named}_Foo').iterdir())
             read = routes.fetch_result(
                 res_dir, token,
                 {'tab': ['foo'], 'delivery': ['1700000000000_b']})
@@ -265,10 +271,10 @@ def test_a_folded_target_is_one_directory_and_one_stripe(tmp):
         assert read[0] == 200 and read[1].get('id') == 'two', read
         assert kept == (200, {'consumed': False}), kept
         assert consumed[0] == 200 and consumed[1].get('id') == 'two', consumed
-        assert not (res_dir / 'deliveries' / f'{token}_Foo' / (
+        assert not (res_dir / 'deliveries' / f'{named}_Foo' / (
             '1700000000000_b.json')).exists(), 'the consumed copy stayed'
         assert sorted(p.name for p in (res_dir / 'deliveries').iterdir()) == [
-            f'{token}_Foo'], sorted(
+            f'{named}_Foo'], sorted(
                 p.name for p in (res_dir / 'deliveries').iterdir())
         assert landed == ['1700000000000_a.json', '1700000000000_b.json'], (
             landed)
@@ -277,7 +283,7 @@ def test_a_folded_target_is_one_directory_and_one_stripe(tmp):
         # `ntpath.realpath` the on-disk one. So assert each name is one of the
         # two spellings, not the two-element set.
         assert names, seen
-        assert set(names) <= {f'{token}_Foo', f'{token}_foo'}, names
+        assert set(names) <= {f'{named}_Foo', f'{named}_foo'}, names
         assert keys == 1, seen
         assert stripes == 1, seen
 
@@ -358,8 +364,8 @@ def test_the_extension_queue_the_parent_folds_is_not_a_tabs(tmp):
         # The command published mid-tick must not be delivered: a scan reading
         # the folded name as a tab would tag it 'Extension'.
         assert 'published-mid-tick' not in sink.ids(), sink.ids()
-        assert len(list((work / 'tok_Extension').iterdir())) == 1, (
-            sorted(p.name for p in (work / 'tok_Extension').iterdir()))
+        assert len(list((work / f'{NAME}_Extension').iterdir())) == 1, (
+            sorted(p.name for p in (work / f'{NAME}_Extension').iterdir()))
 
 
 def test_a_folded_symlinked_reserved_queue_is_still_reserved(tmp):
@@ -373,11 +379,11 @@ def test_a_folded_symlinked_reserved_queue_is_still_reserved(tmp):
     name = Path(tmp).name
     with _folding_work(parent, name) as work:
         _symlinks(work)
-        real = work / 'tok_behind_the_link'
+        real = work / f'{NAME}_behind_the_link'
         real.mkdir()
         (real / '1700000000000_000001.json').write_text(
             '{"id":"behind-the-link"}', encoding='utf-8')
-        alias = work / 'tok_Extension'
+        alias = work / f'{NAME}_Extension'
         alias.symlink_to(real, target_is_directory=True)
         sink = _FrameSink()
 

@@ -9,7 +9,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import _util  # noqa: E402
-from _bridge import (BRIDGE_ENV, TOK, framer, put_command,  # noqa: E402
+from _bridge import (BRIDGE_ENV, NAME, TOK, framer, put_command,  # noqa: E402
                      queue_files, stream_response)
 
 
@@ -241,10 +241,10 @@ def test_body_token_duplicates_reject_blank_and_equal_values(tmp):
         assert all(status == 400 and error == 'duplicate token'
                    for _method, _path, _first, _second, status, error
                    in replies), replies
-        assert not queue_files(docroot, TOK)
+        assert not queue_files(docroot, NAME)
         assert not list((Path(docroot) / 'results').iterdir())
         assert not list((Path(docroot) / 'segments').iterdir())
-        kept = Path(docroot) / 'uploads' / TOK / 'duplicate-delete'
+        kept = Path(docroot) / 'uploads' / NAME / 'duplicate-delete'
         assert kept.is_dir() and len(list(kept.iterdir())) == 1
 
         health_status, health = _util.get_json(base + '/health')
@@ -279,7 +279,7 @@ def test_a_bearer_header_admits_a_body_past_that_window(tmp):
             base + '/result', {'id': 'big', 'result': big},
             headers={'Authorization': f'Bearer {TOK}'})
         assert status == 200, (status, payload)
-        slot = Path(docroot) / 'results' / f'{TOK}.json'
+        slot = Path(docroot) / 'results' / f'{NAME}.json'
         assert slot.is_file(), sorted((Path(docroot) / 'results').iterdir())
         stored = json.loads(slot.read_text(encoding='utf-8'))
         assert stored['result'] == big, stored['id']

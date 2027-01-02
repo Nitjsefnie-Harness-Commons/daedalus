@@ -8,6 +8,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _bridge import BRIDGE_ENV, TOK  # noqa: E402
 import _util  # noqa: E402
+from _util import token_name  # noqa: E402
 
 # Above any delivery count these fixtures store, so eviction never fires.
 DELIVERY_CAP = 8
@@ -27,11 +28,12 @@ def _roots(tmp):
 
 
 def _slot(res_dir, token, tab=''):
-    return res_dir / (f'{token}_{tab}.json' if tab else f'{token}.json')
+    return res_dir / (token_name(token) + (f'_{tab}' if tab else '') + '.json')
 
 
 def _delivery(res_dir, token, tab, did):
-    return res_dir / 'deliveries' / f'{token}_{tab}' / f'{did}.json'
+    key = f'{token_name(token)}_{tab}'
+    return res_dir / 'deliveries' / key / f'{did}.json'
 
 
 def test_a_consume_never_takes_a_stripe_the_writer_will_not(tmp):
@@ -44,7 +46,7 @@ def test_a_consume_never_takes_a_stripe_the_writer_will_not(tmp):
     routes = _load('stripe_transition_consume')
     res_dir, cmd_dir = _roots(tmp)
     token, did = 'transitiontok', '1700000000000_t'
-    target = res_dir / 'deliveries' / f'{token}_tab'
+    target = res_dir / 'deliveries' / f'{token_name(token)}_tab'
     delivery_file = _delivery(res_dir, token, 'tab', did)
     assert not target.exists(), 'the fixture needs a target that is not there'
     real_stat = os.stat
@@ -113,7 +115,7 @@ def test_a_compat_consume_of_an_absent_delivery_takes_no_stripe(tmp):
     # broadcast target, also absent and so refused. This records the selector's
     # answer; it is not a control on the branch that reads it. It does catch an
     # absent entry being keyed by name instead of refused.
-    assert stripes == [(token, 'refused')], stripes
+    assert stripes == [(token_name(token), 'refused')], stripes
 
 
 def test_the_post_creates_the_directory_before_it_asks_for_the_stripe(tmp):
@@ -125,7 +127,7 @@ def test_the_post_creates_the_directory_before_it_asks_for_the_stripe(tmp):
     store = routes.result_store
     res_dir, cmd_dir = _roots(tmp)
     token, did = 'ordertok', '1700000000000_o'
-    target = res_dir / 'deliveries' / f'{token}_tab'
+    target = res_dir / 'deliveries' / f'{token_name(token)}_tab'
     assert not target.exists(), 'the fixture needs a target that is not there'
     real_lock_for = store.delivery_lock_for
     seen = []
@@ -178,7 +180,7 @@ def test_the_post_hands_the_stripe_a_directory_not_a_name(tmp):
     assert stored == (200, {'ok': True}), stored
     assert len(seen) == 1, seen
     assert isinstance(seen[0], Path), seen
-    assert seen[0].name == f'{token}_shapetab', seen
+    assert seen[0].name == f'{token_name(token)}_shapetab', seen
     assert seen[0].is_dir(), seen
     keys = {store.delivery_stripe_key(seen[0])}
     assert len(keys) == 1 and None not in keys, keys

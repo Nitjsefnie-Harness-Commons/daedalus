@@ -7,7 +7,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import _util  # noqa: E402
-from _bridge import BRIDGE_ENV, TOK, put_command  # noqa: E402
+from _bridge import BRIDGE_ENV, NAME, TOK, put_command  # noqa: E402
 
 
 def test_sync_tabs_dashboard_event_lands_in_command_tree(tmp):
@@ -17,12 +17,12 @@ def test_sync_tabs_dashboard_event_lands_in_command_tree(tmp):
         assert status == 200 and body == {'ok': True, 'count': 0}, (
             status, body)
 
-        queue = Path(docroot) / 'commands' / f'{TOK}_dashboard'
+        queue = Path(docroot) / 'commands' / f'{NAME}_dashboard'
         events = list(queue.glob('*.json'))
         assert len(events) == 1, events
         event = json.loads(events[0].read_text(encoding='utf-8'))
         assert event['type'] == 'tabs-synced' and event['count'] == 0, event
-        wrong_root = Path(docroot) / 'results' / f'{TOK}_dashboard'
+        wrong_root = Path(docroot) / 'results' / f'{NAME}_dashboard'
         assert not wrong_root.exists(), wrong_root
 
 
@@ -145,7 +145,7 @@ def test_a_browser_target_survives_routing_but_the_routing_fields_do_not(tmp):
                   'type': 'screenshot', 'tabId': 42})
         assert status == 200, body
         queued = list(
-            (docroot / 'commands' / f'{TOK}_extension').glob('*.json'))
+            (docroot / 'commands' / f'{NAME}_extension').glob('*.json'))
         assert len(queued) == 1, f'expected one queued command, got {queued}'
         cmd = json.loads(queued[0].read_text(encoding='utf-8'))
         assert cmd.get('tabId') == 42, f'the browser target was lost: {cmd}'

@@ -22,15 +22,9 @@ def accept_result(res_dir, cmd_dir, token, body, max_delivery_results):
     if tab_id and path_safety.unsafe_component(tab_id):
         return 400, {'error': 'invalid path component'}
     try:
-        token_result_slot = path_safety.under(
-            res_dir, path_safety.derived_component(f'{token}.json'),
-            secret=token)
-        tab_result_slot = (
-            path_safety.under(
-                res_dir,
-                path_safety.derived_component(
-                    f'{token}_{tab_id}.json'), secret=token)
-            if tab_id else None)
+        token_result_slot = result_store.slot_path(res_dir, token)
+        tab_result_slot = (result_store.slot_path(res_dir, token, tab_id)
+                           if tab_id else None)
     except ValueError:
         return 400, {'error': 'invalid path component'}
     print(
@@ -161,11 +155,7 @@ def fetch_result(res_dir, token, params):
                     res_dir, token, tab, delivery)
             )
         else:
-            res_file = path_safety.under(
-                res_dir,
-                path_safety.derived_component(
-                    f'{result_store.result_key(token, tab)}.json'),
-                secret=token)
+            res_file = result_store.slot_path(res_dir, token, tab)
     except ValueError:
         return 400, {'error': 'invalid path component'}
     try:
@@ -188,17 +178,10 @@ def fetch_result(res_dir, token, params):
                         if consumed:
                             generation = response.get(
                                 'resultGeneration', '')
-                            slot_names = [f'{token}.json']
-                            if delivery_tab:
-                                slot_names.append(
-                                    f'{token}_{delivery_tab}.json')
-                            for slot_name in slot_names:
-                                slot = path_safety.under(
-                                    res_dir,
-                                    path_safety.derived_component(
-                                        slot_name), secret=token)
+                            for slot_tab in ('', delivery_tab):
                                 result_store.remove_matching_result_file(
-                                    slot, generation)
+                                    result_store.slot_path(
+                                        res_dir, token, slot_tab), generation)
         elif consume:
             for _attempt in range(COMPAT_CONSUME_RETRY_ATTEMPTS):
                 with result_store.result_lock:

@@ -8,7 +8,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import _drain  # noqa: E402
 import _util  # noqa: E402
-from _cli_helpers import BRIDGE_ENV, CLI, TOK, cli_env, run_cli  # noqa: E402
+from _cli_helpers import (BRIDGE_ENV, CLI, NAME, TOK,  # noqa: E402
+                          cli_env, run_cli)
 from _queueread import queued_command  # noqa: E402
 
 
@@ -27,7 +28,7 @@ def _queued_extension_command(base, docroot, argv, what):
         stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
         encoding='utf-8')
     try:
-        qdir = Path(docroot) / 'commands' / f'{TOK}_extension'
+        qdir = Path(docroot) / 'commands' / f'{NAME}_extension'
         return queued_command(qdir, what)
     finally:
         _drain.kill_and_drain(proc)
@@ -44,7 +45,7 @@ def test_uploads_delete_refuses_a_filename_without_an_id(tmp):
                     cli_env(DAEDALUS_URL=base, DAEDALUS_TOKEN=TOK))
         assert r.returncode != 0, (r.returncode, r.stdout)
         assert '--id' in r.stderr, r.stderr
-        assert (Path(docroot) / 'uploads' / TOK / 'alpha'
+        assert (Path(docroot) / 'uploads' / NAME / 'alpha'
                 '/one.txt').is_file()
 
 
@@ -67,7 +68,7 @@ def test_set_permanent_refuses_a_value_it_cannot_read(tmp):
             assert r.returncode != 0, (r.returncode, r.stdout)
             if needle is not None:
                 assert needle in r.stderr, r.stderr
-            queue = Path(docroot) / 'commands' / f'{TOK}_extension'
+            queue = Path(docroot) / 'commands' / f'{NAME}_extension'
             queued = sorted(queue.glob('*.json')) if queue.is_dir() else []
             assert queued == [], queued
 

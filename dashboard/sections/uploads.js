@@ -1,4 +1,4 @@
-// §11 UPLOADS — paged browser of $DAEDALUS_DIR/uploads/<token>/…
+// §11 UPLOADS — paged browser of the token's folder in $DAEDALUS_DIR/uploads/
 
 import { h, clear, fmtSize, fmtDateTime, truncate, errMsg, toast, armedAction, loadPerBridge } from './_util.js';
 import { api, getToken, objectUrl, bridgeSettings } from '../api.js';

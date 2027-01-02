@@ -11,6 +11,7 @@ from _service_loader import _load_service  # noqa: E402
 
 
 TOKEN = 'tok'
+NAME = _util.token_name(TOKEN)
 TAB = 'tab'
 
 
@@ -84,7 +85,7 @@ def test_a_backwards_clock_step_keeps_per_target_fifo(tmp):
 def test_a_fresh_process_over_survivors_keeps_fifo(tmp):
     # Entries from a previous process survive and the clock is stepped back.
     cmd_dir = Path(tmp) / 'commands'
-    qdir = cmd_dir / f'{TOKEN}_{TAB}'
+    qdir = cmd_dir / f'{NAME}_{TAB}'
     qdir.mkdir(parents=True)
     survivors = ['0000000005000_00000000000000000007',
                  '0000000006000_00000000000000000009']
@@ -107,7 +108,7 @@ def test_a_fresh_process_over_survivors_keeps_fifo(tmp):
 
 def test_the_seed_ignores_unparseable_neighbours(tmp):
     cmd_dir = Path(tmp) / 'commands'
-    qdir = cmd_dir / f'{TOKEN}_{TAB}'
+    qdir = cmd_dir / f'{NAME}_{TAB}'
     qdir.mkdir(parents=True)
     survivor = '0000000006000_00000000000000000009'
     _write_entry(qdir, survivor, id='old')
@@ -138,7 +139,7 @@ def test_a_narrow_counter_survivor_raises_the_mark(tmp):
     # 6-digit counter with a nonzero leading digit, so the seed must raise the
     # millisecond mark itself.
     cmd_dir = Path(tmp) / 'commands'
-    qdir = cmd_dir / f'{TOKEN}_{TAB}'
+    qdir = cmd_dir / f'{NAME}_{TAB}'
     qdir.mkdir(parents=True)
     survivor = '1757389120000_000042'  # released-bridge stem: 6-digit counter
     _write_entry(qdir, survivor, id='old')
@@ -165,7 +166,7 @@ def test_a_survivor_at_the_millisecond_ceiling_does_not_overflow_the_field(
     # `{ms:013d}` is a minimum width: an unclamped 9999999999999 + 1 prints as
     # 14 digits and sorts below every 13-digit entry.
     cmd_dir = Path(tmp) / 'commands'
-    qdir = cmd_dir / f'{TOKEN}_{TAB}'
+    qdir = cmd_dir / f'{NAME}_{TAB}'
     qdir.mkdir(parents=True)
     survivor = '9999999999999_00000000000000000001'  # largest 13-digit ms
     _write_entry(qdir, survivor, id='old')

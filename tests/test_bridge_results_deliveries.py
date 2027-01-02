@@ -1,4 +1,5 @@
 """Per-delivery result storage: independent consumability, dedup, eviction."""
+import contextlib
 import json
 import os
 import threading
@@ -7,7 +8,7 @@ import urllib.parse
 import sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _bridge import BRIDGE_ENV, TOK, _patch_env, _util  # noqa: E402
+from _bridge import BRIDGE_ENV, NAME, TOK, _patch_env, _util  # noqa: E402
 
 
 def test_distinct_delivery_results_are_independently_consumable(tmp):
@@ -22,7 +23,7 @@ def test_distinct_delivery_results_are_independently_consumable(tmp):
             assert status == 200 and body == {'ok': True}, (status, body)
 
         result_dir = (Path(docroot) / 'results' / 'deliveries'
-                      / f'{TOK}_shared')
+                      / f'{NAME}_shared')
         assert (result_dir / f'{first_did}.json').is_file()
         assert (result_dir / f'{second_did}.json').is_file()
 
@@ -84,7 +85,7 @@ def test_delivery_namespace_cannot_collide_with_a_compatibility_slot(tmp):
                 'token': TOK, 'tab': 'foo.json', 'delivery': did}))
         assert status == 200 and result['id'] == 'delivery-owner', result
         delivery_file = (Path(docroot) / 'results' / 'deliveries'
-                         / f'{TOK}_foo.json' / f'{did}.json')
+                         / f'{NAME}_foo.json' / f'{did}.json')
         assert delivery_file.is_file(), delivery_file
 
 
@@ -94,8 +95,8 @@ def test_compatibility_consume_ignores_invalid_legacy_delivery_metadata(tmp):
         'result': 'kept', 'error': None, 'ts': 1,
         'resultGeneration': 'g-old', 'deliveryId': '../old'}
     with _util.bridge(tmp, env=BRIDGE_ENV) as (base, docroot):
-        slot = Path(docroot) / 'results' / f'{TOK}_legacy-invalid.json'
-        shared = Path(docroot) / 'results' / f'{TOK}.json'
+        slot = Path(docroot) / 'results' / f'{NAME}_legacy-invalid.json'
+        shared = Path(docroot) / 'results' / f'{NAME}.json'
         slot.parent.mkdir(parents=True, exist_ok=True)
         slot.write_text(json.dumps(result), encoding='utf-8')
         shared.write_text(json.dumps(result), encoding='utf-8')
@@ -108,7 +109,9 @@ def test_compatibility_consume_ignores_invalid_legacy_delivery_metadata(tmp):
         assert not slot.exists()
 
 
-def test_compatibility_consume_retries_are_bounded(tmp):
+@contextlib.contextmanager
+def _spinning_bridge(tmp):
+    """A bridge whose every peek names another delivery than the last."""
     patch_dir = Path(tmp) / 'spin-patch'
     patch_dir.mkdir()
     patch_gate = Path(tmp) / 'spin-gate'
@@ -134,7 +137,7 @@ def test_compatibility_consume_retries_are_bounded(tmp):
         '            return {"deliveryId": "churn-" + str(reads),\n'
         '                    "resultGeneration": "churn-generation"}, ""\n'
         '        response, delivery = real_read(path, consume, expected)\n'
-        '        if consume and isinstance(response, dict):\n'
+        '        if consume and "id" in response:\n'
         '            response["probeReads"] = reads\n'
         '        return response, delivery\n'
         '    result_store.read_result_file = spinning_read\n'
@@ -142,13 +145,18 @@ def test_compatibility_consume_retries_are_bounded(tmp):
         'threading.Thread(target=install, daemon=True).start()\n',
         encoding='utf-8')
     env = _patch_env(patch_dir, SPIN_GATE_DIR=str(patch_gate))
-    did = 'spin-delivery'
-    tab = 'spin-target'
     with _util.bridge(tmp, env=env) as (base, docroot):
         deadline = time.time() + 10
         while not (patch_gate / 'ready').exists():
             assert time.time() < deadline, 'spin patch was not installed'
             time.sleep(0.01)
+        yield base, docroot
+
+
+def test_compatibility_consume_retries_are_bounded(tmp):
+    did = 'spin-delivery'
+    tab = 'spin-target'
+    with _spinning_bridge(tmp) as (base, docroot):
         status, body = _util.post_json(base + '/result', {
             'token': TOK, 'tabId': tab, 'id': 'spin-result',
             'result': 'spin-result', 'error': None, 'ts': 1, '_did': did})
@@ -159,53 +167,21 @@ def test_compatibility_consume_retries_are_bounded(tmp):
         assert status == 200 and consumed['id'] == 'spin-result', consumed
         assert consumed['probeReads'] <= 2 * 8 + 1, consumed
         delivery_file = (Path(docroot) / 'results' / 'deliveries'
-                         / f'{TOK}_{tab}' / f'{did}.json')
+                         / f'{NAME}_{tab}' / f'{did}.json')
         assert delivery_file.is_file(), delivery_file
 
 
 def test_bounded_consume_fallback_still_honours_expected(tmp):
     # The fallback after the retries run out must keep honouring `expected`, or
     # the owner of a newer result loses it.
-    patch_dir = Path(tmp) / 'spin-patch'
-    patch_dir.mkdir()
-    patch_gate = Path(tmp) / 'spin-gate'
-    patch_gate.mkdir()
-    (patch_dir / 'sitecustomize.py').write_text(
-        'import pathlib\n'
-        'import sys;sys.path.insert(0,".");'
-        'from daedalus_bridge import result_store\n'
-        'import os\n'
-        'import threading\n'
-        'import time\n'
-        'gate = pathlib.Path(os.environ["SPIN_GATE_DIR"])\n'
-        'def install():\n'
-        '    while not hasattr(result_store, "read_result_file"):\n'
-        '        time.sleep(0.001)\n'
-        '    real_read = result_store.read_result_file\n'
-        '    state = {"reads": 0}\n'
-        '    def spinning_read(path, consume, expected):\n'
-        '        state["reads"] += 1\n'
-        '        if not consume:\n'
-        '            return {"deliveryId": "churn-" + str(state["reads"]),\n'
-        '                    "resultGeneration": "churn-generation"}, ""\n'
-        '        return real_read(path, consume, expected)\n'
-        '    result_store.read_result_file = spinning_read\n'
-        '    (gate / "ready").write_text("ready", encoding="utf-8")\n'
-        'threading.Thread(target=install, daemon=True).start()\n',
-        encoding='utf-8')
-    env = _patch_env(patch_dir, SPIN_GATE_DIR=str(patch_gate))
     tab = 'expected-target'
-    with _util.bridge(tmp, env=env) as (base, docroot):
-        deadline = time.time() + 10
-        while not (patch_gate / 'ready').exists():
-            assert time.time() < deadline, 'spin patch was not installed'
-            time.sleep(0.01)
+    with _spinning_bridge(tmp) as (base, docroot):
         status, body = _util.post_json(base + '/result', {
             'token': TOK, 'tabId': tab, 'id': 'owned-result',
             'result': 'owned-result', 'error': None, 'ts': 1})
         assert status == 200 and body == {'ok': True}, (status, body)
 
-        slot = Path(docroot) / 'results' / f'{TOK}_{tab}.json'
+        slot = Path(docroot) / 'results' / f'{NAME}_{tab}.json'
         assert slot.is_file(), slot
 
         status, answer = _util.get_json(base + '/result?' + (
@@ -245,7 +221,7 @@ def test_delivery_results_evict_oldest_per_tab(tmp):
             assert status == 200 and newest['id'] == 'r3', newest
 
             result_dir = (Path(docroot) / 'results' / 'deliveries'
-                          / f'{TOK}_{tab}')
+                          / f'{NAME}_{tab}')
             assert sorted(path.name for path in result_dir.glob('*.json')) == [
                 f'{dids[1]}.json', f'{dids[2]}.json']
 
@@ -261,7 +237,7 @@ def test_delivery_write_cannot_race_compatibility_cleanup(tmp):
             'result': 'old-result', 'error': None, 'ts': 1, '_did': did})
         assert status == 200 and body == {'ok': True}, (status, body)
         delivery_file = (Path(docroot) / 'results' / 'deliveries'
-                         / f'{TOK}_{tab}' / f'{did}.json')
+                         / f'{NAME}_{tab}' / f'{did}.json')
         old_generation = json.loads(
             delivery_file.read_text(encoding='utf-8'))['resultGeneration']
 
@@ -333,7 +309,7 @@ def test_delivery_stamp_survives_restart_with_an_earlier_wall_clock(tmp):
                 'error': None, 'ts': 1, '_did': did})
             assert status == 200 and body == {'ok': True}, (status, body)
         directory = (Path(docroot) / 'results' / 'deliveries'
-                     / f'{TOK}_{tab}')
+                     / f'{NAME}_{tab}')
         future = time.time_ns() + 1_000_000_000_000
         for index, path in enumerate(sorted(directory.glob('*.json'))):
             os.utime(path, ns=(future + index, future + index))
@@ -390,7 +366,7 @@ def test_failed_delivery_stamp_skips_eviction_with_distinct_stamps(tmp):
                 'error': None, 'ts': 1, '_did': did})
             assert status == 200 and body == {'ok': True}, (status, body)
         directory = (Path(docroot) / 'results' / 'deliveries'
-                     / f'{TOK}_{tab}')
+                     / f'{NAME}_{tab}')
         persisted = time.time_ns() - 1_000_000_000
         for index, path in enumerate(sorted(directory.glob('*.json'))):
             os.utime(path, ns=(persisted + index, persisted + index))
@@ -413,7 +389,7 @@ def test_failed_delivery_stamp_skips_eviction_with_distinct_stamps(tmp):
                 'error': None, 'ts': 1, '_did': did})
             assert status == 200 and body == {'ok': True}, (status, body)
         tie_directory = (Path(docroot) / 'results' / 'deliveries'
-                         / f'{TOK}_{tie_tab}')
+                         / f'{NAME}_{tie_tab}')
         tied = time.time_ns() - 1_000_000_000
         for path in tie_directory.glob('*.json'):
             os.utime(path, ns=(tied, tied))
@@ -519,6 +495,6 @@ def test_a_retried_result_never_replaces_a_newer_one(tmp):
         assert status == 200 and owner['id'] == 'b', (status, owner)
         status, shared = _util.get_json(base + f'/result?token={TOK}')
         assert status == 200 and shared['id'] == 'b', (status, shared)
-        stored = json.loads((docroot / 'results' / f'{TOK}_extension.json')
+        stored = json.loads((docroot / 'results' / f'{NAME}_extension.json')
                             .read_text(encoding='utf-8'))
         assert stored['deliveryId'] == '1700000000001_000002', stored

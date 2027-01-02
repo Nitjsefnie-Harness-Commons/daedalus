@@ -11,6 +11,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import _case_fold  # noqa: E402
 import _util  # noqa: E402
 
+NAME = _util.token_name('tok')
+
 
 def _load_route(name) -> Any:
     return _util.load(
@@ -112,10 +114,10 @@ def test_resolve_targets_names_the_four_paths_under_cmd_dir(tmp):
 
     # `path_safety.under` resolves what it returns, and a symlinked temp root
     # (macOS `/var/folders`) spells the directory differently unresolved.
-    assert targets.queue == (root / 'tok_chrome1').resolve(), targets.queue
+    assert targets.queue == (root / f'{NAME}_chrome1').resolve(), targets.queue
     assert targets.legacy == (root / 'tok_chrome1.json').resolve(), (
         targets.legacy)
-    assert targets.broadcast_queue == (root / 'tok').resolve(), (
+    assert targets.broadcast_queue == (root / NAME).resolve(), (
         targets.broadcast_queue)
     assert targets.broadcast_legacy == (root / 'tok.json').resolve(), (
         targets.broadcast_legacy)
@@ -230,7 +232,7 @@ def test_each_scan_is_preceded_by_its_own_clear_and_idle_waits(tmp):
 
 
 def test_the_extension_stream_delivers_every_queue_it_owns(tmp):
-    # `tok_dashboard` is exact on every host; a reserved set that lost it would
+    # That name is exact on every host; a reserved set that lost it would
     # hand the extension every dashboard event, tagged for a tab that does not
     # exist.
     route = _load_route('stream_route_extension_queues')
@@ -258,7 +260,7 @@ def test_the_extension_stream_delivers_every_queue_it_owns(tmp):
     assert sink.tags() == [
         None, None, 'other', None, 'other', None], sink.tags()
     assert 'dash-queue' not in sink.ids(), sink.ids()
-    assert [p.name for p in (root / 'tok_dashboard').iterdir()], (
+    assert [p.name for p in (root / f'{NAME}_dashboard').iterdir()], (
         "the dashboard's own queue was drained as a tab's")
 
 
@@ -370,7 +372,7 @@ def _symlinked_extension_queue(root, name):
     real.mkdir(parents=True)
     (real / '1700000000000_000001.json').write_text(
         '{"id":"behind-the-link"}', encoding='utf-8')
-    alias = root / 'tok_Extension'
+    alias = root / f'{NAME}_Extension'
     try:
         alias.symlink_to(real, target_is_directory=True)
     except (OSError, NotImplementedError) as why:

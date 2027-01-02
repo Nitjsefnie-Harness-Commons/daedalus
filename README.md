@@ -248,6 +248,12 @@ bridge intentionally does not supply deployment-specific CORS or public upload
 hosting policy. A dashboard server-URL override aimed at another origin
 therefore needs a CORS-enabled reverse proxy in front of that bridge.
 
+Uploads, results and queued commands lie under `DAEDALUS_DIR` in files and
+folders named `_` plus the first 32 hex digits of the token's SHA-256, so a
+file listing does not show the token. After a change of token the files of the
+old one stay there under the old name and are no longer served: rename the old
+folder in `uploads/` to the new token's name, or delete it.
+
 A page uploads each HLS segment with `POST /segment`, carrying the job
 (percent-encoded UTF-8), segment number and total in the
 `X-Daedalus-Segment-Job`, `X-Daedalus-Segment-Seg` and

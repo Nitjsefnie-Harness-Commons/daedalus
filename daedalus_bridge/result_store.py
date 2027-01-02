@@ -4,6 +4,7 @@ import os, json, threading, time, uuid
 from daedalus_bridge import atomic_file
 from daedalus_bridge.delivery_stripes import stripe_index
 from daedalus_bridge import path_safety
+from daedalus_bridge.token_names import token_name
 
 
 # Derived from the results root so a root and a delivery directory cannot name
@@ -74,7 +75,14 @@ def atomic_result_write(path, data):
 
 
 def result_key(token, tab=''):
-    return f'{token}_{tab}' if tab else token
+    return token_name(token) + (f'_{tab}' if tab else '')
+
+
+def slot_path(res_dir, token, tab=''):
+    return path_safety.under(
+        res_dir,
+        path_safety.derived_component(f'{result_key(token, tab)}.json'),
+        secret=token)
 
 
 def delivery_result_paths(res_dir, token, tab, did):
@@ -119,7 +127,7 @@ def find_delivery_result(res_dir, token, tab, did):
     if tab or _present(delivery_file):
         return delivery_dir, delivery_file, tab
     root = delivery_root(res_dir)
-    prefix = f'{token}_'
+    prefix = f'{token_name(token)}_'
     try:
         with os.scandir(root) as entries:
             names = sorted(

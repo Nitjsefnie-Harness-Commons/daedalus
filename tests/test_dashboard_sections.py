@@ -497,20 +497,19 @@ def _recent_captures(tmp, count, ids):
     routes = _util.load(ROOT / 'daedalus_bridge' / 'upload_routes.py',
                         'recent_upload_routes')
     upload_dir = Path(tmp) / 'uploads'
+    token_dir = upload_dir / _util.token_name('dashboard-token')
     captures = []
     for index in range(count + 3):
         stamp = 1_700_000_000_000 + index * 250
         suffix = 'png' if index < count else 'txt'
-        path = (upload_dir / 'dashboard-token' / ids[index % len(ids)]
-                / f'{stamp}.{suffix}')
+        path = token_dir / ids[index % len(ids)] / f'{stamp}.{suffix}'
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(b'capture')
         os.utime(path, (stamp / 1000, stamp / 1000))
         os.utime(path.parent, (stamp / 1000, stamp / 1000))
         if index < count:
             # The listing row's own shape: relative to the token directory.
-            captures.append(
-                path.relative_to(upload_dir / 'dashboard-token').as_posix())
+            captures.append(path.relative_to(token_dir).as_posix())
     pages = {}
     previews = set()
     for offset in range(0, count + 3, 200):

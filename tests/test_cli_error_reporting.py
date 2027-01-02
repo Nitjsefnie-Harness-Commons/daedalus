@@ -23,6 +23,7 @@ from daedalus_cli import transport  # noqa: E402
 from daedalus_cli.output import print_result  # noqa: E402
 
 TOK = 'clitok'
+NAME = _util.token_name(TOK)
 
 
 # One malformed argument per handler module, each shaped to end in a traceback
@@ -197,7 +198,7 @@ def test_cdp_sends_a_chrome_tab_zero_instead_of_dropping_it(tmp):
             cwd=str(_util.ROOT), env=env, stdout=subprocess.PIPE,
             stderr=subprocess.PIPE, text=True, encoding='utf-8')
         try:
-            qdir = Path(docroot) / 'commands' / f'{TOK}_extension'
+            qdir = Path(docroot) / 'commands' / f'{NAME}_extension'
             queued = queued_command(qdir, 'the cdp command')
         finally:
             _drain.kill_and_drain(proc)

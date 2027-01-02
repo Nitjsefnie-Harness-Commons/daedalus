@@ -14,6 +14,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import _util  # noqa: E402
 from _command_candidates import _load_queue  # noqa: E402
 
+NAME = _util.token_name('tok')
+
 
 def test_command_queue_imports_without_daedalus_configuration(_tmp):
     env = {key: value for key, value in os.environ.items()
@@ -29,7 +31,7 @@ def test_queue_naming_contract_is_pinned(tmp):
     queue = _load_queue('command_queue_names')
 
     assert queue.command_target_names('tok', 'tab') == (
-        'tok_tab', 'tok_tab.json')
+        f'{NAME}_tab', 'tok_tab.json')
 
 
 def test_command_target_names_bounds_the_derived_legacy_name(_tmp):
@@ -118,7 +120,7 @@ def test_enqueue_waits_for_the_shared_filesystem_lock(tmp):
     try:
         assert observed.attempted.wait(5), (
             'enqueue never attempted the shared command filesystem lock')
-        assert not (cmd_dir / 'tok_tab').exists()
+        assert not (cmd_dir / f'{NAME}_tab').exists()
     finally:
         observed.release()
     assert finished.wait(5), (
@@ -127,14 +129,14 @@ def test_enqueue_waits_for_the_shared_filesystem_lock(tmp):
     assert failures == []
     assert len(delivery_ids) == 1, delivery_ids
     delivery_id = delivery_ids[0][0]
-    assert (cmd_dir / 'tok_tab' / f'{delivery_id}.json').exists()
+    assert (cmd_dir / f'{NAME}_tab' / f'{delivery_id}.json').exists()
 
 
 def test_notify_dashboard_publishes_an_event_and_wakes_the_token(tmp):
     queue = _load_queue('command_queue_dashboard_notify')
     cmd_dir = Path(tmp) / 'commands'
     queue.notify_dashboard(cmd_dir, 'tok', {'type': 'tabs-synced'})
-    published, = (cmd_dir / 'tok_dashboard').iterdir()
+    published, = (cmd_dir / f'{NAME}_dashboard').iterdir()
     assert json.loads(published.read_text(encoding='utf-8')) == {
         'id': published.stem, 'kind': 'event', 'type': 'tabs-synced'}
     assert queue.event('tok').is_set()
@@ -148,7 +150,7 @@ def test_notify_dashboard_publishes_no_final_name_before_the_replace(tmp):
             ('result', {'id': 'forged-id', 'kind': 'not-an-event'})):
         queue = _load_queue('command_queue_dashboard_publish_pause')
         cmd_dir = Path(tmp) / event_type / 'commands'
-        dash_dir = cmd_dir / 'tok_dashboard'
+        dash_dir = cmd_dir / f'{NAME}_dashboard'
         payload = {'type': event_type}
         paused, release = threading.Event(), threading.Event()
         real_replace = queue.atomic_file.replace_atomically
@@ -182,20 +184,20 @@ def test_notify_dashboard_publishes_no_final_name_before_the_replace(tmp):
             'id': final.stem, 'kind': 'event', **payload}
 
 
-def test_the_notify_failure_line_redacts_the_credential(tmp):
-    # An OSError str() includes the path, and the queue directory is named from
-    # the token, so the [DASH-NOTIFY-FAIL] line could spell the credential.
+def test_the_notify_failure_line_shows_no_credential(tmp):
+    # An OSError str() includes the path of the queue directory.
     queue = _load_queue('command_queue_notify_redact')
     cmd_dir = Path(tmp) / 'commands'
     cmd_dir.mkdir()
-    (cmd_dir / 'tok-verify_dashboard').write_text(
+    name = _util.token_name('tok-verify')
+    (cmd_dir / f'{name}_dashboard').write_text(
         'a file, not a directory', encoding='utf-8')
     output = io.StringIO()
     with contextlib.redirect_stdout(output):
         queue.notify_dashboard(cmd_dir, 'tok-verify', {'type': 'result'})
     line = output.getvalue()
     assert 'tok-verify' not in line, line
-    assert 'tok-veri…' in line, line
+    assert name in line, line
 
 
 # Runs in a child verified not to prefer UTF-8: on a UTF-8 host a write that
@@ -210,7 +212,7 @@ service = _util.load(sys.argv[3], name='ss_probe')
 from pathlib import Path
 report = {'encoding': locale.getpreferredencoding(False), 'titles': {}}
 cmd_dir = Path(sys.argv[4]) / 'commands'
-dash_dir = cmd_dir / 'tok_dashboard'
+dash_dir = cmd_dir / (_util.token_name('tok') + '_dashboard')
 for title in ('caf' + chr(0xE9), 'tab ' + chr(0x1F680)):
     queue.notify_dashboard(
         cmd_dir, 'tok', {'type': 'tab-registered', 'title': title})
@@ -300,7 +302,7 @@ def test_enqueue_atomically_publishes_a_waking_delivery(tmp):
     delivery_id, duplicate = queue.enqueue(
         cmd_dir, 'tok', 'tab', {'id': 'queued'}, command_ttl=90)
     assert duplicate is False
-    destination = cmd_dir / 'tok_tab' / f'{delivery_id}.json'
+    destination = cmd_dir / f'{NAME}_tab' / f'{delivery_id}.json'
     assert json.loads(destination.read_text(encoding='utf-8')) == {
         'id': 'queued', '_did': delivery_id}
     assert queue.event('tok').is_set()
@@ -385,7 +387,7 @@ def test_an_identical_enqueue_scans_under_the_shared_lock(tmp):
     second_did, second_duplicate = results[1]
     assert second_did == first_did, (first_did, second_did)
     assert second_duplicate is True
-    published = sorted((cmd_dir / 'tok_tab').glob('*.json'))
+    published = sorted((cmd_dir / f'{NAME}_tab').glob('*.json'))
     assert len(published) == 1, published
     assert json.loads(published[0].read_text(encoding='utf-8')) == {
         'id': 'same', 'code': '1', '_did': first_did}
@@ -410,10 +412,10 @@ def test_the_same_payload_for_another_tab_enqueues_fresh(tmp):
         assert duplicate is False
         assert second_did != first_did
         if case == 'tab':
-            assert (cmd_dir / 'tok_tab1' / f'{first_did}.json').exists()
-            assert (cmd_dir / 'tok_tab2' / f'{second_did}.json').exists()
+            assert (cmd_dir / f'{NAME}_tab1' / f'{first_did}.json').exists()
+            assert (cmd_dir / f'{NAME}_tab2' / f'{second_did}.json').exists()
         else:
-            published = list((cmd_dir / f'tok_{first_tab}').glob('*.json'))
+            published = list((cmd_dir / f'{NAME}_{first_tab}').glob('*.json'))
             assert len(published) == 2, published
 
 
@@ -423,13 +425,13 @@ def test_a_drained_command_enqueues_fresh(tmp):
     first_did, _ = queue.enqueue(
         cmd_dir, 'tok', 'tab', {'id': 'same', 'code': '1'},
         command_ttl=90)
-    (cmd_dir / 'tok_tab' / f'{first_did}.json').unlink()
+    (cmd_dir / f'{NAME}_tab' / f'{first_did}.json').unlink()
     second_did, duplicate = queue.enqueue(
         cmd_dir, 'tok', 'tab', {'id': 'same', 'code': '1'},
         command_ttl=90)
     assert duplicate is False
     assert second_did != first_did
-    published = sorted((cmd_dir / 'tok_tab').glob('*.json'))
+    published = sorted((cmd_dir / f'{NAME}_tab').glob('*.json'))
     assert len(published) == 1, published
 
 
@@ -439,7 +441,7 @@ def test_an_expired_entry_is_not_a_live_duplicate(tmp):
     first_did, _ = queue.enqueue(
         cmd_dir, 'tok', 'tab', {'id': 'same', 'code': '1'},
         command_ttl=90)
-    aged = cmd_dir / 'tok_tab' / f'{first_did}.json'
+    aged = cmd_dir / f'{NAME}_tab' / f'{first_did}.json'
     stamp = time.time() - 91
     os.utime(aged, (stamp, stamp))
     second_did, duplicate = queue.enqueue(
@@ -448,7 +450,7 @@ def test_an_expired_entry_is_not_a_live_duplicate(tmp):
     assert duplicate is False
     assert second_did != first_did
     assert aged.exists()
-    published = sorted((cmd_dir / 'tok_tab').glob('*.json'))
+    published = sorted((cmd_dir / f'{NAME}_tab').glob('*.json'))
     assert len(published) == 2, published
 
 
@@ -457,7 +459,7 @@ def test_hidden_and_temp_entries_are_not_live_duplicates(tmp):
     # publisher's `<seq>.json.tmp` must not absorb a retry.
     queue = _load_queue('command_queue_dedup_skip_names')
     cmd_dir = Path(tmp) / 'commands'
-    qdir = cmd_dir / 'tok_tab'
+    qdir = cmd_dir / f'{NAME}_tab'
     qdir.mkdir(parents=True)
     crashed = qdir / '1700000000000_000001.json.tmp'
     crashed.write_text(json.dumps(
@@ -485,7 +487,7 @@ def test_a_refused_entry_is_not_a_live_duplicate(tmp):
     # or, without that, its identity check.
     queue = _load_queue('command_queue_dedup_refused')
     cmd_dir = Path(tmp) / 'commands'
-    qdir = cmd_dir / 'tok_tab'
+    qdir = cmd_dir / f'{NAME}_tab'
     qdir.mkdir(parents=True)
     outside = Path(tmp) / 'outside.json'
     outside.write_text(json.dumps(

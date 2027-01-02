@@ -12,7 +12,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import _drain  # noqa: E402
 import _util  # noqa: E402
-from _cli_helpers import BRIDGE_ENV, CLI, TOK, cli_env, run_cli  # noqa: E402
+from _cli_helpers import (BRIDGE_ENV, CLI, NAME, TOK,  # noqa: E402
+                          cli_env, run_cli)
 from _queueread import queued_command  # noqa: E402
 from _segments import mint_job, post_segment  # noqa: E402
 
@@ -29,7 +30,7 @@ def test_uploads_list_and_delete(tmp):
         r = run_cli(['uploads', '--delete', '--id', 'up9'], env)
         assert r.returncode == 0 and 'Deleted' in r.stdout, (
             r.returncode, r.stdout)
-        assert not (Path(docroot) / 'uploads' / TOK / 'up9').exists()
+        assert not (Path(docroot) / 'uploads' / NAME / 'up9').exists()
         r = run_cli(['uploads'], env)
         assert r.returncode == 0 and 'No uploads' in r.stdout, r.stdout
 
@@ -68,7 +69,7 @@ def test_screenshot_download_encodes_delimiter_and_unicode_id(tmp):
             stdout=subprocess.PIPE, stderr=subprocess.PIPE,
             text=True, encoding='utf-8')
         try:
-            qdir = Path(docroot) / 'commands' / f'{TOK}_extension'
+            qdir = Path(docroot) / 'commands' / f'{NAME}_extension'
             command = queued_command(qdir, 'the screenshot command')
             assert command['id'] == screenshot_id, command
             status, body = _util.post_json(base + '/upload', {
@@ -111,7 +112,7 @@ def test_a_screenshot_download_ignores_a_later_capture_under_its_id(tmp):
             stdout=subprocess.PIPE, stderr=subprocess.PIPE,
             text=True, encoding='utf-8')
         try:
-            qdir = Path(docroot) / 'commands' / f'{TOK}_extension'
+            qdir = Path(docroot) / 'commands' / f'{NAME}_extension'
             command = queued_command(qdir, 'the screenshot command')
             assert command['id'] == '_ss', command
             for name, payload in (('mine.png', b'this-invocation'),
@@ -121,7 +122,7 @@ def test_a_screenshot_download_ignores_a_later_capture_under_its_id(tmp):
                     'data': base64.b64encode(payload).decode()})
                 assert status == 200, (status, body)
             # Stamp mtimes explicitly: two writes can share a timestamp.
-            shot_dir = Path(docroot) / 'uploads' / TOK / '_ss'
+            shot_dir = Path(docroot) / 'uploads' / NAME / '_ss'
             os.utime(shot_dir / 'mine.png', (1_700_000_000, 1_700_000_000))
             os.utime(shot_dir / 'later.png', (1_700_000_100, 1_700_000_100))
             status, body = _util.post_json(base + '/result', {
@@ -154,7 +155,7 @@ def test_a_missing_stored_screenshot_names_what_the_bridge_said(tmp):
             stdout=subprocess.PIPE, stderr=subprocess.PIPE,
             text=True, encoding='utf-8')
         try:
-            qdir = Path(docroot) / 'commands' / f'{TOK}_extension'
+            qdir = Path(docroot) / 'commands' / f'{NAME}_extension'
             command = queued_command(qdir, 'the screenshot command')
             status, body = _util.post_json(base + '/result', {
                 'token': TOK,

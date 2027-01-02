@@ -15,6 +15,7 @@ from _cli_helpers import CLI, cli_env, run_cli  # noqa: E402
 # precedes the id is pinned (see tests/test_cli_output.py).
 IN_MARKS = ('←', '<-')
 TOK = 'clitok'
+NAME = _util.token_name(TOK)
 BRIDGE_ENV = {'DAEDALUS_TOKEN': TOK, 'DAEDALUS_TOKEN_OVERRIDE': ''}
 
 
@@ -27,7 +28,7 @@ def test_a_retried_exec_announces_and_reuses_the_live_delivery(tmp):
             first.returncode, first.stdout, first.stderr)
         assert 'Timeout (1s)' in first.stderr, first.stderr
         assert 'already queued' not in first.stdout, first.stdout
-        qdir = Path(docroot) / 'commands' / TOK
+        qdir = Path(docroot) / 'commands' / NAME
         published = sorted(qdir.glob('*.json'))
         assert len(published) == 1, published
         first_did = json.loads(
@@ -70,7 +71,7 @@ def test_a_no_wait_retry_names_what_it_did_not_wait_on(tmp):
         assert first.returncode == 0, (
             first.returncode, first.stdout, first.stderr)
         assert 'already queued' not in first.stdout, first.stdout
-        qdir = Path(docroot) / 'commands' / TOK
+        qdir = Path(docroot) / 'commands' / NAME
         published = sorted(qdir.glob('*.json'))
         assert len(published) == 1, published
 

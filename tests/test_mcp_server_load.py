@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Loading and configuring the MCP front end."""
 import asyncio
+import contextlib
 import importlib.util
 import os
 import subprocess
@@ -101,29 +102,29 @@ def test_local_url_derives_from_the_bridge_port(tmp):
         assert fresh('fallback').LOCAL_URL == 'http://127.0.0.1:8081'
 
 
+@contextlib.contextmanager
+def _two_bridges(tmp):
+    """An MCP module for each of two bridges, whose one tab names it."""
+    with (_util.bridge(Path(tmp) / 'first', env=_mcp_load.BRIDGE_ENV) as one,
+          _util.bridge(Path(tmp) / 'second', env=_mcp_load.BRIDGE_ENV) as two):
+        for name, (base, _) in (('first', one), ('second', two)):
+            _util.post_json(base + '/sync-tabs', {
+                'token': _mcp_load.TOK, 'tabs': [
+                    {'tabId': name, 'url': f'https://{name}.example.com',
+                     'title': name}]})
+        yield _mcp_load._load_mcp(one[0]), _mcp_load._load_mcp(two[0])
+
+
 def test_fresh_mcp_modules_keep_distinct_bound_transports(tmp):
     _mcp_load._need_deps()
-    with _util.bridge(Path(tmp) / 'first',
-                      env=_mcp_load.BRIDGE_ENV) as (first, _):
-        _util.post_json(first + '/sync-tabs', {
-            'token': _mcp_load.TOK, 'tabs': [
-                {'tabId': 'first', 'url': 'https://first.example.com',
-                 'title': 'first'}]})
-        with _util.bridge(Path(tmp) / 'second',
-                          env=_mcp_load.BRIDGE_ENV) as (second, _):
-            _util.post_json(second + '/sync-tabs', {
-                'token': _mcp_load.TOK, 'tabs': [
-                    {'tabId': 'second', 'url': 'https://second.example.com',
-                     'title': 'second'}]})
-            first_mod = _mcp_load._load_mcp(first)
-            second_mod = _mcp_load._load_mcp(second)
-            assert first_mod.BridgeTransport is second_mod.BridgeTransport
-            assert first_mod.bridge.transport is not (
-                second_mod.bridge.transport)
-            first_tabs = _module_list_tabs(first_mod)
-            second_tabs = _module_list_tabs(second_mod)
-            assert first_tabs[0]['title'] == 'first', first_tabs
-            assert second_tabs[0]['title'] == 'second', second_tabs
+    with _two_bridges(tmp) as (first_mod, second_mod):
+        assert first_mod.BridgeTransport is second_mod.BridgeTransport
+        assert first_mod.bridge.transport is not (
+            second_mod.bridge.transport)
+        first_tabs = _module_list_tabs(first_mod)
+        second_tabs = _module_list_tabs(second_mod)
+        assert first_tabs[0]['title'] == 'first', first_tabs
+        assert second_tabs[0]['title'] == 'second', second_tabs
 
 
 def test_two_module_routing_regression_is_sensitive_to_url_blind_singleton(
@@ -131,34 +132,21 @@ def test_two_module_routing_regression_is_sensitive_to_url_blind_singleton(
     # Mutation check: with a URL-blind client the first module reads the second
     # bridge's tabs.
     _mcp_load._need_deps()
-    with _util.bridge(Path(tmp) / 'first',
-                      env=_mcp_load.BRIDGE_ENV) as (first, _):
-        _util.post_json(first + '/sync-tabs', {
-            'token': _mcp_load.TOK, 'tabs': [
-                {'tabId': 'first', 'url': 'https://first.example.com',
-                 'title': 'first'}]})
-        with _util.bridge(Path(tmp) / 'second',
-                          env=_mcp_load.BRIDGE_ENV) as (second, _):
-            _util.post_json(second + '/sync-tabs', {
-                'token': _mcp_load.TOK, 'tabs': [
-                    {'tabId': 'second', 'url': 'https://second.example.com',
-                     'title': 'second'}]})
-            first_mod = _mcp_load._load_mcp(first)
-            second_mod = _mcp_load._load_mcp(second)
-            old_client = {'value': None}
+    with _two_bridges(tmp) as (first_mod, second_mod):
+        old_client = {'value': None}
 
-            def url_blind_client(_local_url=None):
-                if old_client['value'] is None:
-                    old_client['value'] = second_mod.bridge.transport.client()
-                return old_client['value']
+        def url_blind_client(_local_url=None):
+            if old_client['value'] is None:
+                old_client['value'] = second_mod.bridge.transport.client()
+            return old_client['value']
 
-            original = first_mod.bridge.http_client
-            first_mod.bridge.http_client = url_blind_client
-            try:
-                tabs = _module_list_tabs(first_mod)
-            finally:
-                first_mod.bridge.http_client = original
-            assert tabs[0]['title'] == 'second', tabs
+        original = first_mod.bridge.http_client
+        first_mod.bridge.http_client = url_blind_client
+        try:
+            tabs = _module_list_tabs(first_mod)
+        finally:
+            first_mod.bridge.http_client = original
+        assert tabs[0]['title'] == 'second', tabs
 
 
 def test_transport_clients_are_isolated_by_event_loop(tmp):

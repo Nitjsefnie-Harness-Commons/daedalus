@@ -11,7 +11,7 @@ from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _util  # noqa: E402
-from _upload_fixture import _load, _place_upload  # noqa: E402
+from _upload_fixture import NAME, _load, _place_upload  # noqa: E402
 
 
 def test_list_uploads_answers_a_bare_array_without_paging(tmp):
@@ -44,7 +44,7 @@ def test_store_upload_writes_a_timestamped_screenshot(tmp):
     rel = payload['path']
     assert rel.startswith('id1/') and rel.endswith('.png'), rel
     assert payload['size'] == 7, payload
-    assert (Path(tmp) / 'tok' / rel).read_bytes() == b'PNGDATA'
+    assert (Path(tmp) / NAME / rel).read_bytes() == b'PNGDATA'
 
 
 def test_store_upload_logs_and_answers_the_token_free_path(tmp):
@@ -130,7 +130,7 @@ def test_delete_upload_refuses_a_filename_without_an_id(tmp):
         Path(tmp), {'token': 'tok', 'filename': 'a.png'})
     assert (status, payload) == (
         400, {'error': 'filename requires id'}), (status, payload)
-    assert (Path(tmp) / 'tok').is_dir(), 'the token namespace was removed'
+    assert (Path(tmp) / NAME).is_dir(), 'the token namespace was removed'
 
 
 def test_delete_upload_removes_one_named_file(tmp):
@@ -149,10 +149,10 @@ def test_delete_upload_removes_an_id_and_then_a_token(tmp):
     _place_upload(tmp, 'tok', 'id2', 'b.png')
     assert routes.delete_upload(
         Path(tmp), {'token': 'tok', 'id': 'id1'}) == (200, {'ok': True})
-    assert not (Path(tmp) / 'tok' / 'id1').exists()
+    assert not (Path(tmp) / NAME / 'id1').exists()
     assert routes.delete_upload(
         Path(tmp), {'token': 'tok'}) == (200, {'ok': True})
-    assert not (Path(tmp) / 'tok').exists()
+    assert not (Path(tmp) / NAME).exists()
 
 
 def test_delete_upload_answers_404_for_an_absent_target(tmp):
@@ -224,7 +224,7 @@ def test_a_token_led_selector_deeper_than_three_components_still_resolves(tmp):
     # The relative branch takes exactly two components, so refusing the deep
     # token-led form would orphan stored paths it already names.
     routes = _load('fixture_upload_routes_named_deep')
-    nested = Path(tmp) / 'tok' / 'a' / 'b'
+    nested = Path(tmp) / NAME / 'a' / 'b'
     nested.mkdir(parents=True)
     (nested / 'c.png').write_bytes(b'IMG')
     answer = routes.named_upload(Path(tmp), 'tok', 'tok/a/b/c.png')
@@ -277,7 +277,7 @@ def test_an_uppercase_suffix_is_typed_the_same_by_each_route(tmp):
                 Path(tmp), 'tok', {'id': ['id1']})
             assert by_id.path.name == name, (name, by_id)
             assert by_id.mime == mime, (name, by_id)
-            (Path(tmp) / 'tok' / 'id1' / name).unlink()
+            (Path(tmp) / NAME / 'id1' / name).unlink()
 
 
 def test_screenshot_mime_maps_every_served_format(_tmp):
@@ -296,10 +296,10 @@ def test_stored_uploads_orders_newest_id_first_and_names_within(tmp):
     _place_upload(tmp, 'tok', 'old', 'a.png')
     _place_upload(tmp, 'tok', 'new', 'c.png')
     now = time.time()
-    os.utime(Path(tmp) / 'tok' / 'old', (now - 100, now - 100))
-    os.utime(Path(tmp) / 'tok' / 'new', (now, now))
+    os.utime(Path(tmp) / NAME / 'old', (now - 100, now - 100))
+    os.utime(Path(tmp) / NAME / 'new', (now, now))
     listed = [(id_name, entry.name) for id_name, entry
-              in routes.stored_uploads(Path(tmp) / 'tok', '')]
+              in routes.stored_uploads(Path(tmp) / NAME, '')]
     assert listed == [('new', 'c.png'), ('old', 'a.png'), ('old', 'b.png')]
 
 
