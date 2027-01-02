@@ -312,22 +312,7 @@ def test_inherited_daedalus_exports_do_not_reach_the_unwatched_bridge(tmp):
     prior = os.environ.get('DAEDALUS_STREAM_KEEPALIVE')
     os.environ['DAEDALUS_STREAM_KEEPALIVE'] = '0'
     try:
-        parent = None
-        child = None
-        info = None
-        try:
-            parent, info = _start_parent(tmp, watched=False)
-            child = _PidProcess(info['pid'])
-            parent.kill()
-            _wait_for_exit(parent)
-            assert child.poll() is None
-            status, health = _util.get_json(info['base'] + '/health')
-            assert status == 200 and health['ok'] is True, (status, health)
-        finally:
-            _stop(parent)
-            _stop(child, info)
-            if child is not None:
-                child.close()
+        test_unwatched_bridge_survives_its_parent(tmp)
     finally:
         if prior is None:
             del os.environ['DAEDALUS_STREAM_KEEPALIVE']
