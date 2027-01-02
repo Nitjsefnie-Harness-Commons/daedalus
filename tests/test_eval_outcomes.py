@@ -16,6 +16,8 @@ from _stream_fake import require_node  # noqa: E402
 REQUIRES = 'Chromium and Node'
 ALLOWED_SKIPS = (BrowserEnvironmentSkipped,)
 NO_REASON = 'the script failed without a reason'
+BROWSER_PAGE = ('The tab shows chrome://version/, a page of the browser'
+                ' itself, which Chrome closes to extensions: ')
 CASES = (
     ('Promise.resolve(5)', 5, None),
     ('return Promise.resolve(5)', 5, None),
@@ -29,12 +31,22 @@ CASES = (
     ('(() => { throw undefined; })()', None, NO_REASON),
 )
 
-# These run on the two channels of a real page alone: `page.js` names no value.
+# `page.js` names no value, so these run on the other two channels alone.
 NO_FORM = ', which has no JSON form'
-ANSWERS: tuple = (
+NAMED: tuple = (
+    ('new TypeError("x")', {'note': 'the error "TypeError: x"' + NO_FORM}),
+    ('NaN', {'note': 'the number NaN' + NO_FORM}),
+    ('10n', {'note': 'the bigint 10' + NO_FORM}),
+    ('() => 1', {'note': 'a function' + NO_FORM}),
+    ('let u = 1; (async () => { await 0; return u; })()', {'result': 1}),
+    # The page's own channel cannot answer the value, and says so.
+    ('const five = await 5; five', {'cdp': {'result': 5}, 'page-main': {
+        'note': 'undefined; a script with `await` outside a function answers '
+                'only what it returns on this page'}}),
+)
+ANSWERS: tuple = NAMED + (
     ('document.title; // return, await', {'result': 'TITLE'}),
     ('let t = "await"; (() => { return t; })()', {'result': 'await'}),
-    ('let u = 1; (async () => { await 0; return u; })()', {'result': 1}),
     ('if (true) return 7', {'result': 7}),
     ('null', {'result': None}),
     ('undefined', {}),
@@ -47,14 +59,6 @@ ANSWERS: tuple = (
      {'note': 'a value of type NodeList' + NO_FORM}),
     ('Promise.resolve(new Map([[1, 2]]))',
      {'note': 'a value of type Map' + NO_FORM}),
-    ('new TypeError("x")', {'note': 'the error "TypeError: x"' + NO_FORM}),
-    ('NaN', {'note': 'the number NaN' + NO_FORM}),
-    ('10n', {'note': 'the bigint 10' + NO_FORM}),
-    ('() => 1', {'note': 'a function' + NO_FORM}),
-    # The page's own channel cannot answer the value, and says so.
-    ('const five = await 5; five', {'cdp': {'result': 5}, 'page-main': {
-        'note': 'undefined; a script with `await` outside a function answers '
-                'only what it returns on this page'}}),
     # A page that replaced its document keeps the relay of its GM calls.
     ('await GM.setValue("k", 5)', {'cdp': {}, 'page-main': {}}),
     ('document.open(); document.write("<p>n</p>"); document.close(); 1',
@@ -67,20 +71,54 @@ ANSWERS: tuple = (
 _PROGRAM = r"""
 const fs = require('fs');
 const vm = require('vm');
-const [root, codesText] = process.argv.slice(1);
-function load(file, globals) {
-  const context = vm.createContext({ performance, setTimeout,
+const [root, payload] = process.argv.slice(1);
+const { codes, named } = JSON.parse(payload);
+function load(files, globals) {
+  const context = vm.createContext({ performance, setTimeout, clearTimeout,
     MutationObserver: class { observe() {} }, ...globals });
   context.window = context;
-  vm.runInContext(fs.readFileSync(root + file, 'utf8'), context,
-    { filename: root + file });
+  for (const file of files) {
+    vm.runInContext(fs.readFileSync(root + file, 'utf8'), context,
+      { filename: root + file });
+  }
   return context;
 }
-const main = load('/worker/evaluate.js', {});
+const event = { addListener() {} };
+let held;
+let posted;
+// Its one tab is a page of the browser, which Chrome will not load again.
+const main = load(['config', 'registry', 'cdp', 'evaluate'].map(
+  (name) => `/worker/${name}.js`), {
+  DEFAULT_SERVER: '', _stamp() {}, _timingFor() {}, bridgeHeaders() {},
+  fetch: async (_url, init) => {
+    posted = JSON.parse(init.body);
+    return { ok: true };
+  },
+  chrome: {
+    storage: { onChanged: event },
+    tabs: { onUpdated: event, onCreated: event, onRemoved: event,
+      onReplaced: event,
+      get: async () => ({ discarded: true, url: 'chrome://version/' }),
+      reload: async () => { throw new Error('no reload'); } },
+    debugger: { sendCommand: async (_target, _method, params) => {
+      main.held = held;
+      return { result: { value: vm.runInContext(
+        `(${params.functionDeclaration}).call(held)`, main) } };
+    } },
+  },
+});
+// The remote object the debugger answers for a script's value.
+function viaCdp(code) {
+  held = vm.runInContext(code, main);
+  const type = typeof held;
+  return main._cdpSettle(7, type === 'number' || type === 'bigint'
+    ? { type, unserializableValue: held + (type === 'bigint' ? 'n' : '') }
+    : { type, objectId: 'held' });
+}
 function relay(forbidden) {
   const listeners = [];
   let answered;
-  const context = load('/page.js', {
+  const context = load(['/page.js'], {
     addEventListener: (_type, listener) => listeners.push(listener),
     postMessage: (message) => answered?.(message),
     Blob: class { constructor(parts) { this.text = parts.join(''); } },
@@ -111,7 +149,7 @@ function relay(forbidden) {
   const out = {};
   for (const [name, run] of Object.entries(runs)) {
     out[name] = [];
-    for (const code of JSON.parse(codesText)) {
+    for (const code of codes) {
       const { r = null, e = null } = await run(code);
       out[name].push([code, r, e]);
     }
@@ -119,6 +157,19 @@ function relay(forbidden) {
   const detached = main._executeMainWorldEval(
     'new Promise(() => {})', false, true);
   out.detached = typeof detached.then;
+  out.named = { 'page-main': [], cdp: [] };
+  for (const code of named) {
+    const { r = null, note = null } = await runs.main(code);
+    out.named['page-main'].push([r, note]);
+    // The debugger itself waits for a promise.
+    if (!code.includes('await')) {
+      const { value = null, note: told } = await viaCdp(code);
+      out.named.cdp.push([value, told]);
+    }
+  }
+  await main.handleEval({ code: '1', chromeTab: 7, _execution:
+    main._executionContext({ id: 'browser' }) });
+  out.error = posted.error;
   process.stdout.write(JSON.stringify(out), () => process.exit(0));
 })();
 """
@@ -128,11 +179,18 @@ def test_a_script_answers_alike_in_the_page_and_through_the_relay(tmp):
     del tmp
     done = run_node_program(
         require_node(), _PROGRAM, [str(EXTENSION_ROOT)], cwd=ROOT,
-        payload=json.dumps([code for code, _value, _error in CASES]))
+        payload=json.dumps({'codes': [case[0] for case in CASES],
+                            'named': [code for code, _told in NAMED]}))
     assert done.returncode == 0, (done.returncode, done.stderr)
     out = json.loads(done.stdout)
     # A hotfix's promise runs on without holding the fixes after it.
     assert out.pop('detached') == 'undefined', out
+    assert out.pop('error') == BROWSER_PAGE + 'no reload', out
+    for channel, answers in out.pop('named').items():
+        told = [answer.get(channel, answer) for code, answer in NAMED
+                if channel == 'page-main' or 'await' not in code]
+        assert answers == [[answer.get('result'), answer.get('note')]
+                           for answer in told], (channel, answers)
     for channel, answers in out.items():
         assert answers == [list(case) for case in CASES], (channel, answers)
 
@@ -184,6 +242,4 @@ def test_an_error_on_a_page_of_the_browser_names_it(tmp):
         tab = run('open-tab', url='chrome://version')['result']['tabId']
         for answer in (real_eval(bridge, token, tab, 'page', '1'),
                        run('screenshot', tabId=tab)):
-            assert answer['error'].startswith(
-                'The tab shows chrome://version/, a page of the browser'
-                ' itself, which Chrome closes to extensions: '), answer
+            assert answer['error'].startswith(BROWSER_PAGE), answer

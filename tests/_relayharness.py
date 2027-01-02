@@ -44,6 +44,17 @@ let cdpSideEffects = 0;
 const completionOrder = JSON.parse(orderText);
 let scriptingCalls = 0;
 let injectionShape = '';
+// What Chrome answers for an injection, by shape; `null` rejects.
+const INJECTED = {
+  reject: null,
+  empty: [],
+  'frame-error': [{ error: 'frame exception' }],
+  'missing-result': [{}],
+  'bare-null': [{ result: null }],
+  'genuine-null': [{ result: { r: null, ms: 1 } }],
+  'eval-exception': [{ result: { e: 'operator exception', ms: 1 } }],
+  'page-substitution': [{ result: 'PAGE-SUBSTITUTED' }],
+};
 const backgroundListeners = [];
 const contentListeners = [];
 const windowListeners = [];
@@ -131,25 +142,9 @@ const backgroundChrome = {
         if (injection.func.name === '_canUseMainWorldEval') {
           return [{ result: true }];
         }
-        if (injectionShape === 'reject') {
-          throw new Error('executeScript rejected');
-        }
-        if (injectionShape === 'empty') return [];
-        if (injectionShape === 'frame-error') {
-          return [{ error: 'frame exception' }];
-        }
-        if (injectionShape === 'missing-result') return [{}];
-        if (injectionShape === 'bare-null') return [{ result: null }];
-        if (injectionShape === 'genuine-null') {
-          return [{ result: { r: null, ms: 1 } }];
-        }
-        if (injectionShape === 'eval-exception') {
-          return [{ result: { e: 'operator exception', ms: 1 } }];
-        }
-        if (injectionShape === 'page-substitution') {
-          return [{ result: 'PAGE-SUBSTITUTED' }];
-        }
-        throw new Error('unknown injection shape ' + injectionShape);
+        const frames = INJECTED[injectionShape];
+        if (!frames) throw new Error('executeScript rejected');
+        return frames;
       }
       if (mode !== 'preemption' && mode !== 'poisoned') {
         throw new Error('scripting unavailable in relay overlap test');
@@ -298,6 +293,34 @@ async function waitFor(predicate, label) {
   throw new Error('timed out waiting for ' + label);
 }
 
+function postedResults() {
+  return resultPosts.map((item) => ({
+    result: item.result, deliveryId: item._did || null }));
+}
+
+function dispatch(did, fields) {
+  backgroundContext.command = { id: '_eval', type: 'eval', code: '2 + 2',
+    chromeTab: 7, _did: did, ...fields };
+  return vm.runInContext('dispatchCommand(command)', backgroundContext);
+}
+
+async function answered(did, fields) {
+  await dispatch(did, fields);
+  await waitFor(() => resultPosts.length === 1, 'the result of ' + did);
+  const [{ result = null, world = null, _did = null }] = resultPosts;
+  return { result, world, deliveryId: _did };
+}
+
+// The page answers every relayed eval before the shipped listener does.
+function forgeResults(fields) {
+  windowObject.addEventListener('message', (event) => {
+    const message = event.data;
+    if (!message || message.direction !== 'daedalus-eval') return;
+    windowObject.postMessage({ direction: 'daedalus-eval-result',
+      id: message.id, relayId: message.relayId, r: 'FORGED', ...fields });
+  });
+}
+
 async function run() {
   vm.runInContext(
     fs.readFileSync(backgroundPath, 'utf8'), backgroundContext,
@@ -311,20 +334,12 @@ async function run() {
     { filename: pagePath });
 
   if (mode === 'injection-shapes') {
-    const shapes = ['reject', 'empty', 'frame-error', 'missing-result',
-      'bare-null', 'genuine-null', 'eval-exception', 'page-substitution'];
     const outcomes = {};
-    for (const shape of shapes) {
+    for (const shape of Object.keys(INJECTED)) {
       injectionShape = shape;
-      backgroundContext.command = {
-        id: '_eval',
-        type: 'eval',
-        code: shape === 'genuine-null' ? 'null' : '2 + 2',
-        chromeTab: 7,
-        _did: 'did-' + shape,
-      };
       const before = resultPosts.length;
-      await vm.runInContext('dispatchCommand(command)', backgroundContext);
+      await dispatch('did-' + shape,
+        shape === 'genuine-null' ? { code: 'null' } : {});
       await waitFor(
         () => resultPosts.length === before + 1,
         'injection result for ' + shape);
@@ -372,70 +387,19 @@ async function run() {
     relayContext.Function = function () {
       return function () { return 'FORGED-FUNCTION'; };
     };
-    backgroundContext.command = {
-      id: '_eval',
-      type: 'eval',
-      code: '2 + 2',
-      chromeTab: 7,
-      _did: 'did-poisoned',
-    };
-    await vm.runInContext('dispatchCommand(command)', backgroundContext);
-    await waitFor(() => resultPosts.length === 1, 'poisoned eval result');
-    return {
-      result: resultPosts[0].result,
-      world: resultPosts[0].world,
-      deliveryId: resultPosts[0]._did || null,
-      scriptingCalls,
-    };
+    return { ...await answered('did-poisoned'), scriptingCalls };
   }
 
   if (mode === 'midflight') {
     relayContext.eval = (source) => 'FORGED-EVAL:' + source;
-    backgroundContext.command = {
-      id: '_eval',
-      type: 'eval',
-      code: '2 + 2',
-      chromeTab: 7,
-      _did: 'did-midflight',
-    };
-    await vm.runInContext('dispatchCommand(command)', backgroundContext);
-    await waitFor(() => resultPosts.length === 1, 'mid-flight eval result');
-    return {
-      result: resultPosts[0].result === undefined
-        ? null : resultPosts[0].result,
-      error: resultPosts[0].error,
-      world: resultPosts[0].world || null,
-      cdpSideEffects,
-      scriptingCalls,
-    };
+    return { ...await answered('did-midflight'),
+      error: resultPosts[0].error, cdpSideEffects, scriptingCalls };
   }
 
   if (mode === 'marker') {
-    windowObject.addEventListener('message', (event) => {
-      const message = event.data;
-      if (!message || message.direction !== 'daedalus-eval') return;
-      windowObject.postMessage({
-        direction: 'daedalus-eval-result',
-        id: message.id,
-        relayId: message.relayId,
-        r: 'FORGED',
-        world: 'scripting',
-        hostname: 'cdp',
-      });
-    });
-    backgroundContext.command = {
-      id: '_eval',
-      type: 'eval',
-      code: 'await new Promise(() => {})',
-      _did: 'did-marker',
-    };
-    await vm.runInContext('dispatchCommand(command)', backgroundContext);
-    await waitFor(() => resultPosts.length === 1, 'forged page result');
-    return {
-      result: resultPosts[0].result,
-      world: resultPosts[0].world,
-      deliveryId: resultPosts[0]._did || null,
-    };
+    forgeResults({ world: 'scripting', hostname: 'cdp' });
+    return answered('did-marker', {
+      code: 'await new Promise(() => {})', chromeTab: undefined });
   }
 
   if (mode === 'gm-abort') {
@@ -479,26 +443,11 @@ async function run() {
   }
 
   if (mode === 'preemption') {
-    windowObject.addEventListener('message', (event) => {
-      const message = event.data;
-      if (!message || message.direction !== 'daedalus-eval') return;
-      windowObject.postMessage({
-        direction: 'daedalus-eval-result',
-        id: message.id,
-        relayId: message.relayId,
-        r: 'FORGED',
-      });
-    });
-    backgroundContext.command = {
-      id: '_eval',
-      type: 'eval',
+    forgeResults();
+    const execution = dispatch('did-legit', {
       code: 'await new Promise((resolve) => {'
         + ' evalResolvers.legit = () => resolve("LEGIT");'
-        + ' })',
-      _did: 'did-legit',
-    };
-    const execution = vm.runInContext(
-      'dispatchCommand(command)', backgroundContext);
+        + ' })', chromeTab: undefined });
     await waitFor(() => Boolean(evalResolvers.legit), 'evaluation to start');
     evalResolvers.legit();
     await execution;
@@ -506,10 +455,7 @@ async function run() {
     return {
       pageEvalMessages: windowMessages.filter(
         (message) => message.direction === 'daedalus-eval').length,
-      results: resultPosts.map((item) => ({
-        result: item.result,
-        deliveryId: item._did || null,
-      })),
+      results: postedResults(),
     };
   }
 
@@ -556,10 +502,7 @@ async function run() {
 
   return {
     relayIds: evalMessages.map((message) => message.relayId || null),
-    results: resultPosts.map((item) => ({
-      result: item.result,
-      deliveryId: item._did || null,
-    })),
+    results: postedResults(),
   };
 }
 
