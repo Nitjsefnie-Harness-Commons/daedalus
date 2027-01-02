@@ -19,8 +19,7 @@ from _yamlsteps import workflow_mapping  # noqa: E402
 def _assert_no_workflow_gates_one_commit_twice(workflows):
     checked = []
     for path in sorted(workflows.iterdir()):
-        # The shared dependency-audit workflow runs on every push by design.
-        if path.suffix not in ('.yml', '.yaml') or path.name == 'audit.yml':
+        if path.suffix not in ('.yml', '.yaml'):
             continue
         triggers = _workflow_triggers(
             path.read_text(encoding='utf-8'), path.name)
