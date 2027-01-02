@@ -23,6 +23,7 @@ export function mount(container, bus) {
   const openUrlEl = root.querySelector('[data-role=open-url]');
 
   let tabs = [];
+  let noBrowser = false;
   let filter = '';
   const rowEls = new Map();
   let tbodyEl = null;
@@ -37,7 +38,11 @@ export function mount(container, bus) {
       return false;
     }
     try {
-      tabs = await api.get('/tabs');
+      const answer = await api.get('/tabs?browser=1');
+      // While the browser reconnects, the bridge may already hold its tabs.
+      noBrowser = answer.browser === 'absent'
+        || (answer.browser === 'reconnecting' && !answer.tabs.length);
+      tabs = noBrowser ? [] : answer.tabs;
       return true;
     } catch (e) {
       host.innerHTML = '';
@@ -70,7 +75,8 @@ export function mount(container, bus) {
     const rows = tabs.filter(visible).sort((a, b) => (a.age || 0) - (b.age || 0));
     setCounter(rows);
     if (rows.length === 0) {
-      host.appendChild(h('div', { class: 'dim italic small' }, tabs.length ? 'no tabs match filter.' : 'no tabs registered. is the extension connected?'));
+      host.appendChild(h('div', { class: 'dim italic small' }, noBrowser ? 'no browser is connected to the bridge under this token.'
+        : tabs.length ? 'no tabs match filter.' : 'no tabs registered.'));
       tbodyEl = null;
       return;
     }
@@ -168,8 +174,12 @@ export function mount(container, bus) {
     } catch (e) { toast(errMsg(e), 'err'); }
   }
   async function close(tabId) {
-    try { await extCmd('close-tab', { tabId: Number(tabId) }); toast('closed', 'ok'); load(); }
-    catch (e) { toast(errMsg(e), 'err'); }
+    try {
+      const r = await extCmd('close-tab', { tabId: Number(tabId) });
+      const [refused] = (r && r.errors) || [];
+      toast(refused ? refused.error : 'closed', refused ? 'err' : 'ok');
+      load();
+    } catch (e) { toast(errMsg(e), 'err'); }
   }
   async function openNew() {
     const raw = (openUrlEl.value || '').trim();

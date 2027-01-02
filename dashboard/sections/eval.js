@@ -13,7 +13,7 @@ export function mount(container, bus) {
         h('select', { data: { role: 'tab-select' } },
           h('option', { value: '' }, 'loading tabs…'),
         ))),
-      h('div', {}, field('timeout (ms)', h('input', { type: 'number', value: '10000', min: '1000', max: '60000', data: { role: 'timeout' }, style: { width: '96px' } }))),
+      h('div', {}, field('timeout (ms)', h('input', { type: 'number', value: '10000', min: '1000', max: '60000', title: 'how long to wait for the answer; the extension ends every script after 10 seconds', data: { role: 'timeout' }, style: { width: '96px' } }))),
       h('div', { class: 'grow' }, field('code', h('textarea', { data: { role: 'code' }, spellcheck: false, placeholder: 'document.title' }))),
     ),
     h('div', { class: 'toolbar', style: { marginTop: '10px' } },
@@ -89,7 +89,8 @@ export function mount(container, bus) {
       resultEl.classList.add('flash');
       setTimeout(() => resultEl.classList.remove('flash'), 240);
       resultEl.className = 'pane flash';
-      resultEl.textContent = pretty(envelope && envelope.result !== undefined ? envelope.result : envelope);
+      resultEl.textContent = envelope.result === undefined && envelope.note
+        ? envelope.note : pretty(envelope.result);
       const world = envelope && envelope.world;
       // envelope.tabId and envelope.world are remote data: text nodes only, never innerHTML.
       clear(metaEl);

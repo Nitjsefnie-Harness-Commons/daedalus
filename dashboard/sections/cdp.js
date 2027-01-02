@@ -1,6 +1,6 @@
 // §09 CDP — raw Chrome DevTools Protocol method invocation.
 
-import { h, field, errMsg, pretty, toast, bindTabSelector } from './_util.js';
+import { h, field, errMsg, pretty, toast, bindTabSelector, chosenTab } from './_util.js';
 import { api, extCmd, getToken } from '../api.js';
 
 const COMMON = [
@@ -63,10 +63,11 @@ export function mount(container, bus) {
       catch (e) { resultEl.className = 'pane err'; resultEl.textContent = 'invalid params JSON: ' + e.message; return; }
     }
     const fields = { method, params };
-    if (tabSel.value) fields.tabId = tabSel.value;
     resultEl.textContent = 'running…';
     resultEl.className = 'pane';
     try {
+      const tabId = chosenTab(tabSel);
+      if (tabId) fields.tabId = tabId;
       const r = await extCmd('cdp', fields, { timeout: 20000 });
       resultEl.className = 'pane flash';
       resultEl.textContent = pretty(r);
