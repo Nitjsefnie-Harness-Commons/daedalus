@@ -352,8 +352,15 @@ async function cdpEvaluateCommand(_target, method, params) {
                                              : answer.value } };
 }
 
+const sessionStore = JSON.parse(JSON.stringify(spec.session || {}));
 const chrome = {
   storage: {
+    session: {
+      get: async (keys) => JSON.parse(JSON.stringify(Object.fromEntries(
+        [].concat(keys).filter((key) => key in sessionStore)
+          .map((key) => [key, sessionStore[key]])))),
+      set: async (entries) => { Object.assign(sessionStore, entries); },
+    },
     local: {
       get: async (keys) => {
         // A read Chrome refuses for one NAMED key. The name is matched so a
@@ -638,6 +645,7 @@ async function waitFor(predicate) {
       id: fix.id, match: fix.match === undefined ? null : fix.match,
     })),
     record: (storageStore[HOTFIX_KEY] || {}).fixes || [],
+    session: sessionStore,
     armings: timers.filter((timer) => !timer.cleared).map((t) => t.delay),
   }), () => process.exit(0));
 })().catch((error) => {

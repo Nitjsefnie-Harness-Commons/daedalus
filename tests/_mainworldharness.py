@@ -78,6 +78,7 @@ function nextDeadline() {
 """ + RESPONSE_STUB + CLOCK_DOUBLES + r"""
 const chrome = {
   storage: {
+    session: { get: async () => ({}), set: async () => {} },
     local: {
       // Only the requested keys come back, as the real API answers. A get
       // that returned the whole store would satisfy a hotfix selector

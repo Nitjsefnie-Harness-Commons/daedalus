@@ -10,6 +10,9 @@
 // Hotfix system.
 
 const HOTFIX_KEY = 'daedalus-hotfixes';
+// In session storage: how each fix last ran since the browser started.
+const HOTFIX_RUNS_KEY = 'daedalus-hotfix-runs';
+const HOTFIX_ERROR_CHARS = 500;
 
 // Bounds the record in bytes, not fixes: it shares Chrome's 10 MiB `local`
 // area with GM storage (GM_TOTAL_QUOTA_BYTES, 5 MiB) and the extension's own
@@ -165,6 +168,30 @@ async function _replayHotfix(chromeTabId, documentId, identity, docToken, code,
   return _replayViaCdp(chromeTabId, identity, docToken, code);
 }
 
+async function _rememberRuns(runs) {
+  try {
+    await _withHotfixLock(async () => {
+      const data = await chrome.storage.session.get([HOTFIX_RUNS_KEY]);
+      const kept = data[HOTFIX_RUNS_KEY] || {};
+      for (const { fix, failure } of runs) {
+        // `of` names the code that ran: storing a fix again gives it a new time.
+        const before = kept[fix.id]?.of === fix.ts ? kept[fix.id] : {};
+        const at = Date.now();
+        kept[fix.id] = { ...before, of: fix.ts, lastRun: at };
+        if (failure) {
+          Object.assign(kept[fix.id], {
+            lastError: String(failure).slice(0, HOTFIX_ERROR_CHARS),
+            lastErrorAt: at,
+          });
+        }
+      }
+      await chrome.storage.session.set({ [HOTFIX_RUNS_KEY]: kept });
+    });
+  } catch (error) {
+    console.error('[Daedalus] hotfix runs could not be kept:', error);
+  }
+}
+
 async function handleHotfixReplay(chromeTabId, documentId, senderUrl,
                                    docToken) {
   let fixes;
@@ -186,6 +213,7 @@ async function handleHotfixReplay(chromeTabId, documentId, senderUrl,
   const identity = _boundIdentity(page);
   const failures = [];
   const skipped = [];
+  const runs = [];
   let ran = 0;
   for (const hf of fixes) {
     const outOfScope = _scopeRefusal(hf, _scopedIdentity(page));
@@ -207,9 +235,12 @@ async function handleHotfixReplay(chromeTabId, documentId, senderUrl,
       const detail = error && (error.message || String(error));
       failure = (channel ? channel + ' ' : '') + detail;
     }
+    // A page that went away first says nothing about the fix.
+    if (!String(failure).includes(DOCUMENT_GONE)) runs.push({ fix: hf, failure });
     if (failure) failures.push(hf.id + ': ' + failure);
     else ran++;
   }
+  if (runs.length > 0) await _rememberRuns(runs);
   // Reported here, not in the page console, which is untrustworthy about why
   // a page refused the fix.
   if (failures.length > 0) {
@@ -376,6 +407,12 @@ async function handleListHotfixes(cmd) {
   try {
     const data = await chrome.storage.local.get([HOTFIX_KEY]);
     const stored = data[HOTFIX_KEY] || { version: VERSION, fixes: [] };
+    const session = await chrome.storage.session.get([HOTFIX_RUNS_KEY]);
+    const runs = session[HOTFIX_RUNS_KEY] || {};
+    for (const fix of stored.fixes) {
+      const { of, ...run } = runs[fix.id] || {};
+      if (of === fix.ts) Object.assign(fix, run);
+    }
     await postResult(cmd._execution, stored, null, 'extension');
   } catch (e) {
     await postResult(cmd._execution, null, e.message, 'extension');

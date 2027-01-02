@@ -56,9 +56,11 @@ def register(mcp, bridge):
     @mcp.tool()
     async def list_hotfixes(wait: bool = True) -> dict:
         """List stored hotfixes. Returns
-        {version, fixes:[{id,ts,code,permanent,match,version},...]}: only a
-        scoped fix has a `match`, only one not of the record's version its
-        own. `wait=False` returns the command the bridge enqueued."""
+        {version, fixes:[{id,ts,code,permanent,match,version,lastRun,
+        lastError,lastErrorAt},...]}: only a scoped fix has a `match`, only one
+        not of the record's version its own, only one that ran or failed since
+        the browser started the `last…` fields. `wait=False` returns the
+        command the bridge enqueued."""
         return await bridge.ext_cmd(
             '_list_hf', 'list-hotfixes', wait=wait)
 

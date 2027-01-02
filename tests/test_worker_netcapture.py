@@ -81,7 +81,8 @@ def test_a_second_capture_on_the_same_tab_answers_already(tmp):
                          {'X-Probe': 'r1'}), start(),
     ])
     assert answers(outcome)[1] == {
-        'already': True, 'tabId': 5, 'buffered': 1}, outcome
+        'already': True, 'tabId': 5, 'buffered': 1,
+        'maxRequests': 1000}, outcome
     assert apis(outcome, ATTACH) == [attach_call(5)], outcome
 
 
@@ -329,7 +330,7 @@ def test_a_read_without_a_tab_id_resolves_the_active_tab(tmp):
         [QUERY, [{'active': True, 'currentWindow': True}]],
         [QUERY, [{'active': True, 'currentWindow': True}]]], outcome
     assert answers(outcome)[-1] == {
-        'tabId': 12, 'count': 0, 'requests': []}, outcome
+        'tabId': 12, 'count': 0, 'dropped': 0, 'requests': []}, outcome
 
 
 def test_a_read_without_a_filter_returns_the_whole_buffer(tmp):
@@ -373,7 +374,7 @@ def test_a_read_filter_excludes_every_entry_that_does_not_match(tmp):
                 {'X-Probe': 'r2'}), read(filter='zzz'),
     ])
     assert answers(outcome)[-1] == {
-        'tabId': 5, 'count': 0, 'requests': []}, outcome
+        'tabId': 5, 'count': 0, 'dropped': 0, 'requests': []}, outcome
 
 
 def test_a_read_with_no_active_tab_is_refused(tmp):
@@ -592,3 +593,20 @@ def test_a_frame_of_another_site_is_captured_in_its_own_session(tmp):
     # Chrome before 125 has no session to send a frame's commands to.
     old = run_capture([start(), stop()], userAgent='Chrome/124.0.0.0')
     assert apis(old, SEND) == [send_call(5, ENABLE)], old
+
+
+def test_a_stop_filters_counts_what_was_dropped_and_survives_a_bad_filter(tmp):
+    urls = ['https://a.example.com/' + name for name in ('one', 'two', 'six')]
+    outcome = run_capture(
+        [start(5, maxRequests=2)]
+        + [request(5, f'r{at}', url, 'GET', {})
+           for at, url in enumerate(urls)]
+        + [read(5),
+           {'command': cmd('net-capture-stop', tabId=5, filter='(')},
+           {'command': cmd('net-capture-stop', tabId=5, filter='six$')}])
+    assert answers(outcome)[1]['dropped'] == 1, outcome
+    assert 'Invalid regular expression' in errors(outcome)[-2], outcome
+    stopped = answers(outcome)[-1]
+    assert (stopped['stopped'], stopped['count'], stopped['dropped']) == (
+        True, 1, 1), outcome
+    assert [r['url'] for r in stopped['requests']] == urls[2:], outcome

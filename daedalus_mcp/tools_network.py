@@ -11,7 +11,8 @@ def register(mcp, bridge):
                           max_requests: int = 1000,
                           wait: bool = True) -> dict:
         """Start CDP network capture on a tab. Returns {tabId, already?,
-        buffered?}, or the command the bridge enqueued with `wait=False`."""
+        buffered?, maxRequests?}, or the enqueued command with
+        `wait=False`."""
         fields: dict = {}
         if chrome_tab is not None:
             fields['tabId'] = int(chrome_tab)
@@ -37,7 +38,8 @@ def register(mcp, bridge):
     async def net_capture_stop(chrome_tab: int | None = None,
                                bodies: bool = False,
                                wait: bool = True) -> dict:
-        """Stop capture and return buffered requests. `bodies=True` fetches
+        """Stop capture and return buffered requests; `dropped` counts the
+        older ones past `max_requests`. `bodies=True` fetches
         response bodies. `wait=False` returns the command the bridge
         enqueued."""
         fields: dict = {}
@@ -55,8 +57,8 @@ def register(mcp, bridge):
                               bodies: bool = False,
                               wait: bool = True) -> dict:
         """Return current capture buffer (does not stop). Optional regex
-        `url_filter` on URL or type. A failed request has `error`.
-        `wait=False` returns the enqueued command."""
+        `url_filter` on URL or type; `dropped` as on stop. A failed request
+        has `error`. `wait=False` returns the enqueued command."""
         fields: dict = {}
         if chrome_tab is not None:
             fields['tabId'] = int(chrome_tab)

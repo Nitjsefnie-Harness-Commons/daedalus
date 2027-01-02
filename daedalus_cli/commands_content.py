@@ -98,14 +98,22 @@ def do_list_block_rules(args):
     print(f'{len(rules)} rule(s)')
 
 
+def _print_dropped(result):
+    if result.get('dropped'):
+        print(f'{result["dropped"]} older requests were dropped; '
+              '--max of net-capture sets how many are kept')
+
+
 def do_net_capture(args):
     fields: dict = tab_field(args.chrome_tab)
     if args.max:
         fields['maxRequests'] = args.max
     result = ext_cmd('_net_cap', 'net-capture', timeout=15, **fields)
     if result.get('already'):
+        limit = result.get('maxRequests')
         print(f'Already capturing on tab {result.get("tabId", "?")} '
-              f'({result.get("buffered", 0)} requests buffered)')
+              f'({result.get("buffered", 0)} requests buffered'
+              + (f', at most {limit})' if limit else ')'))
     else:
         print(f'Capturing network on tab {result.get("tabId", "?")}')
 
@@ -123,6 +131,7 @@ def do_net_capture_stop(args):
         return
     print(f'Captured {len(requests)} requests from tab '
           f'{result.get("tabId", "?")}')
+    _print_dropped(result)
     for r in requests:
         status = r.get('status') or r.get('error', '???')
         method = r.get('method', '?')
@@ -143,6 +152,7 @@ def do_net_capture_get(args):
         print(json.dumps(result, indent=2, ensure_ascii=False))
         return
     print(f'{len(requests)} requests on tab {result.get("tabId", "?")}')
+    _print_dropped(result)
     for r in requests:
         status = r.get('status') or r.get('error', '???')
         method = r.get('method', '?')
@@ -200,6 +210,10 @@ def do_clear_hotfixes(args):
         print(f'Cleared {removed} hotfix(es); {kept} permanent kept')
 
 
+def _minute(ms):
+    return time.strftime('%Y-%m-%d %H:%M', time.localtime(ms / 1000))
+
+
 def do_list_hotfixes(args):
     result = ext_cmd('_list_hf', 'list-hotfixes')
     fixes = result.get('fixes', [])
@@ -208,13 +222,19 @@ def do_list_hotfixes(args):
         return
     print(f'Version: {result.get("version", "?")}')
     for hf in fixes:
-        ts = time.strftime('%Y-%m-%d %H:%M',
-                           time.localtime(hf.get('ts', 0) / 1000))
+        ts = _minute(hf.get('ts', 0))
         code_preview = hf['code'][:80].replace('\n', '\\n')
         marker = '[PERM]' if hf.get('permanent') else '      '
         # No scope means it runs wherever it was asked for.
         scope = hf.get('match') or '(none)'
         print(f'  {marker} {hf["id"]}  {scope}  {ts}  {code_preview}')
+        if 'lastRun' not in hf:
+            print('         no run known since the browser started')
+            continue
+        print(f'         last ran {_minute(hf["lastRun"])}')
+        if 'lastError' in hf:
+            error = hf['lastError'].replace('\n', '\\n')
+            print(f'         last error {_minute(hf["lastErrorAt"])}: {error}')
     print(f'{len(fixes)} hotfix(es)')
 
 
