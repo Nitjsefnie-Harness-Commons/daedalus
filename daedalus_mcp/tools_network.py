@@ -39,8 +39,8 @@ def register(mcp, bridge):
                                bodies: bool = False,
                                wait: bool = True) -> dict:
         """Stop capture and return the buffered requests; `dropped` counts
-        older ones. `bodies=True` fetches bodies. `wait=False` returns
-        the enqueued command."""
+        older ones. `bodies=True` fetches bodies. `wait=False`: the
+        enqueued command."""
         fields: dict = {}
         if chrome_tab is not None:
             fields['tabId'] = int(chrome_tab)
