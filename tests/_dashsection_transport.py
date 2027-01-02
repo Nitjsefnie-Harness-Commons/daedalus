@@ -71,12 +71,7 @@ function parseBody(init, target) {
 
 function jsonAnswer(data, status) {
   if (status === undefined) return jsonResponse(data);
-  // `api.js:53` reads `content-type` and it is the only header a shipped
-  // fetch path reads, so a `get` that answered for every name would hide
-  // a section reaching for a header this transport does not model. The
-  // base's own header bag refuses one by name; so does this, held by
-  // `test_a_response_header_the_transport_does_not_model_is_refused`, which
-  // reads a modelled name and an unmodelled one in the same child.
+  // The only header a shipped fetch path reads; another is refused by name.
   return { ok: status >= 200 && status < 300, status,
            headers: { get: (name) => {
              if (String(name).toLowerCase() !== 'content-type') {
@@ -102,34 +97,18 @@ function commandAnswer(spec, body) {
   LEDGER.generation += 1;
   openPump();
   return jsonAnswer(spec.did === undefined ? { ok: true }
-    : { did: String(spec.did) });
+    : { did: String(spec.did), browser: spec.browser });
 }
 
-// A request the scenario never planned is recorded and then refused, and
-// the throw is the refusal: no section wraps its fetch in a catch that
-// turns one into a stream error, so a thrown refusal is readable and a
-// swallowed one is not. `byType` refuses through this same door rather
-// than a second one, which is the whole of the answer-table strictness,
-// held by `test_a_result_plan_naming_one_command_type_refuses_the_rest`
-// and by
-// `test_a_result_plan_refuses_a_name_no_scenario_wrote_that_in_would_find`.
-// It is not the only throw here: `unmodelled()` is a second door, it is
-// not recorded, and `test_a_headers_bag_a_poll_with_no_command_and_a_
-// twice_registered_selector` reaches it and pins the message it throws.
+// A request the scenario never planned is recorded, then refused by a throw,
+// `byType` names included.
 function refuse(target) {
   REFUSALS.push({ n: REQUESTS.length, target: String(target) });
   throw new Error('unexpected request ' + String(target));
 }
 
-// The anchored envelope for the first N polls a plan says to skip, or
-// null once they are spent.
-//
-// The transport validates no plan member: `drive.route` stores the spec
-// a scenario wrote, so a `byType`, a `wrong` or a `stale` of the wrong
-// shape coerces rather than refuses. Each member is counted separately
-// so a plan naming two of them cannot spend one's count against the
-// other's; no plan in the tree names both today, so nothing holds the
-// two counters together.
+// The anchored envelope for the first N polls a plan says to skip, or null
+// once they are spent. The plan's members are not validated.
 function leading(spec, key, shape, anchored) {
   if (spec[key] === undefined) return null;
   LEDGER[key] += 1;
@@ -137,12 +116,8 @@ function leading(spec, key, shape, anchored) {
     ? Object.assign({}, anchored, shape) : null;
 }
 
-// Anchored on the command the transport actually received, so a default
-// envelope is a result the section can match. An `envelope` in the plan
-// is answered verbatim, which is how a scenario plants a wrong one: a
-// fake that repaired it would not be able to tell a wrong result from a
-// right one, and the section under test would be the only thing that
-// could.
+// A default envelope is anchored on the command received, so it matches. A
+// plan's own `envelope` is answered verbatim: that is how a wrong one is set.
 function resultAnswer(target, spec) {
   const command = LEDGER.command;
   const anchored = command === null ? null : {
@@ -163,34 +138,16 @@ function resultAnswer(target, spec) {
   if (!anchored) {
     throw unmodelled('a result poll before any command for', target);
   }
-  // `byType` is how one `/result` plan answers a different result for a
-  // different command TYPE: the type is read off the command the
-  // transport received, and the patch is applied to the envelope it
-  // anchored, so the delivery id and generation the loop matched on stay
-  // the real ones. Any name that is not an OWN key of the table is
-  // refused like an unplanned target, which is what the check below is
-  // for; `test_a_result_plan_refuses_a_name_no_scenario_wrote_that_in_
-  // would_find` drives five `Object.prototype` names, so the guarantee
-  // here is the `hasOwnProperty`, not the sample.
+  // `byType` patches the anchored envelope by the type of the command received.
   if (spec.byType !== undefined) {
-    // `hasOwnProperty`, not `in`: `in` walks the prototype, so a type
-    // named `toString` would pass the check and be answered with the
-    // anchored envelope and nothing else -- a result-less poll the
-    // shipped loop accepts, from a plan nobody wrote.
+    // Not `in`, which would find a type named `toString`.
     if (!Object.prototype.hasOwnProperty.call(spec.byType, command.type)) {
       refuse(target);
     }
     return jsonAnswer(Object.assign({}, anchored, spec.byType[command.type]));
   }
-  // A plan may declare how many leading polls carry an envelope the
-  // shipped loop has to skip, which is what the two shared-slot states
-  // look like before the result is the caller's: `wrong` is a result left
-  // by another command, `stale` is one that has not been stamped with a
-  // generation yet. Each is the anchored envelope with ONE member
-  // changed, so the loop reaches the branch that member is read in --
-  // `api.js:150` for `wrong`, `api.js:152` for `stale` -- and the count
-  // says how many times it looked. The case that uses these reads the
-  // envelopes back, because the count cannot say which member differed.
+  // The two states of a shared slot before the result is the caller's: `wrong`
+  // is another command's result, `stale` has no generation yet.
   const skipped = leading(spec, 'wrong', { id: 'a command this is not' },
                           anchored)
     || leading(spec, 'stale', { resultGeneration: 0 }, anchored);
@@ -256,13 +213,8 @@ const drive = {
 
 const pause = (ms) => new Promise((resolve) => realSetTimeout(resolve, ms));
 
-// `settle()` is the base's own `setImmediate`, and a command in flight is
-// a parked poll sleep no scenario can reach from outside its own `await`.
-// So an immediate keeps turning the pump while a command window is open
-// and runs its callback only once there is nothing left to spend. One
-// `settle()` is then what a scenario needs to let a command finish: the
-// sleep is spent, the poll and consume legs resolve in the microtask
-// cascade that follows it, and that cascade is what renders.
+// So one `settle()` lets a command in flight finish: the pump turns while its
+// window is open, and the callback runs once nothing is left to spend.
 globalThis.setImmediate = (callback) => hostImmediate(function turn() {
   if (PUMP.open && spendOne()) { hostImmediate(turn); return; }
   callback();

@@ -133,10 +133,8 @@ class DashEl extends El {
 }
 El = DashEl;
 
-// Every `innerHTML` assignment in the shipped sections is one bare
-// `<div class="...">` holding text, or the empty string, so the parser is
-// held to that shape and refuses the rest by naming the assignment rather
-// than producing an empty list.
+// The shipped sections assign one bare `<div class="...">` with text, or
+// the empty string; anything else is refused by name.
 function parseFragment(html) {
   const text = String(html).trim();
   if (text === '') return null;
@@ -199,27 +197,11 @@ globalThis.setInterval = (callback, delay, ...extra) => (
   sectionPark('interval', callback, delay, ...extra));
 globalThis.clearInterval = (id) => { sectionClearParked(id); };
 
-// A parked clock would strand every command inside its first poll:
-// `api.js` waits 250 ms between result attempts and a scenario can never
-// drive that from outside its own `await`. So a command window opens when
-// a `/command` is answered, and the pump spends one timeout parked inside
-// it per turn, adding its delay to the virtual clock. The shipped loop
-// then spends its 15 s budget the way it spends it -- sixty 250 ms
-// attempts -- instead of fifteen thousand attempts that take as long as
-// the budget itself. Outside a window nothing runs, which is what makes
-// a two-click `armedAction` and a toast that has not faded assertable.
-//
-// The window spends the poll sleep and nothing else. `api.js` parks no
-// other timer, so the delay it polls at identifies it: a slot the window
-// did not open for is stepped over, never fired, and stays in
-// `drive.live()` for the scenario to fire itself. A window that found no
-// spendable slot has nothing to advance, and closes rather than spinning
-// on a turn that can never move.
-//
-// A command timing out in a section suite is the signal to re-measure
-// `api.js:142` against this line, not to suspect the harness: a cadence
-// that no longer matches leaves nothing spendable and every command hangs
-// to its bound, which is loud rather than green.
+// `api.js` sleeps between result polls, which no scenario can drive from
+// outside its own `await`. So an answered `/command` opens a window in which
+// the pump fires those sleeps, one a turn, on the virtual clock. It knows them
+// by their delay and leaves every other timer parked. Every command timing
+// out means that the cadence below no longer matches `api.js`.
 const POLL_CADENCE_MS = 250;
 const PUMP = { open: false, at: 0, delay: 0 };
 
@@ -250,32 +232,9 @@ function openPump() {
   hostImmediate(pumpStep);
 }
 
-// The bus the dashboard hands every section as its second argument, and
-// it follows `app.js` on all three points a scenario can observe: `emit`
-// catches a listener's failure and reports it through `console.error` so
-// one bad listener cannot silence the rest, `on` hands back the
-// unsubscribe it stored, and the dispatch iterates LIVE, so a listener
-// registered during a dispatch is reached by the dispatch that registered
-// it. That last one is a property of JavaScript iteration, not a choice:
-// iterating a copy would model a collection the shipped `Set` does not
-// have, and a control pinning the copy would be pinning the fake.
-//
-// The collection here is an Array where `app.js` uses a `Set`, and that
-// is a gap rather than a fourth claim. `unsubscribe` behaves the same
-// either way -- it drops one registration, the way `Set.delete` does.
-// What the Array differs on is a re-registration of a function already
-// listening: a `Set` keeps it in place, and a `push` moves it to the end,
-// so the two dispatch it at different points. The other difference is
-// that the same function registered twice fires twice here and once
-// there. Nothing shipped reaches either today: the three `bus.on` call
-// sites -- `overview.js:110`, `tabs.js:198` and `_util.js:90` -- each
-// register a fresh arrow, and none is registered twice. The gap is one
-// a NEW section could walk into, and `_util.js:90` is the way in:
-// `bindTabSelector` is an EXPORTED helper, so a section that calls it
-// off the mount path -- a button handler, a timer, another listener --
-// registers outside mount, where the push orders it differently from
-// the Set. RULE FOR A NEW SECTION: register a bus listener during
-// `mount`, and nowhere else.
+// Like the bus of `app.js`: a failing listener is reported and silences no
+// other, `on` answers the unsubscribe, and the dispatch iterates live. An
+// Array where `app.js` has a `Set`: one function registered twice fires twice.
 const bus = {
   on(fn) {
     LISTENERS.push(fn);

@@ -43,6 +43,8 @@ def register(mcp, bridge):
                 raise ValueError(
                     f'quality must be an integer from 1 to 100; got '
                     f'{quality}')
+            if format != 'jpeg':
+                raise ValueError("quality needs format='jpeg'")
             fields['quality'] = quality
         if chrome_tab is not None:
             fields['tabId'] = int(chrome_tab)

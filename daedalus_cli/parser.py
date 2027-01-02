@@ -9,6 +9,8 @@ from .transport import (NET_CAPTURE_MAX, capture_limit, chrome_tab_id,
                         positive_timeout, quality_limit)
 
 _TAB_HELP = 'Chrome tab ID (default: DAEDALUS_ID, else the active tab)'
+_EVAL_TIMEOUT_HELP = ('Seconds to wait for the result (default 15); the '
+                      'script itself is ended after 10')
 _NAMED_TAB_HELP = 'Chrome tab ID (default: DAEDALUS_ID)'
 
 
@@ -41,7 +43,7 @@ def build_parser():
                    help="Don't wait for result")
     _add_broadcast(s)
     s.add_argument('-t', '--timeout', type=positive_timeout, default=15,
-                   help='Result timeout seconds (default 15)')
+                   help=_EVAL_TIMEOUT_HELP)
 
     s = sub.add_parser('exec', help='Send inline JS code')
     s.add_argument('id', help='Command ID')
@@ -50,7 +52,7 @@ def build_parser():
                    help="Don't wait for result")
     _add_broadcast(s)
     s.add_argument('-t', '--timeout', type=positive_timeout, default=15,
-                   help='Result timeout seconds (default 15)')
+                   help=_EVAL_TIMEOUT_HELP)
 
     s = sub.add_parser('result', help='Fetch latest result')
     s.add_argument('-c', '--consume', action='store_true',
@@ -80,11 +82,14 @@ def build_parser():
 
     s = sub.add_parser('screenshot', help='Capture screenshot via extension')
     s.add_argument('--id', default='_ss', help='Command ID (default _ss)')
-    s.add_argument('-o', '--output', help='Save screenshot to local file')
+    s.add_argument('-o', '--output',
+                   help='Save screenshot to local file; .png, .jpg or .jpeg '
+                        'chooses the format')
     s.add_argument('-f', '--format', choices=['png', 'jpeg'],
-                   help='Image format (default png)')
+                   help='Image format (default: by the ending of -o, else '
+                        'png)')
     s.add_argument('-q', '--quality', type=quality_limit,
-                   help='JPEG quality (1-100)')
+                   help='JPEG quality (1-100); refused for a PNG')
     s.add_argument('--chrome-tab', type=chrome_tab_id,
                    help=_TAB_HELP)
     s.add_argument('-t', '--timeout', type=positive_timeout, default=15,

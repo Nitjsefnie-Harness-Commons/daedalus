@@ -138,19 +138,20 @@ def test_set_sends_no_flag_field_and_an_untrimmed_value(_tmp):
 
 
 def test_set_sends_the_domain_when_one_was_typed(_tmp):
-    report = _run('container.find("[data-role=q]").value = "a.test";\n'
-                  'container.find("[data-role=su]")'
+    # With no query there is no listing to refresh.
+    report = _run('container.find("[data-role=su]")'
                   '.value = "https://shop.example.com/";\n'
                   'container.find("[data-role=sn]").value = "k";\n'
                   'container.find("[data-role=sd]").value = "  .a.test  ";\n'
                   'container.find("[data-role=sp]").value = "/deep";\n'
                   'button("SET").click();\n' + SETTLED
                   + 'sectionReport({ toasts: toasts() });\n',
-                  answers=(EMPTY, SET))
+                  answers=(SET,))
     sent = shared.commands(report)[0]
     assert sent['domain'] == '.a.test', report
     assert sent['path'] == '/deep', report
-    assert shared.types(report) == ['set-cookie', 'cookies'], report
+    assert shared.types(report) == ['set-cookie'], report
+    assert report['toasts'] == [{'type': 'ok', 'text': 'set k'}], report
 
 
 def test_a_set_without_a_url_or_a_name_sends_nothing(_tmp):

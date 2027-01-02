@@ -630,3 +630,44 @@ def test_a_record_whose_tab_is_closed_can_be_removed(_tmp):
                            " { error: 'No tab with id: 11.' });\n",))
     assert [entry['tabId'] for entry in _store(report)] == [''], report
     assert [toast['type'] for toast in report['toasts']] == ['ok'], report
+
+
+CLOSED_TAB = ('container.find("[data-role=tab]").value = "11";\n'
+              'TABS.shift();\n'
+              'bus.emit({ type: "tab-unregistered" });\n' + SETTLED
+              + 'container.find("[data-role=css]").value = "a{}";\n')
+
+
+def test_a_rule_for_a_closed_tab_is_not_sent(_tmp):
+    report = _run(SETTLED + CLOSED_TAB
+                  + 'button("INJECT").click();\n' + SETTLED
+                  + 'button("REMOVE").click();\n' + SETTLED
+                  + 'sectionReport({ toasts: toasts() });\n',
+                  setup=TABS_ONLY, answers=(INJECTED,))
+    assert shared.commands(report) == [], report
+    assert report['toasts'] == 2 * [{
+        'type': 'err',
+        'text': 'The chosen tab is closed. Choose again.'}], report
+
+
+def test_without_a_browser_an_inject_fails_at_once_and_stays_removable(_tmp):
+    report = _run('container.find("[data-role=css]").value = "a{}";\n'
+                  'button("INJECT").click();\n' + SETTLED
+                  + 'sectionReport({ toasts: toasts() });\n',
+                  setup=TABS_ONLY, plan=shared.COMMAND.replace(
+                      '-1\'', '-1\', browser: \'absent\''))
+    assert shared.legs(report)['poll'] == [], report
+    assert report['toasts'][0]['text'].startswith(
+        'No browser is connected to the bridge'), report
+    assert 'failed' not in _store(report)[-1], report
+
+
+def test_a_result_the_bridge_refused_shows_its_reason(_tmp):
+    report = _run('container.find("[data-role=css]").value = "a{}";\n'
+                  'button("INJECT").click();\n' + SETTLED
+                  + 'sectionReport({ toasts: toasts() });\n',
+                  setup=TABS_ONLY, answers=(
+                      "answer('inject-css',"
+                      " { error: { message: 'too deeply nested' } });\n",))
+    assert report['toasts'] == [
+        {'type': 'err', 'text': 'too deeply nested'}], report

@@ -528,9 +528,9 @@ def test_a_tab_selector_follows_every_lifecycle_event(_tmp):
     assert any('RETITLED' in label
                for label in seen['afterUpdate']['labels']), seen
     assert seen['afterUpdate']['selected'] == '22', seen
-    assert seen['afterUnregister']['offered'] == ['', '11'], seen
-    assert seen['afterUnregister']['selected'] != '22', seen
-    assert seen['afterSync'] == ['', '11', '33'], seen
+    assert seen['afterUnregister'] == {
+        'offered': ['', '11', 'closed'], 'selected': 'closed'}, seen
+    assert seen['afterSync'] == ['', '11', '33', 'closed'], seen
 
 
 def test_every_tab_selector_uses_the_shared_controller(_tmp):

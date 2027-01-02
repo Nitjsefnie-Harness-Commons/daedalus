@@ -311,6 +311,10 @@ def test_a_delete_that_shrinks_total_clamps_the_pager_to_the_last_page(_tmp):
     assert seen['afterDelete'] == {
         'meta': '1–50 / 50', 'prevDisabled': True, 'nextDisabled': True,
         'rows': 50}, seen
+    # The Screenshot panel drops its pictures on this.
+    assert seen['emitted'] == [{
+        'type': 'uploads-deleted', 'path': 'up51/f51.txt',
+        '__internal': True}], seen
     assert seen['listingTargets'] == [
         '/upload?limit=50&offset=0', '/upload?limit=50&offset=50',
         '/upload?limit=50&offset=50', '/upload?limit=50&offset=0'], seen
@@ -349,11 +353,11 @@ const imageTargets = [];
 let consumeTarget = '';
 globalThis.fetch = async (target, init = {}) => {
   const method = init.method || 'GET';
-  if (target === '/tabs' && method === 'GET') {
-    return jsonResponse([
-      { tabId: '11', title: 'first', url: '', age: 0 },
-      { tabId: '22', title: 'second', url: '', age: 0 },
-    ]);
+  if (target.startsWith('/tabs') && method === 'GET') {
+    const tabs = [{ tabId: '11', title: 'first', url: '', age: 0 },
+      { tabId: '22', title: 'second', url: '', age: 0 }];
+    return jsonResponse(target === '/tabs' ? tabs
+      : { browser: 'connected', tabs });
   }
   if (target === LISTING && method === 'GET') {
     return jsonResponse({ items: uploads.slice(), total: uploads.length,
@@ -396,7 +400,8 @@ const { mount } = await bounded(
 );
 phase('dashboard module imported');
 phase('dashboard call started');
-const bus = { on() {} };
+const heard = [];
+const bus = { on: (fn) => heard.push(fn) };
 let container = new El('div');
 mount(container, bus);
 await bounded(settle(), 'initial mount', _dashnodeStepTimeoutMs);
@@ -422,8 +427,16 @@ mount(container, bus);
 await bounded(settle(), 'remount', _dashnodeStepTimeoutMs);
 capture('11');
 await bounded(settle(), 'remounted capture', _dashnodeStepTimeoutMs);
+const pictures = () => container.all().filter((el) => el.tag === 'img').length;
+const shown = [pictures()];
+uploads.length = 0;
+for (const fn of heard) {
+  fn({ type: 'uploads-deleted', path: '', __internal: true });
+}
+await bounded(settle(), 'deleted uploads', _dashnodeStepTimeoutMs);
+shown.push(pictures());
 phase('dashboard call settled');
-process.stdout.write(JSON.stringify({ commands,
+process.stdout.write(JSON.stringify({ commands, shown,
   imageTargets, unplanned: UNPLANNED }));
 phase('dashboard harness finished');
 })().catch(leave);
@@ -432,7 +445,7 @@ phase('dashboard harness finished');
 
 def _repeated_captures(section):
     harness = _dashnode.DashboardNodeHarness(
-        _CAPTURE_HARNESS, bounded_steps=7, module=True, arguments=(
+        _CAPTURE_HARNESS, bounded_steps=8, module=True, arguments=(
             ROOT / 'dashboard' / 'sections' / (section + '.js'),))
     seen = json.loads(_dashnode.run_dashboard_node(harness).stdout)
     assert seen['unplanned'] == [], seen
@@ -451,6 +464,8 @@ def test_screenshot_panel_reuses_one_upload_id(_tmp):
     for index in range(1, 5):
         assert any(target.endswith(f'%2Fcapture-{index}.png')
                    for target in seen['imageTargets']), seen
+    # The capture and its four recent ones, gone with their files.
+    assert seen['shown'] == [5, 0], seen
 
 
 def test_tab_row_captures_reuse_one_upload_id(_tmp):

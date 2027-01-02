@@ -523,3 +523,15 @@ def test_a_request_with_no_body_says_which_flag_fetches_one(_tmp):
                   setup=TABS + NO_BODY, answers=(ANSWER_ONE,))
     assert '"bodyBase64": false' in report['text'], report
     assert '"body": "(no body — use bodies=on)"' in report['text'], report
+
+
+def test_a_capture_of_a_closed_tab_is_not_started(_tmp):
+    report = _run(_set('tab', CHOSEN_TAB) + 'TABS.shift();\n'
+                  'bus.emit({ type: "tab-unregistered" });\n' + SETTLED
+                  + _click('START')
+                  + 'sectionReport({ toasts: toasts() });\n',
+                  answers=(ANSWER_START,))
+    assert shared.commands(report) == [], report
+    assert report['toasts'] == [{
+        'type': 'err',
+        'text': 'The chosen tab is closed. Choose again.'}], report
