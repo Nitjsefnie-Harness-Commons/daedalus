@@ -569,25 +569,32 @@ if (mode === 'fire-and-forget') {
   onerror: (detail) => events.push('error:' + (detail && detail.error)),
 });
 flushMessages();
+const started = [...events];
+if (mode === 'ok' || mode === 'cut') hooks.forEach((hook) => hook({
+  type: 'gm-download', reqId: 1,
+  error: mode === 'cut' ? 'download interrupted: X' : null }));
+flushMessages();
 
 const outcome = mode === 'fire-and-forget' ? {
   sent: sent.filter((m) => ['openTab', 'notification'].includes(m.type)),
   acknowledged: posted.filter((m) => m.direction === 'daedalus-bg-to-page')
     .map((m) => ({ handler: m.handler, error: m.error || null })),
-} : { events };
+} : { started, events };
 process.stdout.write(JSON.stringify(outcome), () => process.exit(0));
 """
 
 
-def test_a_download_that_never_started_reaches_onerror(tmp):
+def test_a_download_settles_when_it_ended_or_never_started(tmp):
     del tmp
-    for mode, expected in (
-        ('lastError', 'error:Could not establish connection.'),
-        ('empty', 'error:background started no download'),
-        ('error', 'error:Invalid filename'), ('ok', 'load'),
+    for mode, started, expected in (
+        ('lastError', 1, 'error:Could not establish connection.'),
+        ('empty', 1, 'error:background started no download'),
+        ('error', 1, 'error:Invalid filename'), ('ok', 0, 'load'),
+        ('cut', 0, 'error:download interrupted: X'),
     ):
         actual = _run_page_harness(_DOWNLOAD_RELAY_HARNESS, mode)
-        assert actual['events'] == [expected], (mode, actual)
+        assert actual == {'started': [expected] * started,
+                          'events': [expected]}, (mode, actual)
     actual = _run_page_harness(_DOWNLOAD_RELAY_HARNESS, 'fire-and-forget')
     assert actual == {
         'sent': [{'type': 'openTab', 'url': 'about:blank', 'active': False},

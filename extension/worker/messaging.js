@@ -1,6 +1,7 @@
 /* global _takeEvalRelay, postResult, registerTab, handleHotfixReplay */
 /* global readBoundedBody, gmResponseLimit, bytesToBase64, _recordTiming */
 /* global mintSegmentSig, handleGmStorage, _stamp, _copyStamps */
+/* global handleGmDownload */
 /* exported _withRelayPriority */
 
 // Message handler (from content scripts).
@@ -289,30 +290,9 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       message: msg.text || '',
     });
   } else if (msg.type === 'download') {
-    if (typeof msg.url !== 'string') {
-      sendResponse({ error: 'download requires a string URL' });
-      return;
-    }
-    // Web URLs only: a download uses the profile's cookies, so a page-chosen
-    // URL reaches content the page could not fetch itself.
-    let protocol = '';
-    try { protocol = new URL(msg.url).protocol; } catch { /* not a URL */ }
-    if (protocol !== 'http:' && protocol !== 'https:') {
-      sendResponse({ error: 'download accepts http: and https: URLs only' });
-      return;
-    }
-    try {
-      chrome.downloads.download(
-        { url: msg.url, filename: msg.filename }, (downloadId) => {
-          if (chrome.runtime.lastError) {
-            sendResponse({ error: chrome.runtime.lastError.message });
-          } else {
-            sendResponse({ downloadId });
-          }
-        });
-    } catch (e) {
-      sendResponse({ error: (e && e.message) || String(e) });
-    }
+    handleGmDownload(msg, sender).then(
+      sendResponse,
+      (e) => sendResponse({ error: (e && e.message) || String(e) }));
     return true;
   } else if (msg.type === 'segmentJob') {
     // A failure still answers, so the page can tell a refusal from a dead worker.

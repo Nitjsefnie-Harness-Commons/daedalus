@@ -45,6 +45,7 @@ importScripts(
   'worker/evaluate.js',
   'worker/stream.js',
   'worker/gm_storage.js',
+  'worker/downloads.js',
   'worker/messaging.js');
 
 /* eslint-disable-next-line no-unused-vars */

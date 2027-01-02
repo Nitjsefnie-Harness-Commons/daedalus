@@ -150,18 +150,14 @@ function _relay(msg) {
     chrome.runtime.sendMessage({ type: 'notification', title: msg.title, text: msg.text });
     window.postMessage({ direction: 'daedalus-bg-to-page', reqId, handler: 'notification' }, '*');
   } else if (msg.handler === 'download') {
-    chrome.runtime.sendMessage({ type: 'download', url: msg.url, filename: msg.name }, (resp) => {
+    chrome.runtime.sendMessage({ type: 'download', reqId, url: msg.url, filename: msg.name }, (resp) => {
       // A sendMessage that never reaches the worker sets lastError and passes no response,
-      // so `resp && resp.error` alone would report a load for a download that never started.
+      // so `resp && resp.error` alone would miss a download that never started.
       const err = chrome.runtime.lastError && chrome.runtime.lastError.message;
       const failure = err || (resp && resp.error)
         || (!resp && 'no response from background (service worker dead?)')
         || (resp.downloadId === undefined && 'background started no download');
-      if (failure) {
-        window.postMessage({ direction: 'daedalus-bg-to-page', reqId, handler: 'download', event: 'error', error: failure }, '*');
-      } else {
-        window.postMessage({ direction: 'daedalus-bg-to-page', reqId, handler: 'download', event: 'load' }, '*');
-      }
+      if (failure) _downloadEnded(reqId, failure);
     });
   } else if (msg.handler === 'segmentJob') {
     chrome.runtime.sendMessage({ type: 'segmentJob', job: msg.job }, (resp) => {
@@ -176,6 +172,11 @@ function _relay(msg) {
       }
     });
   }
+}
+
+function _downloadEnded(reqId, error) {
+  window.postMessage({ direction: 'daedalus-bg-to-page', reqId, handler: 'download',
+    ...(error ? { event: 'error', error } : { event: 'load' }) }, '*');
 }
 
 function _stamped(timing, name) {
@@ -200,6 +201,8 @@ _onMessage((e) => {
 chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   if (msg.type === 'gm-slice') {
     sendResponse(_takeSlice(msg));
+  } else if (msg.type === 'gm-download') {
+    _downloadEnded(msg.reqId, msg.error);
   } else if (msg.type === 'eval') {
     window.postMessage({
       direction: 'daedalus-eval', id: msg.id,
