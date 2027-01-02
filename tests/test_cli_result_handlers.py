@@ -26,54 +26,22 @@ def _rendered(out):
     return out.replace('<-', IN)
 
 
-def test_do_result_asks_for_the_broadcast_result_when_no_tab_is_set(tmp):
+def test_do_result_asks_for_the_named_tab_and_prints_what_is_held(tmp):
     # No tab: the path carries no query at all, not an empty one.
     del tmp
-    _recorded, out = run_cli(
-        ['result'], [_answered_result()], module=commands_eval,
-        plan=[_api_get('/result')],
-        target_tab='', token=TOK)
-
-    assert _rendered(out) == f'{IN} job1\nok\n', repr(out)
-
-
-def test_do_result_adds_the_consume_flag_only_when_it_was_asked(tmp):
-    # `-c` changes the query only; the rendered line equals the unconsumed
-    # arm's.
-    del tmp
-    _recorded, out = run_cli(
-        ['result', '-c'], [_answered_result(tabId='tab0')],
-        module=commands_eval, plan=[_api_get('/result?tab=tab0&consume=1')],
-        target_tab='tab0', token=TOK)
-
-    assert _rendered(out) == f'{IN} job1  tab=tab0\nok\n', repr(out)
-
-
-def test_do_result_says_so_when_nothing_is_pending(tmp):
-    del tmp
-    _recorded, out = run_cli(
-        ['result'], [{'pending': True}], module=commands_eval,
-        plan=[_api_get('/result?tab=tab0')], target_tab='tab0', token=TOK)
-
-    assert out == 'No result pending\n', repr(out)
-
-
-def test_do_result_prints_raw_json_when_asked(tmp):
-    del tmp
-    _recorded, out = run_cli(
-        ['result', '--raw'], [_answered_result()], module=commands_eval,
-        plan=[_api_get('/result?tab=tab0')], target_tab='tab0', token=TOK)
-
-    assert out == (
-        '{\n  "id": "job1",\n  "result": "ok",\n  "error": null,\n'
-        '  "ts": 1\n}\n'), repr(out)
-
-
-def test_do_result_prints_null_apart_from_an_undefined_result(tmp):
-    del tmp
-    _recorded, out = run_cli(
-        ['result'], [_answered_result(result=None, tabId='tab0')],
-        module=commands_eval,
-        plan=[_api_get('/result?tab=tab0')], target_tab='tab0', token=TOK)
-
-    assert _rendered(out) == f'{IN} job1  tab=tab0\nnull\n', repr(out)
+    held = f'{IN} job1  tab=tab0\n'
+    for flags, tab, path, answer, printed in (
+            ([], '', '/result', _answered_result(), f'{IN} job1\nok\n'),
+            (['-c'], 'tab0', '/result?tab=tab0&consume=1',
+             _answered_result(tabId='tab0'), held + 'ok\n'),
+            ([], 'tab0', '/result?tab=tab0',
+             _answered_result(result=None, tabId='tab0'), held + 'null\n'),
+            ([], 'tab0', '/result?tab=tab0', {'pending': True},
+             'No result pending\n'),
+            (['--raw'], 'tab0', '/result?tab=tab0', _answered_result(),
+             '{\n  "id": "job1",\n  "result": "ok",\n  "error": null,\n'
+             '  "ts": 1\n}\n')):
+        _recorded, out = run_cli(
+            ['result', *flags], [answer], module=commands_eval,
+            plan=[_api_get(path)], target_tab=tab, token=TOK)
+        assert _rendered(out) == printed, (flags, path, out)
