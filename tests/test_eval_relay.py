@@ -95,21 +95,14 @@ def test_main_world_injection_result_shapes_are_explicit(tmp):
 
 def test_page_replaced_evaluators_use_injection_before_cdp(tmp):
     del tmp
-    without_cdp = run_eval_with_poisoned_page_globals(False)
-    assert without_cdp == {
-        'result': 'FORGED-EVAL:2 + 2',
-        'world': 'page-main',
-        'deliveryId': 'did-poisoned',
-        'scriptingCalls': 2,
-    }, without_cdp
-
-    with_cdp = run_eval_with_poisoned_page_globals(True)
-    assert with_cdp == {
-        'result': 'FORGED-EVAL:2 + 2',
-        'world': 'page-main',
-        'deliveryId': 'did-poisoned',
-        'scriptingCalls': 2,
-    }, with_cdp
+    for cdp_available in (False, True):
+        answer = run_eval_with_poisoned_page_globals(cdp_available)
+        assert answer == {
+            'result': 'FORGED-EVAL:2 + 2',
+            'world': 'page-main',
+            'deliveryId': 'did-poisoned',
+            'scriptingCalls': 2,
+        }, (cdp_available, answer)
 
 
 def test_cdp_failure_after_dispatch_never_reruns_the_source(tmp):
