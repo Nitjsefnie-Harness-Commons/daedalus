@@ -81,7 +81,6 @@ def test_prefixed_token_and_tab_precede_legacy_environment(tmp):
 
 
 def test_only_stdout_pipe_errors_are_quiet(tmp):
-    del tmp
     # Windows reports a closed pipe as EINVAL, even on a buffered flush.
     setup = """
 import errno, sys
@@ -99,6 +98,12 @@ with patch.object(sys.stdout, '{method}', fail):
 """
         r = run_python(code, cli_env())
         assert (r.returncode, r.stderr) == (1, ''), (method, r)
+        # The same error from a stdout that is a file is reported.
+        with open(Path(tmp) / method, 'wb') as sink:
+            r = subprocess.run(
+                [sys.executable, '-c', code], env=cli_env(), cwd=_util.ROOT,
+                stdout=sink, stderr=subprocess.PIPE)
+        assert r.returncode == 1 and b'command failure' in r.stderr, r
     code = setup + "cli.DISPATCH['tabs'] = fail\ncli.main()"
     r = run_python(code, cli_env())
     assert r.returncode == 1 and 'command failure' in r.stderr, r
