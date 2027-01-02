@@ -219,10 +219,6 @@
     2139,
     7853
   ],
-  "dashboard/api.js": [
-    552,
-    3671
-  ],
   "dashboard/sections/css-injector.js": [
     906,
     5586
@@ -731,13 +727,9 @@
     2652,
     15591
   ],
-  "tests/test_cli_content_capture.py": [
-    1407,
-    9137
-  ],
   "tests/test_cli_content_hotfixes.py": [
-    1040,
-    5989
+    957,
+    5903
   ],
   "tests/test_cli_hotfixes.py": [
     448,
