@@ -21,14 +21,11 @@ async function _nextBlockRuleId() {
 async function handleBlockRequests(cmd) {
   try {
     if (!cmd.pattern) return postResult(cmd._execution, null, 'Missing pattern', 'extension');
-    // Session rules are required for tabIds. Scoping to tabs keeps the worker's own
-    // fetches (SSE, relay, result POSTs) unblocked.
-    let tabIds;
-    if (cmd.tabId) {
-      tabIds = [typeof cmd.tabId === 'number' ? cmd.tabId : parseInt(cmd.tabId)];
-    } else {
-      const tabs = await chrome.tabs.query({});
-      tabIds = tabs.map(t => t.id).filter(id => id > 0);
+    // -1 is no tab: the worker's own fetches (SSE, relay, results) stay unblocked.
+    let tabs = { excludedTabIds: [-1] };
+    if (cmd.tabId !== undefined && cmd.tabId !== null) {
+      // Chrome takes a rule for an unknown tab; `get` refuses it.
+      tabs = { tabIds: [(await chrome.tabs.get(Number(cmd.tabId))).id] };
     }
     // The bridge host is always excluded.
     let serverHost;
@@ -40,8 +37,9 @@ async function handleBlockRequests(cmd) {
       action: { type: 'block' },
       condition: {
         urlFilter: cmd.pattern,
-        resourceTypes: ['xmlhttprequest', 'media', 'other'],
-        tabIds,
+        // The default leaves pages out.
+        resourceTypes: Object.values(chrome.declarativeNetRequest.ResourceType),
+        ...tabs,
         excludedRequestDomains: serverHost ? [serverHost] : [],
       },
     };
@@ -54,7 +52,8 @@ async function handleBlockRequests(cmd) {
       });
       return id;
     });
-    await postResult(cmd._execution, { ruleId, pattern: cmd.pattern, tabIds }, null, 'extension');
+    await postResult(cmd._execution, {
+      ruleId, pattern: cmd.pattern, tabIds: tabs.tabIds || 'all' }, null, 'extension');
   } catch (e) {
     await postResult(cmd._execution, null, e.message, 'extension');
   }
@@ -70,6 +69,9 @@ async function handleUnblockRequests(cmd) {
           'ruleId must be a positive integer', 'extension');
         return;
       }
+      const existing = await chrome.declarativeNetRequest.getSessionRules();
+      const unknown = ids.filter((id) => !existing.some((r) => r.id === id));
+      if (unknown.length) throw new Error(`No block rule with id ${unknown.join(', ')}`);
       await chrome.declarativeNetRequest.updateSessionRules({
         removeRuleIds: ids,
         addRules: [],

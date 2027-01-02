@@ -196,7 +196,9 @@ def build_parser():
     s.add_argument('--all-frames', action='store_true',
                    help='Inject into all frames')
 
-    s = sub.add_parser('remove-css', help='Remove injected CSS from a tab')
+    s = sub.add_parser('remove-css',
+                       help='Remove injected CSS from a tab; only the exact '
+                            'text that was injected matches')
     g = s.add_mutually_exclusive_group(required=True)
     g.add_argument('--css', help='CSS string to remove (must match injected)')
     g.add_argument('--file', help='CSS file to remove')
@@ -206,13 +208,14 @@ def build_parser():
                    help='Remove from all frames')
 
     s = sub.add_parser('block-requests',
-                       help='Block page requests matching a URL pattern')
+                       help='Block every request of a tab, pages included, '
+                            'that matches a URL pattern')
     s.add_argument('pattern',
                    help='URL filter pattern '
                         '(e.g. "*.cdn.example.com/vod/*/seg-*")')
     s.add_argument('--chrome-tab', type=chrome_tab_id,
                    help='Restrict to this Chrome tab ID (default: '
-                        'DAEDALUS_ID, else every open tab)')
+                        'DAEDALUS_ID, else every tab, later ones included)')
 
     s = sub.add_parser('unblock-requests', help='Remove block rules')
     s.add_argument('--rule-id', type=_positive_rule_id,

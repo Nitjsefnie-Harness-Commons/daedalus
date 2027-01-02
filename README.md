@@ -160,7 +160,8 @@ run it elsewhere.
 where a command has it, wins. With neither, the commands that change a page
 (`exec`, `put`, `navigate`, `reload`, `ext-navigate`, `ext-reload`, `cdp`,
 `inject-css`, `remove-css`) refuse, and so do their MCP tools; the other
-commands take the active tab (`block-requests`: every open tab).
+commands take the active tab (`block-requests`: every tab, later ones
+included).
 
 ## GM Bridge
 

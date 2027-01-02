@@ -166,7 +166,13 @@ export function mount(container, bus) {
     if (!f.css.trim()) { toast('css is empty', 'warn'); return; }
     try {
       const r = await extCmd('remove-css', f);
-      toast(`removed ${r && r.removed} chars`, 'ok');
+      const tabId = String((r && r.tabId) || f.tabId || '');
+      const all = load();
+      const left = all.filter((s) => s.css !== f.css
+        || String(s.tabId) !== tabId || s.allFrames !== !!f.allFrames);
+      toast(left.length < all.length ? 'removed'
+        : 'asked Chrome to remove it; nothing in the list below matches', 'ok');
+      if (left.length < all.length) persist(left, 'session not removed: ');
     } catch (e) { toast(errMsg(e), 'err'); }
   });
 }

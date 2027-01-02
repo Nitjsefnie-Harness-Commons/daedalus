@@ -23,7 +23,9 @@ def test_css_commands_send_the_text_the_tab_and_the_frames_asked_for(tmp):
     path.write_text(text, encoding='utf-8')
     for command, counted, said in (
             ('inject-css', 'injected', 'Injected {} chars CSS into tab {}\n'),
-            ('remove-css', 'removed', 'Removed {} chars CSS from tab {}\n')):
+            ('remove-css', 'note',
+             'Asked Chrome to remove the CSS from tab {1};'
+             ' it does not say whether any matched\n')):
         for flags, fields, result, shown in (
                 (['--css', 'a{}', '--chrome-tab', '7'],
                  {'css': 'a{}', 'tabId': 7}, {counted: 3, 'tabId': 7}, (3, 7)),

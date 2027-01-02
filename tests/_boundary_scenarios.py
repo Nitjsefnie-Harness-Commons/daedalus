@@ -230,12 +230,13 @@ async function runRouteSnapshot() {
     id: 'block-route-snapshot',
     type: 'block-requests',
     pattern: '*://media.example.com/*',
+    tabId: 9,
     _did: 'did-block-route-snapshot',
   };
   const blockExecution = vm.runInContext(
     'dispatchCommand(blockCommand)', context);
   await waitFor(
-    () => Boolean(captureResolver) && Boolean(tabQueryResolver),
+    () => Boolean(captureResolver) && Boolean(tabResolver),
     'side operations to start');
   for (const listener of changeListeners) {
     listener({
@@ -247,7 +248,7 @@ async function runRouteSnapshot() {
   }
   captureResolver('data:image/png;base64,AA==');
   await execution;
-  tabQueryResolver([{ id: 7 }]);
+  tabResolver({ id: 9 });
   await blockExecution;
   return {
     requests: bridgeRequests(),
@@ -438,21 +439,20 @@ async function runBlockRuleRestart() {
   };
 }
 
-async function runUnblockZero() {
-  // Three rules already installed, as an operator would have.
-  rules.push({ id: 9001 }, { id: 9002 }, { id: 9003 });
-  context.unblockCommand = {
-    id: 'unblock-zero',
-    type: 'unblock-requests',
-    ruleId: 0,
-    _did: 'did-unblock-zero',
-  };
-  await vm.runInContext('dispatchCommand(unblockCommand)', context);
+async function runBlockRules() {
+  for (const fields of [
+    { type: 'block-requests', pattern: 'a' },
+    { type: 'block-requests', pattern: 'b', tabId: 7 },
+    { type: 'block-requests', pattern: 'c', tabId: 999 },
+    { type: 'unblock-requests', ruleId: 0 },
+    { type: 'unblock-requests', ruleId: [9001, 12345] },
+    { type: 'unblock-requests', ruleId: 9001 },
+  ]) {
+    context.command = { id: 'block-rules', _did: 'did-rules', ...fields };
+    await vm.runInContext('dispatchCommand(command)', context);
+  }
   return {
-    installedIds: rules.map((rule) => rule.id),
-    posted: resultPayloads.map((item) => ({
-      removed: item.result && item.result.removed, error: item.error,
-    })),
+    rules, posted: resultPayloads.map((item) => item.error || item.result),
   };
 }
 
@@ -661,7 +661,7 @@ async function run() {
   if (scenario === 'hotfix-race') return runHotfixRace();
   if (scenario === 'hotfix-quota') return runHotfixQuota();
   if (scenario === 'block-rule-restart') return runBlockRuleRestart();
-  if (scenario === 'unblock-zero') return runUnblockZero();
+  if (scenario === 'block-rules') return runBlockRules();
   if (scenario === 'clear-partitioned') return runClearPartitioned();
   if (scenario === 'dedup-restart') return runDedupAcrossRestart();
   if (scenario === 'fetch-bound') return runFetchBound();

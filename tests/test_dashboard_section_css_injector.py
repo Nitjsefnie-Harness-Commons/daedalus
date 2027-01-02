@@ -42,7 +42,7 @@ INJECTED_PLAIN = "answer('inject-css', { result: {} });\n"
 INJECTED_9 = "answer('inject-css', { result: { injected: 9, tabId: 0 } });\n"
 INJECT_REFUSED = "answer('inject-css', { error: 'cannot access the tab' });\n"
 REMOVED = "answer('remove-css', { result: {} });\n"
-REMOVED_13 = "answer('remove-css', { result: { removed: 13 } });\n"
+REMOVED_11 = "answer('remove-css', { result: { tabId: 11 } });\n"
 REMOVE_REFUSED = "answer('remove-css', { error: 'removeCSS rejected it' });\n"
 REMOVE_NO_CSS = "answer('remove-css', { error: 'no such css' });\n"
 
@@ -254,6 +254,21 @@ def test_a_failed_remove_leaves_the_session_store_alone(_tmp):
     assert len(_store(report)) == 2, report
 
 
+def test_the_toolbar_remove_takes_the_matching_record_out(_tmp):
+    for frames, said, left in (
+            ('true', 'removed', ['b{--seed:2}']),
+            ('false', 'asked Chrome to remove it; nothing in the list below'
+             ' matches', ['b{--seed:2}', 'a{--seed:1}'])):
+        report = _store_after(
+            'container.find("[data-role=css]").value = "a{--seed:1}";\n'
+            'container.find("[data-role=tab]").value = "11";\n'
+            f'container.find("[data-role=all]").checked = {frames};\n'
+            'button("REMOVE").click();\n' + SETTLED,
+            setup=SEEDED, answers=(REMOVED_11,))
+        assert [t['text'] for t in report['toasts']] == [said], report
+        assert [entry['css'] for entry in report['left']] == left, report
+
+
 def test_a_session_rows_remove_aims_at_what_the_row_recorded(_tmp):
     # The row rebuilds its fields from the stored entry, not the form. The
     # second click runs on the REBUILT tree, not a detached button.
@@ -299,7 +314,7 @@ def test_a_row_remove_that_succeeded_deletes_it_and_says_so(_tmp):
                   'del.click();\n' + SETTLED
                   + 'const rows = rowTexts(container.all()[0]);\n'
                   'sectionReport({ toasts: toasts(), rows });\n',
-                  setup=SEEDED, answers=(REMOVED_13,))
+                  setup=SEEDED, answers=(REMOVED_11,))
     assert report['toasts'] == [{'type': 'ok', 'text': 'removed'}], report
     assert [row[3] for row in report['rows'][1:]] == ['b{--seed:2}'], report
     assert len(_store(report)) == 1, report
@@ -367,7 +382,7 @@ def test_a_row_remove_the_store_refuses_says_so_and_keeps_the_row(_tmp):
     report = _run('button("remove", container).click();\n' + SETTLED
                   + 'sectionReport({ toasts: toasts(),\n'
                     '  rows: rowTexts(container.all()[0]) });\n',
-                  setup=SEEDED + QUOTA, answers=(REMOVED_13,))
+                  setup=SEEDED + QUOTA, answers=(REMOVED_11,))
     assert shared.types(report) == ['remove-css'], report
     assert report['toasts'][-1] == {
         'type': 'err',

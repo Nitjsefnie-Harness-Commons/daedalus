@@ -17,7 +17,7 @@ export function mount(container, bus) {
       h('div', {}, field('chrome tab id (optional)', h('input', { type: 'number', data: { role: 'tid' }, placeholder: 'all tabs', style: { width: '140px' } }))),
       h('div', {}, spacer(), h('button', { class: 'primary', data: { role: 'add' } }, 'ADD')),
     ),
-    h('div', { class: 'hint' }, 'Session rules only. Resource types: xmlhttprequest, media, other. Scoped to specified tab or (if blank) all currently open tabs. Extension host always excluded.'),
+    h('div', { class: 'hint' }, 'Session rules only. Every kind of request is blocked, pages included, in the specified tab or (if blank) in every tab, later ones included. Requests to the bridge and those of a page\'s service worker are never blocked.'),
   );
   container.appendChild(root);
 
