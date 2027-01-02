@@ -21,7 +21,7 @@
 /* global sseAbort, startStream, ensureKeepAlive */
 /* exported DEFAULT_SERVER, dispatchCommand */
 
-const VERSION = '0.30.0';
+const VERSION = '0.30.0.1';
 // No default server: a shipped hostname would make every install call home. The
 // extension stays idle until the options page sets a URL.
 /* eslint-disable-next-line no-unused-vars */
