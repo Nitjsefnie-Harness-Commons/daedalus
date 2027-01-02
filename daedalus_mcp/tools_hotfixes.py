@@ -58,8 +58,7 @@ def register(mcp, bridge):
         """List stored hotfixes. Returns
         {version, fixes:[{id,ts,code,permanent,match,version,lastRun,
         lastError,lastErrorAt},...]}, each but the first four only where there
-        is one; the runs since the browser started. `wait=False` returns the
-        enqueued command."""
+        is one. `wait=False` returns the enqueued command."""
         return await bridge.ext_cmd(
             '_list_hf', 'list-hotfixes', wait=wait)
 
