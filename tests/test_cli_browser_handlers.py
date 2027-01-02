@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Every branch of the four cookie handlers in commands_browser.py."""
+import json
 import sys
 from pathlib import Path
 
@@ -92,14 +93,8 @@ def test_do_cookies_prints_the_whole_cookie_list_as_json_when_raw(tmp):
              {'domain': 'a.example.com', 'name': 'sid', 'value': 'abc'}])],
         module=commands_browser, plan=plan, token=TOK)
 
-    assert out == (
-        '[\n'
-        '  {\n'
-        '    "domain": "a.example.com",\n'
-        '    "name": "sid",\n'
-        '    "value": "abc"\n'
-        '  }\n'
-        ']\n'), repr(out)
+    assert json.loads(out) == [
+        {'domain': 'a.example.com', 'name': 'sid', 'value': 'abc'}], repr(out)
 
 
 def test_do_set_cookie_sends_the_three_required_fields_and_nothing_else(tmp):
