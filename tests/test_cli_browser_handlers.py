@@ -99,8 +99,7 @@ def test_do_cookies_prints_the_whole_cookie_list_as_json_when_raw(tmp):
         '    "name": "sid",\n'
         '    "value": "abc"\n'
         '  }\n'
-        ']\n'
-        '1 cookies\n'), repr(out)
+        ']\n'), repr(out)
 
 
 def test_do_set_cookie_sends_the_three_required_fields_and_nothing_else(tmp):

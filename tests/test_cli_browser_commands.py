@@ -213,7 +213,7 @@ def test_do_fetch_timings_asks_without_a_reset_and_renders_the_table(tmp):
 def test_do_fetch_timings_carries_the_reset_flag_only_when_it_was_given(tmp):
     del tmp
     recorded, out = run_cli(
-        ['fetch-timings', '--reset'], [_timings(FIRST)],
+        ['fetch-timings', '--reset'], [_timings(FIRST, native=True)],
         module=commands_browser,
         plan=[_ext_cmd('_fetch_timings', 'fetch-timings', {'reset': True})],
         token=TOK)
@@ -221,7 +221,7 @@ def test_do_fetch_timings_carries_the_reset_flag_only_when_it_was_given(tmp):
     assert recorded.calls == [('_fetch_timings', 'fetch-timings',
                                {'reset': True})], recorded.calls
     assert out == (
-        'Fetch timings: 1 entries  nativeToBase64=False\n'
+        'Fetch timings: 1 entries  nativeToBase64=True\n'
         f'{COLUMNS}\n'
         'GET       200      1.00M        1       11        2       14  '
         'https://cdn.example.com/first.ts\n'
@@ -230,16 +230,14 @@ def test_do_fetch_timings_carries_the_reset_flag_only_when_it_was_given(tmp):
 
 
 def test_do_fetch_timings_prints_the_buffer_as_json_when_raw(tmp):
-    # native=True here so the header's two spellings are held apart.
     del tmp
     _recorded, out = run_cli(
         ['fetch-timings', '--raw'],
-        [_timings(FIRST, count=7, native=True)],
+        [_timings(FIRST, count=7)],
         module=commands_browser,
         plan=[_ext_cmd('_fetch_timings', 'fetch-timings', {})], token=TOK)
 
     assert out == (
-        'Fetch timings: 7 entries  nativeToBase64=True\n'
         '[\n'
         '  {\n'
         '    "method": "GET",\n'

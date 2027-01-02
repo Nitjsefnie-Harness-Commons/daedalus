@@ -22,10 +22,10 @@ def do_cookies(args):
     cookies = res.get('result', [])
     if args.raw:
         print(json.dumps(cookies, indent=2, ensure_ascii=False))
-    else:
-        for c in cookies:
-            print(f'  {c.get("domain", "")}  '
-                  f'{c.get("name", "")}={c.get("value", "")}')
+        return
+    for c in cookies:
+        print(f'  {c.get("domain", "")}  '
+              f'{c.get("name", "")}={c.get("value", "")}')
     print(f'{len(cookies)} cookies')
 
 
@@ -132,12 +132,12 @@ def do_fetch_timings(args):
         fields['reset'] = True
     result = ext_cmd('_fetch_timings', 'fetch-timings', **fields)
     timings = result.get('timings', [])
-    count = result.get('count', 0)
-    has_native = result.get('hasNativeToBase64', False)
-    print(f'Fetch timings: {count} entries  nativeToBase64={has_native}')
     if args.raw:
         print(json.dumps(timings, indent=2, ensure_ascii=False))
         return
+    count = result.get('count', 0)
+    has_native = result.get('hasNativeToBase64', False)
+    print(f'Fetch timings: {count} entries  nativeToBase64={has_native}')
     if not timings:
         print('(empty)')
         return
