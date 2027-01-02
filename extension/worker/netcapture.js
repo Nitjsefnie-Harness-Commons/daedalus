@@ -165,7 +165,8 @@ async function handleNetCapture(cmd) {
     await _wakeTab(chromeTabId, cmd._execution);
 
     // Published only after attach and Network.enable succeed: earlier, the next
-    // call would answer `already: true` over an unattached tab. The claim can only join a kept CDP session's.
+    // call would answer `already: true` over an unattached tab. The claim can
+    // only join a kept CDP session's.
     let claim = null;
     try {
       claim = cdpClaimAttachment(chromeTabId);

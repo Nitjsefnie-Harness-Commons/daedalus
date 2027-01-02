@@ -38,9 +38,9 @@ def register(mcp, bridge):
     async def net_capture_stop(chrome_tab: int | None = None,
                                bodies: bool = False,
                                wait: bool = True) -> dict:
-        """Stop capture and return the buffered requests; `dropped` counts
-        older ones. `bodies=True` fetches bodies. `wait=False`: the
-        enqueued command."""
+        """Stop capture and return buffered requests; `dropped` counts
+        older ones. `bodies=True` fetches bodies. `wait=False`:
+        the command."""
         fields: dict = {}
         if chrome_tab is not None:
             fields['tabId'] = int(chrome_tab)
