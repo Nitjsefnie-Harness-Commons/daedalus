@@ -120,14 +120,17 @@ for (answer of [{}, { note: 'a Map has no JSON form' }]) {
   await bounded(settle(), 'a run without a value', _dashnodeStepTimeoutMs);
   empty.push(container.find('[data-role=result]').textContent);
 }
+tabs = [];
+for (const fn of listeners) fn({ type: 'tab-unregistered' });
+await bounded(settle(), 'the chosen tab closes', _dashnodeStepTimeoutMs);
 phase('dashboard call settled');
 process.stdout.write(JSON.stringify(
   { refused, activeTab, targeted, activeTabChosen, targetedLabel,
     chosenStatusAfter, highTimeout, lowTimeout, empty,
-    unplanned: UNPLANNED }));
+    closed: sel.value, unplanned: UNPLANNED }));
 phase('dashboard harness finished');
 })().catch(leave);
-    """, bounded_steps=10, module=True, arguments=(
+    """, bounded_steps=11, module=True, arguments=(
         ROOT / 'dashboard' / 'sections' / 'eval.js',))
 
 
@@ -151,6 +154,7 @@ def test_run_refuses_an_empty_target_and_names_where_untargeted_code_runs(
         assert 'active tab' in text.lower(), seen
         assert 'all tabs' not in text.lower(), seen
     assert seen['targeted'] == {'puts': 2, 'tab': '11'}, seen
+    assert seen['closed'] == '', seen
 
 
 def test_an_active_tab_run_sends_no_tab_even_with_a_tab_selected(_tmp):
