@@ -80,7 +80,6 @@ export function bindTabSelector(select, options) {
     // The Eval panel's empty choice is no choice; the other panels' is the active tab.
     if (emptyLabel === null) chooseTab(select, current);
     else if (Array.from(select.options).some((o) => o.value === current)) select.value = current;
-    else select.value = '';
   }
 
   populate();
