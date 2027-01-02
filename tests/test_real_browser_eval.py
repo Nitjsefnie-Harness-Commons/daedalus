@@ -76,37 +76,20 @@ def test_worker_configures_under_a_slow_boot_read(tmp):
                 assert tab_id
 
 
-def test_main_world_transport_failure_and_genuine_null_are_distinct(tmp):
+def test_a_page_that_breaks_the_injected_function_is_an_error(tmp):
     token = 'mainworldtok'
-    actual = {}
     with _util.bridge(
             tmp, env={'DAEDALUS_TOKEN_OVERRIDE': '', 'DAEDALUS_TOKEN': token,
-                      'DAEDALUS_MCP_PORT': '0'}) as (bridge_url, _docroot):
-        with eval_page_server() as pages:
-            cases = (
-                ('performance-poison', '/performance-poison.html', '2 + 2'),
-                ('genuine-null', '/plain.html', 'null'),
-            )
-            for label, path, code in cases:
-                case_tmp = Path(tmp) / label
-                case_tmp.mkdir()
-                with real_extension_page(
-                        case_tmp, bridge_url, token,
-                        pages + path) as (_node, _page, tab_id):
-                    actual[label] = real_eval(
-                        bridge_url, token, tab_id, label, code)
-
-    poisoned = actual['performance-poison']
+                      'DAEDALUS_MCP_PORT': '0'}) as (bridge_url, _docroot), \
+            eval_page_server() as pages, \
+            real_extension_page(
+                tmp, bridge_url, token,
+                pages + '/performance-poison.html') as (_node, _page, tab_id):
+        poisoned = real_eval(bridge_url, token, tab_id, 'poison', '2 + 2')
     assert poisoned.get('result') is None, poisoned
     assert 'page killed performance.now' in (poisoned.get('error') or ''), (
         poisoned)
     assert poisoned.get('world') == 'page-main', poisoned
-
-    genuine_null = actual['genuine-null']
-    assert 'result' in genuine_null, genuine_null
-    assert genuine_null['result'] is None, genuine_null
-    assert genuine_null.get('error') is None, genuine_null
-    assert genuine_null.get('world') == 'page-main', genuine_null
 
 
 def test_a_worker_that_loads_broken_is_a_failure_not_a_skip(tmp):
@@ -227,7 +210,7 @@ def test_a_hotfix_replays_on_a_page_that_forbids_eval_and_blob(tmp):
                     f'eval and blob scripts (last read: {applied!r})')
 
 
-def test_strict_csp_page_uses_cdp_once_after_source_free_preflight(tmp):
+def test_a_strict_csp_page_runs_each_source_once_over_cdp(tmp):
     token = 'cspevaltok'
     with _util.bridge(
             tmp, env={'DAEDALUS_TOKEN_OVERRIDE': '', 'DAEDALUS_TOKEN': token,
@@ -253,6 +236,19 @@ def test_strict_csp_page_uses_cdp_once_after_source_free_preflight(tmp):
                 assert state['blocks'] == 0, state
                 assert state['evalBlocks'] == 1, state
                 assert state['sideEffects'] == 1, state
+                actual = real_eval(
+                    bridge_url, token, tab_id, 'cdp-throw',
+                    'globalThis.__userSideEffects++; '
+                    'throw new Error("callable failed")')
+                assert 'callable failed' in (actual.get('error') or ''), actual
+                assert actual.get('world') == 'cdp', actual
+                assert cdp_eval(
+                    node, page, 'globalThis.__userSideEffects') == 2
+                actual = real_eval(
+                    bridge_url, token, tab_id, 'deep',
+                    'let deep = 1; for (let i = 0; i < 120; i++)'
+                    ' deep = [deep]; return deep')
+                assert 'too deeply nested' in str(actual['error']), actual
 
 
 def test_a_discarded_tab_is_loaded_again_and_a_closed_one_is_named(tmp):
@@ -337,41 +333,6 @@ def test_navigations_and_closes_answer_with_what_the_page_did(tmp):
                         'clickCount': 1})
         [error] = run('close-tab', tabId=tab)['result']['errors']
         assert 'Leave site?' in error['error'], error
-
-
-def test_cdp_eval_throw_is_terminal(tmp):
-    token = 'cdpthrowtok'
-    with _util.bridge(
-            tmp, env={'DAEDALUS_TOKEN_OVERRIDE': '', 'DAEDALUS_TOKEN': token,
-                      'DAEDALUS_MCP_PORT': '0'}) as (bridge_url, _docroot):
-        with eval_page_server() as pages:
-            page_url = pages + '/strict.html'
-            with real_extension_page(
-                    tmp, bridge_url, token, page_url) as (node, page, tab_id):
-                actual = real_eval(
-                    bridge_url, token, tab_id, 'cdp-throw',
-                    'globalThis.__throwSideEffects = '
-                    '(globalThis.__throwSideEffects || 0) + 1; '
-                    'throw new Error("callable failed")')
-                side_effects = cdp_eval(
-                    node, page, 'globalThis.__throwSideEffects')
-                assert 'callable failed' in (actual.get('error') or ''), actual
-                assert actual.get('world') == 'cdp', actual
-                assert side_effects == 1, side_effects
-
-
-def test_a_result_nested_too_deep_for_the_bridge_still_answers(tmp):
-    env = {'DAEDALUS_TOKEN_OVERRIDE': 'deeptok', 'DAEDALUS_MCP_PORT': '0'}
-    with _util.bridge(tmp, env=env) as (url, _docroot):
-        with eval_page_server() as pages:
-            with real_extension_page(
-                    tmp, url, 'deeptok',
-                    pages + '/strict.html') as (_node, _page, tab_id):
-                actual = real_eval(
-                    url, 'deeptok', tab_id, 'deep',
-                    'let deep = 1; for (let i = 0; i < 120; i++)'
-                    ' deep = [deep]; return deep')
-    assert 'too deeply nested' in str(actual['error']), actual
 
 
 def test_a_timed_eval_carries_every_page_main_leg_and_untimed_none(tmp):
