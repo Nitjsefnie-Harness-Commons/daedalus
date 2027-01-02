@@ -26,6 +26,8 @@ const created = [];
 let createCalls = 0;
 const downloaded = [];
 let downloadCalls = 0;
+const session = {};
+const told = [];
 
 const chrome = {
   storage: {
@@ -36,6 +38,11 @@ const chrome = {
       }),
       set: async () => {},
       remove: async () => {},
+    },
+    session: {
+      get: async (key) => ({ [key]: session[key] }),
+      set: async (entries) => { Object.assign(session, entries); },
+      remove: async (key) => { delete session[key]; },
     },
     onChanged: eventTarget(),
   },
@@ -51,7 +58,7 @@ const chrome = {
       return Promise.resolve([]);
     },
     get: async (tabId) => ({ id: tabId, url: '', title: '' }),
-    sendMessage: async () => {},
+    sendMessage: async (...message) => { told.push(message); },
     // Callback-style, as messaging.js calls it. The callback is delivered
     // one microtask after create() returns, as the shipped API delivers its
     // callback asynchronously: a listener that returned before the callback
@@ -85,42 +92,23 @@ const chrome = {
       queueMicrotask(() => callback({ id: 100 + created.length }));
     },
   },
-  downloads: {
-    // Callback-style, as messaging.js calls it. The callback is delivered
-    // one microtask after download() returns, as the shipped API delivers
-    // its callback asynchronously: a listener that returned before the
-    // callback fired only still holds the response channel if it returned
-    // true. The real API validates its arguments before doing anything, so
-    // a non-string url is refused with a synchronous TypeError exactly as
-    // the shipped API refuses one.
-    download(details, callback) {
-      downloadCalls += 1;
-      if (typeof details.url !== 'string') {
-        throw new TypeError('url: expected string');
-      }
-      downloaded.push(details);
-      if (mode === 'download-sync-throw') {
-        throw new Error('synchronous refusal');
-      }
-      if (mode === 'download-refused') {
-        queueMicrotask(() => {
-          chrome.runtime.lastError = { message: 'Download refused' };
-          try {
-            callback(undefined);
-          } finally {
-            chrome.runtime.lastError = null;
-          }
-        });
-        return;
-      }
-      if (mode !== 'download-guard' && mode !== 'download-scheme') {
-        throw new Error('unmodeled download mode: ' + mode);
-      }
-      queueMicrotask(() => callback(5000 + downloaded.length));
-    },
-  },
 """ + INERT_WORKER_APIS + r"""
 };
+// The third download has ended before anyone could look it up.
+Object.assign(chrome.downloads, {
+  onChanged: eventTarget([], true),
+  download(details) {
+    downloadCalls += 1;
+    downloaded.push(details);
+    if (mode === 'download-sync-throw') throw new Error('Download refused');
+    return mode === 'download-refused'
+      ? Promise.reject(new Error('Download refused'))
+      : Promise.resolve(5000 + downloaded.length);
+  },
+  search: async ({ id }) => [id === 5003
+    ? { id, state: 'interrupted', error: 'SERVER_FAILED' }
+    : { id, state: 'in_progress' }],
+});
 
 // The shared gate's in-scope contract. The gate answers only what the
 // scenario declared and records every request it sees. The page's fetch goes
@@ -212,7 +200,8 @@ function send(message) {
     };
     try {
       for (const listener of messageListeners) {
-        if (listener(message, { tab: { id: 7 } }, respond) !== true) {
+        if (listener(message, { tab: { id: 7 }, documentId: 'doc' },
+          respond) !== true) {
           open = false;
           break;
         }
@@ -240,6 +229,24 @@ async function run() {
         error: relayed.answer.error || null,
       },
     };
+  }
+  if (mode === 'download-ends') {
+    for (const reqId of [1, 2, 3]) {
+      await send({ type: 'download', reqId, url: 'https://example.com/f' });
+    }
+    const early = told.splice(0);
+    for (const change of [
+      { id: 5001, filename: { current: 'f' } },
+      { id: 5001, state: { current: 'in_progress' } },
+      { id: 9, state: { current: 'complete' } },
+      { id: 5002, state: { current: 'interrupted' },
+        error: { current: 'NETWORK_FAILED' } },
+      { id: 5001, state: { current: 'complete' } },
+    ]) {
+      chrome.downloads.onChanged.dispatch(change);
+      await new Promise(setImmediate);
+    }
+    return { early, late: told, kept: Object.keys(session) };
   }
   if (mode === 'download-guard' || mode === 'download-refused'
     || mode === 'download-sync-throw' || mode === 'download-scheme') {
@@ -359,6 +366,11 @@ def _run_relay_authority(mode):
     return outcome
 
 
+def _answer(url, error=None, **opened):
+    return {'url': url, **opened, 'error': error, 'threw': None,
+            'responses': 1}
+
+
 def test_a_relayed_page_request_carries_no_cookies(tmp):
     # With host permission for every URL the worker's fetch is same-origin to
     # every host, so default credentials would attach the user's cookies for
@@ -411,13 +423,8 @@ def test_a_refused_tab_creation_answers_an_error(tmp):
     # tab.
     del tmp
     outcome = _run_relay_authority('create-refused')
-    assert outcome['outcomes'] == [{
-        'url': 'https://example.com/',
-        'tabId': None,
-        'error': 'Tabs cannot be edited',
-        'threw': None,
-        'responses': 1,
-    }], outcome
+    assert outcome['outcomes'] == [_answer(
+        'https://example.com/', 'Tabs cannot be edited', tabId=None)], outcome
     assert outcome['created'] == ['https://example.com/'], outcome
 
 
@@ -440,26 +447,16 @@ def test_a_synchronous_tab_create_refusal_answers_an_error(tmp):
     # Chrome can refuse the call itself, before any callback is scheduled.
     del tmp
     outcome = _run_relay_authority('create-sync-throw')
-    assert outcome['outcomes'] == [{
-        'url': 'https://example.com/',
-        'tabId': None,
-        'error': 'synchronous refusal',
-        'threw': None,
-        'responses': 1,
-    }], outcome
+    assert outcome['outcomes'] == [_answer(
+        'https://example.com/', 'synchronous refusal', tabId=None)], outcome
     assert outcome['created'] == ['https://example.com/'], outcome
 
 
 def test_a_web_url_still_opens_with_one_answer(tmp):
     del tmp
     outcome = _run_relay_authority('open-guard')
-    assert outcome['outcomes'][2] == {
-        'url': 'https://example.com/guard',
-        'tabId': 101,
-        'error': None,
-        'threw': None,
-        'responses': 1,
-    }, outcome
+    assert outcome['outcomes'][2] == _answer(
+        'https://example.com/guard', tabId=101), outcome
     assert outcome['created'] == ['https://example.com/guard'], outcome
     assert outcome['createCalls'] == 1, outcome
 
@@ -476,43 +473,33 @@ def test_a_non_string_url_is_refused_before_download(tmp):
     assert array_shape['downloadId'] is None, array_shape
     assert outcome['downloaded'] == ['https://example.com/f'], outcome
     assert outcome['downloadCalls'] == 1, outcome
-    assert control == {
-        'url': 'https://example.com/f',
-        'downloadId': 5001,
-        'error': None,
-        'threw': None,
-        'responses': 1,
-    }, outcome
-
-
-def test_a_synchronous_download_refusal_answers_an_error(tmp):
-    # Chrome can refuse the call itself, so the `lastError` callback never
-    # runs.
-    del tmp
-    outcome = _run_relay_authority('download-sync-throw')
-    assert outcome['outcomes'] == [{
-        'url': 'https://example.com/f',
-        'downloadId': None,
-        'error': 'synchronous refusal',
-        'threw': None,
-        'responses': 1,
-    }], outcome
-    assert outcome['downloaded'] == ['https://example.com/f'], outcome
+    assert control == _answer(
+        'https://example.com/f', downloadId=5001), outcome
 
 
 def test_a_refused_download_answers_an_error(tmp):
-    # The callback's invocation sits inside the try that answers synchronous
-    # refusals.
+    # Chrome refuses in the call itself or later.
     del tmp
-    outcome = _run_relay_authority('download-refused')
-    assert outcome['outcomes'] == [{
-        'url': 'https://example.com/f',
-        'downloadId': None,
-        'error': 'Download refused',
-        'threw': None,
-        'responses': 1,
-    }], outcome
-    assert outcome['downloaded'] == ['https://example.com/f'], outcome
+    for mode in ('download-sync-throw', 'download-refused'):
+        outcome = _run_relay_authority(mode)
+        assert outcome['outcomes'] == [_answer(
+            'https://example.com/f', 'Download refused',
+            downloadId=None)], outcome
+        assert outcome['downloaded'] == ['https://example.com/f'], outcome
+
+
+def test_the_end_of_a_download_reaches_the_document_that_asked(tmp):
+    del tmp
+
+    def ended(req_id, error):
+        return [7, {'type': 'gm-download', 'reqId': req_id, 'error': error},
+                {'documentId': 'doc'}]
+
+    assert _run_relay_authority('download-ends') == {
+        'early': [ended(3, 'download interrupted: SERVER_FAILED')],
+        'late': [ended(2, 'download interrupted: NETWORK_FAILED'),
+                 ended(1, None)],
+        'kept': []}
 
 
 def test_a_download_url_outside_the_web_schemes_is_refused(tmp):
@@ -532,17 +519,7 @@ def test_a_download_url_outside_the_web_schemes_is_refused(tmp):
         'https://example.com/f', 'http://example.com/f'], outcome
     assert outcome['downloadedFilenames'] == ['f.bin', 'f-http.bin'], outcome
     assert outcome['downloadCalls'] == 2, outcome
-    assert https_control == {
-        'url': 'https://example.com/f',
-        'downloadId': 5001,
-        'error': None,
-        'threw': None,
-        'responses': 1,
-    }, outcome
-    assert http_control == {
-        'url': 'http://example.com/f',
-        'downloadId': 5002,
-        'error': None,
-        'threw': None,
-        'responses': 1,
-    }, outcome
+    assert https_control == _answer(
+        'https://example.com/f', downloadId=5001), outcome
+    assert http_control == _answer(
+        'http://example.com/f', downloadId=5002), outcome

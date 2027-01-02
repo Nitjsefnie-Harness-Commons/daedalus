@@ -177,7 +177,7 @@ Matching pages receive a Tampermonkey-style `window.GM` subset from `page.js`:
 | `GM.setClipboard(text, type)` | Write to the clipboard |
 | `GM.notification(opts)` | Show a desktop notification |
 | `GM.openInTab(url, opts)` | Open a tab on a web URL (`http:` or `https:` only) |
-| `GM.download(opts)` | Start a download |
+| `GM.download(opts)` | Download a file: `onload` runs once it is complete, `onerror` with Chrome's reason if it was refused or interrupted |
 | `GM.segmentJob(job)` | Mint this page's job-scoped segment capability through the extension (allowlisted origins only) |
 | `GM.info` | Read shim metadata |
 

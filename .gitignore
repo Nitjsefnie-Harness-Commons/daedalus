@@ -225,6 +225,7 @@
 !/extension/worker/cdp_attach.js
 !/extension/worker/config.js
 !/extension/worker/cookies.js
+!/extension/worker/downloads.js
 !/extension/worker/evaluate.js
 !/extension/worker/exec_timing.js
 !/extension/worker/gm_storage.js

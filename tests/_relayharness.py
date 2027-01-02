@@ -164,6 +164,7 @@ const backgroundChrome = {
     getPlatformInfo() {},
     getManifest: () => ({ version: '0.18.0' }),
   },
+  downloads: { onChanged: eventTarget() },
   alarms: {
     onAlarm: eventTarget(),
     create() {},

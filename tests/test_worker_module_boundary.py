@@ -36,6 +36,8 @@ _WORKER_NON_COMMAND_OWNERSHIP = (
     ('worker/exec_timing.js', ('_copyStamps', '_stamp', '_stampReceipt',
                                '_timingFor'), ()),
     ('worker/gm_storage.js', ('handleGmStorage',), ()),
+    ('worker/downloads.js', ('handleGmDownload',),
+     ('chrome.downloads.onChanged.addListener',)),
     ('worker/hotfix_scope.js', ('_parseMatch', '_scopeRefusal'), ()),
     ('worker/hotfixes.js', ('handleHotfixReplay',), ()),
     ('worker/segment_mint.js', ('mintSegmentSig',), ()),
