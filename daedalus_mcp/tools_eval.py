@@ -7,10 +7,7 @@ from typing import overload
 from daedalus_cli.result_view import public_result
 from daedalus_cli.transport import scheme_error
 from daedalus_mcp import timing_view
-
-NO_TAB = ('a tab_id is needed: `list_tabs` names the open tabs, `open_tab` '
-          'opens a new one; exec, put and reload take `broadcast=True` for '
-          'the active tab')
+from daedalus_mcp.transport import NO_TAB
 
 
 def register(mcp, bridge):

@@ -59,11 +59,12 @@ LIVE_ROWS = {
                       lambda mod: lambda: mod.focus_tab(7, wait=False)),
     'close_tab': _row('close-tab', {'tabId': 5},
                       lambda mod: lambda: mod.close_tab([5], wait=False)),
-    'ext_navigate': _row('navigate', {'url': 'https://example.com'},
+    'ext_navigate': _row('navigate',
+                         {'url': 'https://example.com', 'tabId': 7},
                          lambda mod: lambda: mod.ext_navigate(
-                             'https://example.com', wait=False)),
-    'ext_reload': _row('reload', {}, lambda mod: lambda: mod.ext_reload(
-        wait=False)),
+                             'https://example.com', 7, wait=False)),
+    'ext_reload': _row('reload', {'tabId': 7},
+                       lambda mod: lambda: mod.ext_reload(7, wait=False)),
     'get_cookies': _row('cookies', {'domain': 'example.com'},
                         lambda mod: lambda: mod.get_cookies(
                             domain='example.com', wait=False)),
@@ -79,12 +80,12 @@ LIVE_ROWS = {
     'clear_cookies': _row('clear-cookies', {'domain': 'example.com'},
                           lambda mod: lambda: mod.clear_cookies(
                               domain='example.com', wait=False)),
-    'inject_css': _row('inject-css', {'css': 'a{color:red}'},
+    'inject_css': _row('inject-css', {'css': 'a{color:red}', 'tabId': 7},
                        lambda mod: lambda: mod.inject_css(
-                           'a{color:red}', wait=False)),
-    'remove_css': _row('remove-css', {'css': 'a{color:red}'},
+                           'a{color:red}', 7, wait=False)),
+    'remove_css': _row('remove-css', {'css': 'a{color:red}', 'tabId': 7},
                        lambda mod: lambda: mod.remove_css(
-                           'a{color:red}', wait=False)),
+                           'a{color:red}', 7, wait=False)),
     'block_requests': _row('block-requests', {'pattern': '*.example/*'},
                            lambda mod: lambda: mod.block_requests(
                                '*.example/*', wait=False)),
@@ -121,8 +122,9 @@ LIVE_ROWS = {
     'net_capture_get': _row('net-capture-get', {},
                             lambda mod: lambda: mod.net_capture_get(
                                 wait=False)),
-    'cdp': _row('cdp', {'method': 'Page.enable', 'params': {}},
-                lambda mod: lambda: mod.cdp('Page.enable', wait=False)),
+    'cdp': _row('cdp', {'method': 'Page.enable', 'params': {}, 'tabId': 7},
+                lambda mod: lambda: mod.cdp(
+                    'Page.enable', chrome_tab=7, wait=False)),
     'fetch_timings': _row('fetch-timings', {},
                           lambda mod: lambda: mod.fetch_timings(wait=False)),
     'ext_self_reload': _row('ext-reload', {},

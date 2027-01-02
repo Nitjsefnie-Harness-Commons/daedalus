@@ -12,6 +12,17 @@ import httpx
 
 from daedalus_cli.transport import CHECK_FIRST, STILL_QUEUED
 
+NO_TAB = ('no tab named: `list_tabs` names the open tabs, `open_tab` opens a '
+          'new one; exec, put and reload take `broadcast=True` for the active '
+          'tab')
+
+
+def named_tab(chrome_tab: int | None) -> dict:
+    """The `tabId` of a command that changes the page: it has no default."""
+    if chrome_tab is None:
+        raise ValueError(NO_TAB)
+    return {'tabId': int(chrome_tab)}
+
 
 def raise_refusal(response: httpx.Response) -> None:
     """Raise an error status as the reason the bridge gave, without the

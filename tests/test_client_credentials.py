@@ -93,7 +93,8 @@ def test_cli_raw_result_drops_bridge_token(tmp):
 def test_cli_raw_cdp_drops_bridge_token(tmp):
     with _util.bridge(tmp, env=cli.BRIDGE_ENV) as (base, root):
         code, out, err, _ = cli._answer_one_ext_command(
-            base, root, ['cdp', 'Page.enable', '--raw'], {'enabled': True},
+            base, root, ['cdp', 'Page.enable', '--raw', '--chrome-tab', '7'],
+            {'enabled': True},
             cli.cli_env(DAEDALUS_URL=base, DAEDALUS_TOKEN=cli.TOK))
         assert code == 0, err
         _no_token(out, cli.TOK)

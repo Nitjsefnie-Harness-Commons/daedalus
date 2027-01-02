@@ -6,7 +6,8 @@ import sys
 import time
 
 from .invoke import ext_cmd
-from .transport import api, tab_field, token, wait_for_result
+from .transport import (
+    api, named_tab_field, tab_field, token, wait_for_result)
 
 
 def do_inject_css(args):
@@ -15,7 +16,7 @@ def do_inject_css(args):
             css = f.read()
     else:
         css = args.css
-    fields: dict = {'css': css, **tab_field(args.chrome_tab)}
+    fields: dict = {'css': css, **named_tab_field(args.chrome_tab)}
     if args.all_frames:
         fields['allFrames'] = True
     result = ext_cmd('_inject_css', 'inject-css', **fields)
@@ -29,7 +30,7 @@ def do_remove_css(args):
             css = f.read()
     else:
         css = args.css
-    fields: dict = {'css': css, **tab_field(args.chrome_tab)}
+    fields: dict = {'css': css, **named_tab_field(args.chrome_tab)}
     if args.all_frames:
         fields['allFrames'] = True
     result = ext_cmd('_remove_css', 'remove-css', **fields)

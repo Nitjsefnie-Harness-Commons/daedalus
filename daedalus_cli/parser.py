@@ -9,6 +9,7 @@ from .transport import (NET_CAPTURE_MAX, capture_limit, chrome_tab_id,
                         positive_timeout, quality_limit)
 
 _TAB_HELP = 'Chrome tab ID (default: DAEDALUS_ID, else the active tab)'
+_NAMED_TAB_HELP = 'Chrome tab ID (default: DAEDALUS_ID)'
 
 
 def _add_broadcast(parser):
@@ -129,7 +130,7 @@ def build_parser():
     s.add_argument('method', help='CDP method (e.g. Page.captureScreenshot)')
     s.add_argument('-p', '--params', type=json_params,
                    help='JSON params string')
-    s.add_argument('--chrome-tab', type=chrome_tab_id, help=_TAB_HELP)
+    s.add_argument('--chrome-tab', type=chrome_tab_id, help=_NAMED_TAB_HELP)
     session = s.add_mutually_exclusive_group()
     session.add_argument('--keep-session', action='store_true',
                          help='Hold the chrome.debugger session after this '
@@ -173,12 +174,12 @@ def build_parser():
                             '(works on chrome:// pages)')
     s.add_argument('url', help='Target URL')
     s.add_argument('--chrome-tab', type=chrome_tab_id,
-                   help='Chrome tab ID (default: DAEDALUS_ID)')
+                   help=_NAMED_TAB_HELP)
 
     s = sub.add_parser('ext-reload',
                        help='Reload tab via extension (supports cache bypass)')
     s.add_argument('--chrome-tab', type=chrome_tab_id,
-                   help=_TAB_HELP)
+                   help=_NAMED_TAB_HELP)
     s.add_argument('--bypass-cache', action='store_true',
                    help='Bypass cache on reload')
 
@@ -191,7 +192,7 @@ def build_parser():
     g.add_argument('--css', help='CSS string to inject')
     g.add_argument('--file', help='CSS file to inject')
     s.add_argument('--chrome-tab', type=chrome_tab_id,
-                   help=_TAB_HELP)
+                   help=_NAMED_TAB_HELP)
     s.add_argument('--all-frames', action='store_true',
                    help='Inject into all frames')
 
@@ -200,7 +201,7 @@ def build_parser():
     g.add_argument('--css', help='CSS string to remove (must match injected)')
     g.add_argument('--file', help='CSS file to remove')
     s.add_argument('--chrome-tab', type=chrome_tab_id,
-                   help=_TAB_HELP)
+                   help=_NAMED_TAB_HELP)
     s.add_argument('--all-frames', action='store_true',
                    help='Remove from all frames')
 
