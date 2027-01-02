@@ -220,8 +220,8 @@
     7853
   ],
   "dashboard/sections/css-injector.js": [
-    906,
-    5586
+    905,
+    5960
   ],
   "dashboard/sse.js": [
     612,
@@ -738,18 +738,6 @@
   "tests/test_command_queue_ordering.py": [
     1118,
     5751
-  ],
-  "tests/test_dashboard_section_cdp.py": [
-    1585,
-    10208
-  ],
-  "tests/test_dashboard_section_css_injector.py": [
-    3619,
-    21641
-  ],
-  "tests/test_dashboard_section_net_capture.py": [
-    2801,
-    17679
   ],
   "tests/test_dashboard_sse.py": [
     2104,
