@@ -150,20 +150,13 @@ def _hotfix_scope(_tmp):
     return json.loads(_dashnode.run_dashboard_node(harness).stdout)
 
 
-def test_the_hotfix_form_carries_a_scope_into_the_command(_tmp):
-    seen = _hotfix_scope(_tmp)
-
-    assert seen['scopedForm']['match'] == '*://*.example.com/*', seen
-    assert seen['commands'][0]['fixId'] == 'scoped', seen
-    assert seen['commands'][0]['match'] == '*://*.example.com/*', seen
-
-
 def test_the_hotfix_edit_action_keeps_the_scope_the_operator_set(_tmp):
     # An edit that does not refill the scope silently widens the fix to every
     # site.
     seen = _hotfix_scope(_tmp)
 
     assert seen['scopedForm']['id'] == 'scoped', seen
+    assert seen['commands'][0]['fixId'] == 'scoped', seen
     assert seen['scopedForm']['match'] == '*://*.example.com/*', seen
     assert seen['commands'][0]['match'] == '*://*.example.com/*', seen
 

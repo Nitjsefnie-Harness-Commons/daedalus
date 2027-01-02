@@ -188,11 +188,6 @@ def test_the_settled_status_names_where_the_broadcast_ran(_tmp):
     seen = json.loads(result.stdout)
     assert re.fullmatch(r'tab=11  channel=page  \d+ms',
                         seen['chosenStatusAfter']), seen
-
-
-def test_the_pre_flight_label_names_the_chosen_tab(_tmp):
-    result = _dashnode.run_dashboard_node(_EVAL_HARNESS)
-    seen = json.loads(result.stdout)
     assert seen['targetedLabel'] == 'tab=11  timeout=10000ms', seen
 
 

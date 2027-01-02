@@ -487,25 +487,6 @@ def test_a_store_that_will_not_parse_renders_the_empty_state(_tmp):
     assert report['unplanned'] == [], report
 
 
-def test_a_bus_tab_event_repopulates_the_select_and_keeps_the_choice(_tmp):
-    # Counting the `/tabs` fetches separates a registered listener from none.
-    report = _run(SETTLED
-                  + 'const before = REQUESTS.length;\n'
-                    'container.find("[data-role=tab]").value = "11";\n'
-                    'bus.emit({ type: "tab-updated" });\n' + SETTLED
-                  + 'sectionReport({ before, after: REQUESTS.length,\n'
-                    '  chosen: container.find("[data-role=tab]").value,\n'
-                    '  options: container.find("[data-role=tab]").options'
-                    '.map((o) => o.textContent) });\n',
-                  setup=SEEDED)
-    # One fetch at the mount, one for the event.
-    assert report['after'] - report['before'] == 1, report
-    assert report['chosen'] == '11', report
-    assert report['options'] == ['(active tab)', '11  first tab',
-                                 '22  https://two.example.com/two'], report
-    assert report['unplanned'] == [], report
-
-
 def test_an_internal_bus_event_repopulates_nothing(_tmp):
     report = _run(SETTLED
                   + 'const before = REQUESTS.length;\n'

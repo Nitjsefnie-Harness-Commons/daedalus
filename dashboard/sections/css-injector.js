@@ -62,7 +62,7 @@ export function mount(container, bus) {
       && entry.ts === record.ts);
   }
 
-  // By contents, not render-time index: the store may have changed since the render, shifting indices.
+  // By contents: the store may have changed since the render.
   function dropByContents(record) {
     const all = load();
     const at = findByContents(all, record);
@@ -131,7 +131,6 @@ export function mount(container, bus) {
     return f;
   }
 
-  // null, and a word to the user, when there is nothing to send.
   function wanted() {
     try {
       const f = buildFields();
@@ -169,7 +168,7 @@ export function mount(container, bus) {
       if (!f.tabId && r && r.tabId) amend({ tabId: r.tabId });
     } catch (e) {
       toast(errMsg(e), 'err');
-      // Without an answer the rule may still arrive, and the record is the way to remove it.
+      // Unanswered, the rule may still arrive.
       if (!e.unanswered) amend({ failed: true });
     }
   });
