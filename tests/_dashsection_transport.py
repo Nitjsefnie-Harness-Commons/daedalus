@@ -138,7 +138,7 @@ function resultAnswer(target, spec) {
   if (!anchored) {
     throw unmodelled('a result poll before any command for', target);
   }
-  // `byType` patches the anchored envelope by the type of the command received.
+  // `byType` patches the anchored envelope by the type of the command.
   if (spec.byType !== undefined) {
     // Not `in`, which would find a type named `toString`.
     if (!Object.prototype.hasOwnProperty.call(spec.byType, command.type)) {

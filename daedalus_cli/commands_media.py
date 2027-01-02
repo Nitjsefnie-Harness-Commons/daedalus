@@ -65,20 +65,20 @@ def do_segment_status(args):
                   + ('incomplete' if total else 'total unknown'))
 
 
-def _image_format(args):
+def _image_format(wanted, output, quality):
     """The format `-f` or the ending of `-o` asks for; None is the default."""
-    ending = Path(args.output or '').suffix.lower()
+    ending = Path(output or '').suffix.lower()
     named = {'.png': 'png', '.jpg': 'jpeg', '.jpeg': 'jpeg'}.get(ending)
-    if args.format and named and args.format != named:
-        sys.exit(f'-f {args.format} does not fit {args.output}')
-    image_format = args.format or named
-    if args.quality and image_format != 'jpeg':
+    if wanted and named and wanted != named:
+        sys.exit(f'-f {wanted} does not fit {output}')
+    image_format = wanted or named
+    if quality and image_format != 'jpeg':
         sys.exit('--quality is for JPEG: add -f jpeg, or end -o in .jpg')
     return image_format
 
 
 def do_screenshot(args):
-    image_format = _image_format(args)
+    image_format = _image_format(args.format, args.output, args.quality)
     cmd = {'token': token(), 'id': args.id or '_ss', 'code': '',
            'tab': 'extension'}
     cmd_payload = {'id': cmd['id'], 'type': 'screenshot',
