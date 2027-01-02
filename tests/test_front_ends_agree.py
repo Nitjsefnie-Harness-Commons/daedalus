@@ -151,7 +151,7 @@ class Pair:
                  if key not in ('_did', 'id', 'ts', '_ts')}
                 for command in taken]
 
-    def line(self, argv, tab=''):
+    def line(self, argv, tab: object = '') -> tuple[bool, str, list[dict]]:
         out = io.StringIO()
         code: object = 0
         env = {'DAEDALUS_TOKEN': TOK, 'DAEDALUS_ID': str(tab), 'ID': ''}
@@ -167,7 +167,7 @@ class Pair:
                 print(code if isinstance(code, str) else '')
         return bool(code), out.getvalue(), self._taken()
 
-    def tool(self, name, arguments):
+    def tool(self, name, arguments) -> tuple[bool, str, list[dict]]:
         self.server._token.set(TOK)
         try:
             answer = asyncio.run(self.server.mcp.call_tool(name, arguments))
@@ -178,9 +178,10 @@ class Pair:
         with contextlib.suppress(ValueError):
             told = json.loads(text)
         refused = isinstance(told, dict) and bool(told.get('error'))
-        return answer.is_error or refused, text, self._taken()
+        return bool(answer.is_error) or refused, text, self._taken()
 
-    def both(self, row, tab=None):
+    def both(self, row, tab: object = None) -> tuple[
+            tuple[str, bool, str, list[dict]], ...]:
         """The row through each front end, in `tab` where one is given."""
         argv, name = row[0], _tool(row)
         named = {}

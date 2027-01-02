@@ -281,8 +281,9 @@ def test_a_capture_its_worker_took_along_is_reported_lost(tmp):
 
 
 def test_a_read_filters_by_address_or_type_in_either_case(tmp):
-    filters = ({}, {'filter': 'alpha'}, {'filter': 'stylesh'},
-               {'filter': 'zzz'}, {'filter': '(['})
+    filters: tuple[dict, ...] = (
+        {}, {'filter': 'alpha'}, {'filter': 'stylesh'}, {'filter': 'zzz'},
+        {'filter': '(['})
     outcome = run_capture([
         start(), request(5, 'r1', 'https://a.example.com/Alpha', 'OPTIONS',
                          {'X-Probe': 'r1'}),
