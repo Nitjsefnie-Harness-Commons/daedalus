@@ -26,7 +26,8 @@ globalThis.fetch = async (target, init = {}) => {
     const answers = {
       'list-hotfixes': () => listed,
       'store-hotfix': () => ({ stored: command.fixId, total: 1,
-        permanent: command.permanent, match: command.match || null }),
+        permanent: command.permanent,
+        match: command.match || (command.clearScope ? null : SCOPE) }),
     };
     envelope = {
       id: command.id, deliveryId: 'delivery-' + commands.length,
@@ -123,9 +124,18 @@ await bounded(settle(), 'refresh onto the scoped fix again',
                _dashnodeStepTimeoutMs);
 const armedTimers = clickArmed('scoped', 'clear scope');
 await bounded(settle(), 'clear a scope', _dashnodeStepTimeoutMs);
+clickEdit('scoped');
+container.find('[data-role=match]').value = '';
+container.find('[data-role=store]').click();
+await bounded(settle(), 'store an emptied scope', _dashnodeStepTimeoutMs);
+container.find('[data-role=id]').value = 'typed';
+container.find('[data-role=store]').click();
+await bounded(settle(), 'store a typed id', _dashnodeStepTimeoutMs);
+const said = document.body.all().filter(
+  (el) => el.className.startsWith('chip ')).map((el) => el.textContent);
 phase('dashboard call settled');
 process.stdout.write(JSON.stringify({
-  rendered, headers, rowLabels, armedTimers, scopedForm, bareForm,
+  rendered, headers, said, rowLabels, armedTimers, scopedForm, bareForm,
   commands: commands.filter((c) => c.type === 'store-hotfix'),
 }));
 phase('dashboard harness finished');
@@ -135,7 +145,7 @@ phase('dashboard harness finished');
 
 def _hotfix_scope(_tmp):
     harness = _dashnode.DashboardNodeHarness(
-        _HOTFIX_HARNESS, bounded_steps=9, module=True, arguments=(
+        _HOTFIX_HARNESS, bounded_steps=11, module=True, arguments=(
             ROOT / 'dashboard' / 'sections' / 'hotfixes.js',))
     return json.loads(_dashnode.run_dashboard_node(harness).stdout)
 
@@ -181,7 +191,6 @@ def test_the_row_removes_a_scope_without_rewriting_the_code(_tmp):
     # One arming click, so one un-arming callback; the second click ran the
     # handler.
     assert len(seen['armedTimers']) == 1, seen
-    assert len(seen['commands']) == 3, seen
     assert 'clear scope' not in seen['rowLabels']['bare'], seen
     assert clear['fixId'] == 'scoped', seen
     assert clear['code'] == 'console.log(1)', seen
@@ -191,6 +200,19 @@ def test_the_row_removes_a_scope_without_rewriting_the_code(_tmp):
     assert 'match' not in clear, seen
     assert seen['commands'][0]['match'] == '*://*.example.com/*', seen
     assert 'match' not in seen['commands'][1], seen
+
+
+def test_an_emptied_scope_is_removed_and_a_kept_one_is_named(_tmp):
+    seen = _hotfix_scope(_tmp)
+
+    emptied, typed = seen['commands'][3:]
+    assert emptied['clearScope'] is True, seen
+    assert 'match' not in emptied, seen
+    assert seen['said'][-2] == 'stored scoped', seen
+    # Nothing loaded says what an id typed by hand had for a scope.
+    assert 'clearScope' not in typed, seen
+    assert seen['said'][-1].startswith(
+        'stored typed; its scope *://*.example.com/* stays'), seen
 
 
 def test_the_scope_column_carries_a_header(_tmp):

@@ -59,7 +59,8 @@ const { mount } = await bounded(
 phase('dashboard module imported');
 phase('dashboard call started');
 const container = new El('div');
-mount(container, { on() {} });
+const emitted = [];
+mount(container, { on() {}, emit: (ev) => emitted.push(ev) });
 await bounded(settle(), 'first listing render', _dashnodeStepTimeoutMs);
 const metaEl = container.find('[data-role=meta]');
 const prevBtn = container.find('[data-role=prev]');
@@ -82,6 +83,7 @@ const afterDelete = pagerState();
 phase('dashboard call settled');
 process.stdout.write(JSON.stringify({
   firstPage, lastPage, afterDelete, listingTargets: fetched, metaSnapshots,
+  emitted,
   unplanned: UNPLANNED,
 }));
 phase('dashboard harness finished');
@@ -118,7 +120,8 @@ const { mount } = await bounded(
 phase('dashboard module imported');
 phase('dashboard call started');
 const container = new El('div');
-mount(container, { on() {} });
+const emitted = [];
+mount(container, { on() {}, emit: (ev) => emitted.push(ev) });
 await bounded(settle(), 'listing with one row render', _dashnodeStepTimeoutMs);
 const metaEl = container.find('[data-role=meta]');
 const listEl = container.find('[data-role=list]');

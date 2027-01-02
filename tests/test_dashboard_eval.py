@@ -21,6 +21,7 @@ let tabs = [];
 const puts = [];
 const listeners = [];
 let resultTabId = '';
+let answer = { result: 'ran' };
 const bus = { on: (fn) => listeners.push(fn) };
 // Both result legs are derived from the tab this fake last saw in a
 // command, so they are exact targets rather than a `/result` shape: a
@@ -44,8 +45,8 @@ globalThis.fetch = async (target, init) => {
       ? { consumed: true, resultGeneration: 'gen' }
       : {
         id: puts[puts.length - 1].id, deliveryId: 'delivery',
-        resultGeneration: 'gen', result: 'ran', world: 'page',
-        tabId: resultTabId,
+        resultGeneration: 'gen', world: 'page', tabId: resultTabId,
+        ...answer,
       });
   }
   return refuse(where);
@@ -113,13 +114,20 @@ runBtn.click();
 const lowTimeout = metaEl.textContent;
 await bounded(settle(), 'run with an under-range timeout',
   _dashnodeStepTimeoutMs);
+const empty = [];
+for (answer of [{}, { note: 'a Map has no JSON form' }]) {
+  runBtn.click();
+  await bounded(settle(), 'a run without a value', _dashnodeStepTimeoutMs);
+  empty.push(container.find('[data-role=result]').textContent);
+}
 phase('dashboard call settled');
 process.stdout.write(JSON.stringify(
   { refused, activeTab, targeted, activeTabChosen, targetedLabel,
-    chosenStatusAfter, highTimeout, lowTimeout, unplanned: UNPLANNED }));
+    chosenStatusAfter, highTimeout, lowTimeout, empty,
+    unplanned: UNPLANNED }));
 phase('dashboard harness finished');
 })().catch(leave);
-    """, bounded_steps=9, module=True, arguments=(
+    """, bounded_steps=10, module=True, arguments=(
         ROOT / 'dashboard' / 'sections' / 'eval.js',))
 
 
@@ -166,6 +174,11 @@ def test_eval_status_names_the_active_tab_on_both_untargeted_surfaces(_tmp):
         'tab=active tab  timeout=10000ms'), seen
     assert re.fullmatch(r'tab=active tab  channel=page  \d+ms',
                         seen['activeTab']['statusAfter']), seen
+
+
+def test_a_missing_result_reads_as_its_note_or_as_undefined(_tmp):
+    seen = json.loads(_dashnode.run_dashboard_node(_EVAL_HARNESS).stdout)
+    assert seen['empty'] == ['(undefined)', 'a Map has no JSON form'], seen
 
 
 def test_the_settled_status_names_where_the_broadcast_ran(_tmp):

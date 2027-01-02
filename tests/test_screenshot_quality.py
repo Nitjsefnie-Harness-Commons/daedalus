@@ -76,7 +76,7 @@ def test_screenshot_accepts_the_documented_range_ends(tmp):
     del tmp
     for value in ('1', '100'):
         recorded, out = run_cli(
-            ['screenshot', '-q', value],
+            ['screenshot', '-f', 'jpeg', '-q', value],
             [{'ok': True, 'did': 'd1', 'target': 'tab=extension'}])
         assert out != '', out
         assert put_quality(recorded) == int(value), recorded.calls
@@ -91,3 +91,30 @@ def test_screenshot_without_q_sends_no_quality(tmp):
     method, path, body = recorded.calls[0]
     assert (method, path) == ('PUT', '/command'), recorded.calls
     assert 'quality' not in body, recorded.calls
+
+
+def test_the_ending_of_the_output_file_chooses_the_format(tmp):
+    answers = [{'ok': True, 'did': 'd1', 'target': 'tab=extension'}]
+    wanted = {'a.JPG': 'jpeg', 'a.jpeg': 'jpeg', 'a.png': 'png', 'a': None}
+    fetch, commands_media.api_raw = commands_media.api_raw, lambda *a: b'img'
+    try:
+        for name, image_format in wanted.items():
+            recorded, _ = run_cli(
+                ['screenshot', '-o', str(Path(tmp) / name)], answers)
+            assert recorded.calls[0][2].get('format') == image_format, name
+    finally:
+        commands_media.api_raw = fetch
+
+
+def test_options_that_contradict_the_format_are_refused_unsent(tmp):
+    del tmp
+    for argv, reason in (('-q 10', '--quality is for JPEG'),
+                         ('-q 10 -o x.png', '--quality is for JPEG'),
+                         ('-f png -o x.jpg', 'does not fit x.jpg'),
+                         ('-f jpeg -o x.png', 'does not fit x.png')):
+        try:
+            run_cli(['screenshot', *argv.split()], [])
+            said = ''
+        except SystemExit as stopped:
+            said = str(stopped)
+        assert reason in said, (argv, said)

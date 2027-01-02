@@ -60,6 +60,16 @@ export function mount(container, bus) {
     return held.get(f.path);
   }
 
+  // `path` is what every deleted file's `<id>/<file>` begins with.
+  async function remove(path, fields, said) {
+    try {
+      await api.del('/upload', { token: getToken(), ...fields });
+      toast(said, 'ok');
+      bus.emit({ type: 'uploads-deleted', path, __internal: true });
+      load();
+    } catch (e) { toast(errMsg(e), 'err'); }
+  }
+
   async function download(f) {
     try {
       const url = await fileUrl(f);
@@ -150,12 +160,9 @@ export function mount(container, bus) {
           class: 'ghost sm danger',
           style: { marginLeft: '6px' },
           title: 'remove all files under this id',
-          onclick: armedAction(async () => {
-            try {
-              await api.del('/upload', { token: getToken(), id: f.id });
-              toast('removed id ' + truncate(f.id, 20), 'ok'); load();
-            } catch (e) { toast(errMsg(e), 'err'); }
-          }, { confirmLabel: 'clear id?' }),
+          onclick: armedAction(
+            () => remove(f.id + '/', { id: f.id }, 'removed id ' + truncate(f.id, 20)),
+            { confirmLabel: 'clear id?' }),
         }, '× id'),
       ),
       nameCell,
@@ -165,12 +172,8 @@ export function mount(container, bus) {
         h('button', { class: 'ghost sm', onclick: () => download(f) }, 'download'),
         h('button', {
           class: 'ghost sm danger',
-          onclick: armedAction(async () => {
-            try {
-              await api.del('/upload', { token: getToken(), id: f.id, filename: f.filename });
-              toast('deleted', 'ok'); load();
-            } catch (e) { toast(errMsg(e), 'err'); }
-          }),
+          onclick: armedAction(
+            () => remove(f.id + '/' + f.filename, { id: f.id, filename: f.filename }, 'deleted')),
         }, 'delete'),
       ),
     );
@@ -182,13 +185,8 @@ export function mount(container, bus) {
   filterEl.addEventListener('input', render);
 
   root.querySelector('[data-role=clear-all]').addEventListener('click', armedAction(async () => {
-    const token = getToken();
-    if (!token) { toast('no token', 'warn'); return; }
-    try {
-      await api.del('/upload', { token });
-      toast('all uploads cleared', 'ok');
-      offset = 0; load();
-    } catch (e) { toast(errMsg(e), 'err'); }
+    if (!getToken()) { toast('no token', 'warn'); return; }
+    await remove('', {}, 'all uploads cleared');
   }, { confirmLabel: 'confirm wipe everything' }));
 
   loadPerBridge(bus, bridgeSettings, load);

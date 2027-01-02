@@ -80,13 +80,15 @@ const collect = async (check, capMs) => {
 };
 const tab = (id, title, url, age) => ({ tabId: id, title, url, age });
 let listing = [];
+let browser = 'connected';
+let closing = { closed: true };
 let tabsFetches = 0;
 let sentCommand = null;
 const commands = [];
 globalThis.fetch = async (target, init = {}) => {
-  if (target === '/tabs') {
+  if (target === '/tabs?browser=1') {
     tabsFetches += 1;
-    return jsonResponse(listing.slice());
+    return jsonResponse({ browser, tabs: listing.slice() });
   }
   if (init.method === 'PUT') {
     sentCommand = JSON.parse(init.body);
@@ -98,7 +100,7 @@ globalThis.fetch = async (target, init = {}) => {
     const envelope = {
       id: sentCommand.id, deliveryId: 'delivery-1',
       resultGeneration: 'generation-1', error: null,
-      result: { closed: true }, world: 'extension',
+      result: closing, world: 'extension',
     };
     if (String(target).includes('consume=1')) {
       return jsonResponse({ ...envelope, consumed: true });
@@ -523,7 +525,7 @@ _FAILED_FETCH_RECOVERS = r"""
 const realFetch = globalThis.fetch;
 let failTabs = false;
 globalThis.fetch = async (target, init) => {
-  if (target === '/tabs' && failTabs) throw new Error('bridge down');
+  if (target === '/tabs?browser=1' && failTabs) throw new Error('bridge down');
   return realFetch(target, init);
 };
 failTabs = true;
@@ -598,3 +600,29 @@ def test_an_empty_listing_interlude_recovers_the_table(_tmp):
     assert seen['rowBack'] is True, seen
     assert seen['noticeGone'] is True, seen
     assert seen['totalFetches'] == 2, seen
+
+
+_NO_BROWSER_THEN_A_TAB_THAT_STAYS = r"""
+closing = { closed: [], errors: [
+  { tabId: 11, error: 'the page asks whether to leave' }] };
+armClose('11');
+buttonOf(findRow('11'), 'sure?').click();
+const chips = () => document.body.all().filter(
+  (el) => el.className.startsWith('chip ')).map((el) => el.textContent);
+await until(() => chips().length && tabsFetches >= 2);
+browser = 'absent';
+emit('tabs-synced');
+await until(() => tabsFetches >= 3);
+await pause(25);
+phase('dashboard call settled');
+process.stdout.write(JSON.stringify({
+  chips: chips(), row: !!findRow('11'), text: container.textContent }));
+phase('dashboard harness finished');
+"""
+
+
+def test_a_tab_that_stays_open_and_a_missing_browser_are_said(_tmp):
+    seen = _run(_harness(_NO_BROWSER_THEN_A_TAB_THAT_STAYS))
+    assert seen['chips'] == ['the page asks whether to leave'], seen
+    assert seen['row'] is False, seen
+    assert 'no browser is connected' in seen['text'], seen

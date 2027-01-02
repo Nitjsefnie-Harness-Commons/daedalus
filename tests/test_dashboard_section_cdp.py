@@ -281,3 +281,14 @@ def test_a_bus_tab_event_repopulates_the_select_and_keeps_the_choice(_tmp):
     assert report['options'] == ['(active tab)', '11  first tab',
                                  '22  https://two.example.com/two'], report
     assert report['unplanned'] == [], report
+
+
+def test_a_call_for_a_closed_tab_is_not_sent(_tmp):
+    report = _run(_set('tab', '"11"') + 'TABS.shift();\n'
+                  'bus.emit({ type: "tab-unregistered" });\n' + SETTLED
+                  + _press() + SETTLED
+                  + 'sectionReport({ pane: pane(), sent: sent() });\n',
+                  answers=(ANSWER_TEXT,))
+    assert report['sent'] == [], report
+    assert report['pane'] == [
+        'pane err', 'The chosen tab is closed. Choose again.'], report

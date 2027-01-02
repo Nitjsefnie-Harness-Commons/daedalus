@@ -345,9 +345,7 @@ def test_an_armed_reset_expires_to_disarmed_when_only_its_timer_runs(_tmp):
     assert report['sent'] == [['fetch-timings', None]], report
 
 
-def test_a_reset_that_failed_renders_the_error_pane_and_still_toasts_ok(_tmp):
-    # `sectionLoad()` never rejects, so the toast is unconditional. Toast and
-    # pane are asserted together: either alone passes a one-sided handler.
+def test_a_reset_that_failed_renders_the_error_pane_and_no_toast(_tmp):
     report = _run('const reset = button("reset buffer");\n'
                   'reset.click();\n'
                   'reset.click();\n' + SETTLED
@@ -355,7 +353,7 @@ def test_a_reset_that_failed_renders_the_error_pane_and_still_toasts_ok(_tmp):
                     '  toasts: toasts(),\n'
                     '  sent: sent().map((b) => [b.type, b.reset]) });\n',
                   setup=ONE, answers=(ANSWER_REFUSED,))
-    assert report['toasts'] == [{'type': 'ok', 'text': 'reset'}], report
+    assert report['toasts'] == [], report
     assert len(report['pane']) == 1, report
     assert report['pane'][0][0] == 'pane err', report
     assert report['pane'][0][1] == 'buffer unavailable', report
