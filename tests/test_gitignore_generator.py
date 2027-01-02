@@ -7,218 +7,89 @@ import os
 import subprocess
 import sys
 from pathlib import Path
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import _util  # noqa: E402
 from _repo import ROOT  # noqa: E402
 
 
-def test_gitignore_postcondition_detects_an_ignored_tracked_file(tmp):
-    repo = Path(tmp) / 'repo'
+def _generated(tmp, intercept, name='repo'):
+    # None from `intercept` runs Git itself.
+    repo = Path(tmp) / name
     repo.mkdir()
     subprocess.run(['git', '-C', str(repo), 'init', '-q'], check=True)
-    tracked = repo / 'tracked.txt'
-    tracked.write_text('published\n', encoding='utf-8')
+    (repo / 'tracked.txt').write_text('published\n', encoding='utf-8')
     subprocess.run(
         ['git', '-C', str(repo), 'add', '-f', 'tracked.txt'], check=True)
-
     generator = _util.load(
-        ROOT / 'scripts' / 'gen_gitignore.py', 'gen_gitignore_mutation')
-    baseline = generator.main(repo)
-    assert baseline == 0, (
-        'the postcondition rejected the generated tracked-file allow rule')
+        ROOT / 'scripts' / 'gen_gitignore.py', f'gen_gitignore_{name}')
     real_run = generator.subprocess.run
 
-    def mutate_before_postcondition(args, **kwargs):
+    def run(args, **kwargs):
+        answer = intercept(repo, args, kwargs)
+        return real_run(args, **kwargs) if answer is None else answer
+
+    error = io.StringIO()
+    with patch.object(generator.subprocess, 'run', run), \
+            contextlib.redirect_stderr(error):
+        return generator.main(repo), error.getvalue()
+
+
+def test_gitignore_postcondition_detects_an_ignored_tracked_file(tmp):
+    def mutate_before_postcondition(repo, args, _kwargs):
         if 'check-ignore' in args:
             (repo / '.gitignore').write_text('*\n', encoding='utf-8')
-        return real_run(args, **kwargs)
 
-    generator.subprocess.run = mutate_before_postcondition
-    try:
-        result = generator.main(repo)
-    finally:
-        generator.subprocess.run = real_run
-
+    baseline, _ = _generated(tmp, lambda *_call: None, 'baseline')
+    assert baseline == 0, (
+        'the postcondition rejected the generated tracked-file allow rule')
+    result, _ = _generated(tmp, mutate_before_postcondition)
     assert result == 1, (
         'the postcondition accepted a tracked file ignored by the mutation')
 
 
-def test_gitignore_postcondition_rejects_a_fatal_check_error(tmp):
-    repo = Path(tmp) / 'repo'
-    repo.mkdir()
-    subprocess.run(['git', '-C', str(repo), 'init', '-q'], check=True)
-    tracked = repo / 'tracked.txt'
-    tracked.write_text('published\n', encoding='utf-8')
-    subprocess.run(
-        ['git', '-C', str(repo), 'add', '-f', 'tracked.txt'], check=True)
+def test_gitignore_postcondition_rejects_a_check_it_cannot_read(tmp):
+    for status, stderr, told in (
+            (128, 'fatal: injected check failure',
+             'fatal: injected check failure'),
+            (0, '', 'reported matches without naming paths')):
+        def answer_check(_repo, args, _kwargs, status=status, stderr=stderr):
+            if 'check-ignore' in args:
+                return subprocess.CompletedProcess(
+                    args, status, stdout='', stderr=stderr)
+            return None
 
-    generator = _util.load(
-        ROOT / 'scripts' / 'gen_gitignore.py', 'gen_gitignore_fatal')
-    real_run = generator.subprocess.run
-
-    def inject_fatal_check_error(args, **kwargs):
-        if 'check-ignore' in args:
-            return subprocess.CompletedProcess(
-                args, 128, stdout='',
-                stderr='fatal: injected check failure')
-        return real_run(args, **kwargs)
-
-    generator.subprocess.run = inject_fatal_check_error
-    error = io.StringIO()
-    try:
-        with contextlib.redirect_stderr(error):
-            result = generator.main(repo)
-    finally:
-        generator.subprocess.run = real_run
-
-    assert result != 0, 'a fatal check error was reported as release-safe'
-    assert 'fatal: injected check failure' in error.getvalue(), (
-        'the fatal check diagnostic was hidden from the operator')
+        result, error = _generated(tmp, answer_check, f'check-{status}')
+        assert result == 1, (status, 'was reported as release-safe')
+        assert told in error, (status, 'was hidden from the operator', error)
 
 
-def test_gitignore_rejects_match_status_without_matched_paths(tmp):
-    repo = Path(tmp) / 'repo'
-    repo.mkdir()
-    subprocess.run(['git', '-C', str(repo), 'init', '-q'], check=True)
-    tracked = repo / 'tracked.txt'
-    tracked.write_text('published\n', encoding='utf-8')
-    subprocess.run(
-        ['git', '-C', str(repo), 'add', '-f', 'tracked.txt'], check=True)
-
-    generator = _util.load(
-        ROOT / 'scripts' / 'gen_gitignore.py', 'gen_gitignore_empty_match')
-    real_run = generator.subprocess.run
-
-    def inject_empty_match(args, **kwargs):
-        if 'check-ignore' in args:
-            return subprocess.CompletedProcess(
-                args, 0, stdout='', stderr='')
-        return real_run(args, **kwargs)
-
-    generator.subprocess.run = inject_empty_match
-    error = io.StringIO()
-    try:
-        with contextlib.redirect_stderr(error):
-            result = generator.main(repo)
-    finally:
-        generator.subprocess.run = real_run
-
-    assert result == 1, 'Git match status without paths was release-safe'
-    assert 'reported matches without naming paths' in error.getvalue(), (
-        'the inconsistent Git result was hidden from the operator')
-
-
-def _gitignore_exception_result(tmp, exception_type, failing_command):
-    repo = Path(tmp) / f'{exception_type.__name__}-{failing_command}'
-    repo.mkdir()
-    subprocess.run(['git', '-C', str(repo), 'init', '-q'], check=True)
-    tracked = repo / 'tracked.txt'
-    tracked.write_text('published\n', encoding='utf-8')
-    subprocess.run(
-        ['git', '-C', str(repo), 'add', '-f', 'tracked.txt'], check=True)
-
-    module_name = f'gen_gitignore_{exception_type.__name__}_{failing_command}'
-    generator = _util.load(ROOT / 'scripts' / 'gen_gitignore.py', module_name)
-    real_run = generator.subprocess.run
-
-    def inject_exception(args, **kwargs):
-        if failing_command in args:
-            if exception_type is FileNotFoundError:
-                raise FileNotFoundError('injected launch failure')
-            raise subprocess.TimeoutExpired(args, kwargs.get('timeout'))
-        return real_run(args, **kwargs)
-
-    generator.subprocess.run = inject_exception
-    error = io.StringIO()
-    result = None
-    caught = None
-    try:
-        with contextlib.redirect_stderr(error):
-            result = generator.main(repo)
-    except (OSError, subprocess.SubprocessError) as failure:
-        caught = failure
-    finally:
-        generator.subprocess.run = real_run
-    return result, caught, error.getvalue()
+def _timeout(args, kwargs: dict):
+    return subprocess.TimeoutExpired(args, kwargs.get('timeout'))
 
 
 def test_gitignore_reports_launch_failures_from_both_git_calls(tmp):
-    for exception_type in (FileNotFoundError, subprocess.TimeoutExpired,
-                           UnicodeDecodeError):
+    # A Windows code page decodes any byte.
+    for name, failure in (
+            ('launch', lambda *_call: FileNotFoundError('injected')),
+            ('timeout', _timeout),
+            ('decoding', lambda *_call: UnicodeDecodeError(
+                'utf-8', b'\xff', 0, 1, 'invalid start byte'))):
         for command in ('ls-files', 'check-ignore'):
-            if exception_type is UnicodeDecodeError:
-                result, caught, error = _gitignore_invalid_output_result(
-                    tmp, command)
-            else:
-                result, caught, error = _gitignore_exception_result(
-                    tmp, exception_type, command)
-            assert caught is None, (command, caught)
-            assert result == 1, command
+            def fail(_repo, args, kwargs, failure=failure, command=command):
+                if command in args:
+                    raise failure(args, kwargs)
+
+            result, error = _generated(tmp, fail, f'{name}-{command}')
+            assert result == 1, (name, command)
             assert f'git {command} failed' in error, (command, error)
 
 
-def _gitignore_invalid_output_result(tmp, failing_command):
-    repo = Path(tmp) / f'invalid-output-{failing_command}'
-    repo.mkdir()
-    subprocess.run(['git', '-C', str(repo), 'init', '-q'], check=True)
-    tracked = repo / 'tracked.txt'
-    tracked.write_text('published\n', encoding='utf-8')
-    subprocess.run(
-        ['git', '-C', str(repo), 'add', '-f', 'tracked.txt'], check=True)
-
-    generator = _util.load(
-        ROOT / 'scripts' / 'gen_gitignore.py',
-        f'gen_gitignore_invalid_output_{failing_command}')
-    real_run = generator.subprocess.run
-
-    def emit_invalid_bytes(args, **kwargs):
-        # Raised directly: subprocess decodes with the locale, and a byte
-        # undecodable as UTF-8 is an ordinary character under the Windows code
-        # page, so a real child would not fail there.
-        if failing_command in args:
-            raise UnicodeDecodeError(
-                'utf-8', b'\xff', 0, 1, 'invalid start byte')
-        return real_run(args, **kwargs)
-
-    generator.subprocess.run = emit_invalid_bytes
-    error = io.StringIO()
-    result = None
-    caught = None
-    try:
-        with contextlib.redirect_stderr(error):
-            result = generator.main(repo)
-    except UnicodeDecodeError as failure:
-        caught = failure
-    finally:
-        generator.subprocess.run = real_run
-    return result, caught, error.getvalue()
-
-
 def test_gitignore_bounds_both_git_calls(tmp):
-    repo = Path(tmp) / 'repo'
-    repo.mkdir()
-    subprocess.run(['git', '-C', str(repo), 'init', '-q'], check=True)
-    tracked = repo / 'tracked.txt'
-    tracked.write_text('published\n', encoding='utf-8')
-    subprocess.run(
-        ['git', '-C', str(repo), 'add', '-f', 'tracked.txt'], check=True)
-
-    generator = _util.load(
-        ROOT / 'scripts' / 'gen_gitignore.py', 'gen_gitignore_timeouts')
-    real_run = generator.subprocess.run
     timeouts = []
-
-    def record_timeout(args, **kwargs):
-        timeouts.append(kwargs.get('timeout'))
-        return real_run(args, **kwargs)
-
-    generator.subprocess.run = record_timeout
-    try:
-        result = generator.main(repo)
-    finally:
-        generator.subprocess.run = real_run
-
+    result, _ = _generated(tmp, lambda _repo, _args, kwargs: timeouts.append(
+        kwargs.get('timeout')))
     assert result == 0, result
     assert len(timeouts) == 2, timeouts
     assert all(isinstance(item, (int, float)) and item > 0
