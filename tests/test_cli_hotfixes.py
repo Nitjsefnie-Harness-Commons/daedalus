@@ -94,3 +94,18 @@ def test_list_hotfixes_prints_an_absent_scope_as_absent(tmp):
     assert SCOPE in scoped, repr(out)
     assert '(none)' in bare, repr(out)
     assert 'None' not in bare and 'null' not in bare, repr(out)
+
+
+def test_list_hotfixes_names_the_last_run_and_the_last_error(tmp):
+    del tmp
+    fix = {'ts': 1750000000000, 'code': '1'}
+    _recorded, out = run_cli(['list-hotfixes'], [{'version': '1.0', 'fixes': [
+        {**fix, 'id': 'bad', 'lastRun': 1750000000000,
+         'lastError': 'one\ntwo', 'lastErrorAt': 1750000000000},
+        {**fix, 'id': 'new'}]}])
+    lines = out.splitlines()
+    assert lines[2].strip().startswith('last ran 2025-06-1'), repr(out)
+    assert lines[3].strip().startswith('last error 2025-06-1'), repr(out)
+    assert lines[3].endswith(': one\\ntwo'), repr(out)
+    assert lines[5].strip() == 'no run known since the browser started', \
+        repr(out)

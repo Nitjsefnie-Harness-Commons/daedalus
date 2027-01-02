@@ -15,7 +15,9 @@ _HOTFIX_HARNESS = _DOM + r"""
 const SCOPE = '*://*.example.com/*';
 const commands = [];
 let listed = { version: '1.0', fixes: [
-  { id: 'scoped', ts: 1750000000000, code: 'console.log(1)', match: SCOPE },
+  { id: 'scoped', ts: 1750000000000, code: 'console.log(1)', match: SCOPE,
+    lastRun: 1750000000000, lastError: 'broken fix',
+    lastErrorAt: 1750000000000 },
   { id: 'bare', ts: 1750000000000, code: 'console.log(2)' },
 ] };
 let envelope;
@@ -89,6 +91,7 @@ function form() {
 }
 await bounded(settle(), 'initial load', _dashnodeStepTimeoutMs);
 const rendered = {
+  rows: [rowFor('scoped').textContent, rowFor('bare').textContent],
   scoped: scopeCell('scoped').textContent,
   bare: scopeCell('bare').textContent,
 };
@@ -214,3 +217,9 @@ def test_the_scope_column_carries_a_header(_tmp):
     seen = _hotfix_scope(_tmp)
 
     assert 'scope' in seen['headers'], seen
+
+
+def test_a_row_shows_the_last_error_of_its_fix(_tmp):
+    scoped, bare = _hotfix_scope(_tmp)['rendered']['rows']
+    assert ': broken fix' in scoped, scoped
+    assert 'error' not in bare, bare

@@ -56,6 +56,8 @@ export function mount(container, bus) {
     return f;
   }
 
+  const dropped = (r) => (r.dropped ? ` · ${r.dropped} older dropped` : '');
+
   root.querySelector('[data-role=start]').addEventListener('click', async () => {
     try {
       const r = await extCmd('net-capture', fields(true));
@@ -64,7 +66,7 @@ export function mount(container, bus) {
         ? h('span', { class: 'amber' }, 'already capturing')
         : h('span', { class: 'cyan' }, 'capturing'));
       statusEl.append(r.already
-        ? ` on tab ${r.tabId} · ${r.buffered} buffered`
+        ? ` on tab ${r.tabId} · ${r.buffered} buffered of at most ${r.maxRequests}`
         : ` on tab ${r.tabId}`);
     } catch (e) { toast(errMsg(e), 'err'); }
   });
@@ -74,7 +76,7 @@ export function mount(container, bus) {
       const r = await extCmd('net-capture-get', fields(false), { timeout: 30000 });
       clear(statusEl);
       statusEl.append(h('span', { class: 'cyan' }, String(r.count)),
-                      ` request(s) on tab ${r.tabId}`);
+                      ` request(s) on tab ${r.tabId}${dropped(r)}`);
       render(r.requests || []);
     } catch (e) {
       clear(statusEl);
@@ -93,7 +95,7 @@ export function mount(container, bus) {
       }
       clear(statusEl);
       statusEl.append(h('span', { class: 'green' }, 'stopped'),
-                      `  tab=${r.tabId}  captured=${r.count}`);
+                      `  tab=${r.tabId}  captured=${r.count}${dropped(r)}`);
       render(r.requests || []);
     } catch (e) { toast(errMsg(e), 'err'); }
   });

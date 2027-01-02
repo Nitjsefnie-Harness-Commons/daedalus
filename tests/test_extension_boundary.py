@@ -316,7 +316,7 @@ def test_cdp_and_net_capture_share_one_attachment_per_tab(tmp):
         # Nothing else holds the attachment, so this stop releases it.
         'stopCapture': {
             'result': {'stopped': True, 'tabId': 7, 'count': 0,
-                       'requests': []},
+                       'dropped': 0, 'requests': []},
             'error': None,
             'calls': {'attachCalls': 1, 'detachCalls': 1},
             'attached': False,
@@ -343,7 +343,7 @@ def test_cdp_and_net_capture_share_one_attachment_per_tab(tmp):
         },
         'stopOverKept': {
             'result': {'stopped': True, 'tabId': 8, 'count': 0,
-                       'requests': []},
+                       'dropped': 0, 'requests': []},
             'error': None,
             'calls': {'attachCalls': 2, 'detachCalls': 1},
             'attached': True,
@@ -366,7 +366,7 @@ def test_cdp_and_net_capture_share_one_attachment_per_tab(tmp):
         # That record survived, so the stop leaves the kept session standing.
         'stopCaptureOverKept': {
             'result': {'stopped': True, 'tabId': 9, 'count': 0,
-                       'requests': []},
+                       'dropped': 0, 'requests': []},
             'error': None,
             'calls': {'attachCalls': 3, 'detachCalls': 1},
             'attached': True,

@@ -3,7 +3,7 @@
 /* global cdpClaimAttachment, cdpForgetAttachment, postResult, _wakeTab */
 
 // The claim holds the attachment while the capture runs; stop releases it.
-const _netCaptures = {}; // tabId → { requests, maxRequests, claim }
+const _netCaptures = {}; // tabId → { requests, maxRequests, dropped, claim }
 
 // The buffer lives in the worker, so its size is a memory budget.
 const NET_CAPTURE_DEFAULT = 1000;
@@ -119,7 +119,14 @@ function _netEventHandler(source, method, params) {
 
   if (cap.requests.length > cap.maxRequests) {
     cap.requests.shift();
+    cap.dropped++;
   }
+}
+
+function _matching(requests, filter) {
+  if (!filter) return requests.slice();
+  const pat = new RegExp(filter, 'i');
+  return requests.filter(r => pat.test(r.url) || pat.test(r.type));
 }
 
 async function _fetchBodies(requests) {
@@ -147,8 +154,12 @@ async function handleNetCapture(cmd) {
     // Validated before attaching a debugger; a bad limit throws to the catch.
     const limit = _netCaptureLimit(cmd.maxRequests);
 
-    if (_netCaptures[chromeTabId]) {
-      return postResult(cmd._execution, { already: true, tabId: chromeTabId, buffered: _netCaptures[chromeTabId].requests.length }, null, 'extension');
+    const running = _netCaptures[chromeTabId];
+    if (running) {
+      return postResult(cmd._execution, {
+        already: true, tabId: chromeTabId, buffered: running.requests.length,
+        maxRequests: running.maxRequests,
+      }, null, 'extension');
     }
 
     await _wakeTab(chromeTabId, cmd._execution);
@@ -163,7 +174,7 @@ async function handleNetCapture(cmd) {
       // A joined attachment still needs the domain enabled for this capture.
       await chrome.debugger.sendCommand({ tabId: chromeTabId }, 'Network.enable', {});
       await chrome.storage.session.set({ [_captureKey(chromeTabId)]: true });
-      _netCaptures[chromeTabId] = { requests: [], maxRequests: limit, claim };
+      _netCaptures[chromeTabId] = { requests: [], maxRequests: limit, dropped: 0, claim };
       // Existing frames attach within this call.
       await _attachFrames({ tabId: chromeTabId }, true);
     } catch (e) {
@@ -193,14 +204,14 @@ async function handleNetCaptureStop(cmd) {
       return postResult(cmd._execution, { stopped: false, reason }, null, 'extension');
     }
 
-    if (cmd.bodies) await _fetchBodies(cap.requests);
-
-    const requests = cap.requests.slice();
+    // A bad filter throws here, with the capture still running.
+    const requests = _matching(cap.requests, cmd.filter);
+    if (cmd.bodies) await _fetchBodies(requests);
     await _forgetCapture(chromeTabId);
     // A kept CDP session on the same tab keeps the attachment, but not the frames'.
     await _attachFrames({ tabId: chromeTabId }, false).catch(() => {});
     if (cap.claim) await cap.claim.release();
-    await postResult(cmd._execution, { stopped: true, tabId: chromeTabId, count: requests.length, requests }, null, 'extension');
+    await postResult(cmd._execution, { stopped: true, tabId: chromeTabId, count: requests.length, dropped: cap.dropped, requests }, null, 'extension');
   } catch (e) {
     await postResult(cmd._execution, null, e.message, 'extension');
   }
@@ -222,15 +233,10 @@ async function handleNetCaptureGet(cmd) {
       return postResult(cmd._execution, null, error, 'extension');
     }
 
-    let requests = cap.requests;
-    if (cmd.filter) {
-      const pat = new RegExp(cmd.filter, 'i');
-      requests = requests.filter(r => pat.test(r.url) || pat.test(r.type));
-    }
-
+    const requests = _matching(cap.requests, cmd.filter);
     if (cmd.bodies) await _fetchBodies(requests);
 
-    await postResult(cmd._execution, { tabId: chromeTabId, count: requests.length, requests }, null, 'extension');
+    await postResult(cmd._execution, { tabId: chromeTabId, count: requests.length, dropped: cap.dropped, requests }, null, 'extension');
   } catch (e) {
     await postResult(cmd._execution, null, e.message, 'extension');
   }

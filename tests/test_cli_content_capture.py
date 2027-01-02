@@ -324,3 +324,19 @@ def test_do_net_capture_get_prints_the_whole_result_as_json_when_raw(tmp):
         '  ],\n'
         '  "tabId": 4\n'
         '}\n'), repr(out)
+
+
+def test_a_capture_says_its_limit_and_how_many_requests_it_dropped(tmp):
+    del tmp
+    for command, answer, line in (
+            ('net-capture', {'already': True, 'tabId': 6, 'buffered': 3,
+                             'maxRequests': 3},
+             'Already capturing on tab 6 (3 requests buffered, at most 3)'),
+            ('net-capture-stop', {'stopped': True, 'tabId': 6, 'dropped': 4},
+             '4 older requests were dropped; --max of net-capture sets how '
+             'many are kept'),
+            ('net-capture-get', {'tabId': 6, 'dropped': 4},
+             '4 older requests were dropped; --max of net-capture sets how '
+             'many are kept')):
+        _recorded, out = run_cli([command], [answer], token=TOK)
+        assert out.splitlines()[-1] == line, repr(out)

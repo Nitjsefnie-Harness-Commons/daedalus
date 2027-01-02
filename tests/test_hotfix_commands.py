@@ -385,3 +385,40 @@ def test_a_fix_ends_with_its_own_version_whatever_is_stored_after_it(tmp):
             ([store, make_temporary], ['kept', 'new'])):
         outcome = _run_commands(commands, fixes, ask=True)
         assert _delivered(outcome) == {'doc-1': expected}, outcome
+
+
+def test_the_list_says_when_each_fix_ran_and_how_it_last_failed(tmp):
+    del tmp
+    fixes = [{'id': 'good', 'code': CODE, 'ts': 1},
+             {'id': 'bad', 'code': "throw new Error('broken fix')", 'ts': 1}]
+    ran = run_hotfix_case({'documents': [SITE], 'current': 0, 'asker': 0,
+                           'fixes': fixes})
+    # `good` was stored again since it ran.
+    listed = run_hotfix_case({
+        'documents': [SITE], 'ask': False, 'session': ran['session'],
+        'fixes': [dict(fixes[0], ts=2), fixes[1],
+                  {'id': 'new', 'code': CODE, 'ts': 1}],
+        'commands': [{'id': 'list', 'type': 'list-hotfixes'}]})
+    stored_again, bad, new = _rows(listed)['list']['result']['fixes']
+    assert bad['lastError'] == 'broken fix', listed
+    assert bad['lastErrorAt'] == bad['lastRun'] > 1, listed
+    for fix in (stored_again, new):
+        assert 'lastRun' not in fix and 'lastError' not in fix, listed
+
+    mended = run_hotfix_case({
+        'documents': [SITE], 'current': 0, 'asker': 0,
+        'session': ran['session'],
+        'fixes': [fixes[0], {'id': 'bad', 'code': CODE, 'ts': 1}]})
+    runs, = mended['session'].values()
+    assert runs['bad']['lastError'] == 'broken fix', mended
+    assert runs['bad']['lastRun'] >= runs['bad']['lastErrorAt'], mended
+    assert 'lastError' not in runs['good'], mended
+
+
+def test_a_page_that_left_first_is_no_failure_of_the_fix(tmp):
+    del tmp
+    outcome = run_hotfix_case({
+        'documents': [SITE], 'current': 0, 'asker': 0,
+        'navigateAt': 'first-script-call', 'navigateTo': SITE,
+        'fixes': [{'id': 'fix', 'code': CODE, 'ts': 1}]})
+    assert outcome['session'] == {}, outcome

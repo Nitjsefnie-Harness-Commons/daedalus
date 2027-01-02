@@ -63,8 +63,8 @@ def test_an_event_for_a_tab_with_no_capture_is_ignored(tmp):
     ])
     assert answers(outcome) == [
         {'capturing': True, 'tabId': 9},
-        {'already': True, 'tabId': 9, 'buffered': 0},
-        {'tabId': 9, 'count': 0, 'requests': []}], outcome
+        {'already': True, 'tabId': 9, 'buffered': 0, 'maxRequests': 1000},
+        {'tabId': 9, 'count': 0, 'dropped': 0, 'requests': []}], outcome
 
 
 def test_a_request_event_builds_the_entry_from_the_event(tmp):

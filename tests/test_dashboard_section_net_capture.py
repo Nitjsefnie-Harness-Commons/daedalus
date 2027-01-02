@@ -90,7 +90,8 @@ def answer(kind, expr):
 
 ANSWER_START = answer('net-capture', '{ tabId: 11 }')
 ANSWER_ALREADY = answer('net-capture',
-                        '{ already: true, tabId: 22, buffered: 40 }')
+                        '{ already: true, tabId: 22, buffered: 40,'
+                        ' maxRequests: 50 }')
 ANSWER_POLL = answer('net-capture-get',
                      '{ count: 3, tabId: 11, requests: REQS }')
 ANSWER_POLL_BARE = answer('net-capture-get', '{ tabId: 11, requests: REQS }')
@@ -99,7 +100,7 @@ ANSWER_POLL_NONE = answer('net-capture-get',
 ANSWER_ONE = answer('net-capture-get',
                     '{ count: 1, tabId: 11, requests: [D] }')
 ANSWER_STOPPED = answer('net-capture-stop',
-                        '{ stopped: true, tabId: 11, count: 3,'
+                        '{ stopped: true, tabId: 11, count: 3, dropped: 2,'
                         ' requests: REQS }')
 ANSWER_NOT_CAPTURING = answer('net-capture-stop',
                               '{ stopped: false,'
@@ -252,7 +253,7 @@ def test_start_says_already_capturing_with_the_buffered_depth(_tmp):
     report = _run(_click('START') + 'sectionReport({ status: said() });\n',
                   answers=(ANSWER_ALREADY,))
     assert report['status'] == {
-        'text': 'already capturing on tab 22 · 40 buffered',
+        'text': 'already capturing on tab 22 · 40 buffered of at most 50',
         'classes': ['amber']}, report
 
 
@@ -311,7 +312,8 @@ def test_stop_says_the_tab_and_what_it_captured(_tmp):
                   ' sub: sub.textContent, rows: rows().length });\n',
                   answers=(ANSWER_STOPPED,))
     assert report['status'] == {
-        'text': 'stopped  tab=11  captured=3', 'classes': ['green']}, report
+        'text': 'stopped  tab=11  captured=3 · 2 older dropped',
+        'classes': ['green']}, report
     assert report['sub'] == '3 req', report
     assert report['rows'] == 3, report
 

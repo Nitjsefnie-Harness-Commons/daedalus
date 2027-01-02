@@ -59,6 +59,7 @@ export function mount(container, bus) {
           h('th', { style: { width: '200px' } }, 'scope'),
           h('th', {}, 'code preview'),
           h('th', { style: { width: '150px' } }, 'stored'),
+          h('th', { style: { width: '180px' }, title: 'since the browser started' }, 'last run'),
           h('th', { style: { width: '220px', textAlign: 'right' } }, ''),
         )),
         h('tbody', {}, fixes.map(hf =>
@@ -77,6 +78,8 @@ export function mount(container, bus) {
               ),
             ),
             h('td', { class: 'dimmer small' }, fmtDateTime(hf.ts)),
+            h('td', { class: 'dimmer small' }, hf.lastRun ? fmtDateTime(hf.lastRun) : '—',
+              hf.lastError ? h('div', { class: 'red' }, `error ${fmtDateTime(hf.lastErrorAt)}: ${truncate(hf.lastError, 200)}`) : null),
             h('td', { style: { textAlign: 'right' } },
               h('button', {
                 class: 'ghost sm',
