@@ -468,7 +468,6 @@
 !/tests/test_cli_result_handlers.py
 !/tests/test_cli_result_wait.py
 !/tests/test_cli_segment_origins.py
-!/tests/test_cli_typed_commands.py
 !/tests/test_cli_waits.py
 !/tests/test_client_credentials.py
 !/tests/test_command_admission.py
@@ -512,6 +511,7 @@
 !/tests/test_extension_options.py
 !/tests/test_extension_policy.py
 !/tests/test_fetch_timings_count.py
+!/tests/test_front_ends_agree.py
 !/tests/test_gh_client.py
 !/tests/test_gh_client_lifetime.py
 !/tests/test_gh_rate_limit.py
