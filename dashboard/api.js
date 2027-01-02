@@ -87,6 +87,11 @@ function nextId(prefix = 'dash') {
   return `_${prefix}_${_idCounter}_${Date.now().toString(36)}`;
 }
 
+// For a command that was sent and has no answer: it may still run.
+function unanswered(message) {
+  return Object.assign(new Error(message), { unanswered: true });
+}
+
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 
 // tab: 'extension' for typed cmds, chromeTabId for evals, '' for broadcast.
@@ -101,6 +106,10 @@ export async function runCommand({ tab = 'extension', type, code, id, timeout = 
   if (code) payload.code = code;
   Object.assign(payload, fields);
   const sent = await api.put('/command', payload);
+  if (sent && sent.browser === 'absent') {
+    throw unanswered('No browser is connected to the bridge under this token. '
+      + 'The command stays queued and runs if one connects before it expires (90 s by default).');
+  }
   const deliveryId = sent && sent.did;
   if (!deliveryId) throw new Error('Command response has no delivery id');
 
@@ -120,13 +129,14 @@ export async function runCommand({ tab = 'extension', type, code, id, timeout = 
     if (!consumed || consumed.consumed !== true
         || consumed.resultGeneration !== generation) continue;
     if (res.error) {
-      const err = new Error(res.error);
+      // The bridge's own refusal of a result is an object.
+      const err = new Error(res.error.message || res.error);
       err.resultEnvelope = res;
       throw err;
     }
     return { result: res.result, envelope: res };
   }
-  throw new Error(`Timeout (${timeout}ms) waiting for ${cmdId}, outcome unknown. The command was sent `
+  throw unanswered(`Timeout (${timeout}ms) waiting for ${cmdId}, outcome unknown. The command was sent `
     + 'and may have run, or may still run; check its effect before retrying.');
 }
 

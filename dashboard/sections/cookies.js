@@ -98,7 +98,7 @@ export function mount(container) {
     try {
       await extCmd('set-cookie', fields);
       toast('set ' + name, 'ok');
-      load();
+      if (qEl.value.trim()) load();
     } catch (e) { toast(errMsg(e), 'err'); }
   });
 }

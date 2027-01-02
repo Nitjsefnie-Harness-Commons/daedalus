@@ -1,6 +1,6 @@
 // §10 CSS INJECT — inject and remove CSS per tab.
 
-import { h, field, clear, truncate, errMsg, toast, bindTabSelector } from './_util.js';
+import { h, field, clear, truncate, errMsg, toast, bindTabSelector, chooseTab, chosenTab } from './_util.js';
 import { api, extCmd, getToken } from '../api.js';
 
 const STORE_KEY = 'daedalus-dash-css-sessions';
@@ -91,7 +91,7 @@ export function mount(container, bus) {
           (s.failed ? '[failed] ' : '')
             + truncate(s.css.replace(/\s+/g, ' '), 100)),
         h('td', { style: { textAlign: 'right' } },
-          h('button', { class: 'ghost sm', onclick: () => { cssEl.value = s.css; tabSel.value = s.tabId || ''; allEl.checked = !!s.allFrames; toast('loaded', 'info'); } }, 'load'),
+          h('button', { class: 'ghost sm', onclick: () => { cssEl.value = s.css; chooseTab(tabSel, s.tabId); allEl.checked = !!s.allFrames; toast('loaded', 'info'); } }, 'load'),
           h('button', {
             class: 'ghost sm danger',
             onclick: async () => {
@@ -125,14 +125,25 @@ export function mount(container, bus) {
 
   function buildFields() {
     const f = { css: cssEl.value || '' };
-    if (tabSel.value) f.tabId = Number(tabSel.value);
+    const tabId = chosenTab(tabSel);
+    if (tabId) f.tabId = Number(tabId);
     if (allEl.checked) f.allFrames = true;
     return f;
   }
 
+  // null, and a word to the user, when there is nothing to send.
+  function wanted() {
+    try {
+      const f = buildFields();
+      if (f.css.trim()) return f;
+      toast('css is empty', 'warn');
+    } catch (e) { toast(errMsg(e), 'err'); }
+    return null;
+  }
+
   root.querySelector('[data-role=inject]').addEventListener('click', async () => {
-    const f = buildFields();
-    if (!f.css.trim()) { toast('css is empty', 'warn'); return; }
+    const f = wanted();
+    if (!f) return;
     // Before the command: a rule applied and then not recorded cannot be removed.
     if (load().length >= STORE_MAX) {
       toast('session list full (' + STORE_MAX + ') — remove one first',
@@ -158,12 +169,13 @@ export function mount(container, bus) {
       if (!f.tabId && r && r.tabId) amend({ tabId: r.tabId });
     } catch (e) {
       toast(errMsg(e), 'err');
-      amend({ failed: true });
+      // Without an answer the rule may still arrive, and the record is the way to remove it.
+      if (!e.unanswered) amend({ failed: true });
     }
   });
   root.querySelector('[data-role=remove]').addEventListener('click', async () => {
-    const f = buildFields();
-    if (!f.css.trim()) { toast('css is empty', 'warn'); return; }
+    const f = wanted();
+    if (!f) return;
     try {
       const r = await extCmd('remove-css', f);
       const tabId = String((r && r.tabId) || f.tabId || '');

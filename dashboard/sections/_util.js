@@ -27,6 +27,24 @@ function appendAll(target, items) {
   }
 }
 
+const CLOSED = 'closed';
+
+// A tab that is not listed shows as closed: the empty choice would aim at the active tab.
+export function chooseTab(select, tabId) {
+  const wanted = String(tabId || '');
+  const listed = (value) => Array.from(select.options).some((o) => o.value === value);
+  if (!listed(wanted) && !listed(CLOSED)) {
+    select.appendChild(h('option', { value: CLOSED }, '(tab closed: choose again)'));
+  }
+  select.value = listed(wanted) ? wanted : CLOSED;
+}
+
+// The chosen tab's id, or '' for the active tab.
+export function chosenTab(select) {
+  if (select.value === CLOSED) throw new Error('The chosen tab is closed. Choose again.');
+  return select.value;
+}
+
 // `placeholder` labels the empty-value option, which stays the choice until the user makes one:
 // a select without it would aim at its first tab. An empty list shows `emptyLabel` instead.
 export function bindTabSelector(select, options) {
@@ -59,12 +77,10 @@ export function bindTabSelector(select, options) {
       select.appendChild(h('option', { value: t.tabId },
         `${t.tabId}  ${truncate(t.title || t.url || '', 60)}`));
     }
-    // Keep the selection only while its tab is listed: a stale value would aim the next command at a gone tab.
-    if (current && Array.from(select.options).some((o) => o.value === current)) {
-      select.value = current;
-    } else if (current) {
-      select.value = '';
-    }
+    // The Eval panel's empty choice is no choice; the other panels' is the active tab.
+    if (emptyLabel === null) chooseTab(select, current);
+    else if (Array.from(select.options).some((o) => o.value === current)) select.value = current;
+    else select.value = '';
   }
 
   populate();

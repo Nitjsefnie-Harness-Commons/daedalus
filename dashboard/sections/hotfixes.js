@@ -39,6 +39,8 @@ export function mount(container, bus) {
 
   const listEl = root.querySelector('[data-role=list]');
   const verEl = root.querySelector('[data-role=ver]');
+  // The fix `edit` put into the form, as it was stored.
+  let edited = null;
 
   async function load() {
     listEl.innerHTML = '<div class="dim italic small">loading…</div>';
@@ -93,6 +95,7 @@ export function mount(container, bus) {
               }, 'clear scope') : null,
               h('button', {
                 class: 'ghost sm', onclick: () => {
+                  edited = hf;
                   root.querySelector('[data-role=id]').value = hf.id;
                   root.querySelector('[data-role=code]').value = hf.code;
                   root.querySelector('[data-role=match]').value = hf.match || '';
@@ -133,10 +136,17 @@ export function mount(container, bus) {
     const match = (root.querySelector('[data-role=match]').value || '').trim();
     const permanent = !!root.querySelector('[data-role=permanent]').checked;
     if (!id || !code) { toast('id + code required', 'warn'); return; }
-    // Omit an empty scope: the extension refuses an unparseable pattern and reads an absent field as "keep the current scope".
     const fields = { fixId: id, code, permanent };
     if (match) fields.match = match;
-    try { await extCmd('store-hotfix', fields); toast('stored ' + id + (permanent ? ' [perm]' : ''), 'ok'); load(); }
+    // An absent scope keeps the stored one, so emptying a loaded one has to be said.
+    else if (edited && edited.id === id && edited.match) fields.clearScope = true;
+    try {
+      const r = await extCmd('store-hotfix', fields);
+      edited = { id, match };
+      toast('stored ' + id + (permanent ? ' [perm]' : '')
+        + (!match && r && r.match ? `; its scope ${r.match} stays until "clear scope"` : ''), 'ok');
+      load();
+    }
     catch (e) { toast(errMsg(e), 'err'); }
   });
 

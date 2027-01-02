@@ -1,6 +1,6 @@
 // §03 SCREENSHOT — capture and view per tab.
 
-import { h, field, spacer, clear, fmtSize, fmtDateTime, truncate, errMsg, toast, bindTabSelector, loadPerBridge } from './_util.js';
+import { h, field, spacer, clear, fmtSize, fmtDateTime, truncate, errMsg, toast, bindTabSelector, chosenTab, loadPerBridge } from './_util.js';
 import { api, extCmd, getToken, objectUrl, bridgeSettings } from '../api.js';
 
 export function mount(container, bus) {
@@ -50,6 +50,7 @@ export function mount(container, bus) {
 
   // Each view owns and revokes its own object URLs: a shared list would let a capture revoke the grid's live thumbnails.
   let captureUrl = '';
+  let capturePath = '';
   let recentUrls = [];
 
   captureBtn.addEventListener('click', async () => {
@@ -57,12 +58,14 @@ export function mount(container, bus) {
     meta.textContent = 'capturing…';
     const fields = { format: fmtSel.value };
     if (fmtSel.value === 'jpeg') fields.quality = Math.max(1, Math.min(100, Number(qEl.value) || 80));
-    if (tabSel.value) fields.tabId = Number(tabSel.value);
     try {
+      const tabId = chosenTab(tabSel);
+      if (tabId) fields.tabId = Number(tabId);
       const r = await extCmd('screenshot', fields, { id: '_ss', timeout: 20000 });
       if (captureUrl) URL.revokeObjectURL(captureUrl);
       captureUrl = await objectUrl(
         '/screenshot?path=' + encodeURIComponent(r.path));
+      capturePath = r.path;
       const imgUrl = captureUrl;
       // r.tabUrl is captured-tab data: text nodes only, never innerHTML.
       clear(meta);
@@ -129,5 +132,14 @@ export function mount(container, bus) {
       recent.appendChild(h('div', { class: 'red small' }, errMsg(e)));
     }
   }
+  bus.on((ev) => {
+    if (ev.type !== 'uploads-deleted') return;
+    if (capturePath && capturePath.startsWith(ev.path)) {
+      capturePath = '';
+      clear(imgHost);
+      meta.textContent = 'the capture was deleted.';
+    }
+    loadRecent();
+  });
   loadPerBridge(bus, bridgeSettings, loadRecent);
 }

@@ -18,6 +18,7 @@ export function mount(container, bus) {
   const listEl = root.querySelector('[data-role=list]');
   const metaEl = root.querySelector('[data-role=meta]');
 
+  // Answers whether it worked.
   async function load(opts = {}) {
     listEl.innerHTML = '<div class="dim italic small">loading…</div>';
     try {
@@ -29,7 +30,7 @@ export function mount(container, bus) {
                     h('span', { class: r.hasNativeToBase64 ? 'green' : 'amber' },
                       String(r.hasNativeToBase64)));
       clear(listEl);
-      if (t.length === 0) { listEl.appendChild(h('div', { class: 'dim italic small' }, 'ring buffer empty.')); return; }
+      if (t.length === 0) { listEl.appendChild(h('div', { class: 'dim italic small' }, 'ring buffer empty.')); return true; }
       const ok = t.filter(x => !x.error);
       if (ok.length > 0) {
         const totals = ok.map(x => x.ms_total).sort((a, b) => a - b);
@@ -54,9 +55,11 @@ export function mount(container, bus) {
         h('tbody', {}, t.slice().reverse().map(row)),
       );
       listEl.appendChild(table);
+      return true;
     } catch (e) {
       clear(listEl);
       listEl.appendChild(h('pre', { class: 'pane err' }, errMsg(e)));
+      return false;
     }
   }
 
@@ -87,8 +90,7 @@ export function mount(container, bus) {
 
   root.querySelector('[data-role=refresh]').addEventListener('click', () => load());
   root.querySelector('[data-role=reset]').addEventListener('click', armedAction(async () => {
-    try { await load({ reset: true }); toast('reset', 'ok'); }
-    catch (e) { toast(errMsg(e), 'err'); }
+    if (await load({ reset: true })) toast('reset', 'ok');
   }, { confirmLabel: 'confirm reset' }));
   loadPerBridge(bus, bridgeSettings, load);
 }

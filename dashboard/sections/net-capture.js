@@ -1,6 +1,6 @@
 // §07 NET CAPTURE — CDP-backed request/response capture.
 
-import { h, field, spacer, clear, fmtSize, truncate, errMsg, toast, pretty, bindTabSelector, rowButton } from './_util.js';
+import { h, field, spacer, clear, fmtSize, truncate, errMsg, toast, pretty, bindTabSelector, chosenTab, rowButton } from './_util.js';
 import { api, extCmd, getToken } from '../api.js';
 
 export function mount(container, bus) {
@@ -47,7 +47,8 @@ export function mount(container, bus) {
 
   function fields(withMax) {
     const f = {};
-    if (tabSel.value) f.tabId = Number(tabSel.value);
+    const tabId = chosenTab(tabSel);
+    if (tabId) f.tabId = Number(tabId);
     if (withMax) f.maxRequests = Number(root.querySelector('[data-role=max]').value) || 1000;
     const filt = (root.querySelector('[data-role=filter]').value || '').trim();
     if (filt) f.filter = filt;
