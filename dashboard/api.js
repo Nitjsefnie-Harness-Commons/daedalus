@@ -77,8 +77,7 @@ export const api = {
   del: (path, body) => req('DELETE', path, body),
 };
 
-// Mirrors daedalus_mcp/server.py's _ext_cmd / _send_eval flow; field names must
-// match exactly (id, code, type, tab, token).
+// Field names are exact: id, code, type, tab, token.
 
 let _idCounter = 0;
 
@@ -87,7 +86,7 @@ function nextId(prefix = 'dash') {
   return `_${prefix}_${_idCounter}_${Date.now().toString(36)}`;
 }
 
-// For a command that was sent and has no answer: it may still run.
+// The command was sent and may still run.
 function unanswered(message) {
   return Object.assign(new Error(message), { unanswered: true });
 }
@@ -129,7 +128,7 @@ export async function runCommand({ tab = 'extension', type, code, id, timeout = 
     if (!consumed || consumed.consumed !== true
         || consumed.resultGeneration !== generation) continue;
     if (res.error) {
-      // The bridge's own refusal of a result is an object.
+      // The bridge refuses a result with an object.
       const err = new Error(res.error.message || res.error);
       err.resultEnvelope = res;
       throw err;

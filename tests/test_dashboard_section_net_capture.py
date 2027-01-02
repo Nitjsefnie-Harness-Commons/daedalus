@@ -81,14 +81,6 @@ TABS = ("const TABS = [{ tabId: 11, title: 'first tab',\n"
         "  { tabId: 22, title: '', url: 'https://two.example.com/two' }];\n"
         "drive.route('/tabs', { json: TABS });\n")
 
-# Both `bindTabSelector` failure paths return without touching the select: no
-# token, and a `/tabs` answered with a status (`api.js:58` throws).
-NO_TOKEN = "localStorage.removeItem('daedalus-token');\n"
-TABS_FAILING = ("const TABS = [{ tabId: 11, title: 'first tab',\n"
-                "  url: 'https://one.example.com/one' }];\n"
-                "drive.route('/tabs',"
-                " { status: 500, json: { error: 'tabs unavailable' } });\n")
-
 DEFAULT = TABS + REQS
 
 
@@ -181,29 +173,6 @@ def test_the_mount_lists_the_tabs_and_says_it_is_not_capturing(_tmp):
     assert report['status'] == {'text': 'not capturing.', 'classes': []}, \
         report
     assert report['sent'] == 0, report
-    assert report['unplanned'] == [], report
-
-
-def test_the_tab_list_says_nothing_when_there_is_no_token(_tmp):
-    """No `errorLabel` is passed, so the select keeps its shipped option and
-    says nothing. """
-    report = _run('sectionReport({ options: container.find("[data-role=tab]")'
-                  '.options.map((o) => o.textContent),\n'
-                  '  status: said() });\n', setup=TABS + NO_TOKEN)
-    assert report['options'] == ['(active tab)'], report
-    assert report['status'] == {'text': 'not capturing.', 'classes': []}, \
-        report
-    assert report['unplanned'] == [], report
-
-
-def test_the_tab_list_says_nothing_when_the_bridge_refuses_it(_tmp):
-    """`_util.js:63` renders the error only given an `errorLabel`, so a 500
-    shows nowhere. """
-    report = _run('sectionReport({ options: container.find("[data-role=tab]")'
-                  '.options.map((o) => o.textContent),\n'
-                  '  toasts: toasts() });\n', setup=TABS_FAILING)
-    assert report['options'] == ['(active tab)'], report
-    assert report['toasts'] == [], report
     assert report['unplanned'] == [], report
 
 

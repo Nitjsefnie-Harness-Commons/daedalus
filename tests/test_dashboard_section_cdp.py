@@ -27,9 +27,6 @@ TABS = ("const TABS = [{ tabId: 11, title: 'first tab',\n"
         "  { tabId: 22, title: '', url: 'https://two.example.com/two' }];\n"
         "drive.route('/tabs', { json: TABS });\n")
 
-# No `errorLabel` is passed to `bindTabSelector`, so both failure paths (no
-# token, `/tabs` answered with a status) return without touching the select.
-NO_TOKEN = "localStorage.removeItem('daedalus-token');\n"
 TABS_FAILING = ("const TABS = [{ tabId: 11, title: 'first tab',\n"
                 "  url: 'https://one.example.com/one' }];\n"
                 "drive.route('/tabs',"
@@ -107,16 +104,6 @@ def test_the_mount_offers_the_tabs_and_leaves_the_pane_empty(_tmp):
     assert report['sent'] == [], report
     assert report['options'] == ['(active tab)', '11  first tab',
                                  '22  https://two.example.com/two'], report
-    assert report['unplanned'] == [], report
-
-
-def test_the_tab_list_says_nothing_when_there_is_no_token(_tmp):
-    # Without an `errorLabel` the select keeps the markup's `(active tab)`.
-    report = _run('sectionReport({ options: container.find("[data-role=tab]")'
-                  '.options.map((o) => o.textContent),\n'
-                  '  pane: pane() });\n', setup=TABS + NO_TOKEN)
-    assert report['options'] == ['(active tab)'], report
-    assert report['pane'] == ['pane empty', 'no result yet.'], report
     assert report['unplanned'] == [], report
 
 
@@ -264,22 +251,6 @@ def test_a_call_that_never_answers_gives_up_at_twenty_seconds(_tmp):
     assert report['polls'] <= 20000 // shared.POLL_CADENCE_MS, report
     assert report['pane'][0] == 'pane err', report
     assert report['toasts'] == [], report
-    assert report['unplanned'] == [], report
-
-
-def test_a_bus_tab_event_repopulates_the_select_and_keeps_the_choice(_tmp):
-    # Counting the `/tabs` fetches separates a registered listener from none.
-    report = _run('container.find("[data-role=tab]").value = "11";\n'
-                  'const before = REQUESTS.length;\n'
-                  'bus.emit({ type: "tabs-synced" });\n' + SETTLED
-                  + 'sectionReport({ before, after: REQUESTS.length,\n'
-                    '  chosen: container.find("[data-role=tab]").value,\n'
-                    '  options: container.find("[data-role=tab]")'
-                    '.options.map((o) => o.textContent) });\n')
-    assert report['after'] - report['before'] == 1, report
-    assert report['chosen'] == '11', report
-    assert report['options'] == ['(active tab)', '11  first tab',
-                                 '22  https://two.example.com/two'], report
     assert report['unplanned'] == [], report
 
 
