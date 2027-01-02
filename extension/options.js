@@ -40,20 +40,20 @@ chrome.storage.local.get(['daedalus-token', 'daedalus-server'], (data) => {
 saveBtn.addEventListener('click', () => {
   const token = tokenEl.value.trim();
   const server = serverEl.value.trim();
+  // A blank URL would make a relative request to the options page itself.
+  if (!server) {
+    setStatus('err', 'Set a bridge URL — nothing will connect until you do');
+    return;
+  }
+  if (!/^https?:\/\//i.test(server)) {
+    setStatus('err', 'The address needs http:// or https://');
+    return;
+  }
   chrome.storage.local.set({
     'daedalus-token': token,
     'daedalus-server': server,
   }, () => {
     updateStatus(token);
-    // A blank URL would make a relative request to the options page itself.
-    if (!server) {
-      setStatus('err', 'Set a bridge URL — nothing will connect until you do');
-      return;
-    }
-    if (!/^https?:\/\//i.test(server)) {
-      setStatus('err', 'The address needs http:// or https://');
-      return;
-    }
     if (token) {
       askBridge(server, token)
         .then(r => {

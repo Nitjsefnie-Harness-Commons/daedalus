@@ -79,8 +79,9 @@ export function mount(container, bus) {
       setStatus(h('span', { class: 'green' }, 'connected'));
       toast('settings saved', 'ok');
     } catch (e) {
-      setStatus(h('span', { class: 'red' },
-        'server check failed: ' + errMsg(e) + '. Cross-origin bridge URLs need a CORS-enabled proxy.'));
+      const msg = errMsg(e);
+      const hint = (srv && !/^HTTP \d+:/.test(msg)) ? '. Cross-origin bridge URLs need a CORS-enabled proxy.' : '';
+      setStatus(h('span', { class: 'red' }, 'server check failed: ' + msg + hint));
     }
   });
 
