@@ -227,6 +227,7 @@ async function handleRemoveCss(cmd) {
       tabId = active.id;
     }
     tabId = typeof tabId === 'number' ? tabId : parseInt(tabId);
+    await _wakeTab(tabId, cmd._execution);
     await chrome.scripting.removeCSS({
       target: { tabId, allFrames: !!cmd.allFrames },
       css: cmd.css,

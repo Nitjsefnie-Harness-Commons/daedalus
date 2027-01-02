@@ -277,14 +277,15 @@ def test_reload_coerces_a_string_tab_id(tmp):
         'tabId': 5, 'bypassCache': False, 'url': RELOADED}, outcome
 
 
-def test_inject_css_loads_a_discarded_tab_first_within_a_bound(tmp):
+def test_css_loads_a_discarded_tab_first_within_a_bound(tmp):
     del tmp
     for loads in (True, False):
-        outcome = run_tabs([command(type='inject-css', tabId=5, css=CSS)],
-                           discarded=True, loads=loads, runTimers=True)
-        assert [call['api'] for call in outcome['calls']] == [
-            RELOAD, INSERT], outcome
-        assert _result(outcome)['injected'] == len(CSS), outcome
+        for kind, api in (('inject-css', INSERT), ('remove-css', REMOVE)):
+            outcome = run_tabs([command(type=kind, tabId=5, css=CSS)],
+                               discarded=True, loads=loads, runTimers=True)
+            assert [call['api'] for call in outcome['calls']] == [
+                RELOAD, api], outcome
+            assert _result(outcome)['tabId'] == 5, outcome
 
 
 def test_css_goes_to_the_named_or_active_tab_and_its_frames_on_demand(tmp):
