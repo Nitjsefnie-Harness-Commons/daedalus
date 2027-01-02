@@ -11,7 +11,7 @@ from _stream_fake import require_node  # noqa: E402
 
 PAGE = r"""
 const vm = require('vm');
-const [source, status] = process.argv.slice(1);
+const [source, status, nextServer] = process.argv.slice(1);
 const stored = { 'daedalus-token': 'tok', 'daedalus-browser': 'b1',
   'daedalus-server': 'http://127.0.0.1:1' };
 const elements = {};
@@ -35,8 +35,9 @@ const shown = () => new Promise((done) => setImmediate(
   () => done(elements.status.textContent)));
 (async () => {
   const opened = await shown();
+  if (nextServer !== undefined) elements.server.value = nextServer;
   elements.save.click();
-  console.log(JSON.stringify({ opened, saved: await shown(), asked }));
+  console.log(JSON.stringify({ opened, saved: await shown(), asked, stored: stored['daedalus-server'] }));
 })();
 """
 
@@ -45,6 +46,7 @@ def test_the_page_says_when_another_browser_has_the_token(_tmp):
     in_use = 'Another browser is connected with this token.'
     for status, opened, saved in (
             (200, 'Token: tok...', 'Connected — token saved'),
+            (401, 'Token: tok...', 'The bridge refused this token;'),
             (409, in_use, in_use),
             (503, 'Token: tok...', 'Server unreachable: 503'),
             (0, 'Token: tok...', 'Server unreachable: Error: refused')):
@@ -57,3 +59,14 @@ def test_the_page_says_when_another_browser_has_the_token(_tmp):
         assert said['saved'].startswith(saved), (status, said)
         assert said['asked'] == [['http://127.0.0.1:1/tabs', {
             'Authorization': 'Bearer tok', 'X-Daedalus-Browser': 'b1'}]] * 2
+
+
+def test_missing_scheme_keeps_stored_server(_tmp):
+    ran = run_node_program(
+        require_node(), PAGE,
+        [str(EXTENSION_ROOT / 'options.js'), '200', '127.0.0.1:8081'], ROOT)
+    assert ran.returncode == 0, ran.stderr
+    said = json.loads(ran.stdout)
+    assert said['saved'] == 'The address needs http:// or https://'
+    assert said['stored'] == 'http://127.0.0.1:1'
+    assert len(said['asked']) == 1

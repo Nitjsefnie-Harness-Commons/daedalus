@@ -40,21 +40,31 @@ chrome.storage.local.get(['daedalus-token', 'daedalus-server'], (data) => {
 saveBtn.addEventListener('click', () => {
   const token = tokenEl.value.trim();
   const server = serverEl.value.trim();
+  // A blank URL would make a relative request to the options page itself.
+  if (!server) {
+    setStatus('err', 'Set a bridge URL — nothing will connect until you do');
+    return;
+  }
+  if (!/^https?:\/\//i.test(server)) {
+    setStatus('err', 'The address needs http:// or https://');
+    return;
+  }
   chrome.storage.local.set({
     'daedalus-token': token,
     'daedalus-server': server,
   }, () => {
     updateStatus(token);
-    // A blank URL would make a relative request to the options page itself.
-    if (!server) {
-      setStatus('err', 'Set a bridge URL — nothing will connect until you do');
-      return;
-    }
     if (token) {
       askBridge(server, token)
-        .then(r => r.ok ? r.json() : Promise.reject(r.status))
+        .then(r => {
+          if (r.status === 401) {
+            return Promise.reject('The bridge refused this token; start it with DAEDALUS_TOKEN set to the one above');
+          }
+          if (r.status === 409) return Promise.reject(IN_USE);
+          return r.ok ? r.json() : Promise.reject('Server unreachable: ' + r.status);
+        })
         .then(() => setStatus('ok', 'Connected — token saved'))
-        .catch(e => setStatus('err', e === 409 ? IN_USE : 'Server unreachable: ' + e));
+        .catch(e => setStatus('err', typeof e === 'string' ? e : 'Server unreachable: ' + e));
     }
   });
 });
