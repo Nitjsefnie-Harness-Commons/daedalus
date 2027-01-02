@@ -129,14 +129,14 @@ const prevBtn = container.find('[data-role=prev]');
 const nextBtn = container.find('[data-role=next]');
 const oneRow = { meta: metaEl.textContent, list: listEl.textContent,
   prevDisabled: prevBtn.disabled, nextDisabled: nextBtn.disabled };
-const delBtn = container.byText('delete');
-delBtn.click();
-delBtn.click();
-await bounded(settle(), 'delete settles', _dashnodeStepTimeoutMs);
+const clearBtn = container.find('[data-role=clear-all]');
+clearBtn.click();
+clearBtn.click();
+await bounded(settle(), 'clear settles', _dashnodeStepTimeoutMs);
 const afterEmpty = { meta: metaEl.textContent, list: listEl.textContent,
   prevDisabled: prevBtn.disabled, nextDisabled: nextBtn.disabled };
 phase('dashboard call settled');
-process.stdout.write(JSON.stringify({ oneRow, afterEmpty,
+process.stdout.write(JSON.stringify({ oneRow, afterEmpty, emitted,
   unplanned: UNPLANNED }));
 phase('dashboard harness finished');
 })().catch(leave);
