@@ -422,15 +422,22 @@ def test_cookie_answers_say_what_happened_to_the_cookies(tmp):
             {'removed': 1, 'failed': ['kept']}]}, actual
 
 
-def test_rule_id_zero_is_refused_rather_than_removing_everything(tmp):
-    # `if (cmd.ruleId)` is false for 0, which must not fall through to the
-    # branch that removes every session rule.
+def test_a_block_rule_covers_every_request_of_its_tabs_until_removed(tmp):
+    # An id of 0 must not fall through to the branch that removes every rule.
     del tmp
-    actual = run_extension_result_boundary('unblock-zero')
-    assert actual['installedIds'] == [9001, 9002, 9003], actual
-    assert len(actual['posted']) == 1, actual
-    assert actual['posted'][0]['error'], actual
-    assert actual['posted'][0]['removed'] is None, actual
+    every = {'resourceTypes': ['main_frame', 'image'],
+             'excludedRequestDomains': ['initial.example.com']}
+    block = {'priority': 1, 'action': {'type': 'block'}}
+    assert run_extension_result_boundary('block-rules') == {
+        'rules': [{'id': 9002, **block, 'condition': {
+            'urlFilter': 'b', 'tabIds': [7], **every}}],
+        'posted': [
+            {'ruleId': 9001, 'pattern': 'a', 'tabIds': 'all'},
+            {'ruleId': 9002, 'pattern': 'b', 'tabIds': [7]},
+            'No tab with id: 999.',
+            'ruleId must be a positive integer',
+            'No block rule with id 12345',
+            {'removed': [9001]}]}
 
 
 def test_block_rule_ids_survive_a_worker_restart(tmp):

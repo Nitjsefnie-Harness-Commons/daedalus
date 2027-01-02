@@ -289,8 +289,10 @@ def test_inject_css_loads_a_discarded_tab_first_within_a_bound(tmp):
 
 def test_css_goes_to_the_named_or_active_tab_and_its_frames_on_demand(tmp):
     del tmp
-    for kind, api, count in (('inject-css', INSERT, 'injected'),
-                             ('remove-css', REMOVE, 'removed')):
+    for kind, api, said in (
+            ('inject-css', INSERT, {'injected': len(CSS)}),
+            ('remove-css', REMOVE, {'note': 'Chrome does not say whether'
+                                    ' injected CSS matched this text'})):
         for fields, tab, frames in (
                 ({'tabId': 5, 'allFrames': True}, 5, True),
                 ({'tabId': 5}, 5, False), ({}, 7, False)):
@@ -298,8 +300,7 @@ def test_css_goes_to_the_named_or_active_tab_and_its_frames_on_demand(tmp):
             assert apis(outcome, api) == [[api, [{
                 'target': {'tabId': tab, 'allFrames': frames},
                 'css': CSS}]]], outcome
-            assert _result(outcome) == {
-                'tabId': tab, count: len(CSS)}, outcome
+            assert _result(outcome) == {'tabId': tab, **said}, outcome
 
 
 def test_a_command_lacking_its_subject_is_refused_untouched(tmp):

@@ -34,8 +34,6 @@ def _envelope(**over):
 
 
 def test_a_rule_id_that_is_not_an_integer_is_refused_at_parse_time(tmp):
-    # Refused before anything is enqueued: a non-integer id would travel as a
-    # string and be dropped on arrival.
     del tmp
     code, message = refused(['unblock-requests', '--rule-id', 'seven'])
 
@@ -53,193 +51,63 @@ def test_a_rule_id_of_zero_is_refused_because_rule_ids_are_positive(tmp):
     assert 'rule ids are positive; got 0' in message, message
 
 
-def test_a_positive_rule_id_reaches_the_wire_as_the_integer_it_was(tmp):
-    # Pinned on the request: removing one rule and removing every rule print
-    # the same shape of line.
+_BLOCK = ('_block', 'block-requests')
+_UNBLOCK = ('_unblock', 'unblock-requests')
+_LIST = ('_list_rules', 'list-block-rules')
+
+
+def _run(call, arguments, fields, answer, run=run_cli):
+    cmd_id, kind = call
+    body = {'id': cmd_id, 'type': kind, 'token': TOK, 'tab': 'extension',
+            **fields}
+    return body, run([kind, *arguments], [{'did': 'd1'}, answer],
+                     plan=[_api_put(body), _wait(cmd_id, 'd1')], token=TOK)
+
+
+def test_each_command_sends_what_it_was_given_and_prints_the_answer(tmp):
+    # A missing field prints an empty cell, never `None`.
     del tmp
-    body = {'id': '_unblock', 'type': 'unblock-requests', 'token': TOK,
-            'tab': 'extension', 'ruleId': 7}
-    recorded, out = run_cli(
-        ['unblock-requests', '--rule-id', '7'],
-        [{'did': 'd9'}, _envelope(result={'removed': [7]})],
-        plan=[_api_put(body), _wait('_unblock', 'd9')], token=TOK)
+    for call, arguments, fields, result, said in (
+            (_BLOCK, [PATTERN], {'pattern': PATTERN},
+             {'pattern': PATTERN, 'ruleId': 3, 'tabIds': 'all'},
+             f'Blocked: {PATTERN}  ruleId=3  tabs=all\n'),
+            (_BLOCK, [PATTERN, '--chrome-tab', '0'],
+             {'pattern': PATTERN, 'tabId': 0},
+             {'pattern': PATTERN, 'ruleId': 1, 'tabIds': [0]},
+             f'Blocked: {PATTERN}  ruleId=1  tabs=[0]\n'),
+            (_BLOCK, [PATTERN], {'pattern': PATTERN}, {},
+             'Blocked:   ruleId=  tabs=?\n'),
+            (_UNBLOCK, ['--rule-id', '7'], {'ruleId': 7}, {'removed': [7]},
+             'Removed 1 rule(s): [7]\n'),
+            (_UNBLOCK, [], {}, {'removed': [4, 9]},
+             'Removed 2 rule(s): [4, 9]\n'),
+            (_UNBLOCK, [], {}, {}, 'Removed 0 rule(s): []\n'),
+            (_LIST, [], {},
+             [{'id': 4, 'condition': {'urlFilter': '*.a.example.com/*',
+                                      'tabIds': [1, 2]}},
+              {'id': 2, 'condition': {'urlFilter': '*.b.example.com/*'}}],
+             '  id=4  pattern=*.a.example.com/*  tabs=[1, 2]\n'
+             '  id=2  pattern=*.b.example.com/*  tabs=all\n'
+             '2 rule(s)\n'),
+            (_LIST, [], {}, [{'id': 8}],
+             '  id=8  pattern=  tabs=all\n1 rule(s)\n'),
+            (_LIST, [], {}, [], 'No active block rules\n')):
+        body, (recorded, out) = _run(
+            call, arguments, fields, _envelope(result=result))
+        assert recorded.api_calls == [('PUT', '/command', body)], \
+            recorded.api_calls
+        assert recorded.timeouts == [10], recorded.timeouts
+        assert out == said, (call, arguments, out)
 
-    assert recorded.api_calls == [('PUT', '/command', body)], \
-        recorded.api_calls
-    assert out == 'Removed 1 rule(s): [7]\n', repr(out)
 
-
-def test_do_block_requests_sends_the_pattern_it_was_given(tmp):
-    # `tabs` is the extension's own list of the tabs it resolved the pattern
-    # against.
+def test_each_command_exits_with_the_error_the_extension_reported(tmp):
     del tmp
-    body = {'id': '_block', 'type': 'block-requests', 'token': TOK,
-            'tab': 'extension', 'pattern': PATTERN}
-    recorded, out = run_cli(
-        ['block-requests', PATTERN],
-        [{'did': 'd1'},
-         _envelope(result={'pattern': PATTERN, 'ruleId': 3,
-                           'tabIds': [11, 12]})],
-        plan=[_api_put(body), _wait('_block', 'd1')], token=TOK)
-
-    assert recorded.api_calls == [('PUT', '/command', body)], \
-        recorded.api_calls
-    assert recorded.timeouts == [10], recorded.timeouts
-    assert out == f'Blocked: {PATTERN}  ruleId=3  tabs=[11, 12]\n', repr(out)
-
-
-def test_do_block_requests_names_the_tab_chrome_numbered_zero(tmp):
-    del tmp
-    body = {'id': '_block', 'type': 'block-requests', 'token': TOK,
-            'tab': 'extension', 'pattern': PATTERN, 'tabId': 0}
-    recorded, out = run_cli(
-        ['block-requests', PATTERN, '--chrome-tab', '0'],
-        [{'did': 'd1'}, _envelope(result={'pattern': PATTERN, 'ruleId': 1})],
-        plan=[_api_put(body), _wait('_block', 'd1')], token=TOK)
-
-    assert recorded.api_calls == [('PUT', '/command', body)], \
-        recorded.api_calls
-    assert out == f'Blocked: {PATTERN}  ruleId=1  tabs=[]\n', repr(out)
-
-
-def test_do_block_requests_renders_a_result_echoing_nothing(tmp):
-    # An empty cell, never `None`, which would read as a real pattern.
-    del tmp
-    body = {'id': '_block', 'type': 'block-requests', 'token': TOK,
-            'tab': 'extension', 'pattern': PATTERN}
-    _recorded, out = run_cli(
-        ['block-requests', PATTERN], [{'did': 'd1'}, _envelope(result={})],
-        plan=[_api_put(body), _wait('_block', 'd1')], token=TOK)
-
-    assert out == 'Blocked:   ruleId=  tabs=[]\n', repr(out)
-
-
-def test_do_block_requests_exits_with_the_error_the_extension_reported(tmp):
-    del tmp
-    body = {'id': '_block', 'type': 'block-requests', 'token': TOK,
-            'tab': 'extension', 'pattern': PATTERN}
-    code, out = run_cli_exit(
-        ['block-requests', PATTERN],
-        [{'did': 'd1'},
-         {'id': '_block', 'error': 'Extension asleep', 'ts': 1}],
-        plan=[_api_put(body), _wait('_block', 'd1')], token=TOK)
-
-    assert code == 'Error: Extension asleep', code
-    assert out == '', repr(out)
-
-
-def test_do_unblock_requests_omits_the_rule_id_when_none_was_given(tmp):
-    # Two ids, not one: the count and the list are only pinned when there is
-    # more than one thing to count.
-    del tmp
-    body = {'id': '_unblock', 'type': 'unblock-requests', 'token': TOK,
-            'tab': 'extension'}
-    recorded, out = run_cli(
-        ['unblock-requests'],
-        [{'did': 'd2'}, _envelope(result={'removed': [4, 9]})],
-        plan=[_api_put(body), _wait('_unblock', 'd2')], token=TOK)
-
-    assert recorded.api_calls == [('PUT', '/command', body)], \
-        recorded.api_calls
-    assert out == 'Removed 2 rule(s): [4, 9]\n', repr(out)
-
-
-def test_do_unblock_requests_renders_an_empty_removal_as_zero(tmp):
-    del tmp
-    body = {'id': '_unblock', 'type': 'unblock-requests', 'token': TOK,
-            'tab': 'extension'}
-    _recorded, out = run_cli(
-        ['unblock-requests'], [{'did': 'd2'}, _envelope(result={})],
-        plan=[_api_put(body), _wait('_unblock', 'd2')], token=TOK)
-
-    assert out == 'Removed 0 rule(s): []\n', repr(out)
-
-
-def test_do_unblock_requests_exits_with_the_error_the_extension_reported(tmp):
-    del tmp
-    body = {'id': '_unblock', 'type': 'unblock-requests', 'token': TOK,
-            'tab': 'extension'}
-    code, out = run_cli_exit(
-        ['unblock-requests'],
-        [{'did': 'd2'},
-         {'id': '_unblock', 'error': 'no such rule', 'ts': 1}],
-        plan=[_api_put(body), _wait('_unblock', 'd2')], token=TOK)
-
-    assert code == 'Error: no such rule', code
-    assert out == '', repr(out)
-
-
-def test_do_list_block_rules_prints_one_row_per_rule_in_the_order_given(tmp):
-    # The listing does not sort; two rules with differing `tabIds` and
-    # `urlFilter` pin the extension's order.
-    del tmp
-    body = {'id': '_list_rules', 'type': 'list-block-rules', 'token': TOK,
-            'tab': 'extension'}
-    rules = [
-        {'id': 4, 'condition': {'urlFilter': '*.a.example.com/*',
-                                'tabIds': [1, 2]}},
-        {'id': 2, 'condition': {'urlFilter': '*.b.example.com/*'}},
-    ]
-    _recorded, out = run_cli(
-        ['list-block-rules'], [{'did': 'd3'}, _envelope(result=rules)],
-        plan=[_api_put(body), _wait('_list_rules', 'd3')], token=TOK)
-
-    assert out == (
-        '  id=4  pattern=*.a.example.com/*  tabs=[1, 2]\n'
-        '  id=2  pattern=*.b.example.com/*  tabs=all\n'
-        '2 rule(s)\n'), repr(out)
-
-
-def test_do_list_block_rules_names_every_rule_the_bridge_reported(tmp):
-    del tmp
-    body = {'id': '_list_rules', 'type': 'list-block-rules', 'token': TOK,
-            'tab': 'extension'}
-    recorded, out = run_cli(
-        ['list-block-rules'],
-        [{'did': 'd3'},
-         _envelope(result=[{'id': 1, 'condition': {'urlFilter': '*'}}])],
-        plan=[_api_put(body), _wait('_list_rules', 'd3')], token=TOK)
-
-    assert recorded.api_calls == [('PUT', '/command', body)], \
-        recorded.api_calls
-    assert recorded.timeouts == [10], recorded.timeouts
-    assert out == '  id=1  pattern=*  tabs=all\n1 rule(s)\n', repr(out)
-
-
-def test_do_list_block_rules_renders_a_rule_carrying_no_condition(tmp):
-    # The pattern cell is empty rather than `None`; `all` means not narrowed to
-    # any tab, not unknown.
-    del tmp
-    body = {'id': '_list_rules', 'type': 'list-block-rules', 'token': TOK,
-            'tab': 'extension'}
-    _recorded, out = run_cli(
-        ['list-block-rules'],
-        [{'did': 'd3'}, _envelope(result=[{'id': 8}])],
-        plan=[_api_put(body), _wait('_list_rules', 'd3')], token=TOK)
-
-    assert out == '  id=8  pattern=  tabs=all\n1 rule(s)\n', repr(out)
-
-
-def test_do_list_block_rules_says_so_when_no_rule_is_active(tmp):
-    del tmp
-    body = {'id': '_list_rules', 'type': 'list-block-rules', 'token': TOK,
-            'tab': 'extension'}
-    _recorded, out = run_cli(
-        ['list-block-rules'], [{'did': 'd3'}, _envelope(result=[])],
-        plan=[_api_put(body), _wait('_list_rules', 'd3')], token=TOK)
-
-    assert out == 'No active block rules\n', repr(out)
-
-
-def test_do_list_block_rules_exits_with_the_error_the_extension_reported(tmp):
-    del tmp
-    body = {'id': '_list_rules', 'type': 'list-block-rules', 'token': TOK,
-            'tab': 'extension'}
-    code, out = run_cli_exit(
-        ['list-block-rules'],
-        [{'did': 'd3'},
-         {'id': '_list_rules', 'error': 'Extension asleep', 'ts': 1}],
-        plan=[_api_put(body), _wait('_list_rules', 'd3')], token=TOK)
-
-    assert code == 'Error: Extension asleep', code
-    assert out == '', repr(out)
+    for call, arguments, fields in (
+            (_BLOCK, [PATTERN], {'pattern': PATTERN}),
+            (_UNBLOCK, [], {}), (_LIST, [], {})):
+        _body, (code, out) = _run(
+            call, arguments, fields,
+            {'id': call[0], 'error': 'Extension asleep', 'ts': 1},
+            run=run_cli_exit)
+        assert code == 'Error: Extension asleep', (call, code)
+        assert out == '', repr(out)

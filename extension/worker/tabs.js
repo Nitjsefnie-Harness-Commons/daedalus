@@ -231,7 +231,8 @@ async function handleRemoveCss(cmd) {
       target: { tabId, allFrames: !!cmd.allFrames },
       css: cmd.css,
     });
-    await postResult(cmd._execution, { tabId, removed: cmd.css.length }, null, 'extension');
+    await postResult(cmd._execution, { tabId,
+      note: 'Chrome does not say whether injected CSS matched this text' }, null, 'extension');
   } catch (e) {
     await postResult(cmd._execution, null, e.message, 'extension');
   }

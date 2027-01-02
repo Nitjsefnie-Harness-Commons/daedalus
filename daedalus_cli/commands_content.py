@@ -34,8 +34,8 @@ def do_remove_css(args):
     if args.all_frames:
         fields['allFrames'] = True
     result = ext_cmd('_remove_css', 'remove-css', **fields)
-    print(f'Removed {result.get("removed", "?")} chars CSS from tab '
-          f'{result.get("tabId", "?")}')
+    print(f'Asked Chrome to remove the CSS from tab '
+          f'{result.get("tabId", "?")}; it does not say whether any matched')
 
 
 def do_block_requests(args):
@@ -49,7 +49,7 @@ def do_block_requests(args):
     result = res.get('result', {})
     print(f'Blocked: {result.get("pattern", "")}  '
           f'ruleId={result.get("ruleId", "")}  '
-          f'tabs={result.get("tabIds", [])}')
+          f'tabs={result.get("tabIds", "?")}')
 
 
 def _positive_rule_id(value):

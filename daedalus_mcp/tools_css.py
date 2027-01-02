@@ -7,8 +7,8 @@ def register(mcp, bridge):
     async def inject_css(css: str, chrome_tab: int | None = None,
                          all_frames: bool = False,
                          wait: bool = True) -> dict:
-        """Inject inline CSS into a tab. `wait=False` returns the command
-        the bridge enqueued."""
+        """Inject CSS into a tab. `wait=False` returns the enqueued
+        command."""
         if not css:
             raise ValueError('css required')
         fields: dict = {'css': css, **named_tab(chrome_tab)}
@@ -21,8 +21,8 @@ def register(mcp, bridge):
     async def remove_css(css: str, chrome_tab: int | None = None,
                          all_frames: bool = False,
                          wait: bool = True) -> dict:
-        """Remove previously-injected inline CSS (must match the injected
-        text). `wait=False` returns the command the bridge enqueued."""
+        """Remove injected CSS. Only the exact injected text matches.
+        `wait=False` returns the enqueued command."""
         if not css:
             raise ValueError('css required')
         fields: dict = {'css': css, **named_tab(chrome_tab)}
@@ -34,9 +34,10 @@ def register(mcp, bridge):
     @mcp.tool()
     async def block_requests(pattern: str, chrome_tab: int | None = None,
                              wait: bool = True) -> dict:
-        """Block requests matching a declarativeNetRequest URL pattern.
-        Returns {ruleId, pattern, tabIds}, or the command the bridge
-        enqueued with `wait=False`."""
+        """Block a tab's requests, pages included, by declarativeNetRequest
+        URL pattern; without `chrome_tab`, every tab's, later ones too. A
+        page's service worker stays free. Returns {ruleId, pattern,
+        tabIds}; `wait=False`, the enqueued command."""
         fields: dict = {'pattern': pattern}
         if chrome_tab is not None:
             fields['tabId'] = int(chrome_tab)
@@ -47,7 +48,7 @@ def register(mcp, bridge):
     async def unblock_requests(rule_id: int | None = None,
                                wait: bool = True) -> dict:
         """Remove a block rule by id, or all rules if `rule_id` is None.
-        `wait=False` returns the command the bridge enqueued."""
+        `wait=False` returns the enqueued command."""
         fields: dict = {}
         if rule_id is not None:
             # Zero would reach the extension as a falsy id: every rule removed.
@@ -59,8 +60,8 @@ def register(mcp, bridge):
 
     @mcp.tool()
     async def list_block_rules(wait: bool = True) -> list[dict] | dict:
-        """List currently-active declarativeNetRequest block rules.
-        `wait=False` returns the command the bridge enqueued."""
+        """List the active block rules.
+        `wait=False` returns the enqueued command."""
         return await bridge.ext_cmd(
             '_list_rules', 'list-block-rules', wait=wait)
 

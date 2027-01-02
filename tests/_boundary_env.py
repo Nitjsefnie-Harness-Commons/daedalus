@@ -54,7 +54,8 @@ SCENARIO_PLANS = {
     },
     'clear-partitioned': {'planned': [SYNC] + [RESULT] * 7,
                           'planned_stream': [503]},
-    'unblock-zero': {'planned': [SYNC, RESULT], 'planned_stream': [503]},
+    'block-rules': {'planned': [SYNC] + [RESULT] * 6,
+                    'planned_stream': [503]},
     'hotfix-race': {'planned': [SYNC, RESULT, RESULT],
                     'planned_stream': [503]},
     # The caller supplies the rest; the row holds only the traffic every run
@@ -121,7 +122,7 @@ const storageStore = {
   'daedalus-server': 'https://initial.example.com',
 };
 let captureResolver;
-let tabQueryResolver;
+let tabResolver;
 let nextTimerId = 0;
 let attachCalls = 0;
 let detachCalls = 0;
@@ -203,14 +204,13 @@ const chrome = {
       if (typeof callback === 'function') {
         queueMicrotask(() => callback(modeled));
       }
-      if (scenario === 'route' && Object.keys(query).length === 0) {
-        return new Promise((resolve) => {
-          tabQueryResolver = resolve;
-        });
-      }
       return Promise.resolve(modeled);
     },
     get: async (tabId) => {
+      if (scenario === 'route' && tabId === 9) {
+        return new Promise((resolve) => { tabResolver = resolve; });
+      }
+      if (tabId === 999) throw new Error('No tab with id: 999.');
       const known = windowTabs.find((tab) => tab.id === tabId);
       if (known) return { ...known, title: 'Page' };
       return {
@@ -313,6 +313,7 @@ const chrome = {
     },
   },
   declarativeNetRequest: {
+    ResourceType: { MAIN_FRAME: 'main_frame', IMAGE: 'image' },
     getSessionRules: async () => rules.map((rule) => ({ ...rule })),
     updateSessionRules: async (change) => {
       for (const rule of change.addRules) {
